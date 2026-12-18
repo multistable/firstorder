@@ -125,7 +125,7 @@ case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
 unseen = "A new field that is required passes, since these are shapes that this program writes and a reader of an older one passes over it; a shape that it reads would need the other direction. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
 
 [PIN-001]
-rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, and the copy in use is the pinned one."
+rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."
 because = "so that a laptop and CI run the same tools"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]

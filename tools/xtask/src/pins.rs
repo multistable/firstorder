@@ -107,6 +107,18 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     {
         return Err(fails(&format!("`{url}` is not of the version {version}")));
     }
+    // The rows of one tool share one version, so that every machine runs the same release, and a reader of the file may take any row's.
+    let split = all.iter().find_map(|tool| {
+        let other = all
+            .iter()
+            .find(|other| other.name == tool.name && other.version != tool.version)?;
+        Some((&tool.name, &tool.version, &other.version))
+    });
+    if let Some((name, one, other)) = split {
+        return Err(fails(&format!(
+            "`{name}` has rows of the versions {one} and {other}, and a tool has one"
+        )));
+    }
     let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     let (here, others): (Vec<Tool>, Vec<Tool>) =
         all.into_iter().partition(|tool| tool.machine == machine);
