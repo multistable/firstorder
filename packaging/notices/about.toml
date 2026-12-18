@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# cargo-about's configuration for `THIRD-PARTY-NOTICES`, the notices of every
+# crate that the program links, which each wheel holds. `accepted` is `allow` of
+# `deny.toml`, the workspace's licence policy, and `targets` are the targets of
+# `packaging/release.toml`; the producer's cases hold each pair to be the same.
+# `packaging/package.py notices` runs it, and nothing else does.
+accepted = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

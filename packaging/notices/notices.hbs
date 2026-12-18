@@ -1,0 +1,52 @@
+{{!-- SPDX-License-Identifier: Apache-2.0 --}}
+THIRD-PARTY NOTICES
+
+The program `firstorder` is under the Apache License 2.0 (LICENSE, NOTICE). It
+is built from the crates below, each under the licence named with it, and from
+the Rust standard library. On Linux it is linked statically with musl and with
+LLVM's libunwind, which the standard library brings. The notices of each
+follow, but for those of the crates that the standard library is itself built
+from: its section says where they are.
+{{#each licenses}}
+
+------------------------------------------------------------------------------
+{{name}} ({{id}})
+
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}
+
+------------------------------------------------------------------------------
+The Rust standard library (MIT OR Apache-2.0)
+
+Used by: the program, which links the standard library of the Rust compiler
+that `rust-toolchain.toml` pins. Copyright the Rust project contributors.
+The text of the Apache License 2.0 is above, and that of the MIT License is
+below, under musl.
+
+The standard library is built from other crates too, each under its own
+licence. The Rust project's account of them is `COPYRIGHT-library.html`, at
+`share/doc/rust/` in a toolchain of that version. This file does not carry
+their notices.
+
+------------------------------------------------------------------------------
+LLVM's libunwind (Apache-2.0 WITH LLVM-exception; older parts NCSA OR MIT), on Linux
+
+Used by: the program for `aarch64-unknown-linux-musl` and
+`x86_64-unknown-linux-musl`, into which the Rust standard library links
+libunwind statically. LLVM's own `LICENSE.TXT` for libunwind follows, whole.
+
+<<< libunwind-LICENSE.TXT >>>
+
+------------------------------------------------------------------------------
+musl (MIT; parts under other licences, as its own file says), on Linux
+
+Used by: the program for `aarch64-unknown-linux-musl` and
+`x86_64-unknown-linux-musl`, which links musl statically. musl's own
+`COPYRIGHT` follows, whole.
+
+<<< musl-COPYRIGHT >>>

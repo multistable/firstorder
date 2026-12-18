@@ -10,8 +10,9 @@
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
-# member's checks in the order of this file. A member without one owes none yet:
-# `.github/workflows/release.yml` builds and checks the placeholders of `packaging`.
+# member's checks in the order of this file. A member without one owes none yet. What
+# no check here builds, a workflow does: `.github/workflows/release.yml` builds and
+# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
@@ -30,7 +31,7 @@
 
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
-publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
+publishes = ["schemas", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"

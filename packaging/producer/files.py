@@ -18,13 +18,26 @@ def write_bytes(path: Path, data: bytes, mode: int = 0o644) -> None:
     path.chmod(mode)
 
 
-def write_zip(path: Path, files: list[Entry]) -> Path:
-    """A zip of `files`, each with its mode as it is given and a fixed time."""
+def write_zip(
+    path: Path,
+    files: list[Entry],
+    *,
+    packed: int = zipfile.ZIP_DEFLATED,
+    comment: bytes = b"",
+    before: bytes = b"",
+) -> Path:
+    """A zip of `files`, each with its mode as it is given and a fixed time,
+    as the producer's cases write one. Each entry is packed by the method
+    `packed`; the zip carries `comment`; and `before` stands in the file ahead
+    of the first entry, with every place in the zip counted from the file's
+    first byte."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zip_file:
+    path.write_bytes(before)
+    with zipfile.ZipFile(path, "a", compression=packed) as zip_file:
+        zip_file.comment = comment
         for entry, data, mode in files:
             item = zipfile.ZipInfo(entry, date_time=EPOCH)
             item.external_attr = mode << 16
-            item.compress_type = zipfile.ZIP_DEFLATED
+            item.compress_type = packed
             zip_file.writestr(item, data)
     return path

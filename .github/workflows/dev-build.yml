@@ -9,11 +9,12 @@
 # Started by hand alone. A run builds the commit that its ref stood at when it
 # started, and no other commit can be chosen.
 #
-# With `nothing` chosen it is a dry run. It runs the producer's own cases, builds
-# the program for each platform, packs each wheel, installs it and compares what
-# the installed command says with what the program says, and sums the wheels,
-# which it keeps as the run's own artifacts for a day: they are carried from job
-# to job, and are not what a project takes. It makes no tag, no release and no
+# With `nothing` chosen it is a dry run. It runs the producer's own cases, writes
+# the notices of the crates that the program links, builds the program for each
+# platform, packs each wheel with the notices, installs it and compares what the
+# installed command says with what the program says, and sums the wheels, which
+# it keeps as the run's own artifacts for a day: they are carried from job to
+# job, and are not what a project takes. It makes no tag, no release and no
 # attestation, and no job of it holds a token that could. A dry run may start
 # from any ref: it builds that ref's head and publishes nothing, so a change to
 # the build is tried on every platform before it merges.
@@ -25,12 +26,18 @@
 # ran at. The repository's releases are immutable: a published one cannot be
 # changed, and its tag cannot move. So a commit is built once, and a run that
 # would publish a commit whose tag stands already is refused before it builds
-# anything. So too the pre-release is made as a draft, every file is attached and
-# read back against the sums, and it is published last. Its tag stands outside
-# `v*`, the tags of a release.
+# anything. So too the bundle is checked against each wheel before one is
+# attached, the pre-release is made as a draft, or found as the one draft of
+# this commit, every file is attached to it and read back, byte for byte, and
+# it is published last. From the moment it is made or found it is spoken to by
+# its number, and never found anew by its tag. Then the run reads back that the
+# tag stands at its commit, that the release under the tag is the one that it
+# published, and that it is immutable, and fails where any is not so. Its tag
+# stands outside `v*`, the tags of a release.
 #
-# Today `pre-release` is refused at the start: a wheel does not yet carry the
-# notices of the crates that the program links, and the step that refuses says so.
+# A tool's version has one home. uv is taken at the version that
+# `tools/xtask/tools.toml` pins, and cargo-about, which writes the notices, is
+# installed from that file by its hash, by the repository's own tool.
 #
 # No job is given more than it uses. Each reads the repository and nothing else,
 # but the two that run only with `pre-release`: `attest` signs with the run's
@@ -78,6 +85,7 @@ jobs:
       platforms: ${{ steps.plan.outputs.platforms }}
       python: ${{ steps.plan.outputs.python }}
       tag: ${{ steps.plan.outputs.tag }}
+      uv: ${{ steps.plan.outputs.uv }}
     steps:
       - name: Refuse to publish from any ref but main
         if: ${{ inputs.publish == 'pre-release' }}
@@ -88,20 +96,11 @@ jobs:
             echo "::error::A pre-release is of main alone, and this run is of $REF. Start it again with --ref main, or with publish=nothing, which builds this ref and publishes nothing."
             exit 1
           fi
-      # The program is linked from the crates of `Cargo.lock` and from Rust's
-      # standard library, and on Linux from musl, so a wheel is a copy of each.
-      # It does not carry their notices yet. This step goes in the change that
-      # packs them into the wheel, and that refuses a wheel without them.
-      - name: Refuse to publish a wheel that does not carry the notices of what it links
-        if: ${{ inputs.publish == 'pre-release' }}
-        run: |
-          echo "::error::Nothing is published yet: a wheel does not carry the notices of the crates that the program links. Run it with publish=nothing, which builds and checks every wheel."
-          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
-        name: Read the platforms from packaging/release.toml, and name the pre-release for the commit
+        name: Read the platforms from packaging/release.toml and uv's version from tools/xtask/tools.toml, and name the pre-release for the commit
         env:
           SHA: ${{ github.sha }}
         run: |
@@ -109,10 +108,12 @@ jobs:
           python3 -I packaging/package.py version
           platforms=$(python3 -I packaging/package.py matrix)
           python=$(python3 -I packaging/package.py runtime python)
+          uv=$(python3 -I packaging/package.py pin uv)
           {
             echo "platforms=$platforms"
             echo "python=$python"
             echo "tag=dev-$SHA"
+            echo "uv=$uv"
           } >> "$GITHUB_OUTPUT"
           python3 -I packaging/package.py files
       - name: Refuse a commit that has its development build already
@@ -129,11 +130,48 @@ jobs:
       - name: Run the producer's own cases
         run: python3 -I packaging/package.py check
 
+  # The program is linked from the crates of `Cargo.lock`, from Rust's standard
+  # library and, on Linux, from musl, so a wheel is a copy of each and carries
+  # their notices. They are written once, for every platform, on one runner:
+  # cargo lists the crates of a target without building for it. cargo-about
+  # writes them from the crates' own packages, with nothing fetched but the
+  # lock's crates, and they are refused unless they name exactly the crates that
+  # cargo lists for the three programs.
+  notices:
+    name: notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: Install the tools that tools/xtask/tools.toml pins, each by its hash
+        run: cargo xtask doctor --install
+      - name: Write the notices, and hold them to the crates that cargo lists for each platform
+        run: |
+          python3 -I packaging/package.py notices --out "$RUNNER_TEMP/notices"
+          (cd "$RUNNER_TEMP/notices" && sha256sum -- *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+          if-no-files-found: error
+          retention-days: 1
+
   # The program is built on a runner of its own platform, so the step that
-  # installs the wheel runs the program that it carries.
+  # installs the wheel runs the program that it carries. The wheel is packed in
+  # the same job, after the build: `platform` asks cargo again for the crates of
+  # its target's program, with nothing fetched, which the build's own fetch
+  # allows, and refuses notices that were written for another list.
   build:
     name: build ${{ matrix.target }}
-    needs: plan
+    needs: [plan, notices]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -162,16 +200,20 @@ jobs:
         run: cargo build --locked --release --package firstorder --target "$TARGET"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          version: 0.13.6
+          version: ${{ needs.plan.outputs.uv }}
           enable-cache: false
       - name: Install hatchling and what it needs, each by its hash in the lock
         run: |
           uv venv --no-config --python "$PYTHON" "$RUNNER_TEMP/wheel-env"
           uv pip install --no-config --python "$RUNNER_TEMP/wheel-env" --require-hashes --only-binary :all: -r packaging/wheel/build.txt
-      - name: Pack the wheel with the one program, twice, and hold it to the list of what it may hold
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+      - name: Pack the wheel with the one program and the notices, twice, and hold it to the list of what it may hold
         run: |
-          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py platform --target "$TARGET" --binary "$PROGRAM" --out "$RUNNER_TEMP/out"
-          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py check-wheel "$RUNNER_TEMP/out/$WHEEL"
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py platform --target "$TARGET" --binary "$PROGRAM" --notices "$RUNNER_TEMP/notices" --out "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py check-wheel --notices "$RUNNER_TEMP/notices" "$RUNNER_TEMP/out/$WHEEL"
           shasum -a 256 "$PROGRAM" "$RUNNER_TEMP/out/$WHEEL"
       - name: Install the wheel by uv and by pip, on the oldest Python and on the newest, and compare what it says with what the program says
         run: |
@@ -213,12 +255,16 @@ jobs:
           pattern: wheel-*
           path: wheels
           merge-multiple: true
-      - name: Check that the run made every wheel that release.toml names, and nothing else
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: notices
+      - name: Check that the run made every wheel that release.toml names, and nothing else, each with the run's notices
         run: |
           python3 -I packaging/package.py files > expected.txt
           (cd wheels && ls -1) | LC_ALL=C sort > made.txt
           diff -u expected.txt made.txt
-          python3 -I packaging/package.py check-wheel wheels/*.whl
+          python3 -I packaging/package.py check-wheel --notices notices wheels/*.whl
       - name: List each wheel with its size and digest
         env:
           PUBLISH: ${{ inputs.publish }}
@@ -302,7 +348,11 @@ jobs:
 
   # The pre-release, last. A draft holds no tag and can be changed, so a run that
   # stopped half way is run again and finds its draft. Publishing makes the tag,
-  # and from then on neither the tag nor a file can change.
+  # and from then on neither the tag nor a file can change, so nothing is
+  # published but the one draft that this job holds: a draft, marked a
+  # pre-release, of this commit, with this run's files and no other. The last
+  # step reads back what was published, and fails where the repository does
+  # not hold it so.
   publish:
     name: publish
     if: ${{ inputs.publish == 'pre-release' && github.ref == 'refs/heads/main' }}
@@ -325,7 +375,20 @@ jobs:
         with:
           name: attestation
           path: files
-      - name: Make the pre-release as a draft, attach every file, read each back, then publish it
+      # The check that `attest` ran, run again on the files that this job
+      # attaches: a wheel that the bundle does not name, or a bundle of another
+      # run, is refused before the pre-release is made.
+      - name: Check the bundle against each wheel that this job attaches, this workflow and this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/dev-build.yml
+          SHA: ${{ github.sha }}
+        run: |
+          for wheel in files/*.whl; do
+            gh attestation verify "$wheel" --bundle files/provenance.sigstore.json --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://slsa.dev/provenance/v1
+          done
+      - id: release
+        name: Find the one draft of this commit or make it, attach every file, read each back, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -333,21 +396,92 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           (cd files && sha256sum --check --strict SHA256SUMS)
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none)
-          if [ "$draft" = false ]; then
-            echo "::error::The pre-release $TAG is published already, and a published release cannot be changed. Take its files, or build a later commit of main."
+          mkdir said back
+          refuse() {
+            echo "::error::$1"
             exit 1
+          }
+
+          # Every release under the tag, drafts among them, out of the list of
+          # all. A draft has no tag yet, and a question by its tag may answer
+          # that there is none where the search for a draft failed. Here a
+          # call that fails stops the step, in gh's own words: nothing but
+          # GitHub's answer says that there is none.
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" > said/all.json
+          jq -s --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]' said/all.json > said/under.json
+          count=$(jq length said/under.json)
+          if [ "$count" -gt 1 ]; then
+            jq -r '.[] | "Under \(.tag_name): the release \(.id), \(if .draft then "a draft" else "published" end), of \(.target_commitish), at \(.html_url)"' said/under.json
+            refuse "$count releases stand under $TAG, and a commit has one. Nothing is published. Delete each of them that is a draft, and start the run again."
           fi
-          if [ "$draft" = none ]; then
-            gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$TAG" --notes "A development build of the commit $SHA: the wheels that carry the program, their sums, and the attestation of their build. Nothing is released, and it is not ready for use. packaging/README.md says how to check a file and how to take one."
+          if [ "$count" = 0 ]; then
+            gh api --method POST "repos/$GH_REPO/releases" -f "tag_name=$TAG" -f "target_commitish=$SHA" -f "name=$TAG" -f "body=A development build of the commit $SHA: the wheels that carry the program, their sums, and the attestation of their build. Nothing is released, and it is not ready for use. packaging/README.md says how to check a file and how to take one." -F draft=true -F prerelease=true > said/made.json
+            id=$(jq -r .id said/made.json)
+          else
+            id=$(jq -r '.[0].id' said/under.json)
           fi
-          gh release upload "$TAG" --clobber files/*
-          gh release download "$TAG" --dir back
-          diff <(cd files && ls -1 | LC_ALL=C sort) <(cd back && ls -1 | LC_ALL=C sort)
+          case "$id" in
+            "" | *[!0-9]*) refuse "GitHub gave no number for the release of $TAG. Nothing is published." ;;
+          esac
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+          # The release that is held, made here or found: read by its number,
+          # and held to a draft, marked a pre-release, of this commit. Every
+          # call below speaks to it by that number, or to a file of it by the
+          # file's own.
+          held() {
+            gh api "repos/$GH_REPO/releases/$id" > said/release.json
+            if [ "$(jq -r '"\(.id) \(.tag_name)"' said/release.json)" != "$id $TAG" ]; then
+              refuse "The release $id does not answer as the release of $TAG. Nothing is published."
+            fi
+            if [ "$(jq -r .draft said/release.json)" != true ]; then
+              refuse "The pre-release $TAG is published already, and a published release cannot be changed. Take its files, or build a later commit of main."
+            fi
+            if [ "$(jq -r .prerelease said/release.json)" != true ]; then
+              refuse "The draft of $TAG, the release $id, is not marked a pre-release, and publishing it would make a release of it for good. Nothing is published. Delete that draft, and start the run again."
+            fi
+            of=$(jq -r .target_commitish said/release.json)
+            if [ "$of" != "$SHA" ]; then
+              refuse "The draft of $TAG, the release $id, is of $of, which is not this run's commit $SHA, and publishing it would make the tag there for good. Nothing is published. Delete that draft, and start the run again."
+            fi
+          }
+          held
+
+          # A draft that was found may hold files of a run that stopped half
+          # way. A file that this run does not make is none of those.
+          jq -r '.assets[].name' said/release.json | LC_ALL=C sort > said/attached.txt
+          (cd files && ls -1) | LC_ALL=C sort > said/made.txt
+          other=$(LC_ALL=C comm -23 said/attached.txt said/made.txt | paste -s -d ' ' -)
+          if [ -n "$other" ]; then
+            refuse "The draft of $TAG, the release $id, holds files that this run does not make ($other). Nothing is published. Delete that draft, and start the run again."
+          fi
+
+          # Each file is attached anew: one that an earlier run left there may
+          # be cut short.
+          jq -r '.assets[].id' said/release.json > said/left.txt
+          while read -r asset; do
+            gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset" < /dev/null
+          done < said/left.txt
+          upload=$(jq -r '.upload_url | sub("\\{.*$"; "")' said/release.json)
           for file in files/*; do
-            cmp "$file" "back/$(basename "$file")"
+            gh api --method POST "$upload?name=$(basename "$file")" -H "Content-Type: application/octet-stream" --input "$file" > /dev/null
           done
-          gh release edit "$TAG" --draft=false
+
+          # The last look before what cannot be taken back. The release is
+          # still that draft, and it holds these files and no other, each of
+          # the bytes that this run made.
+          held
+          jq -r '.assets[] | "\(.id) \(.name)"' said/release.json > said/attached.txt
+          if ! diff <(cd files && ls -1 | LC_ALL=C sort) <(cut -d' ' -f2- said/attached.txt | LC_ALL=C sort); then
+            refuse "The draft of $TAG, the release $id, does not hold this run's files and no other: the lines above say which. Nothing is published. Start the run again, and it attaches each file anew."
+          fi
+          while read -r asset name; do
+            gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$asset" < /dev/null > "back/$name"
+            if ! cmp "files/$name" "back/$name"; then
+              refuse "$name, read back from the draft of $TAG, is not of the bytes that this run made. Nothing is published. Start the run again, and it attaches each file anew."
+            fi
+          done < said/attached.txt
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=false > /dev/null
           {
             echo "## The pre-release $TAG"
             echo
@@ -357,3 +491,34 @@ jobs:
               echo "| https://github.com/$GH_REPO/releases/download/$TAG/$name | \`$sum\` |"
             done < files/SHA256SUMS
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Read back that the tag stands at this commit, and that the release under it is the one that was published, a pre-release and immutable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ github.sha }}
+          RELEASE: ${{ steps.release.outputs.id }}
+        run: |
+          mkdir read
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" > read/tag.json
+          at=$(jq -r .object.sha read/tag.json)
+          if [ "$at" != "$SHA" ]; then
+            echo "::error::The pre-release $TAG is published, and its tag stands at $at, which is not this run's commit $SHA. Take no file of it."
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > read/under.json
+          under=$(jq -r .id read/under.json)
+          if [ "$under" != "$RELEASE" ]; then
+            echo "::error::The release under the tag $TAG is the release $under, and this run published the release $RELEASE. Take no file of it."
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/releases/$RELEASE" > read/release.json
+          if [ "$(jq -r '"\(.draft) \(.prerelease)"' read/release.json)" != "false true" ]; then
+            echo "::error::The release $RELEASE of $TAG is not a published pre-release: GitHub says that it is $(jq -c '{draft, prerelease}' read/release.json). Take no file of it."
+            exit 1
+          fi
+          if [ "$(jq -r .immutable read/release.json)" != true ]; then
+            echo "::error::The pre-release $TAG is published, and GitHub does not hold it immutable: its files and its tag can still be changed. Immutable releases are a setting of the repository."
+            exit 1
+          fi
+          echo "The tag $TAG stands at $SHA, and the release $RELEASE under it is a pre-release, and immutable."

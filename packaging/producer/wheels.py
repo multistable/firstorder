@@ -12,28 +12,33 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from collections import Counter
 from collections.abc import Callable
 from email.message import Message
-from email.parser import BytesParser
+from email.parser import Parser
 from email.policy import compat32
 from pathlib import Path
 
 from producer.binaries import unmet
 from producer.files import write_bytes
+from producer.notices import Notices
 from producer.release import (
     EPOCH_SECONDS,
-    LICENCE_FILES,
+    NOTICES,
     PROGRAM,
     RELEASE,
     WHEEL_HOOK,
+    WHEEL_README,
     Platform,
     Release,
     licence_files,
     wheel_project,
 )
+from producer.zips import read_zip
 
-# What builds a platform's wheel from its program, into a folder, and returns its path.
-Build = Callable[[Release, Platform, bytes, Path], Path]
+# What builds a platform's wheel from its program and the notices, into a
+# folder, and returns its path.
+Build = Callable[[Release, Platform, bytes, Notices, Path], Path]
 
 
 def record_line(name: str, data: bytes) -> str:
@@ -42,18 +47,21 @@ def record_line(name: str, data: bytes) -> str:
     return f"{name},sha256={digest},{len(data)}"
 
 
-def hatchling_build(release: Release, platform: Platform, binary: bytes, out: Path) -> Path:
+def hatchling_build(
+    release: Release, platform: Platform, binary: bytes, notices: Notices, out: Path
+) -> Path:
     """One build of the platform's wheel by hatchling, through the hook
     `wheel/hatch_build.py`, from a folder that holds the project, the hook,
-    the readme, the licence files and the program, and nothing else, with
-    `SOURCE_DATE_EPOCH` fixed. hatchling is the one installed beside the
-    interpreter that runs this, from `wheel/build.txt`; nothing is fetched."""
+    the readme, the licence files with the notices, and the program, and
+    nothing else, with `SOURCE_DATE_EPOCH` fixed. hatchling is the one
+    installed beside the interpreter that runs this, from `wheel/build.txt`;
+    nothing is fetched."""
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder)
         write_bytes(project / "pyproject.toml", wheel_project(release, platform).encode())
         write_bytes(project / WHEEL_HOOK.name, WHEEL_HOOK.read_bytes())
         write_bytes(project / "README.md", release.readme.encode())
-        for name, data in licence_files():
+        for name, data in licence_files(notices.text):
             write_bytes(project / name, data)
         write_bytes(project / PROGRAM, binary, 0o755)
         out.mkdir(parents=True, exist_ok=True)
@@ -75,13 +83,20 @@ def hatchling_build(release: Release, platform: Platform, binary: bytes, out: Pa
 
 
 def wheel(
-    release: Release, platform: Platform, binary: bytes, out: Path, build: Build = hatchling_build
+    release: Release,
+    platform: Platform,
+    binary: bytes,
+    notices: Notices,
+    out: Path,
+    *,
+    build: Build = hatchling_build,
 ) -> Path:
     """The platform's wheel, written by hatchling: the program, kept byte for
     byte, under `.data/scripts/`, and hatchling's `METADATA`, `WHEEL`, licence
-    files and `RECORD`. Refused before the build when a tag is one PyPI
-    refuses, or when the binary is one that its target and its tags would
-    promise to a machine it does not run on (`unmet`); built twice, and
+    files with the notices, and `RECORD`. Refused before the build when a tag
+    is one PyPI refuses, when the binary's own header does not say a program
+    that its target and its tags promise (`unmet`), or when the notices do
+    not name a crate that the target's program links; built twice, and
     refused unless both builds are the same bytes and the wheel holds the one
     list (`wheel_problems`) with this binary. `build` is hatchling's build,
     `hatchling_build`, but in the producer's own cases, which hand it a
@@ -94,15 +109,21 @@ def wheel(
     unfit = unmet(platform, binary)
     if unfit:
         sys.exit(f"package.py: {unfit}, so no wheel is written.")
+    unnamed = notices.unnamed(platform["target"])
+    if unnamed:
+        sys.exit(
+            f"package.py: the notices do not name `{unnamed[0]}`, which the program of "
+            f"`{platform['target']}` links, so no wheel is written."
+        )
     with tempfile.TemporaryDirectory() as folder:
-        again = build(release, platform, binary, Path(folder))
-        path = build(release, platform, binary, out)
+        again = build(release, platform, binary, notices, Path(folder))
+        path = build(release, platform, binary, notices, out)
         if again.read_bytes() != path.read_bytes():
             sys.exit(
                 f"package.py: two builds of `{path.name}` differ, "
                 "and a wheel is the same bytes from the same binary."
             )
-    problems = wheel_problems(path, release, platform, binary)
+    problems = wheel_problems(path, release, platform, notices, binary)
     if problems:
         sys.exit(f"package.py: the wheel `{path.name}` is wrong: " + "; ".join(problems) + ".")
     return path
@@ -170,32 +191,52 @@ def pypi_accepts(tag: str) -> bool:
 def fields(data: bytes) -> Message:
     """The fields of a wheel's `METADATA` or `WHEEL` as an installer reads
     them, by the standard library's parser of a message's head: a field's
-    name in any case, each value it is given, and nothing below the first
-    empty line."""
-    return BytesParser(policy=compat32).parsebytes(data, headersonly=True)
+    name in any case, each value it is given, and below the first empty line
+    the rest, as one text."""
+    return Parser(policy=compat32).parsestr(data.decode("utf-8", "replace"), headersonly=True)
 
 
 def mode_problems(entries: list[zipfile.ZipInfo], allowed: dict[str, int]) -> list[str]:
     """What is wrong with the kind or the mode of an entry that the list
-    allows: each is a regular file, with the list's mode and no other bit. A
-    zip made on Unix keeps both in the upper half of an entry's attributes;
-    hatchling states the kind of the program alone, and a file whose kind is
-    not stated is unpacked as a regular one."""
-    problems = []
-    for entry in entries:
-        if entry.filename not in allowed:
-            continue
-        unix = entry.external_attr >> 16
-        if stat.S_IFMT(unix) not in (0, stat.S_IFREG):
-            problems.append(
-                f"`{entry.filename}` is not a regular file: its kind and mode are {oct(unix)}"
-            )
-        elif stat.S_IMODE(unix) != allowed[entry.filename]:
-            problems.append(
-                f"`{entry.filename}` has mode {oct(stat.S_IMODE(unix))}, "
-                f"and the list gives it {oct(allowed[entry.filename])}"
-            )
-    return problems
+    allows: each is of the list's kind and mode, with no other bit. A zip made
+    on Unix keeps both in the upper half of an entry's attributes. hatchling
+    states the kind of the program alone, a regular file's, and one installer
+    makes the program executable only where it is stated."""
+    return [
+        f"`{entry.filename}` is of the kind and mode {oct(entry.external_attr >> 16)}, "
+        f"and the list gives it {oct(allowed[entry.filename])}"
+        for entry in entries
+        if entry.filename in allowed and entry.external_attr >> 16 != allowed[entry.filename]
+    ]
+
+
+def metadata_problems(release: Release, metadata_file: bytes) -> list[str]:
+    """What is wrong with a wheel's `METADATA`, given its bytes: it says each
+    field of the project (`Release.fields`) once, and no other, so that it
+    names no dependency and asks for no Python that the project does not; and
+    its description is the page of the wheel. A field's name is read in any
+    case, as an installer reads it."""
+    said = fields(metadata_file)
+    left = Counter((name.lower(), value) for name, value in release.fields())
+    more = []
+    for name, value in said.items():
+        if left[(name.lower(), value)] > 0:
+            left[(name.lower(), value)] -= 1
+        else:
+            more.append(f"`{name}: {value}`")
+    less = [
+        f"`{name}: {value}`" for name, value in release.fields() if left[(name.lower(), value)] > 0
+    ]
+    wrong = []
+    if more:
+        wrong.append(f"it says {', '.join(more)}, which the project does not")
+    if less:
+        wrong.append(f"it does not say {', '.join(less)}")
+    if said.get_payload() != release.readme:
+        wrong.append(
+            f"its description is not `{WHEEL_README.name}` of `{WHEEL_README.parent.name}/`"
+        )
+    return [f"its `METADATA` is not the project's: {', and '.join(wrong)}"] if wrong else []
 
 
 def field_problems(
@@ -203,9 +244,9 @@ def field_problems(
 ) -> list[str]:
     """What is wrong with the fields of a wheel's `WHEEL` and `METADATA`,
     given each file's bytes: `WHEEL` says version 1.0, that the wheel is not
-    pure Python, and the platform's tags; `METADATA` names the project at its
-    version, and no dependency. A field that is to be said once is refused
-    when it is said twice, since an installer may read either."""
+    pure Python, and the platform's tags; `METADATA` is the project's
+    (`metadata_problems`). A field that is to be said once is refused when it
+    is said twice, since an installer may read either."""
     problems = []
     said = fields(wheel_file)
     tags = sorted(said.get_all("Tag", []))
@@ -215,42 +256,62 @@ def field_problems(
         )
     if tags != sorted(f"py3-none-{tag}" for tag in platform["wheel"]):
         problems.append(f"its `WHEEL` gives the tags {tags}, and its name the platform's")
-    named = fields(metadata_file)
-    if named.get_all("Requires-Dist"):
-        problems.append(
-            "its `METADATA` names a dependency, which an installer would fetch beside the program"
-        )
-    project, version = named.get_all("Name"), named.get_all("Version")
-    if project != [release.project] or version != [release.python_version]:
-        problems.append(
-            f"its `METADATA` does not name `{release.project}` at `{release.python_version}`, "
-            "each once"
-        )
+    return problems + metadata_problems(release, metadata_file)
+
+
+def licence_problems(
+    info: str, data: dict[str, bytes], platform: Platform, notices: Notices
+) -> list[str]:
+    """What is wrong with the licence files that a wheel holds under
+    `info`, given its entries' bytes: each is, byte for byte, the
+    repository's own, and the notices those that the wheel is checked
+    against, which name every crate that the platform's program links."""
+    problems = []
+    for name, wanted in licence_files(notices.text):
+        held = data.get(f"{info}/licenses/{name}")
+        if held is not None and held != wanted:
+            whose = (
+                "the notices that it is checked against" if name == NOTICES else "the repository's"
+            )
+            problems.append(f"its `{name}` is not {whose}, byte for byte")
+    held = data.get(f"{info}/licenses/{NOTICES}")
+    if held is not None:
+        problems += [
+            f"its notices do not name `{crate}`, which the program of `{platform['target']}` links"
+            for crate in notices.unnamed(platform["target"], held)
+        ]
     return problems
 
 
 def wheel_problems(
-    path: Path, release: Release, platform: Platform, binary: bytes | None = None
+    path: Path,
+    release: Release,
+    platform: Platform,
+    notices: Notices,
+    binary: bytes | None = None,
 ) -> list[str]:
     """What is wrong with the wheel at `path` for `platform`, against the one
-    list of what a wheel may hold: the program, executable,
-    under `.data/scripts/`, and in `.dist-info/` the two licence files,
-    `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each a regular
-    file with the list's mode and no other bit. `RECORD` names each entry
-    with its hash and size, `WHEEL` the platform's tags, which PyPI accepts,
-    and `METADATA` the project at its version and no dependency. The program
-    is one that the platform's target and tags promise to no machine it does
-    not run on (`unmet`). With `binary`, the program is those bytes."""
+    list of what a wheel may hold: the program, executable, under
+    `.data/scripts/`, and in `.dist-info/` the licence files, the notices,
+    `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each of the
+    list's kind and mode with no other bit, in a zip of the one layout
+    (`read_zip`), past which nothing is read. `RECORD` names each entry with
+    its hash and size, `WHEEL` the platform's tags, which PyPI accepts, and
+    `METADATA` the project's fields and no other. The licence files are the
+    repository's and the notices are `notices`, byte for byte, and name every
+    crate that the platform's program links. The program's own header says a
+    program that the platform's target and tags promise (`unmet`). With
+    `binary`, the program is those bytes."""
     stem = f"{release.project.replace('-', '_')}-{release.python_version}"
     info = f"{stem}.dist-info"
     script = f"{stem}.data/scripts/{PROGRAM}"
     allowed = {
-        script: 0o755,
+        script: stat.S_IFREG | 0o755,
         f"{info}/METADATA": 0o644,
         f"{info}/WHEEL": 0o644,
         f"{info}/RECORD": 0o644,
     }
-    allowed |= {f"{info}/licenses/{name}": 0o644 for name in LICENCE_FILES}
+    allowed |= {f"{info}/licenses/{name}": 0o644 for name, _ in licence_files(notices.text)}
     problems = [
         f"PyPI refuses the platform tag `{tag}`"
         for tag in platform["wheel"]
@@ -261,10 +322,10 @@ def wheel_problems(
             f"it is named `{path.name}`, "
             f"and `{RELEASE.name}` names it `{release.wheel_name(platform)}`"
         )
-    with zipfile.ZipFile(path) as zip_file:
-        entries = zip_file.infolist()
-        names = [entry.filename for entry in entries]
-        data = {name: zip_file.read(name) for name in set(names)}
+    entries, data, unread = read_zip(path.read_bytes())
+    if unread:
+        return problems + unread
+    names = [entry.filename for entry in entries]
     problems += [
         f"it holds `{name}` twice" for name in sorted({n for n in names if names.count(n) > 1})
     ]
@@ -273,7 +334,7 @@ def wheel_problems(
     ]
     problems += [f"it lacks `{name}`" for name in sorted(set(allowed) - set(names))]
     problems += mode_problems(entries, allowed)
-    record = data.get(f"{info}/RECORD", b"").decode().splitlines()
+    record = data.get(f"{info}/RECORD", b"").decode("utf-8", "replace").splitlines()
     wanted = sorted(
         [record_line(name, data[name]) for name in data if name != f"{info}/RECORD"]
         + [f"{info}/RECORD,,"]
@@ -283,6 +344,7 @@ def wheel_problems(
     problems += field_problems(
         release, platform, data.get(f"{info}/WHEEL", b""), data.get(f"{info}/METADATA", b"")
     )
+    problems += licence_problems(info, data, platform, notices)
     if script in data:
         unfit = unmet(platform, data[script])
         if unfit:
@@ -292,19 +354,19 @@ def wheel_problems(
     return problems
 
 
-def check_wheels(release: Release, files: list[Path]) -> None:
+def check_wheels(release: Release, notices: Notices, files: list[Path]) -> None:
     """Checks each wheel against its one list, by its name: a platform's
-    wheel against `wheel_problems`, for the platform its name gives; exits
-    non-zero on any problem."""
+    wheel against `wheel_problems`, for the platform its name gives and with
+    the notices `notices`; exits non-zero on any problem."""
     by_name = {release.wheel_name(platform): platform for platform in release.platforms}
     failed = False
     for file in files:
         platform = by_name.get(file.name)
         if platform:
             problems, held = (
-                wheel_problems(file, release, platform),
-                "holds a program of its platform, its metadata and its licence files, "
-                "and no other file, at tags PyPI accepts",
+                wheel_problems(file, release, platform, notices),
+                "holds a program of its platform, its metadata, its licence files and the "
+                "notices of what the program links, and no other file, at tags PyPI accepts",
             )
         else:
             problems, held = [f"no platform of `{RELEASE.name}` names it"], ""
