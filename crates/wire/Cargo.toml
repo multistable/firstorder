@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-wire"
+description = "The published language of firstorder: every shape that leaves the program, and its schema."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+# The tests read `crates/map.toml`.
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }

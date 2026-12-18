@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Whose each file is, and under which licence. A file that can carry a comment
+# carries its own SPDX licence line; one that cannot is licensed here. `NOTICE`
+# names the projects that some of the files come from. The last block that matches
+# a file is the one that counts.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The firstorder Authors"
+
+[[annotations]]
+path = ["**/*.md", "**/NOTICE", "**/package.json", "Cargo.lock", "schemas/*.json"]
+SPDX-FileCopyrightText = "The firstorder Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The files that follow another project's text, changed here. Each block names the
+# project and the commit that they were taken from.
+#
+# https://github.com/multistable/kinegraph at
+# 5b5990a0c464785b435cd2f6f0dbe5c1eb015454. The heads of
+# `packaging/names/build.sh` and `.github/workflows/release.yml` each name the older
+# commit of it that the file was taken from.
+[[annotations]]
+path = [
+    ".gitattributes",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    ".gitignore",
+    "REUSE.toml",
+    "crates/cli/cli/Cargo.toml",
+    "crates/hosts/firstorder/**",
+    "crates/wire/Cargo.toml",
+    "crates/wire/examples/schemas.rs",
+    "crates/wire/src/context.rs",
+    "crates/wire/src/description.rs",
+    "crates/wire/src/generated.rs",
+    "crates/wire/src/lib.rs",
+    "crates/wire/src/row.rs",
+    "crates/wire/tests/wire/files.rs",
+    "crates/wire/tests/wire/main.rs",
+    "crates/wire/tests/wire/map.rs",
+    "members.toml",
+    "packaging/names/build.sh",
+    "rust-toolchain.toml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commit of kinegraph, whose lints and thresholds are those of
+# https://github.com/multistable/ordy at 047b82496052496e0d487099de1e9461e0264762.
+[[annotations]]
+path = ["Cargo.toml", "clippy.toml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The kinegraph Authors",
+    "The ordy Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commit of kinegraph, which shares much of these texts with
+# https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb.
+[[annotations]]
+path = ["CONTRIBUTING.md", "GOVERNANCE.md", "SECURITY.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The kinegraph Authors",
+    "The munus Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
+# https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb.
+[[annotations]]
+path = ["crates/map.toml", "deny.toml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The munus Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The code of conduct is the Contributor Covenant's text, with the way to report and
+# the moderators filled in, under its own licence and not the repository's.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = "The Contributor Covenant's authors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
