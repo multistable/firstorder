@@ -42,4 +42,4 @@ Held by STRUCT-001, for a file, and by STRUCT-006, for a folder. How a file is p
 
 ## Where the tests sit
 
-The tests that use a crate from outside stand in one folder, `tests/<crate>/`, whose `main.rs` names the other files: [`crates/wire/tests/wire/main.rs`](../../../../crates/wire/tests/wire/main.rs).
+The tests that use a crate from outside stand in one folder, `tests/<crate>/`, whose `main.rs` names the other files: [`crates/wire/tests/wire/main.rs`](../../../../crates/wire/tests/wire/main.rs). [`writing-tests`](../../writing-tests/SKILL.md) says which kinds of test there are, and where each stands.
