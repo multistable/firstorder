@@ -4,8 +4,8 @@ The tool began as a copy of two others, and is changed here. `REUSE.toml` names 
 
 | From | At | What |
 |---|---|---|
-| [kinegraph](https://github.com/multistable/kinegraph)'s `tools/xtask` | `8b7b565e77aff84f8a2979ea6ede027cc06967e8` | The program: the words it takes, the members and their checks, how a tool is run and stopped, how its report is read, the sum of a run, the planted faults and the tests that plant them |
-| [munus](https://github.com/multistable/munus)'s `tools/xtask` | `e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb` | The rules' ids and words, what an entry of `rules.toml` holds, and the form of `explain`'s answer |
+| [kinegraph](https://github.com/multistable/kinegraph)'s `tools/xtask` | `8b7b565e77aff84f8a2979ea6ede027cc06967e8` | The program: the words it takes, the members and their checks, how a tool is run and stopped, how the pinned tools are kept, how its report is read, the sum of a run, the planted faults and the tests that plant them |
+| [munus](https://github.com/multistable/munus)'s `tools/xtask` | `e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb` | The rules' ids and words, what an entry of `rules.toml` holds, the form of `explain`'s answer, how cargo-deny's report is read, and the token that proves the scan for secrets |
 | munus's `tools/xtask`, by way of kinegraph's | `5ab447bd31afb14566779abdb615758c324d802e` | The form of a finding, what a compiler's message becomes, and how a tool that failed is told from one that judged |
 
 What differs, and why:

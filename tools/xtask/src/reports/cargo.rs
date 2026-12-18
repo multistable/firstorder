@@ -18,10 +18,9 @@ const NO_FIX: [&str; 3] = [
 pub(super) fn read(stdout: &str, stderr: &str) -> Vec<Told> {
     let messages = stdout.lines().filter_map(message);
     let lints = stderr.split("error: ").filter_map(lint);
-    messages
-        .chain(lints)
-        .chain(stdout.split("\n---- ").filter_map(test))
-        .collect()
+    let tests = stdout.split("\n---- ").filter_map(block);
+    let tests = tests.chain(stdout.lines().filter_map(event));
+    messages.chain(lints).chain(tests).collect()
 }
 
 /// Reads a compiler's error, one line of JSON. A warning is no fault: where it should be, the command denies it.
@@ -93,9 +92,35 @@ fn lint(block: &str) -> Option<Told> {
     ))
 }
 
-/// Reads a test that failed: a block that opens with its name. An example in the documentation is named by its place.
-fn test(block: &str) -> Option<Told> {
+/// Reads a test that failed as cargo says it: a block that opens with its name.
+fn block(block: &str) -> Option<Told> {
     let (name, said) = block.split_once(" stdout ----\n")?;
+    Some(test(name, said))
+}
+
+/// Reads a test that failed as nextest says it, one line of JSON: one that it ended at its limit has no words of its own.
+fn event(line: &str) -> Option<Told> {
+    let said: Value = serde_json::from_str(line).ok()?;
+    let text = |key: &str| said.get(key).and_then(Value::as_str);
+    if text("type") != Some("test") || text("event") != Some("failed") {
+        return None;
+    }
+    let name = text("name")?.replace('$', " ");
+    if text("reason") == Some("time limit exceeded") {
+        let what = format!("the test `{name}` ran for its limit, and was ended");
+        let fix = "wait on no real time: pass the clock in as a parameter, and do once the work that the test repeats";
+        return Some(Told::new(
+            Some("TEST-027".to_owned()),
+            None,
+            &what,
+            Some(fix),
+        ));
+    }
+    Some(test(&name, text("stdout").unwrap_or_default()))
+}
+
+/// Returns the fault of the test `name` that `said` this as it failed. An example in the documentation is named by its place.
+fn test(name: &str, said: &str) -> Told {
     let example = name.trim_end_matches(')').split_once(" (line ");
     let example = example.and_then(|(of, line)| Some((of.split(" -").next()?, line.parse().ok()?)));
     let panicked = said.split_once(" panicked at ");
@@ -104,5 +129,5 @@ fn test(block: &str) -> Option<Told> {
     let why = panicked.and_then(|(_, after)| after.split_once('\n'));
     let why = why.map_or(said, |(_, why)| why).trim_start().lines();
     let why = why.take_while(|line| !line.is_empty() && !line.starts_with("note: run"));
-    Some(Told::test(name, at, why))
+    Told::test(name, at, why)
 }

@@ -14,9 +14,9 @@ firstorder is not ready for use, and its contracts are still being written. An i
 
 ```sh
 cargo build --release --locked   # the program is target/release/firstorder
+cargo xtask doctor --install     # once: puts the pinned tools in target/tools, and nowhere else
 cargo xtask verify               # every check that members.toml lists; --fast leaves out the tests
 cargo xtask explain <rule>       # why a rule holds, and what to do
-cargo deny --locked check        # needs cargo-deny
 ```
 
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge.

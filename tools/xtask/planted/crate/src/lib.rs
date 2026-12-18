@@ -5,6 +5,7 @@
 /// Answers, as [`hidden`] does.
 pub fn answer() {
     hidden();
+    sqlx::ask();
 }
 
 /// Answers too.

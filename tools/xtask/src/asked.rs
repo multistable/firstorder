@@ -13,6 +13,13 @@ cargo xtask verify [--fast] [--member <name>] [--format text|json|github]
     --member   runs one member's checks
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
     exit 0: no fault; 1: at least one; 2: none, and a tool failed or the words ask for nothing
+cargo xtask doctor [--install]
+    says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins
+    --install  puts them there first, and changes nothing outside this checkout
+    exit 0: each is in place; 1: one is not; 2: an install failed
+cargo xtask secrets
+    prints each secret in the files that git lists, without its text
+    exit 0: none; 1: at least one; 2: the scan could not be trusted
 cargo xtask explain [<rule>]
     prints what a rule holds, why, and what to do, for a rule as a finding names it; with no rule, lists those of `tools/xtask/rules.toml`
     exit 0: it is printed; 2: nothing names the rule";
@@ -23,8 +30,21 @@ pub(crate) enum Asked {
     List,
     /// The checks, run.
     Verify(Verify),
+    /// What the checkout needs beside its files.
+    Doctor(Doctor),
+    /// The files, scanned for secrets.
+    Secrets,
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
+}
+
+/// What to do about what a checkout needs beside its files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Doctor {
+    /// Say what is not in place.
+    Judge,
+    /// Put it in place, and then say what is not.
+    Install,
 }
 
 /// Which checks to run, and how to print what they find.
@@ -43,6 +63,12 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
     match words.next() {
         None | Some("--help") => return Ok(Asked::List),
         Some("verify") => {}
+        Some("doctor") => return doctor(words).map(Asked::Doctor),
+        Some("secrets") => {
+            return words.next().map_or(Ok(Asked::Secrets), |word| {
+                Err(format!("`secrets` takes no `{word}`"))
+            });
+        }
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -77,4 +103,15 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
     }
     Ok(Asked::Verify(asked))
+}
+
+/// Returns what the words after `doctor` ask for.
+fn doctor<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Doctor, String> {
+    match (words.next(), words.next()) {
+        (None, _) => Ok(Doctor::Judge),
+        (Some("--install"), None) => Ok(Doctor::Install),
+        (Some("--install"), Some(other)) | (Some(other), _) => {
+            Err(format!("`doctor` takes no `{other}`"))
+        }
+    }
 }

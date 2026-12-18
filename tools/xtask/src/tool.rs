@@ -104,6 +104,8 @@ pub(crate) fn run(
         .current_dir(root)
         .env("PATH", path)
         .envs([("NO_COLOR", "1"), ("CARGO_TERM_COLOR", "never")])
+        // Nextest prints JSON only where it is asked for by this name too.
+        .env("NEXTEST_EXPERIMENTAL_LIBTEST_JSON", "1")
         .env("COLUMNS", "1000")
         .env_remove("FORCE_COLOR")
         .stdin(Stdio::null());

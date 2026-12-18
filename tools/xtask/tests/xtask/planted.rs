@@ -3,7 +3,7 @@
 //!
 //! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crate/` is a whole crate, for the rules that a program cannot break. No check of a member reads either, so no fault in them is one of the repository's.
 //!
-//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In the crate, such a comment opens with `The fault of <rule>: `. A line that ends with `// <n> times` is put there so often, without these words.
+//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In the crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -88,7 +88,11 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         for (above, line) in text.lines().enumerate() {
             if let Some((_, fault)) = line.split_once(" The fault of ") {
                 let (rule, _) = fault.split_once(": ").unwrap();
-                planted.insert(format!("{put}:{}: {rule}", above + 2));
+                let here = format!("{put}:{}", above + 2);
+                let (rule, at) = rule
+                    .split_once(", shown at ")
+                    .unwrap_or((rule, here.as_str()));
+                planted.insert(format!("{at}: {rule}"));
             }
         }
     }

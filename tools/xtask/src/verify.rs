@@ -12,6 +12,7 @@ use crate::UNJUDGED;
 use crate::asked::Verify;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members::{self, Check, Kind, Member};
+use crate::pins;
 use crate::reports::Told;
 use crate::tool::{self, Ran};
 
@@ -47,7 +48,10 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = match pins::path(&root) {
+        Ok(path) => path,
+        Err(failure) => return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED),
+    };
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
     if let Err(failure) = tool::end_with_this() {

@@ -37,9 +37,9 @@ jobs:
         run: |
           cargo build --release --locked
           target/release/firstorder describe
+      - name: The pinned tools that the checks run
+        run: cargo xtask doctor --install
       - name: Every check that members.toml lists
         run: cargo xtask verify --format github
-      - name: Licences, advisories, sources and drivers of the dependencies
-        run: |
-          cargo install cargo-deny --version 0.22.3 --locked
-          cargo deny --locked check
+      - name: Advisories about the dependencies
+        run: target/tools/bin/cargo-deny --locked check advisories

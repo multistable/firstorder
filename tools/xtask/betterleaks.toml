@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# What `cargo xtask secrets` scans with: the scanner's own rules, with no path skipped.
+# Its own prefilter skips images, fonts and lock files, and `false` here skips none.
+title = "firstorder"
+prefilter = '''false'''
+
+[extend]
+useDefault = true
