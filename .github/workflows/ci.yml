@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Builds the program and tests it, for every pull request and for every push to
+# `main`. It reads the repository and no secret, and publishes nothing.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# A newer push to a pull request ends the run of the older one. No run of `main`
+# is ended.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  rust:
+    name: rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+      - name: Build the program, and run it
+        run: |
+          cargo build --release --locked
+          target/release/firstorder describe
+      - name: Layout
+        run: cargo fmt --all -- --check
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- --deny warnings
+      - name: Tests
+        run: cargo test --locked --workspace
+      - name: Documentation
+        run: cargo doc --locked --workspace --no-deps
