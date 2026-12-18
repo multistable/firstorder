@@ -1,5 +1,5 @@
 The public prose: the specification's pages and the records of decisions.
-A member that holds Markdown alone. No code depends on it; the code and the hubs, each folder's `AGENTS.md`, take their words from it.
+A member that holds Markdown alone. No code depends on it; the code and the hubs, each folder's `AGENTS.md`, take a context's words from it.
 
 ## Rules
 

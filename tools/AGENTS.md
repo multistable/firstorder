@@ -1,10 +1,10 @@
 The repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
-No part of the program: `xtask` is a crate of the workspace that stands outside the rows.
+No part of the program: `xtask` is a crate of the workspace that stands outside the rows. It belongs to the member `crates`, whose checks judge it too.
 
 ## Rules
 
-- **What a change owes is listed as data:** a check is an entry of [`members.toml`](../members.toml), a rule an entry of [`xtask/rules.toml`](xtask/rules.toml), a tool that the checks run a row of [`xtask/tools.toml`](xtask/tools.toml), and a held file an entry of [`xtask/door.toml`](xtask/door.toml), so that each is added in one place, and a person can read the list. Held by review.
-- **A rule enters with a planted fault that it must refuse,** so that a rule which is loosened or dropped fails a test: [`planted-faults.md`](../.agents/skills/writing-tests/references/planted-faults.md). Held by the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `each_planted_fault_is_refused_by_its_own_rule_alone`.
+- **What a change owes is listed as data:** a check is an entry of [`members.toml`](../members.toml), a rule of ours an entry of [`xtask/rules.toml`](xtask/rules.toml), a tool that the checks run an entry of [`xtask/tools.toml`](xtask/tools.toml) for each machine, and a held path an entry of [`xtask/door.toml`](xtask/door.toml), so that each is added in one place, and a person can read the list. Held by review.
+- **A rule of ours enters with a planted fault that it must refuse,** so that a rule which is loosened or dropped fails a test: [`planted-faults.md`](../.agents/skills/writing-tests/references/planted-faults.md). Held by the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `each_planted_fault_is_refused_by_its_own_rule_alone`.
 - **A tool that the checks run is held to one version and to the hash of its bytes, and the copy in use is that one,** which `cargo xtask doctor --install` puts in the checkout's own build folder, so that a laptop and CI run the same tools. Held by PIN-001.
 - **A tool that could not judge is no finding:** it is told apart, and a run with no finding exits 2 for it, so that a tool that broke never reads as code that is clean. Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`.
 - **Nothing of `crates/` imports a tool,** so that the program carries nothing of what judges it. Held by MAP-001.
@@ -22,10 +22,11 @@ Owns:
 
 - **fault**: one thing wrong with the tree: where it is, the rule that it breaks, and what is wrong.
 - **finding**: one fault as it is reported, with what to do about it. The tool prints each as one line; a review writes one as [`REVIEW.md`](../REVIEW.md) says.
-- **rule**: what a finding says is broken, by the name that the finding carries: an id of ours, as `MAP-001`, which `xtask/rules.toml` states with its reason and its fix; another tool's name for what it found, as clippy's lint `unwrap_used`; or a check's own name.
+- **rule**: what must hold of the tree, with its reason and what holds it. A finding names the one that is broken: a rule of ours by its id, as `MAP-001`, which `xtask/rules.toml` states; another tool's by that tool's name for it, as clippy's lint `unwrap_used`; or a check's own name.
 - **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
+- **held path**: a file or a folder that `xtask/door.toml` lists, as one of those that judge a change.
 
-Reads: check, as [`members.toml`](../members.toml) writes it: a command that a change to a member owes. A check on a card is board's, and another thing.
+Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
 
 Never says: lane; ledger.
 

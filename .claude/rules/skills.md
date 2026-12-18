@@ -10,6 +10,6 @@ A skill is read only when it is asked for, and a rule that is recalled from memo
   - [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md), before you add or change a command, its answer or a refusal;
   - [`writing-the-specification`](../../.agents/skills/writing-the-specification/SKILL.md), before you name a type, a field or a command, or change a page of `docs/spec/`.
 - **A change that adds or moves code loads the first three:** where the code goes, how it is written, and how it is tested.
-- **A skill names the pattern that it rests on,** one of the three of [`.agents/patterns/`](../../.agents/patterns/decide-apart-from-apply.md).
+- **Where a skill rests on a pattern, its index links it.** The three patterns are in [`.agents/patterns/`](../../.agents/patterns/decide-apart-from-apply.md).
 
-This card points, and copies nothing: each skill's description says when it applies.
+This rule card points: each skill's own description says when it applies, and holds where the two differ.

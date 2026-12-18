@@ -3,7 +3,7 @@ The row `cli`, which holds one crate today: `cli/`, the package `firstorder-cli`
 
 ## Rules
 
-- **The skill [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md) is the long form of every rule here:** load it before you add or change a command, its answer or a refusal.
+- **Load the skill [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md) before you add or change a command, its answer or a refusal,** so that a command is written from its rules as written: the skill is the long form of every rule here. Held by review.
 - **Every command is an entry of the one list, `COMMANDS`,** so that what the program runs, what it offers to run next and what the census reads are the same list. Held by the census, for a next action; by review, for the rest.
 - **A command returns its answer, and never prints or ends the process,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `exit`.
 - **What a command answers is a type of [`wire/`](../wire/AGENTS.md), and this row adds no shape and no code of a refusal,** so that every caller reads one language. Held by review.
@@ -21,17 +21,16 @@ Owns:
 
 - **command**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect.
 - **`describe`**: the command that says what the program is, and the parts that it is made of. It is the one command today.
-- **census**: the test that reads the list of commands, and holds each one to what every command owes its callers, whatever it does.
-- **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys.
+- **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
+- **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 
 Reads from below: from `wire`, envelope, refusal, code, next action and description. Each keeps its owner's sense.
 
-Never says: lane; ledger; effect alone, since board owns **effect (of a tag)** and flow **effect (an act owed outside)**.
+Never says: lane; ledger.
 
 ## Commands
 
 ```sh
-cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
 cargo test --package firstorder-cli  # the crate's tests, the census among them
 ```
 
