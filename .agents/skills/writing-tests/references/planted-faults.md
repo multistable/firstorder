@@ -42,7 +42,7 @@ Held by review.
 
 ## A named test is opened
 
-**A statement that names the test which holds it is checked by opening the test,** so that no page, no folder's `AGENTS.md` and no skill promises what nothing checks.
+**A statement that names the test which holds it is confirmed by opening the test,** so that no page, no folder's `AGENTS.md` and no skill promises what nothing checks.
 
 When you write "held by" and a test's name, open the test and ask one question: if the statement were made false in the code, would this test fail? A test that only calls the same function is not enough. If the answer is no, write the test, or say that review holds the statement.
 
@@ -54,7 +54,7 @@ Held by review.
 
 **Each judgement that a change adds is broken on purpose, and a test that can be named fails,** so that the change's own tests are known to hold it.
 
-A judgement is a branch that refuses, a bound, a case of a `match`, a member of a list, a step of an order. For each one that the change adds:
+A judgement is a branch that refuses, a bound, a case of a `match`, a member of a list, a place in an order. For each one that the change adds:
 
 1. Break it with a change of one line: turn the condition over, move the bound by one, drop the member.
 2. Run the tests of the crate. A test fails, and its name says what broke.

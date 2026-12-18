@@ -22,7 +22,7 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 - **What varies goes in `details`.** A value that the caller gave, a number that was met, a name that was expected: each is a key, so that no caller reads it out of a sentence.
 - **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
 
-Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs).
+Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
 Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; and by the test `a_refusal_holds_its_error_and_its_fix`. The three rules of the list are held by review.
 
@@ -40,8 +40,8 @@ Held by the types of `crates/wire`; by OUT-003, for a code that a change takes a
 
 **The program exits 0 where the command did what was asked, and otherwise with the status that the refusal's code gives. No command chooses a number,** so that a caller branches on the status without parsing, and the status and the line never say two things.
 
-- The status says the class of the failure, and the code says which failure: several codes may give one status.
-- `ok` and the status agree: `ok` is true where the status is 0, and nowhere else.
+- The exit status says the class of the failure, and the code says which failure: several codes may give one exit status.
+- `ok` and the exit status agree: `ok` is true where the program exits 0, and nowhere else.
 
 Exemplar: `Envelope::exit`, in [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs), asks the code. `run` returns that status, and the program's `main` exits with it.
 
@@ -49,7 +49,7 @@ Held by the types of `crates/wire`, and by the census, for an `ok` and a status 
 
 ## A wrong command line is refused before anything runs
 
-**A line that names no command, or gives a command what it does not take, is refused with the code `usage` and the status 2, before any command runs,** so that a wrong line changes nothing, and its caller is told what to run in its place.
+**A line that names no command, or gives a command what it does not take, is refused with the code `usage` and the exit status 2, before any command runs,** so that a wrong line changes nothing, and its caller is told what to run in its place.
 
 - The program run with no word at all is answered the same way: with what to run.
 - Its next action is a command that runs as written, and exits 0.

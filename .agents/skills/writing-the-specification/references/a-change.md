@@ -11,7 +11,7 @@ How a word, a law or a stated behaviour changes: the page first. Open this when 
 3. **The code,** until the tests pass.
 4. **What holds it.** Name the test beside the statement, after you have opened the test: under the law itself on a context's page, and in the last section of the page of an area.
 
-A law that lands with no test promises what nothing checks. Where a statement is held by review alone, the page says so, in the words "held by review".
+A law that lands with no test promises what nothing holds. Where a statement is held by review alone, the page says so, in the words "held by review".
 
 Held by review.
 
@@ -22,7 +22,7 @@ Held by review.
 | The change | What it is |
 |---|---|
 | the program does otherwise than a statement says | a broken promise: mend the code, or change the statement, its tests and what holds it in the same change |
-| a law is added or changed, and no test holds it | a promise that nothing checks: write its test, or take the law out |
+| a law is added or changed, and no test holds it | a promise that nothing holds: write its test, or take the law out |
 | the code and a value that its test takes from a page change together, and the page does not | a test that was moved to follow the code: the page changes first, or the code is wrong |
 
 When you find that the code and a page disagree, and the difference is not your change, mend neither in passing. Report it: which statement, which input, and what the program gives. The page is what a reader was promised, so the code is mended to it unless the page is wrong, and a wrong page changes with its tests, in a change that says so.

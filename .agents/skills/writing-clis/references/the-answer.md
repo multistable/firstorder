@@ -37,7 +37,7 @@ Held by the check `gen`, for a schema that is not what its type writes; by OUT-0
 - What a person is told while a command works is no part of the answer. It goes to standard error, and a command says nothing there unless its caller asks.
 - A caller that closes the output early has read all that it wants: that is no failure.
 
-Exemplar: `run`, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
+Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
 
 Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, and `a_closed_output_ends_the_program_quietly`.
 

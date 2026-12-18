@@ -19,7 +19,7 @@ The specification is the pages of [`docs/spec/`](../../../docs/spec/contexts.md)
 6. **Name what holds it,** after you have opened the test.
 7. **Run `cargo xtask verify`.**
 
-The steps are one pull request. A change to the contexts, their order or the table of the words that change meaning is a pull request of its own.
+All seven are one pull request. A change to the contexts, their order or the table of the words that change meaning is a pull request of its own.
 
 ## Which reference to open
 

@@ -19,7 +19,7 @@ Open this before you write any test: it says which kind the behaviour needs, and
 
 Exemplar: [`crates/wire/tests/wire/main.rs`](../../../../crates/wire/tests/wire/main.rs) names `envelopes`, `files` and `map`.
 
-A folder holds at most 15 files of code, so a folder of tests past that groups its files in folders, each named for one area.
+A folder of code has a size that it does not pass, so a folder of tests at that size groups its files in folders, each named for one area. [`coding-style`](../../coding-style/SKILL.md) gives the number.
 
 Held by STRUCT-006, for the size; review, for the one folder.
 

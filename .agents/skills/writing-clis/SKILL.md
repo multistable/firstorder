@@ -55,7 +55,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | A caller branches on the code, never on the message, and what varies goes in `details` | review |
 | The codes are one set, in `crates/wire`, and a command adds none of its own | the types of `crates/wire`; OUT-003, for a code that is taken away |
 | The exit status follows from the refusal's code alone, and agrees with `ok` | the types of `crates/wire`; the census |
-| A wrong command line is refused with `usage` and the status 2, before any command runs | the tests `another_line_is_refused_with_what_to_run` and `each_command_answers_as_every_command_must` |
+| A wrong command line is refused with `usage` and the exit status 2, before any command runs | the tests `another_line_is_refused_with_what_to_run` and `each_command_answers_as_every_command_must` |
 
 [`a-command.md`](references/a-command.md):
 
