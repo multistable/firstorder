@@ -212,3 +212,69 @@ fn a_skill_is_read_as_the_parser_reads_it() {
         [format!("[GUIDE-004] {path}:1")]
     );
 }
+
+/// A hub owes its map where a place below it states its own line, and the marks of a map are held whole.
+///
+/// Scenario: in turn, the root's hub has no `## Map` and lists `docs/` by hand under `## Rules`, with wrong words; it holds its two marks and a third in a list; its beginning mark stands under `## Rules` and its end under `## Map`; the hub of `docs`, under which no place states a line, holds no map, and then a mark in a list.
+///
+/// Expected behavior:
+/// - the first three are a finding of `GUIDE-003` at the root's hub, and `gen` exits 2 over the first and the third and leaves the file as it was;
+/// - the hub of `docs` with no map passes, and with the mark in a list is a finding of `GUIDE-003` at its first line.
+#[test]
+fn a_map_is_owed_and_its_marks_are_held_whole() {
+    let begin = "<!-- begin generated map -->";
+    let end = "<!-- end generated map -->";
+    let language = "\n## Language\n\nOwns: no word.\n";
+    let unmapped = format!(
+        "The repository.\n\n## Rules\n\n- [`docs/`](docs/AGENTS.md): WRONG words.\n{language}"
+    );
+    let third = format!("The repository.\n\n## Map\n\n{MARKS}\n- {end}\n{language}");
+    let split = format!("The repository.\n\n## Rules\n\n{begin}\n\n## Map\n\n{end}\n{language}");
+    for (name, root, place) in [
+        ("held-unmapped", &unmapped, "AGENTS.md:1"),
+        ("held-third", &third, "AGENTS.md:3"),
+        ("held-split", &split, "AGENTS.md:7"),
+    ] {
+        let found = planted(name, &[("AGENTS.md", root)]);
+        assert!(
+            found.contains(&format!("[GUIDE-003] {place}")),
+            "{name}: {found:?}"
+        );
+    }
+    for (name, root) in [("held-unmapped-gen", &unmapped), ("held-split-gen", &split)] {
+        let tree = guides(name, &[("AGENTS.md", root)]);
+        assert_eq!(tree.xtask("gen").exit, Some(2), "{name}");
+        assert_eq!(&tree.read("AGENTS.md"), root, "{name}");
+    }
+    let said = guides("held-unowed", &[]).xtask("guides");
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
+    );
+    let nested = format!("{DOCS}\n- {begin}\n");
+    assert_eq!(
+        planted("held-nested", &[("docs/AGENTS.md", &nested)]),
+        ["[GUIDE-003] docs/AGENTS.md:1"]
+    );
+}
+
+/// The writer keeps a blank first line below the member's line, and two neighbouring sections out of order are refused.
+///
+/// Scenario: `gen` runs over a hub of `docs` that opens with a blank line; then that hub holds `## Pointers` before `## Commands`.
+///
+/// Expected behavior:
+/// - `gen` writes the member's line above the blank line, and keeps the rest;
+/// - the swap is a finding of `GUIDE-003` at the second heading.
+#[test]
+fn a_blank_first_line_is_kept_and_neighbours_keep_their_order() {
+    let tree = guides("held-blank", &[("docs/AGENTS.md", "\nThe prose.\n")]);
+    tree.xtask("gen");
+    assert_eq!(tree.read("docs/AGENTS.md"), "The prose.\n\nThe prose.\n");
+    let swapped = "The prose.\n\n## Pointers\n\n## Commands\n";
+    assert_eq!(
+        planted("held-neighbours", &[("docs/AGENTS.md", swapped)]),
+        ["[GUIDE-003] docs/AGENTS.md:5"]
+    );
+}

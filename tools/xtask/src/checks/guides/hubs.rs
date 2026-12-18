@@ -138,10 +138,23 @@ fn rendered(tree: &Tree, lines: &Lines, folder: &str, text: &str) -> Result<Stri
             Opening::Block => format!("{own}\n\n{text}"),
         };
     }
+    let children = children(tree, lines, folder)?;
     let Some((begin, end)) = marks(&path, &text)? else {
-        return Ok(text);
+        if children.is_empty() {
+            return Ok(text);
+        }
+        // A place below that states its own line is one that the map owes, so no hub may leave its map out.
+        return Err(Misplaced {
+            path,
+            line: 1,
+            what: format!(
+                "The hub has no `## Map`, and {} places below it state their own line, which its map owes.",
+                children.len()
+            ),
+            fix: "Add `## Map` with the two marks, each on a line of its own between blank lines, and run `cargo xtask gen`.",
+        });
     };
-    let map = children(tree, lines, folder)?
+    let map = children
         .iter()
         .map(|(child, line)| {
             let name = child.strip_prefix(&format!("{folder}/")).unwrap_or(child);

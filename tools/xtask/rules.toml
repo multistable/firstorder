@@ -44,7 +44,7 @@ because = "so that an agent sent somewhere finds it"
 fix = "Link the file where it is now, name a rule that `cargo xtask explain` answers for, and link a hub from the hub of the folder above it."
 held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
 case = "tools/xtask/tests/xtask/guides/mod.rs::a_dead_link_is_refused"
-unseen = "Whether what a link says of its target is true, an anchor after `#`, and a page outside the repository, which are review's; and a rule id in a Markdown file at the root that is no hub."
+unseen = "Whether what a link says of its target is true, an anchor after `#`, and a page outside the repository, which are review's; and a rule id in a Markdown file at the root that is no hub. A rule id is held only where its family is one that `rules.toml` has, so an id with a misspelt family, such as `GUIDS-001`, is not seen."
 
 [GUIDE-002]
 rule = "A hub stays within the lines and tokens of its class in `tools/xtask/guides.toml`, a hub that the change grew a margin under them, and the hubs from the root down to each within the chain's tokens."
@@ -55,7 +55,7 @@ case = "tools/xtask/tests/xtask/guides/mod.rs::an_oversized_hub_is_refused"
 unseen = "A token is counted as four characters, which a model's own count is not. Where git cannot say the base, no hub is taken to have grown."
 
 [GUIDE-003]
-rule = "Each folder that `tools/xtask/guides.toml` names has a hub, and each hub is in its form: no title, the sections of the settings in their order, each once, `## Language` in each hub that the settings owe, no raw HTML, and its first line, a paragraph of its own, and its map, between its two marks, each once, in order, under `## Map`, as `cargo xtask gen` writes them. It alone names a stale hub; `gen --check` does not."
+rule = "Each folder that `tools/xtask/guides.toml` names has a hub, and each hub is in its form: no title, the sections of the settings in their order, each once, `## Language` in each hub that the settings owe, no raw HTML, and its first line, a paragraph of its own, and its map, between its two marks, each once, in order, under `## Map`, as `cargo xtask gen` writes them; a hub owes the map where a place below it states its own line. It alone names a stale hub; `gen --check` does not."
 because = "so that every hub is read the same way, and what it says of the tree is the tree"
 fix = "Put what the hub holds under the sections of a hub, and run `cargo xtask gen`: change what a generated line is taken from, never the line."
 held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
