@@ -169,3 +169,17 @@ path = "CODE_OF_CONDUCT.md"
 precedence = "override"
 SPDX-FileCopyrightText = "The Contributor Covenant's authors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The workflow of CI and the tool's answers to it follow
+# https://github.com/multistable/munus at 21c629d7dfd0cb433554f2958fdadfdf7690979c (the plan,
+# `ci-ok` and its verdict), and https://github.com/multistable/ordy at
+# decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner of the base, asked beside the change's).
+[[annotations]]
+path = [".github/workflows/ci.yml", "tools/xtask/src/ci.rs", "tools/xtask/src/ci/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The munus Authors",
+    "The ordy Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"

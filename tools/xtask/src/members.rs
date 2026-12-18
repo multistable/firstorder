@@ -38,7 +38,7 @@ pub(crate) struct Member {
     publishes: Vec<String>,
     /// The members that it reads.
     #[serde(default)]
-    reads: Vec<String>,
+    pub(crate) reads: Vec<String>,
     /// Each check by its name, in the order in which they run. A member may owe none yet.
     #[serde(default, deserialize_with = "ordered")]
     pub(crate) check: Vec<(String, Check)>,

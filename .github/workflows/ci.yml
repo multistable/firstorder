@@ -1,32 +1,145 @@
 # SPDX-License-Identifier: Apache-2.0
-# Builds the program and tests it, for every pull request and for every push to
-# `main`. It reads the repository and no secret, and publishes nothing.
+# The one workflow: `plan` says what the run owes, `verify` runs the checks of
+# the members it owes, `advisories` reads the advisories about the
+# dependencies, and `ci-ok`, the one check that the repository requires,
+# answers for the run.
+#
+# Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
+# request the planner of the base is asked about the same change, from the
+# base's own tree, and the run owes what either names: a change can widen its
+# plan and never narrow it, and a base that gives no plan owes everything.
+# `ci-ok` reads the run's own list of jobs from GitHub's API and is green only
+# where every job that the run owes succeeded. There is no path filter: a run
+# always reports `ci-ok`. No job holds a secret, and none runs on
+# `pull_request_target`. It reads the repository, and publishes nothing.
+
 name: ci
 
 on:
+  # `edited` too: a pull request whose base changes is judged again.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  # Each night, everything: the whole suite, and the advisories, which change
+  # with no change here.
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+# A newer run of a pull request ends the one it follows. A run of `main`, of the
+# schedule or by hand is never ended: each is a group of its own.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
-# A newer push to a pull request ends the run of the older one. No run of `main`
-# is ended.
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+# Every script stops at a failing command, an unset variable or a broken pipe.
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: never
 
 jobs:
-  rust:
-    name: rust
+  # What the run owes. The tool it builds is kept for `ci-ok`, which holds no
+  # toolchain, by the artefact's id and its SHA-256.
+  plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      due: ${{ steps.plan.outputs.due }}
+      members: ${{ steps.plan.outputs.members }}
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit, so that a pull request's base is at hand.
+          fetch-depth: 0
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+      - name: Build the tool
+        run: cargo build --locked --quiet --package xtask
+
+      # The base is checked out beside the change, its planner is built there
+      # with the base's own toolchain, and it is asked from its own tree about
+      # the change. What is kept is its plan, or what it said in place of one,
+      # which owes everything.
+      - name: Ask the planner of the base
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          answer="$RUNNER_TEMP/base-plan.txt"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE"
+          (
+            cd "$RUNNER_TEMP/base"
+            if ! rustup toolchain install > /dev/null 2>&1; then
+              echo "The base's toolchain could not be installed." > "$answer"
+            elif cargo build --locked --quiet --package xtask --target-dir "$RUNNER_TEMP/base-target"; then
+              "$RUNNER_TEMP/base-target/debug/xtask" ci plan --event pull_request --between "$BASE" "$HEAD" > "$answer" 2>&1 || true
+            else
+              echo "The base's tool did not build." > "$answer"
+            fi
+          )
+          git worktree remove --force "$RUNNER_TEMP/base"
+          echo "The planner of the base answered:"
+          cat "$answer"
+
+      - name: Plan what the run owes
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            target/debug/xtask ci plan --event "$EVENT" --between "$BASE" "$HEAD" --base "$RUNNER_TEMP/base-plan.txt"
+          else
+            target/debug/xtask ci plan --event "$EVENT"
+          fi | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+      - name: Take the tool's SHA-256
+        id: hash
+        run: echo "sha256=$(sha256sum target/debug/xtask | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
+      - name: Keep the tool for ci-ok
+        id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xtask
+          path: target/debug/xtask
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The program built and run, the pinned tools, the scan of every file for
+  # secrets, then the checks of each member that the run owes.
+  verify:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'verify') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        # A database of the runner alone, which nothing outside it reaches: no password.
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +154,83 @@ jobs:
           target/release/firstorder describe
       - name: The pinned tools that the checks run
         run: cargo xtask doctor --install
-      - name: Every check that members.toml lists
-        run: cargo xtask verify --format github
+      - name: Every file, scanned for secrets
+        run: cargo xtask secrets --format github
+      - name: The checks of each member that the run owes
+        env:
+          MEMBERS: ${{ needs.plan.outputs.members }}
+        run: |
+          status=0
+          for member in $MEMBERS; do
+            cargo xtask verify --member "$member" --format github || status=1
+          done
+          exit "$status"
+
+  # The advisories need the network and change with no commit here: on `main`,
+  # each night, and when a change touches a manifest or the policy.
+  advisories:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The pinned tools
+        run: cargo xtask doctor --install
       - name: Advisories about the dependencies
         run: target/tools/bin/cargo-deny --locked check advisories
+
+  ci-ok:
+    needs: [plan, verify, advisories]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: The plan answered
+        env:
+          PLAN: ${{ needs.plan.result }}
+        run: |
+          if [ "$PLAN" != success ]; then
+            echo "::error title=ci-ok::the job plan ended ${PLAN:-with nothing}: with no plan nothing is known to be owed, so nothing has passed"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/workflows
+            members.toml
+          persist-credentials: false
+      - name: Fetch the tool that plan built, by its id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/fetched
+      - name: Check the tool against the hash that plan took
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          found="$RUNNER_TEMP/fetched/xtask"
+          if ! echo "$SHA256  $found" | sha256sum --check --strict --quiet; then
+            echo "::error title=ci-ok::the tool fetched is not the one plan built: nothing it says can be trusted"
+            exit 1
+          fi
+          install -m 0755 "$found" "$RUNNER_TEMP/judge"
+      # Whole or not at all: a list cut short would read its lost jobs as missing.
+      - name: Read this attempt's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq --slurp '{jobs: .}' > "$RUNNER_TEMP/jobs.json"
+      - name: Judge the run
+        env:
+          DUE: ${{ needs.plan.outputs.due }}
+        run: '"$RUNNER_TEMP/judge" ci verdict --due "$DUE" --jobs "$RUNNER_TEMP/jobs.json"'

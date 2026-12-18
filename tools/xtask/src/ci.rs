@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `cargo xtask ci`: what `.github/workflows/ci.yml` asks of the tool, so that each of its decisions is code with tests, and none is written in the workflow.
+//!
+//! - `ci plan` says what a run owes: the jobs, and the members whose checks `verify` runs ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: a change can widen its plan and never narrow it.
+//! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
+
+mod plan;
+mod verdict;
+
+use std::io::{self, Write};
+use std::path::Path;
+
+use crate::finding::{Failure, Form};
+use crate::members;
+
+/// The workflow whose jobs these commands serve, from the root.
+pub(crate) const WORKFLOW: &str = ".github/workflows/ci.yml";
+
+/// What `cargo xtask ci` is asked.
+pub(crate) enum Ci {
+    /// Say what the run owes.
+    Plan {
+        /// The event that started the run, as GitHub names it.
+        event: String,
+        /// The commits that a pull request's change runs between: its base, and its head.
+        between: Option<(String, String)>,
+        /// The file that holds what the base's planner answered, on a pull request.
+        base: Option<String>,
+    },
+    /// Answer for the run.
+    Verdict {
+        /// The jobs that the run owes, as the plan printed them.
+        due: String,
+        /// The file that holds the run's jobs, as GitHub's API lists them.
+        jobs: String,
+    },
+}
+
+/// Does what `ci` asks, and returns the exit: 0, 1 for a run that is not green, 2 where the tool cannot answer.
+pub(crate) fn run(ci: &Ci, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    let root = members::root()
+        .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
+    let answered = root.and_then(|root| answer(ci, &root));
+    match answered {
+        Ok((text, exit)) => write!(out, "{text}").map(|()| exit),
+        Err(failure) => writeln!(err, "{}", failure.print(Form::Text)).map(|()| 2),
+    }
+}
+
+/// Returns what `ci` prints, and its exit.
+fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
+    match ci {
+        Ci::Plan {
+            event,
+            between,
+            base,
+        } => {
+            let owed = plan::owed(root, event, between.as_ref())?;
+            let owed = match base {
+                Some(file) => owed.with(
+                    plan::Plan::of(&std::fs::read_to_string(file).unwrap_or_default()),
+                    root,
+                )?,
+                None => owed,
+            };
+            Ok((owed.print(), 0))
+        }
+        Ci::Verdict { due, jobs } => {
+            let read = |path: &Path| {
+                std::fs::read_to_string(path)
+                    .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
+            };
+            let fails = |why: String| {
+                Failure::new(
+                    "xtask",
+                    &why,
+                    "see that the run's list of jobs was written whole",
+                )
+            };
+            let listed = read(Path::new(jobs)).map_err(fails)?;
+            let workflow = read(&root.join(WORKFLOW)).unwrap_or_default();
+            let found = verdict::judge(due, &listed, &workflow).map_err(fails)?;
+            let mut text = String::new();
+            for finding in &found {
+                let line = finding
+                    .print(Form::Text)
+                    .map_err(|error| fails(error.to_string()))?;
+                text = format!("{text}{line}\n");
+            }
+            Ok((text, u8::from(!found.is_empty())))
+        }
+    }
+}

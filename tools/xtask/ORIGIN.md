@@ -6,6 +6,8 @@ The tool began as a copy of two others, and is changed here. `REUSE.toml` names 
 |---|---|---|
 | [kinegraph](https://github.com/multistable/kinegraph)'s `tools/xtask` | `8b7b565e77aff84f8a2979ea6ede027cc06967e8` | The program: the words it takes, the members and their checks, how a tool is run and stopped, how the pinned tools are kept, how its report is read, the sum of a run, the frame of the map, the size of a folder, most rules of `rules/`, the planted faults and the tests that plant them |
 | [munus](https://github.com/multistable/munus)'s `tools/xtask` | `e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb` | The rules' ids and words, what an entry of `rules.toml` holds, the form of `explain`'s answer, how cargo-deny's report is read, the token that proves the scan for secrets, the rules TEST-002 and TEST-017 of `rules/`, and the ideas of the known findings, of the weakened tests and of the shapes that only grow |
+| munus's `tools/xtask/src/ci` and `.github/workflows/ci.yml` | `21c629d7dfd0cb433554f2958fdadfdf7690979c` | The jobs of CI, the plan that says what a run owes, and `ci-ok`, which reads the run's own list of jobs |
+| [ordy](https://github.com/multistable/ordy)'s `.github/workflows/ci.yml` | `decee970da9a4dbe318b07f5bfa0e2aabfc1d071` | The planner of the base, asked from its own tree beside the change's |
 | munus's `tools/xtask`, by way of kinegraph's | `5ab447bd31afb14566779abdb615758c324d802e` | The form of a finding, what a compiler's message becomes, and how a tool that failed is told from one that judged |
 
 What differs, and why:

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the words after `cargo xtask` ask for.
 
+use crate::ci::Ci;
 use crate::finding::Form;
 use crate::hook::Hook;
 
@@ -34,6 +35,14 @@ cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source
     --check    writes nothing, and prints each file that its source would write otherwise
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
+cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, and `members=` the members whose checks it runs
+    --between  the commits of a pull request's change
+    --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
+    exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
+cargo xtask ci verdict --due <jobs> --jobs <file>
+    prints each job of the run that keeps it from green, from the run's list of jobs as GitHub's API gives it
+    exit 0: green; 1: not green; 2: the list cannot be read
 cargo xtask secrets [--format text|json|github]
 cargo xtask secrets --pushed <remote> <commit>...
     prints each secret in the files that git lists, as they stand, without its text
@@ -70,6 +79,8 @@ pub(crate) enum Asked {
     Pushed(String, Vec<String>),
     /// The answer to a session's hook.
     Hook(Hook),
+    /// What the workflow of CI asks.
+    Ci(Ci),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -140,6 +151,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
                 Err(format!("`hook` takes one event, and no `{word}`"))
             });
         }
+        Some("ci") => return ci(words).map(Asked::Ci),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -169,6 +181,49 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
     }
     Ok(Asked::Verify(asked))
+}
+
+/// Returns what the words after `ci` ask for.
+fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
+    let asked = words.next();
+    let mut given: Vec<(&str, Vec<&str>)> = Vec::new();
+    while let Some(word) = words.next() {
+        let takes = match word {
+            "--between" => 2,
+            "--event" | "--base" | "--due" | "--jobs" => 1,
+            other => return Err(format!("`ci` takes no `{other}`")),
+        };
+        let values: Vec<&str> = words.by_ref().take(takes).collect();
+        if values.len() < takes {
+            return Err(format!("`{word}` takes {takes} values"));
+        }
+        given.push((word, values));
+    }
+    let one = |key: &str| {
+        given
+            .iter()
+            .find(|(word, _)| *word == key)
+            .and_then(|(_, values)| values.first())
+            .map(|value| (*value).to_owned())
+    };
+    let needs = |key: &str| one(key).ok_or_else(|| format!("`ci` needs `{key}`"));
+    match asked {
+        Some("plan") => Ok(Ci::Plan {
+            event: needs("--event")?,
+            between: given
+                .iter()
+                .find(|(word, _)| *word == "--between")
+                .and_then(|(_, values)| {
+                    Some(((*values.first()?).to_owned(), (*values.get(1)?).to_owned()))
+                }),
+            base: one("--base"),
+        }),
+        Some("verdict") => Ok(Ci::Verdict {
+            due: needs("--due")?,
+            jobs: needs("--jobs")?,
+        }),
+        _ => Err("`ci` takes `plan` or `verdict`".to_owned()),
+    }
 }
 
 /// Returns what the words after `doctor` ask for.
