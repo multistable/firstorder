@@ -11,7 +11,7 @@
 //! - it is not behind `main`, and no review thread is open;
 //! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
-//! Each list is read whole, or the run exits 2. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's.
+//! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's.
 
 mod github;
 mod words;
@@ -22,7 +22,7 @@ use std::path::Path;
 use crate::finding::{Failure, Finding, Form};
 use crate::{hook, members, tool};
 
-use self::github::{Pull, Said, gh, list, read, short};
+use self::github::{Pull, Said, list, read, short};
 use self::words::{accepts, carried, unfilled};
 
 /// The rule of every refusal.
@@ -105,40 +105,30 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
         return Ok(Err(vec![refused]));
     }
     let head = &pull.head.sha;
-    if asked.check {
-        return Ok(Ok(format!("land: #{number} would merge at `{head}`.")));
-    }
     let commits: Vec<serde_json::Value> = list(
         root,
         &format!("repos/{{owner}}/{{repo}}/pulls/{number}/commits"),
     )?;
+    if commits.len() != pull.commits {
+        return Err(short("its commits", commits.len(), pull.commits));
+    }
+    if asked.check {
+        return Ok(Ok(format!("land: #{number} would merge at `{head}`.")));
+    }
     let messages = commits
         .iter()
         .filter_map(|commit| commit.pointer("/commit/message")?.as_str());
-    let message = carried(messages);
-    let title = format!("commit_title={} (#{number})", pull.title);
-    let path = format!("repos/{{owner}}/{{repo}}/pulls/{number}/merge");
-    let (sha, message) = (format!("sha={head}"), format!("commit_message={message}"));
-    let words = [
-        "api",
-        "-X",
-        "PUT",
-        &path,
-        "-f",
-        "merge_method=squash",
-        "-f",
-        &sha,
-        "-f",
-        &title,
-        "-f",
-        &message,
-        "--jq",
-        ".sha",
-    ];
-    let merged = gh(root, &words)?;
+    let body = carried(messages);
+    let email = github::noreply(root)?;
+    let merged = github::merge(
+        root,
+        &pull,
+        &format!("{} (#{number})", pull.title),
+        &body,
+        &email,
+    )?;
     Ok(Ok(format!(
-        "land: #{number} merged at `{head}` as `{}`.",
-        merged.trim()
+        "land: #{number} merged at `{head}` as `{merged}`."
     )))
 }
 
@@ -322,7 +312,9 @@ fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure
     }
     // Only the runs of GitHub Actions count, as the rule of `main` counts them.
     let ours = |one: &&serde_json::Value| {
-        one.pointer("/app/slug").and_then(serde_json::Value::as_str) == Some("github-actions")
+        one.get("name").and_then(serde_json::Value::as_str) == Some("ci-ok")
+            && one.pointer("/app/slug").and_then(serde_json::Value::as_str)
+                == Some("github-actions")
     };
     let ended = runs
         .iter()
@@ -346,7 +338,13 @@ fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure
     let behind = compared
         .get("behind_by")
         .and_then(serde_json::Value::as_u64)
-        .unwrap_or(u64::MAX);
+        .ok_or_else(|| {
+            Failure::new(
+                "gh",
+                &format!("GitHub's comparison of `main` and `{head}` says no `behind_by`."),
+                "Run `land` again.",
+            )
+        })?;
     if behind > 0 {
         let what = format!("#{number} is {behind} commits behind `main`.");
         refused.push(refusal(

@@ -28,6 +28,10 @@ pub(crate) struct Pull {
     pub(crate) base: Branch,
     /// Its head.
     pub(crate) head: Branch,
+    /// Its id in GitHub's graph, which the merge names.
+    pub(crate) node_id: String,
+    /// How many commits it holds.
+    pub(crate) commits: usize,
     /// How many files it changes.
     pub(crate) changed_files: usize,
     /// GitHub's own verdict on whether it merges now: `clean`, `unstable`, `blocked`, `behind`, `dirty`, `draft`, `unknown` and others.
@@ -84,7 +88,9 @@ pub(crate) fn gh(root: &Path, words: &[&str]) -> Result<String, Failure> {
     if !said.status.success() {
         let why = String::from_utf8_lossy(&said.stderr).trim().to_owned();
         // `gh api` ends GitHub's own words with the status, as `(HTTP 405)`; a `gh` that is signed out says so before it asks.
-        let (what, fix) = if why.contains("(HTTP ") && !why.contains("(HTTP 401)") {
+        let refused =
+            why.contains("GraphQL: ") || why.contains("(HTTP ") && !why.contains("(HTTP 401)");
+        let (what, fix) = if refused {
             (
                 format!("GitHub refused `gh {asked}`: {why}"),
                 "Do what GitHub's words ask, and run it again.",
@@ -176,4 +182,44 @@ pub(crate) fn short(what: &str, read: usize, all: usize) -> Failure {
         ),
         "Ask the maintainer: a list this long is past what `land` reads.",
     )
+}
+
+/// Returns the no-reply address of the account that `gh` is signed in as, from GitHub's own answer: `<id>+<login>@users.noreply.github.com`.
+pub(crate) fn noreply(root: &Path) -> Result<String, Failure> {
+    let me: serde_json::Value = read(root, "user")?;
+    let id = me.get("id").and_then(serde_json::Value::as_u64);
+    let login = me.get("login").and_then(serde_json::Value::as_str);
+    match (id, login) {
+        (Some(id), Some(login)) => Ok(format!("{id}+{login}@users.noreply.github.com")),
+        _ => Err(Failure::new(
+            "gh",
+            "GitHub's answer for the signed-in account names no id or login.",
+            "Sign in with `gh auth login`, and run it again.",
+        )),
+    }
+}
+
+/// Merges `pull` by squash at the head that was judged, with `title`, `body` and the author's address `email`, and returns the merge's commit. Each value goes as a raw field, so that it stays data.
+pub(crate) fn merge(
+    root: &Path,
+    pull: &Pull,
+    title: &str,
+    body: &str,
+    email: &str,
+) -> Result<String, Failure> {
+    let query = "mutation($id: ID!, $head: GitObjectID!, $title: String!, $body: String!, $email: String!) { mergePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: SQUASH, commitHeadline: $title, commitBody: $body, authorEmail: $email }) { pullRequest { mergeCommit { oid } } } }";
+    let fields = [
+        format!("query={query}"),
+        format!("id={}", pull.node_id),
+        format!("head={}", pull.head.sha),
+        format!("title={title}"),
+        format!("body={body}"),
+        format!("email={email}"),
+    ];
+    let mut words = vec!["api", "graphql"];
+    for field in &fields {
+        words.extend(["-f", field.as_str()]);
+    }
+    words.extend(["--jq", ".data.mergePullRequest.pullRequest.mergeCommit.oid"]);
+    Ok(gh(root, &words)?.trim().to_owned())
 }
