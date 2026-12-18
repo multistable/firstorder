@@ -104,6 +104,8 @@ path = [
     ".agents/skills/architecture/references/inside-a-crate.md",
     ".agents/skills/architecture/references/placing.md",
     ".agents/skills/coding-style/references/documentation.md",
+    ".agents/skills/writing-clis/**",
+    ".agents/skills/writing-the-specification/**",
     "docs/AGENTS.md",
 ]
 precedence = "aggregate"
@@ -136,6 +138,19 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = [
     "The firstorder Authors",
     "The kinegraph Authors",
+    "The ordy Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commits of ordy, munus and kinegraph, for how a test is written, shown to
+# refuse and changed.
+[[annotations]]
+path = [".agents/skills/writing-tests/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The kinegraph Authors",
+    "The munus Authors",
     "The ordy Authors",
 ]
 SPDX-License-Identifier = "Apache-2.0"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a run owes: the jobs, and the members whose checks `verify` runs.
+//! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,7 +12,7 @@ use crate::{hook, members, tool};
 /// The jobs that a run may owe beside the plan and `ci-ok`, which every run owes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Job {
-    /// The checks of the members that the run owes, and the scan of every file for secrets.
+    /// `verify`, and the scan of every file for secrets.
     Verify,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,
@@ -37,13 +37,22 @@ impl Job {
 /// The names of the files whose change makes the advisories due, wherever they stand.
 const DEPENDENCIES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "deny.toml"];
 
+/// What `verify` runs.
+#[derive(PartialEq, Eq)]
+enum Scope {
+    /// Every check, once, as a person runs it.
+    Whole,
+    /// The checks of these members, one member at a time.
+    Members(BTreeSet<String>),
+}
+
 /// What a run owes.
 #[derive(PartialEq, Eq)]
 pub(crate) struct Plan {
     /// The jobs.
     jobs: BTreeSet<Job>,
-    /// The members, by name.
-    members: BTreeSet<String>,
+    /// What `verify` runs.
+    scope: Scope,
 }
 
 impl Plan {
@@ -56,27 +65,48 @@ impl Plan {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        Some(Self {
-            jobs: jobs?,
-            members,
-        })
+        let scope = match value("whole=")? {
+            "yes" => Scope::Whole,
+            "no" => Scope::Members(members),
+            _ => return None,
+        };
+        Some(Self { jobs: jobs?, scope })
     }
 
-    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none.
+    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member that the change does not have.
     pub(crate) fn with(mut self, base: Option<Self>, root: &Path) -> Result<Self, Failure> {
         let Some(base) = base else {
             return everything(root);
         };
+        let checked = checked(root)?;
         self.jobs.extend(base.jobs);
-        self.members.extend(base.members);
+        self.scope = match (self.scope, base.scope) {
+            (Scope::Members(_), Scope::Members(theirs))
+                if theirs.iter().any(|name| !checked.contains(name)) =>
+            {
+                return everything(root);
+            }
+            (Scope::Members(mut ours), Scope::Members(theirs)) => {
+                ours.extend(theirs);
+                Scope::Members(ours)
+            }
+            (Scope::Whole, _) | (_, Scope::Whole) => Scope::Whole,
+        };
         Ok(self)
     }
 
-    /// Returns the plan as the workflow reads it: `due=` and `members=`, one line each.
+    /// Returns the plan as the workflow reads it: `due=`, `whole=` and `members=`, one line each.
     pub(crate) fn print(&self) -> String {
         let jobs: Vec<&str> = self.jobs.iter().map(|job| job.name()).collect();
-        let members: Vec<&str> = self.members.iter().map(String::as_str).collect();
-        format!("due={}\nmembers={}\n", jobs.join(" "), members.join(" "))
+        let (whole, members) = match &self.scope {
+            Scope::Whole => ("yes", Vec::new()),
+            Scope::Members(members) => ("no", members.iter().map(String::as_str).collect()),
+        };
+        format!(
+            "due={}\nwhole={whole}\nmembers={}\n",
+            jobs.join(" "),
+            members.join(" ")
+        )
     }
 }
 
@@ -119,11 +149,15 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
             "fetch every commit of the change and of its base",
         )
     };
-    let listed = tool::git(
-        root,
-        &["diff", "--name-only", "-z", &format!("{base}...{head}")],
-    )
-    .map_err(fails)?;
+    // A file that moves is two files: the place it left and the place it went to.
+    let words = [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        &format!("{base}...{head}"),
+    ];
+    let listed = tool::git(root, &words).map_err(fails)?;
     let listed = String::from_utf8_lossy(&listed).into_owned();
     let files: Vec<&str> = listed.split('\0').filter(|file| !file.is_empty()).collect();
     let all = members::chosen(root, None)
@@ -131,22 +165,20 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;
     let within =
         |file: &str, folder: &str| file == folder || file.starts_with(&format!("{folder}/"));
-    let mut plan = Plan {
-        jobs: BTreeSet::from([Job::Verify]),
-        members: BTreeSet::new(),
-    };
+    let mut jobs = BTreeSet::from([Job::Verify]);
+    let mut owed = BTreeSet::new();
     for file in &files {
         let member = all.iter().find(|(name, _)| within(file, name));
         let judges = judging.iter().any(|held| within(file, held));
         match member {
-            Some((name, _)) if !judges => plan.members.insert(name.clone()),
+            Some((name, _)) if !judges => owed.insert(name.clone()),
             _ => return everything(root),
         };
         if DEPENDENCIES
             .iter()
             .any(|name| file.rsplit('/').next() == Some(name))
         {
-            plan.jobs.insert(Job::Advisories);
+            jobs.insert(Job::Advisories);
         }
     }
     if files.is_empty() {
@@ -154,25 +186,35 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     }
     // A member that reads one that is owed is owed too, until no more are.
     while let Some(reader) = all.iter().find(|(name, member)| {
-        !plan.members.contains(name) && member.reads.iter().any(|read| plan.members.contains(read))
+        !owed.contains(name) && member.reads.iter().any(|read| owed.contains(read))
     }) {
-        plan.members.insert(reader.0.clone());
+        owed.insert(reader.0.clone());
     }
-    plan.members.retain(|name| {
-        all.iter()
-            .any(|(owner, member)| owner == name && !member.check.is_empty())
-    });
-    Ok(plan)
+    let checked = checked(root)?;
+    owed.retain(|name| checked.contains(name));
+    Ok(Plan {
+        jobs,
+        scope: Scope::Members(owed),
+    })
 }
 
-/// Returns the plan that owes every job and every member.
-fn everything(root: &Path) -> Result<Plan, Failure> {
+/// Returns the names of the members that owe a check.
+fn checked(root: &Path) -> Result<BTreeSet<String>, Failure> {
     let all = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
-    let checked = all
+    Ok(all
         .into_iter()
-        .filter(|(_, member)| !member.check.is_empty());
-    let members = checked.map(|(name, _)| name).collect();
-    let jobs = BTreeSet::from([Job::Verify, Job::Advisories]);
-    Ok(Plan { jobs, members })
+        .filter(|(_, member)| !member.check.is_empty())
+        .map(|(name, _)| name)
+        .collect())
+}
+
+/// Returns the plan that owes every job, and `verify` whole.
+fn everything(root: &Path) -> Result<Plan, Failure> {
+    // The file must still be read, so that a run of a tree that cannot be read fails here.
+    checked(root)?;
+    Ok(Plan {
+        jobs: BTreeSet::from([Job::Verify, Job::Advisories]),
+        scope: Scope::Whole,
+    })
 }

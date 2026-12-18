@@ -1,0 +1,64 @@
+# The answer
+
+What a command prints, whatever it does. Open this before you shape what a command answers, offer a command to run next, print anything, or write a command that follows something as it happens.
+
+The first reader of the program is another program: an agent that runs `firstorder` in a subprocess and reads what it prints. Each rule below is what that reader needs. A person reads the same line, through a tool of their own.
+
+## One envelope, on one line
+
+**Every command answers with one JSON object on one line of standard output: the envelope,** so that one read and one parse give the caller all of it, and a caller that keeps only the first lines of an output still keeps a whole answer.
+
+- **The answer is JSON whatever the command and whoever reads it:** no table, no colour, and no flag that turns JSON on.
+- **A command that did not do what was asked answers with an envelope too.** A caller never reads prose to learn that something failed.
+- **The envelope has two shapes, and `ok` says which:** an answer holds `result`, and a refusal holds `error` and `fix`. Both hold `command`, the command that ran or that was asked for, and `next_actions`. The two are two types, so that no answer holds both or neither. Both may hold `args`, the arguments that the command ran with. No maker of `crates/wire` sets it today: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole) says what the change that first needs it brings.
+- **A field that has nothing to say is absent, and never `null`.**
+- **A reader passes over a field that it does not know,** since a newer program may write one. So a published shape may gain a field, and never loses one.
+
+Exemplar: `Envelope`, in [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs), and the two lines that [`crates/wire/tests/wire/envelopes.rs`](../../../../crates/wire/tests/wire/envelopes.rs) writes out.
+
+Held by [the census of commands](a-command.md#the-census-holds-every-command), for one whole line of JSON that names its command, and holds a result where the command was done and none where it was refused; by the tests `the_schema_refuses_a_planted_answer`, `the_schema_refuses_a_null` and `the_schema_admits_what_a_newer_program_may_say`, for the two shapes; and by OUT-003, for a shape that lost something.
+
+## The result is a type of the published language
+
+**What a command answers is a type of `crates/wire`, the published language, and its schema is a file that the type writes,** so that every other language reads the answer from the schema, and a change to the shape is seen as one.
+
+- A result is built as its type, and never as a map of keys that a command fills in by hand.
+- The schema stands under [`schemas/`](../../../../schemas/describe.json). It is never edited: change the type, run `cargo xtask gen`, and commit what it writes.
+- A set of values that may grow says so where it is published: [`types.md`](../../coding-style/references/types.md) of `coding-style`.
+
+Exemplar: `Description`, in [`crates/wire/src/description.rs`](../../../../crates/wire/src/description.rs), is the result of `describe`.
+
+Held by the check `gen`, for a schema that is not what its type writes; by OUT-003, for a shape that lost something; and by review, for a result that is no type of `crates/wire`.
+
+## Standard output is the answer, and nothing else
+
+**Nothing reaches standard output but the envelope,** so that the caller parses all of it. No command prints: it returns its answer, and the program's `main` writes it. [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md) says why.
+
+- Nothing is told beside the answer today: a command that wrote to standard error would be refused, by `print_stderr` and by `disallowed_methods`. The change that first has more to tell brings its one writer, to standard error, and never to the output that holds the answer.
+- A caller that closes the output early has read all that it wants: that is no failure.
+
+Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
+
+Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, and `a_closed_output_ends_the_program_quietly`.
+
+## What to run next travels with the answer
+
+**Every envelope holds `next_actions`: the commands that can be run next, each with a sentence that says what running it does,** so that an agent follows the answer and never guesses a command.
+
+- **A next action runs as it is written,** or it is a template: a command line with placeholders, and for each placeholder what it takes: a value that this answer knows, what leaving it out means, the only values that it takes, or what it means.
+- **It is a command of the program's own list:** [`a-command.md`](a-command.md#one-list-of-commands).
+- **A refusal offers at least one,** which is the way back. An answer offers what most often follows it, the most useful first, and may offer none.
+
+Exemplar: `NextAction` and `Param`, in [`crates/wire/src/next.rs`](../../../../crates/wire/src/next.rs).
+
+Held by the census, for a list that is there, that is not empty after a refusal, and that names only commands of the list; and by the test `another_line_is_refused_with_what_to_run`, which runs the command that a refusal offers.
+
+## A stream is lines
+
+**A command that follows something as it happens prints one whole JSON object on each line,** so that a caller reads it line by line and never waits for an end.
+
+- It stops at a bound that its caller gives: a number of lines, or a time.
+- Its last line says how it ended: that the bound was met, or what failed.
+- Each line is whole when it is written, so that a caller which stops reading has lost no part of one.
+
+Held by review.

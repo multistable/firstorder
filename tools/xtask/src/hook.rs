@@ -169,7 +169,8 @@ fn stopped() -> Option<Value> {
 
 /// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root.
 pub(crate) fn held(root: &Path) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(root.join(DOOR)).map_err(|error| error.to_string())?;
+    let text =
+        std::fs::read_to_string(root.join(DOOR)).map_err(|error| format!("`{DOOR}`: {error}"))?;
     let door = toml::from_str::<Door>(&text).map_err(|error| format!("`{DOOR}`: {error}"))?;
     Ok(door.held)
 }

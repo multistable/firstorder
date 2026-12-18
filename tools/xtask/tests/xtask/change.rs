@@ -243,12 +243,13 @@ fn a_change_with_no_base_is_a_failed_tool() {
 
 /// A known finding is held back as long as the list names it, and the list only shrinks.
 ///
-/// Scenario: a check names two files, and the list comes to know them one at a time: with no trailer, with a trailer, and then with one more than there are.
+/// Scenario: a check names two files, and the list comes to know them one at a time: with no trailer, with a trailer, and then with one more than there are; then a third file in the member's folder is known, more than there are and then as many, and the run is of that member alone.
 ///
 /// Expected behavior:
 /// - a finding that the list names is not said, and the other one is;
 /// - an entry that a change adds is a finding until a trailer says why;
-/// - an entry that counts more than there are is one, unless a check was left out.
+/// - an entry that counts more than there are is one, unless a check was left out;
+/// - a run of one member judges the entries in its folder alone: the stale one there is a finding, those outside are not, and the whole run still finds them.
 #[test]
 fn the_known_findings_only_shrink() {
     let member = "[member.one]\nholds = \"\"\n[member.one.check.layout]\nrun = \"sh says.sh found.txt 1 1\"\nreport = \"files\"\nfix = \"mend it\"\n";
@@ -301,4 +302,15 @@ fn the_known_findings_only_shrink() {
         (Some(1), of(&["[KNOWN-001] known.toml:1"]))
     );
     assert_eq!(found("verify --fast"), (Some(0), Vec::new()));
+
+    tree.write("one/c.txt", "");
+    tree.write("found.txt", "a.txt\none/c.txt\n");
+    let known = |count| entry("a.txt", 1) + &entry("b.txt", 1) + &entry("one/c.txt", count);
+    tree.write("known.toml", &known(2));
+    commit(&tree, "one\n\nKnown-Finding: layout one/c.txt it is old\n");
+    let stale = (Some(1), of(&["[KNOWN-001] known.toml:1"]));
+    assert_eq!(found("verify --member one"), stale);
+    tree.write("known.toml", &known(1));
+    assert_eq!(found("verify --member one"), (Some(0), Vec::new()));
+    assert_eq!(found("verify"), stale);
 }

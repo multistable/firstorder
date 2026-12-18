@@ -36,7 +36,9 @@ A line that opens with `tool` and the tool's name is no finding: the tool could 
 
 **The settings change only for a rule that is wrong for all the code here,** in a pull request that says why, with the reason beside the setting. A threshold is never raised to let one change pass.
 
-Held by review.
+**A finding that cannot be mended in its change is listed, with its reason, and never hidden.** [`changing-a-test.md`](../../writing-tests/references/changing-a-test.md) says how an entry is written, and what KNOWN-001 holds of the list.
+
+Held by review, and by KNOWN-001 for the list.
 
 ## A suppression, in its one form
 
