@@ -78,7 +78,7 @@ Held by WORD-003 and WORD-002, and by the fifth question of [`REVIEW.md`](../../
 |---|---|
 | a date, a piece of history, or a promise of what is to be built | review: the root hub says it of a hub, and every other guide is written the same way |
 | a rule copied from the guide that owns it | review |
-| a link or a path to anything that is not in this repository | GUIDE-001, for a link that leads nowhere or outside; review, for a path in a code span |
+| a link or a path to anything that is not in this repository | GUIDE-001, for a link by a path that leads nowhere or out of the repository; review, for a page by its whole address, which the check does not read, and for a path in a code span |
 | a command that its program does not take | GUIDE-008, for a `cargo xtask` or a `firstorder` line in a code span or a code block |
 | raw HTML | GUIDE-003 in a hub, but for the two comments of its map; GUIDE-004 in every other guide |
 | a `CLAUDE.md` beside a hub | GUIDE-009 |
@@ -114,7 +114,7 @@ Held by GUIDE-002, for the size, and by GUIDE-001, for a hub that no hub above l
 
 | Rule | Held by |
 |---|---|
-| What a guide names is there: a link, a rule id, and each hub from the root's | GUIDE-001 |
+| What a guide names is there: a file that it links by a path, a rule id, and each hub from the root's | GUIDE-001 |
 | A hub stays within the lines and tokens of its class, and the hubs from the root down to it within theirs | GUIDE-002 |
 | A hub has its form, and its first line and its map are as `cargo xtask gen` writes them | GUIDE-003 |
 | A skill's front matter names its folder and says what the skill is for; an index, a reference, a pattern and a rule card are within their lines; every reference is linked from its index | GUIDE-004 |
