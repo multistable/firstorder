@@ -3,9 +3,8 @@
 # (`GET /repos/{owner}/{repo}/rules/branches/main`). Each night `cargo xtask ci rules`
 # holds the live rules to this file: each that it names is there with these parameters,
 # no more and no other, and none is there that it does not name. A test holds the file to
-# the rules as GitHub gives them (`tools/xtask/tests/xtask/main-rules.json`): the first four
-# as it gave them on 18 December 2026, and the fifth as its documentation writes it, owed
-# to GitHub's own answer once the rule is applied. They are applied from where the
+# the rules as GitHub gave them on 18 December 2026, the fifth once it was applied
+# (`tools/xtask/tests/xtask/main-rules.json`). They are applied from where the
 # repository is declared, never by hand here; this file says what they must be.
 
 # `main` is never deleted.
