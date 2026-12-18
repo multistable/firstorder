@@ -6,4 +6,4 @@ firstorder is an agent factory: work goes from a request to a merged change, wit
 
 `firstorder describe` says what the program is.
 
-It is licensed under Apache-2.0.
+It is licensed under Apache-2.0. The crates that the program links are under their own licences, and the wheel carries their notices beside its own, as `THIRD-PARTY-NOTICES`.
