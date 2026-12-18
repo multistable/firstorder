@@ -68,6 +68,8 @@ All seven are one pull request. A change to the contexts, their order or the tab
 - [`docs/spec/contexts.md`](../../../docs/spec/contexts.md): the page of an area, with its numbered statements and what holds each
 - [`docs/spec/landing.md`](../../../docs/spec/landing.md): a context's page, with the four parts of its words
 - [`docs/AGENTS.md`](../../../docs/AGENTS.md): the rules of a page, and the words specification, page, statement, law and record
+- [`crates/AGENTS.md`](../../../crates/AGENTS.md), [`crates/cli/AGENTS.md`](../../../crates/cli/AGENTS.md), [`crates/wire/AGENTS.md`](../../../crates/wire/AGENTS.md) and [`tools/AGENTS.md`](../../../tools/AGENTS.md): the hubs of the parts that are no context, each with its words
 - [`crates/map.toml`](../../../crates/map.toml): the contexts and their order, which the page of the contexts says again
 - [`writing-tests`](../writing-tests/SKILL.md): how a statement's tests are written, and how a named test is opened
 - [`architecture`](../architecture/SKILL.md): where the code of a context goes
+- [`REVIEW.md`](../../../REVIEW.md): what a review reports of a change: among the rest, a name with no home, and a behaviour apart from its page
