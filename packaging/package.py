@@ -7,13 +7,14 @@
 Run with `uv run --no-project packaging/package.py <command>`:
 
 - `platform --target T --binary B --out D` writes, from the binary B built
-  for T, the platform's wheel into D. hatchling writes the wheel, so this
-  command runs with the interpreter of an environment installed from
-  `wheel/build.txt`.
+  for T, the platform's wheel into D. A binary that T and the wheel's tags
+  would promise to a machine it does not run on is refused before the build.
+  hatchling writes the wheel, so this command runs with the interpreter of an
+  environment installed from `wheel/build.txt`.
 - `check-wheel FILE...` checks each wheel against the one list of what it may
-  hold, by its name, and its tags against PyPI's own rule; a wheel is checked
-  so when it is written, and again where every platform's are brought
-  together.
+  hold, by its name, its tags against PyPI's own rule, and the program in it
+  against its platform; a wheel is checked so when it is written, and again
+  where every platform's are brought together.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix` prints, as JSON, the platforms as the matrix of a workflow's job:
@@ -30,9 +31,10 @@ Every wheel takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
 `VERSION`, and its names from `release.toml`; nothing here states either. The
 standard library only, but for the wheels, which hatchling writes from the
-lock's environment through `wheel/hatch_build.py`; a wheel is the same for the
-same binary, byte for byte, whatever machine writes it, and each is built twice
-and refused unless both builds are the same bytes.
+lock's environment through `wheel/hatch_build.py`. Each is built twice and
+refused unless both builds are the same bytes, so one machine packs the same
+binary into the same wheel each time. Nothing here says that two machines do:
+a wheel's compressed bytes follow the zlib that each machine's Python holds.
 """
 
 import sys
@@ -69,7 +71,6 @@ def own(name: str) -> ModuleType:
 
 
 own("producer")
-from producer.binaries import meets_tags
 from producer.cases import self_check
 from producer.release import Release
 from producer.wheels import check_wheels, wheel
@@ -126,9 +127,7 @@ def main() -> None:
         )
     else:
         found = release.platform(args.target)
-        binary = args.binary.read_bytes()
-        meets_tags(found, binary)
-        print(wheel(release, found, binary, args.out))
+        print(wheel(release, found, args.binary.read_bytes(), args.out))
 
 
 if __name__ == "__main__":
