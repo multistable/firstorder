@@ -73,7 +73,7 @@ const FORCED: &str = "This push takes away commits that others may have read. Me
 const MERGES: &str = "An agent's session merges no pull request by itself. Hand it over, with what you ran and what is left open: it lands once someone who did not write it has read it.";
 
 /// Why an approving review is refused.
-const APPROVES: &str = "An agent approves no review (`GOVERNANCE.md`). Say what you found in a comment: `gh pr review --comment`.";
+const APPROVES: &str = "An agent approves no review (`GOVERNANCE.md`). Say what you found in the conversation of the pull request, by `gh pr comment`, where `land` reads a record.";
 
 /// Why a skipped hook is refused.
 const SKIPS: &str = "This skips git's hooks, which judge what is pushed. Run it without that, and mend what they find.";

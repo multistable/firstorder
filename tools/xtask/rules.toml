@@ -43,7 +43,7 @@ rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub ha
 because = "so that what reaches `main` is the commit that was read and judged, and nothing else"
 fix = "Do what the refusal says, and run `land` again."
 held = ["tools/xtask/src/ci/land.rs", "tools/xtask/src/ci/land/github.rs", "tools/xtask/src/ci/land/words.rs", ".github/pull_request_template.md"]
-case = "tools/xtask/tests/xtask/land.rs::a_reviewed_change_lands_and_an_unreviewed_one_is_refused"
+case = "tools/xtask/tests/xtask/land/mod.rs::a_reviewed_change_lands_and_an_unreviewed_one_is_refused"
 unseen = "Who wrote a record, and that the read it speaks for was done, or that whoever accepted the change wrote none of it: every agent posts from one account, so the record shows only that the head did not move since it was posted. Two records of a held path are counted, not told apart. What moves between the last read and the merge: `main`, a thread, a check, or GitHub's verdict; the head cannot, since the merge names it. That the `land` which runs is `main`'s holds for the tracked files alone: a file that git does not track, or the machine's own settings of cargo, can change what is built. That GitHub asks nothing more of the maintainer's own pull request is GitHub's."
 
 [HOOK-001]

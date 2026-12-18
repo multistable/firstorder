@@ -194,7 +194,7 @@ fn accepted(root: &Path, pull: &Pull, number: u64, reach: Reach) -> Result<Vec<F
             "#{number} has {records} of the {owed} records that its head `{head}` owes{why}."
         );
         let fix = format!(
-            "Read the change at that commit, and post a comment whose first line is `Accepted at {head}`."
+            "Read the change at that commit, and say so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`."
         );
         refused.push(refusal(&what, &fix));
     }
