@@ -12,7 +12,7 @@ In Rust, outside a test:
 - No `panic!`, `todo!`, `unimplemented!` or `unreachable!`. A case that cannot happen is a case that the type should not have: [`types.md`](types.md).
 - No index and no slice of a text by position: use `get`, a pattern, or an iterator.
 
-A test may do each of these, since its failure is the panic: [`clippy.toml`](../../../../clippy.toml) says so.
+A test may `unwrap`, `expect`, panic and index, since its failure is the panic: [`clippy.toml`](../../../../clippy.toml) says so.
 
 Held by `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `indexing_slicing` and `string_slice`.
 
@@ -43,7 +43,7 @@ On main, in `crates/wire`:
 
 So the exit status and whether to retry are each one fact, kept in one place: the code. A table elsewhere that maps a refusal to a status, a sentence or a fix is a second copy, and it drifts.
 
-A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type. A code is never taken away.
+A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type.
 
 Exemplar: `answer`, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs).
 
@@ -67,7 +67,7 @@ Held by review. For a finding of the tool, `sentence` in [`tools/xtask/src/findi
 
 **What could not judge says so, apart from what judged and found a fault,** so that a broken tool is never read as clean code, and never as a fault of the code.
 
-Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 1 for the first and 2 for the second.
+Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 1 where there is a finding, and 2 where there is none and a tool failed.
 
 The same holds for any check that the program makes: "could not tell" is a case of its own, never folded into yes or into no.
 

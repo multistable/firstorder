@@ -63,7 +63,7 @@ Held by review. Once the crate exists, MAP-001 holds what it imports, which is w
 
 ## A command touches three places
 
-A new command is a type in `wire`, a leaf in `cli` and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
+A new command is a type in `wire`, a leaf in `cli`, which is one command of its tree, and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
 
 Held by review.
 
@@ -76,7 +76,7 @@ Held by review.
 | a row | a rule of import that no row has |
 | a context | a word that means one thing in it, and another in a context that exists |
 | a layer, in a context | code that the layer's sentence describes. A context has only the layers that it has code for |
-| a second crate in a layer | a second adapter: a layer is one crate until then |
+| a second crate in a layer | a second adapter, which is the code that implements a port for one outside system: a layer is one crate until then |
 | a crate elsewhere | a boundary that a module cannot hold: a second program, one outside place, one driver's door, one closed language |
 | a crate of `utils` | besides: two crates that use it, and no decision in it |
 

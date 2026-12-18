@@ -4,7 +4,7 @@ An act on the outside world first looks at what is there, in the same step, and 
 
 ## Without it
 
-A program that acts on what it read a while ago acts on a world that has moved: the checks went red, a person took the work over, a newer commit was pushed. A program that stops between acting and recording that it acted does the act again when it wakes. And a command that destroys at once leaves a caller who only wanted to know what it would do with no way to ask.
+A program that acts on what it read a while ago acts on a world that has moved: the tests went red, a person took the work over, a newer commit was pushed. A program that stops between acting and recording that it acted does the act again when it wakes. And a command that destroys at once leaves a caller who only wanted to know what it would do with no way to ask.
 
 ## Three forms
 
