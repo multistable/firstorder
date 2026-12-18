@@ -24,7 +24,7 @@ Owns:
 - **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
 - **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 
-Reads from below: from `wire`, envelope, refusal, code, next action and description. Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code, next action and description (of the program). Each keeps its owner's sense.
 
 Never says: lane; ledger.
 
