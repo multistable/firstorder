@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# What `cargo xtask guides` holds the guides to: the budgets of the hubs and of the
+# guides that are no hub, and which folders owe a hub. A token is four characters, rounded up.
+
+# A hub's lines and tokens, by its class: the root's, any other that carries
+# `## Language`, and every other. A hub that a change grows ends `headroom`
+# percent under its class's. The hubs from the root down to a hub hold at most
+# `chain` tokens together.
+[budget]
+root = { lines = 100, tokens = 1200 }
+language = { lines = 200, tokens = 2600 }
+hub = { lines = 60, tokens = 700 }
+headroom = 2
+chain = 7800
+
+# The most lines of a skill's index, a skill's reference, a pattern and a rule card.
+index = 300
+reference = 500
+pattern = 500
+card = 30
+
+[hubs]
+# The folders that owe a hub, `.` for the root. Each owed hub carries `## Language`, and so is of that class; another hub may.
+owed = [".", "crates", "crates/cli", "crates/wire", "docs", "tools"]
+# The sections a hub may have, at the second level, in this order.
+sections = ["Rules", "Map", "Language", "Commands", "Pointers"]

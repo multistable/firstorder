@@ -18,6 +18,8 @@ workspace = true
 # `nix`, to end a stopped check's whole process group with no program of its
 # own, such as `kill`, which a slim image lacks, and no `unsafe`.
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+# A guide's Markdown, read as it renders (`checks/guides`).
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
 # To end the checks when this program is told to end, with no `unsafe`.
