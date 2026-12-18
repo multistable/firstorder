@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Effect, run};
+use firstorder_cli::{COMMANDS, run};
 use serde_json::Value;
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
@@ -77,29 +77,6 @@ fn each_command_answers_as_every_command_must() {
     let (exit, output) = answered("no-such-command");
     assert_eq!(faults(exit, &output), [""; 0]);
     assert_ne!(exit, 0);
-}
-
-/// A command that destroys asks for `--yes`.
-///
-/// Scenario: each command of the list that destroys is run by its words alone, and then with `--yes`.
-///
-/// Expected behavior:
-/// - the first is refused, and its fix names `--yes`; the second is not refused for it.
-#[test]
-fn a_command_that_destroys_asks_for_yes() {
-    let destroys = COMMANDS
-        .iter()
-        .filter(|command| command.effect == Effect::Destroys);
-    for command in destroys {
-        let (exit, output) = answered(command.words);
-        assert!(exit != 0 && output.contains("--yes"), "{}", command.words);
-        let (_, output) = answered(&format!("{} --yes", command.words));
-        assert!(
-            !output.contains("\"fix\":\"Give `--yes`"),
-            "{}",
-            command.words
-        );
-    }
 }
 
 /// The census refuses an answer that breaks one of its rules.

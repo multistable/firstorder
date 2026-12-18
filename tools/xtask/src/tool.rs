@@ -6,8 +6,9 @@
 //! What judges a change is this repository, so a check does not see the variables by which cargo, Rust or git would be told otherwise from outside.
 
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs::{self, DirBuilder, File};
 use std::io;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -15,7 +16,7 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use nix::errno::Errno;
-use nix::sys::signal::{Signal, killpg};
+use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::Pid;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
@@ -191,8 +192,55 @@ pub(crate) fn inside(tool: &mut Command, root: &Path) {
         .env("CARGO_TARGET_DIR", root.join("target"));
 }
 
+/// A folder of this run's own, `target/xtask/<kind>-<process>`, which nobody else can open. It goes when it is dropped, or where this program is told to end; and those of runs that were killed go as one of their kind is made.
+pub(crate) struct Scratch {
+    /// Its path from the root.
+    pub(crate) own: String,
+    /// Its whole path.
+    whole: PathBuf,
+}
+
+impl Scratch {
+    /// Makes the folder of `kind` at `root`.
+    pub(crate) fn new(root: &Path, kind: &str) -> io::Result<Self> {
+        let own = format!("{LOGS}/{kind}-{}", std::process::id());
+        let whole = root.join(&own);
+        fs::create_dir_all(root.join(LOGS))?;
+        for run in fs::read_dir(root.join(LOGS))? {
+            let run = run?;
+            let name = run.file_name();
+            let process = name.to_str().and_then(|name| {
+                let (of, number) = name.rsplit_once('-')?;
+                (of == kind).then(|| number.parse::<i32>().ok())?
+            });
+            // A folder of this very number is of a process that had it before.
+            let is_over = |process| {
+                whole == run.path() || kill(Pid::from_raw(process), None) == Err(Errno::ESRCH)
+            };
+            if process.is_some_and(is_over) {
+                fs::remove_dir_all(run.path())?;
+            }
+        }
+        held(whole.clone());
+        // It is made new, or this fails: nobody could have put one there for it.
+        DirBuilder::new().mode(0o700).create(&whole)?;
+        Ok(Self { own, whole })
+    }
+
+    /// Returns its whole path.
+    pub(crate) fn path(&self) -> &Path {
+        &self.whole
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.whole);
+    }
+}
+
 /// Takes `folder` away where this program is told to end.
-pub(crate) fn held(folder: PathBuf) {
+fn held(folder: PathBuf) {
     let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
     folders.push(folder);
 }

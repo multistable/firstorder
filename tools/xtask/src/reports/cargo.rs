@@ -29,7 +29,16 @@ fn message(line: &str) -> Option<Told> {
     let message = said.get("message")?;
     let code = message.pointer("/code/code").and_then(Value::as_str);
     let primary = |span: &&Value| span["is_primary"] == true;
-    let at = match message["spans"].as_array()?.iter().find(primary) {
+    let mut span = message["spans"].as_array()?.iter().find(primary);
+    // A place inside a macro of another crate is said where our code calls it.
+    while let Some(outside) = span.filter(|span| {
+        span["file_name"]
+            .as_str()
+            .is_some_and(|file| file.starts_with('/'))
+    }) {
+        span = outside.pointer("/expansion/span");
+    }
+    let at = match span {
         Some(span) => (span["file_name"].as_str()?, number(&span["line_start"])?),
         // With neither a place nor a code, it is the sum of the others.
         None => (code.and(said.pointer("/target/src_path")?.as_str())?, 1),

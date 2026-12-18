@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests that a change removes, loosens or skips, which is a finding until a commit of it says why in a `Test-Change` trailer.
 //!
-//! The files of both sides are copied, and ast-grep reads them: each test by its name, its assertions by the matcher that TEST-017 reads (`tools/xtask/patterns/asserts.yml`), and whether a `cfg` stands on it or on a module around it. One that moves to another file is the same test. A planted fault is a test of its own, by its file. The rule is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+//! The files of both sides are copied, and ast-grep reads them: each test by its name, its assertions by the matcher that TEST-017 reads (`tools/xtask/patterns/asserts.yml`), and its attributes and those of a module around it, but their docs: one that changes can skip it or let it pass. One that moves to another file is the same test. A planted fault is a test of its own, by its file. The rule is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
 use crate::pins;
+use crate::tool::Scratch;
 
 /// The trailer that says why a test is weakened.
 const TRAILER: &str = "Test-Change";
@@ -23,17 +24,17 @@ const TESTS: [&str; 2] = ["*.rs", ":!tools/xtask/planted"];
 /// The planted faults, each of which is a test.
 const PLANTED: &str = "tools/xtask/planted";
 
-/// What each rule below may name: a test, a line that is neither code nor a comment, and a `cfg`.
+/// What each rule below may name: a test, a line that is neither code nor a comment, and an attribute but a doc.
 const UTILS: &str = r"
 utils:
   test:
     kind: function_item
     follows: { kind: attribute_item, regex: '^#\[(\w+::)*\w*test\b', stopBy: { matches: other } }
   other: { not: { any: [{ kind: line_comment }, { kind: attribute_item }] } }
-  cfg: { kind: attribute_item, regex: '^#\[cfg(_attr)?\(' }
+  attribute: { kind: attribute_item, not: { regex: '^#\[doc\b' } }
 ";
 
-/// What ast-grep reads, each rule beside [`UTILS`]: each test, each assertion in a function, each test that asserts by panicking, and each test under a `cfg`.
+/// What ast-grep reads, each rule beside [`UTILS`]: each test, each assertion in a function, each attribute of a test but its doc, and each test in a module that holds an attribute but its doc and `#[cfg(test)]`.
 const RULES: [&str; 4] = [
     r"
 id: test
@@ -46,23 +47,20 @@ rule:
   inside: { stopBy: end, kind: function_item, has: { field: name, pattern: $NAME } }
 ",
     r"
-id: panics
+id: attribute
 rule:
-  matches: test
-  has: { field: name, pattern: $NAME }
-  follows: { kind: attribute_item, regex: '^#\[should_panic\b', stopBy: { matches: other } }
+  matches: attribute
+  precedes: { stopBy: { matches: other }, matches: test, has: { field: name, pattern: $NAME } }
 ",
     r"
-id: gated
+id: module
 rule:
   matches: test
   has: { field: name, pattern: $NAME }
-  any:
-    - follows: { matches: cfg, stopBy: { matches: other } }
-    - inside:
-        stopBy: end
-        kind: mod_item
-        follows: { all: [{ matches: cfg }, { not: { regex: '^#\[cfg\(test\)\]$' } }], stopBy: { matches: other } }
+  inside:
+    stopBy: end
+    kind: mod_item
+    follows: { all: [{ matches: attribute }, { not: { regex: '^#\[cfg\(test\)\]$' } }], stopBy: { matches: other } }
 ",
 ];
 
@@ -75,8 +73,10 @@ struct Tests {
     count: usize,
     /// How many assertions they hold.
     asserts: usize,
-    /// How many stand under a `cfg`.
-    gated: usize,
+    /// The attributes of each, but their docs.
+    attributes: Vec<String>,
+    /// How many stand in a module that holds an attribute.
+    moduled: usize,
 }
 
 /// Returns a finding for each test that the change weakens and does not account for.
@@ -117,11 +117,11 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
                 is.asserts, was.asserts
             );
             (what, is.at)
-        } else if is.gated > was.gated {
-            (
-                format!("The change puts the test `{name}` under a `cfg`, which can skip it"),
-                is.at,
-            )
+        } else if is.attributes != was.attributes || is.moduled > was.moduled {
+            let what = format!(
+                "The change alters the attributes of the test `{name}`, or of its module, which can skip it or let it pass"
+            );
+            (what, is.at)
         } else {
             continue;
         };
@@ -154,12 +154,9 @@ fn read(
             "run `cargo xtask doctor --install`, and see that the files can be written",
         )
     };
-    let folder = root.join(format!(
-        "target/xtask/weakened-{}/{side}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&folder);
-    fs::create_dir_all(&folder).map_err(|error| fails(error.to_string()))?;
+    let scratch = Scratch::new(root, &format!("weakened-{side}"))
+        .map_err(|error| fails(error.to_string()))?;
+    let folder = scratch.path();
     for (place, text) in sources.iter().enumerate() {
         fs::write(folder.join(format!("{place}.rs")), text)
             .map_err(|error| fails(error.to_string()))?;
@@ -168,18 +165,19 @@ fn read(
         .args(["scan", "--json=stream", "--inline-rules"])
         .arg(
             RULES
-                .map(|rule| format!("language: rust\n{rule}{UTILS}"))
+                .map(|rule| format!("language: rust\nseverity: hint\n{rule}{UTILS}"))
                 .join("---\n"),
         )
-        .arg(&folder)
+        .arg(folder)
         .env("PATH", pins::path(root)?)
         .current_dir(root)
         .output();
-    let _ = fs::remove_dir_all(folder.parent().unwrap_or(&folder));
+    drop(scratch);
     let ended = ended.map_err(|error| fails(error.to_string()))?;
-    // It exits 1 where it matches, since the rules are errors; it says nothing on standard error then.
-    if !ended.stderr.is_empty() && ended.stdout.is_empty() {
-        return Err(fails(String::from_utf8_lossy(&ended.stderr).into_owned()));
+    // Each rule is a hint, so any exit but 0 is a failure, said or not.
+    if !ended.status.success() {
+        let said = String::from_utf8_lossy(&ended.stderr).into_owned();
+        return Err(fails(format!("it ended with {}: {said}", ended.status)));
     }
     let mut all: BTreeMap<String, Tests> = BTreeMap::new();
     for line in String::from_utf8_lossy(&ended.stdout).lines() {
@@ -209,8 +207,9 @@ fn read(
                 );
                 tests.count += 1;
             }
-            "assert" | "panics" => tests.asserts += 1,
-            _ => tests.gated += 1,
+            "assert" => tests.asserts += 1,
+            "attribute" => tests.attributes.push(text("/text").to_owned()),
+            _ => tests.moduled += 1,
         }
     }
     // A function that is no test holds no assertion that counts.

@@ -42,6 +42,8 @@ missing_docs = "deny"
 unreachable_pub = "deny"
 # An `expect` that no longer fires fails.
 unfulfilled_lint_expectations = "deny"
+# A statement after a `return` or a `todo!()` is never run, an assertion among them.
+unreachable_code = "deny"
 
 [workspace.lints.clippy]
 # The groups sit below the single lints, so that a single lint overrides them.
