@@ -5,7 +5,7 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 
 - **Load the skill [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md) before you add or change a command, its answer or a refusal,** so that a command is written from its rules as written: the skill is the long form of every rule here. Held by review.
 - **Every command is an entry of the one list, `COMMANDS`,** so that what the program runs, what it offers to run next and what the census reads are the same list. Held by the census, for a next action; by review, for the rest.
-- **A command returns its answer, and never prints or ends the process,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `exit`.
+- **A command returns its answer, and never prints or ends the process,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `clippy/exit`.
 - **What a command answers is a type of [`wire/`](../wire/AGENTS.md), and this row adds no shape and no code of a refusal,** so that every caller reads one language. Held by review.
 - **A command's name enters `## Language` below in the change that lists it,** before the code says it, so that a word has one definition: [`a-command.md`](../../.agents/skills/writing-clis/references/a-command.md#adding-a-command). Held by review.
 

@@ -25,7 +25,7 @@
 #   stands for the tool's own name of the rule.
 
 [member.crates]
-holds = "The Rust workspace: the program, its commands and the published language, and `xtask`, the tool that judges a change."
+holds = "The crates of the program: the program itself, its commands and the published language."
 publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]

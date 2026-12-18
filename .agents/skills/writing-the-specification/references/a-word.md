@@ -17,12 +17,12 @@ Held by review.
 
 ## The four parts of `## Language`
 
-**A context's page states its words in four parts, in this order,** which are the four parts of a hub's `## Language`, so that the context's hub takes them over word for word.
+**A `## Language` has up to four parts, in this order,** on a context's page and in a hub alike. A hub leaves out a part that has nothing to say; a context's page keeps the part, and says so in it. A context's hub repeats its page's words: the page is their home, and holds where the two differ.
 
 | Part | What it holds | Its form |
 |---|---|---|
 | Owns | each word that the context decides, with its meaning | a list: the word in bold, a colon, one sentence |
-| Reads from below | each word of a lower context that this one uses | one sentence that names the words by their owner, and says that each keeps its owner's sense |
+| Reads from | each word of another owner that this one uses: on a context's page it is headed Reads from below, since a context reads only the contexts below it | one sentence that names the words by their owner, and says that each keeps its owner's sense |
 | Translates at | where a word of an outside system becomes one of ours, and which becomes which | one sentence that names the place, most often the context's infrastructure layer, and the words on both sides, or that says that the context has no such place |
 | Never says | each word that the context refuses, and what it says in its place | one sentence, the words parted by semicolons |
 

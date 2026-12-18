@@ -108,13 +108,8 @@ path = [
     ".claude/rules/landing.md",
     ".claude/rules/review.md",
     ".claude/rules/skills.md",
-    "AGENTS.md",
-    "REVIEW.md",
-    "crates/AGENTS.md",
     "crates/cli/AGENTS.md",
-    "crates/wire/AGENTS.md",
     "docs/AGENTS.md",
-    "tools/AGENTS.md",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]
@@ -134,13 +129,18 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "Apache-2.0"
 
 # The same commit of ordy, and https://github.com/multistable/kinegraph at
-# bbef0b72508d07689f05b2b8866ba6fe4e9acb51 for the rules that hold in every language.
+# bbef0b72508d07689f05b2b8866ba6fe4e9acb51 for the rules that hold in every language,
+# for the questions that a review asks of every pull request, and for rules and words
+# of the root hub and of the workspace's.
 [[annotations]]
 path = [
     ".agents/skills/coding-style/SKILL.md",
     ".agents/skills/coding-style/references/failure.md",
     ".agents/skills/coding-style/references/lints-and-suppressions.md",
     ".agents/skills/coding-style/references/types.md",
+    "AGENTS.md",
+    "REVIEW.md",
+    "crates/AGENTS.md",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = [
@@ -151,9 +151,10 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "Apache-2.0"
 
 # The same commits of ordy, munus and kinegraph, for how a test is written, shown to
-# refuse and changed.
+# refuse and changed; and, in the hubs of the published language and of the tools, for
+# munus's words of an answer and kinegraph's rules and commands of the tool.
 [[annotations]]
-path = [".agents/skills/writing-tests/**"]
+path = [".agents/skills/writing-tests/**", "crates/wire/AGENTS.md", "tools/AGENTS.md"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = [
     "The firstorder Authors",

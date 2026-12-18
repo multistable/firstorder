@@ -74,4 +74,4 @@ The second command changes three places that were written for one, all in the cr
 - It never offers a next action that the list lacks, or one that needs a guess before it runs.
 - It never tries again by itself. It answers once, and `retryable` tells its caller whether the same command may succeed.
 
-Held by OUT-001 and `exit`, for the first; by the census, for the second and for a next action that the list lacks; by the types of `crates/wire`, for the third; and by review, for the rest.
+Held by OUT-001 and `clippy/exit`, for the first; by the census, for the second and for a next action that the list lacks; by the types of `crates/wire`, for the third; and by review, for the rest.
