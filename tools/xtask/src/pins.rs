@@ -116,7 +116,7 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     });
     if let Some((name, one, other)) = split {
         return Err(fails(&format!(
-            "`{name}` has rows of the versions {one} and {other}, and a tool has one"
+            "`{name}` has rows of the versions {one} and {other}, and a tool pins one version"
         )));
     }
     let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);

@@ -70,8 +70,8 @@ jobs:
       - name: Read the version of uv that the tool pins
         id: uv
         run: |
-          version=$(awk '$0 == "name = \"uv\"" { getline; sub(/^version = "/, ""); sub(/"$/, ""); print; exit }' tools/xtask/tools.toml)
-          # Each row of a tool pins one version, as PIN-001 holds; a value that is no version passes nothing on.
+          # Read as `dev-build.yml` reads it. A tool pins one version, as PIN-001 holds; a value that is no version passes nothing on.
+          version=$(python3 -I packaging/package.py pin uv)
           printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "tools/xtask/tools.toml pins no version of uv: \`$version\`." >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
