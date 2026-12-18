@@ -5,7 +5,7 @@
 # not listed here.
 [workspace]
 resolver = "3"
-members = ["crates/cli/cli", "crates/hosts/firstorder", "crates/wire", "tools/xtask"]
+members = ["crates/cli/cli", "crates/hosts/firstorder", "crates/mechanisms/diffs", "crates/wire", "tools/xtask"]
 
 # Every crate inherits these. The version is the one version of the project.
 [workspace.package]
@@ -27,7 +27,10 @@ publish = false
 # two different schemas.
 [workspace.dependencies]
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
+diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
 
 # The lints, set once. A crate takes them with `[lints] workspace = true`. Each
