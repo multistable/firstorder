@@ -181,12 +181,12 @@ case = "tools/xtask/planted/rust/print_stdout"
 shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
 
 [OUT-003]
-rule = "A published shape only grows: no field and no known value is taken away, and none changes its type."
-because = "so that a program written for an older answer reads a newer one"
-fix = "Keep what was published, and add beside it."
+rule = "A published shape only grows: no field and no known value is taken away, none changes its type, and a type that was published requires no field that it did not."
+because = "so that a program written for an older answer reads a newer one, and a program one release older still writes what a newer one accepts"
+fix = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required."
 held = ["tools/xtask/src/checks/grown.rs"]
-case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
-unseen = "A new field that is required passes, since these are shapes that this program writes and a reader of an older one passes over it; a shape that it reads would need the other direction. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
+case = "tools/xtask/tests/xtask/change.rs::a_published_type_requires_no_more"
+unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
 
 [PIN-001]
 rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."

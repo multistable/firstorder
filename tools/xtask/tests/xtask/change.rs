@@ -224,6 +224,73 @@ fn a_published_shape_only_grows() {
     assert_eq!(tree.xtask("schemas").exit, Some(1));
 }
 
+/// A published type requires no field that it did not, and a new type requires what it likes.
+///
+/// Scenario: a schema whose type requires `name` and `kind` gains, in turn: a field `note`, optional; a new type of `$defs` that requires its own field; the field `note`, required; and a field required by its type `Kind` of `$defs`, which had no `required`. Then a schema whose `note` is optional makes it required.
+///
+/// Expected behavior:
+/// - the optional field and the new type are no finding;
+/// - each of the others is one finding of `OUT-003`, which says that a writer of the older shape writes what this one refuses, names the field, and says to add it as optional or as a new type.
+#[test]
+fn a_published_type_requires_no_more() {
+    let path = "schemas/a.json";
+    let tree = branch("required", &[(path, SCHEMA)]);
+    let note = "\"note\": { \"type\": \"string\" }, \"name\": {";
+    let added = SCHEMA.replace("\"name\": {", note);
+    let kind = "\"type\": \"string\", \"x-known-values\"";
+    let new_type =
+        "\"$defs\": {\n    \"Note\": { \"type\": \"object\", \"required\": [\"text\"] },";
+    let accepted = [added.clone(), SCHEMA.replace("\"$defs\": {", new_type)];
+    for schema in accepted {
+        assert_ne!(schema, SCHEMA);
+        tree.write(path, &schema);
+        let said = tree.xtask("schemas");
+        assert_eq!((said.exit, said.out.as_str()), (Some(0), ""), "{schema}");
+    }
+
+    let requires = |base: &str, name: &str, schema: &str, why: &str| {
+        let tree = branch(name, &[(path, base)]);
+        tree.write(path, schema);
+        let said = tree.xtask("schemas");
+        assert_eq!(said.exit, Some(1), "{}", said.err);
+        let opening = "[OUT-003] schemas/a.json:1: A program that writes the older shape writes what this one refuses: ";
+        assert!(
+            said.out.starts_with(opening)
+                && said.out.lines().count() == 1
+                && said.out.contains(why)
+                && said
+                    .out
+                    .contains("a new field as optional, or a new type under another name"),
+            "{}",
+            said.out
+        );
+    };
+    let both = "[\"name\", \"kind\"]";
+    let with_note = "[\"name\", \"kind\", \"note\"]";
+    // A new field that arrives required.
+    requires(
+        SCHEMA,
+        "required-new",
+        &added.replace(both, with_note),
+        "the shape now requires `note`",
+    );
+    // A field that was optional and becomes required.
+    requires(
+        &added,
+        "required-optional",
+        &added.replace(both, with_note),
+        "the shape now requires `note`",
+    );
+    // A type that had no `required`, and gains one.
+    let kind_requires = SCHEMA.replace(kind, &format!("\"required\": [\"x\"], {kind}"));
+    requires(
+        SCHEMA,
+        "required-gained",
+        &kind_requires,
+        "the shape, `Kind` now requires `x`",
+    );
+}
+
 /// A change that cannot be compared with where it started is judged by nothing.
 ///
 /// Scenario: both commands run in a repository that has no `origin/main`.
