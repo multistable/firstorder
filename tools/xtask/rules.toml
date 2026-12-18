@@ -9,6 +9,7 @@
 #   or a test as `<file>::<test>`.
 # - `shown` are the names that its findings carry where another tool's lint holds it: one
 #   that ends with `/` stands for each that opens so.
+# - `unseen` is what breaks the rule and is not found, as a full sentence.
 
 [LINTS-002]
 rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
@@ -55,8 +56,7 @@ fix = "Revoke the secret first, since it may have been read, and then take it ou
 held = ["tools/xtask/src/secrets.rs", "tools/xtask/betterleaks.toml"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
 shown = ["betterleaks/"]
-# The scan reads the files as they stand in the checkout, committed or not, and no
-# older commit: one that a commit adds and a later one takes out is not seen here.
+unseen = "A secret that one commit adds and a later one takes out, since the files are read as they stand in the checkout; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over."
 
 [STRUCT-007]
 rule = "A file's name is UTF-8 text."

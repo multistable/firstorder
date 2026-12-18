@@ -26,6 +26,8 @@ pub(crate) struct Entry {
     /// The names that its findings carry where another tool's lint holds it.
     #[serde(default)]
     pub(crate) shown: Vec<String>,
+    /// What breaks it and is not found.
+    pub(crate) unseen: Option<String>,
 }
 
 /// Returns every rule by its id, in the list's order, or why the list cannot be read.

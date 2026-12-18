@@ -21,7 +21,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS};
-use crate::finding::Form;
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.

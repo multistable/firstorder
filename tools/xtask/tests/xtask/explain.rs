@@ -15,6 +15,7 @@ use crate::tree::Tree;
 /// Expected behavior:
 /// - ours prints the rule, why, its planted fault and what to do, at the first file that holds it; asked by the lint, it prints the lint's page too;
 /// - clippy's prints its page alone;
+/// - one with a gap says what it does not see;
 /// - no rule lists ours, each as the command that explains it;
 /// - the word exits 2, with what to give.
 #[test]
@@ -37,6 +38,12 @@ fn a_rule_is_explained_by_what_the_list_says() {
         )
     );
     assert_eq!(said("clippy/unwrap_used"), (Some(0), page("unwrap_used")));
+    let unseen = said("SECRET-001").1;
+    assert!(
+        unseen.contains(
+            " It does not see: A secret that one commit adds and a later one takes out, "
+        )
+    );
     let (exit, listed) = said("");
     assert_eq!(exit, Some(0));
     assert!(listed.contains("\ncargo xtask explain NAME-005  # A function takes no "));

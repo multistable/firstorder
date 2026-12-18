@@ -104,13 +104,15 @@ fn said(id: &str, entry: &Entry) -> Finding {
         none if none.is_empty() => none,
         names => format!(" Its findings carry the name of the lint that holds it: `{names}`."),
     };
+    let unseen = entry.unseen.as_ref();
+    let unseen = unseen.map_or_else(String::new, |what| format!(" It does not see: {what}"));
     let (rule, because) = (entry.rule.trim_end_matches('.'), &entry.because);
     Finding {
         path: entry.held.first().cloned().unwrap_or_default(),
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} A fault that it refuses: `{}`.",
+            "{}{shown} A fault that it refuses: `{}`.{unseen}",
             sentence(&format!("{rule}, {because}")),
             entry.case
         ),

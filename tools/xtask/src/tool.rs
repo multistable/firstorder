@@ -55,6 +55,9 @@ const PLAIN: [&str; 3] = ["RUSTC_WRAPPER", "RUSTDOCFLAGS", "RUSTFLAGS"];
 /// The process groups of the checks that run now.
 static GROUPS: Mutex<Vec<Pid>> = Mutex::new(Vec::new());
 
+/// The folders that this run made, which go with it.
+static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 /// How a command that started came to its end.
 pub(crate) enum Ran {
     /// It was content, which its exit alone says.
@@ -188,6 +191,12 @@ fn inside(tool: &mut Command, root: &Path) {
         .env("CARGO_TARGET_DIR", root.join("target"));
 }
 
+/// Takes `folder` away where this program is told to end.
+pub(crate) fn held(folder: PathBuf) {
+    let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+    folders.push(folder);
+}
+
 /// Ends every check that runs, with all that it started, once this program is told to end, and then ends as it was told to.
 ///
 /// Returns the failure of a system that lets no signal be waited for.
@@ -202,6 +211,13 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
             // Held to the end, so that no other check starts.
             let groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
             at_once(&groups, |&group| end(group));
+            let folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+            for folder in folders.iter() {
+                // What is written there meanwhile can stop it, and is no more once it is gone.
+                while folder.exists() && fs::remove_dir_all(folder).is_err() {
+                    std::thread::yield_now();
+                }
+            }
             let _ = signal_hook::low_level::emulate_default_handler(signal);
         }
     });

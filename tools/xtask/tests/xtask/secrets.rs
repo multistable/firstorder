@@ -17,9 +17,14 @@ const FORMS: [(&str, &str); 7] = [
     ("l.wasm", "\\0asm\\1\\0\\0\\0"),
 ];
 
+/// The names of archives, which the scanner passes over where they hold a text.
+const ARCHIVES: [&str; 11] = [
+    "m.7z", "m.br", "m.bz2", "m.gz", "m.lz4", "m.rar", "m.tar", "m.tgz", "m.xz", "m.zip", "m.zst",
+];
+
 /// A secret is a finding wherever it stands, and a scan that would pass one over is a failed tool.
 ///
-/// Scenario: a repository whose one file, not committed, is clean; then a token is put in it, in an image's name, in a name that holds a colon and a space, and in seven files that open as a program, a database or a PDF does, each with a mark that asks to be passed over, and in a file that git ignores. `verify` runs the scan. Then the scanner's settings pass over every path.
+/// Scenario: a repository whose one file, not committed, is clean; then a token is put in it, in an image's name, in a name that holds a colon and a space, in seven files that open as a program, a database or a PDF does, in a text under each name of an archive, and in an archive, each with a mark that asks to be passed over, and in a file that git ignores. `verify` runs the scan. Then the scanner's settings pass over every path.
 ///
 /// Expected behavior:
 /// - the clean one exits 0;
@@ -50,6 +55,10 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
         tree.write("keeps.sh", &format!("sh opens.sh > {name}\n"));
         tree.run("sh keeps.sh");
     }
+    for name in ARCHIVES {
+        tree.write(name, &line);
+    }
+    tree.run("tar -czf n.tar.gz a.txt");
     let found = tree.xtask("verify");
     let settings = tree.read("tools/xtask/betterleaks.toml");
     let blind = settings.replace("'''false'''", "'''true'''");
@@ -61,7 +70,9 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     let said: Vec<&str> = found.out.lines().collect();
     let texts = ["a.txt:1", "b.svg:1", "c: d.txt:1"].map(str::to_owned);
     let forms = FORMS.map(|(name, _)| format!("{name}:2"));
-    let places: Vec<String> = texts.into_iter().chain(forms).collect();
+    let archives = ARCHIVES.map(|name| format!("{name}:1"));
+    let places = texts.into_iter().chain(forms).chain(archives);
+    let places: Vec<String> = places.chain(["n.tar.gz!a.txt:1".to_owned()]).collect();
     assert_eq!(said.len(), places.len(), "{}", found.out);
     for (line, place) in said.iter().zip(places) {
         let opening = format!("[betterleaks/github-pat] {place}: ");
@@ -71,6 +82,47 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     assert_eq!((blind.exit, blind.out.as_str()), (Some(2), ""));
     let why = "It did not find the token that was planted for it";
     assert!(blind.err.contains(why), "{}", blind.err);
+}
+
+/// The copies that are scanned are closed to others, and go where the scan ends early.
+///
+/// Scenario: a scanner that does not end stands in for the real one. The folders of two other scans are there, of which one's process is gone. The scan is terminated while it runs.
+///
+/// Expected behavior:
+/// - the scan's folder is its owner's alone, and what is in it could be read;
+/// - it is gone after the signal, and so is the folder of the process that is gone, and no other.
+#[test]
+fn the_copies_are_closed_and_go_with_the_scan() {
+    let tree = Tree::new("copies", "");
+    tree.write(".gitignore", "/target/\n/seen\n/waits.pid\n");
+    tree.run("git init --quiet");
+    tree.write("gone.sh", "echo $$\n");
+    let gone = tree.run("sh gone.sh").out;
+    let [gone, other] = [gone.trim(), &std::process::id().to_string()]
+        .map(|process| format!("target/xtask/secrets-{process}"));
+    for folder in [&gone, &other] {
+        tree.write(&format!("{folder}/0.txt"), "");
+    }
+    let scanner = "#!/bin/sh\nls -l target/xtask > seen\nls target/xtask/* | grep -c 'txt$' >> seen\necho $$ > waits.pid\nexec sleep 60\n";
+    tree.write("betterleaks", scanner);
+    tree.run("chmod +x betterleaks");
+    tree.write("ends.sh", "\"$1\" secrets &\nfor _ in $(seq 500); do [ -s waits.pid ] && break; sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nexit $ended\n");
+
+    let said = tree.run(&format!("sh ends.sh {}", env!("CARGO_BIN_EXE_xtask")));
+
+    assert_eq!(said.exit, Some(143), "{}", said.err);
+    let seen = tree.read("seen");
+    let folders: Vec<&str> = seen
+        .lines()
+        .filter(|line| line.contains(" secrets-"))
+        .collect();
+    assert_eq!(folders.len(), 2, "{seen}");
+    let own = folders
+        .iter()
+        .find(|line| !other.ends_with(line.rsplit(' ').next().unwrap()));
+    assert!(own.unwrap().starts_with("drwx------"), "{seen}");
+    let left = tree.run("ls target/xtask").out;
+    assert_eq!(left.trim(), other.rsplit('/').next().unwrap());
 }
 
 /// A file whose name is no text is a finding, since no check can say that it read it.
