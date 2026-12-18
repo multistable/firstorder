@@ -8,6 +8,7 @@ use serde::Serialize;
 
 /// A folder of crates that import only from the rows below it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "lowercase")]
 pub enum Row {
     /// The program: it puts the parts together, and decides nothing.
@@ -24,7 +25,7 @@ pub enum Row {
     Mechanisms,
     /// The published language: every shape that leaves the program.
     Wire,
-    /// Plumbing that carries no policy, each crate named for its one job.
+    /// Helpers that decide nothing and know no part of the program. Each crate does one thing.
     Utils,
 }
 

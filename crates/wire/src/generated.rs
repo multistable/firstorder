@@ -3,7 +3,8 @@
 //!
 //! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
 
-use schemars::{JsonSchema, SchemaGenerator};
+use schemars::JsonSchema;
+use schemars::generate::SchemaSettings;
 
 use crate::{Description, Envelope};
 
@@ -33,8 +34,11 @@ pub fn generated() -> Vec<Generated> {
     }]
 }
 
-/// Returns the JSON Schema of `T`, of the 2020-12 draft, as a file holds it.
+/// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft, as a file holds it.
 fn schema<T: JsonSchema>() -> String {
-    let schema = SchemaGenerator::default().into_root_schema_for::<T>();
+    let schema = SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator()
+        .into_root_schema_for::<T>();
     format!("{:#}\n", schema.to_value())
 }

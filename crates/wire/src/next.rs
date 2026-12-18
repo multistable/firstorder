@@ -15,6 +15,7 @@ pub struct NextAction {
     pub description: String,
     /// What each placeholder of the command takes, by its name.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, Param>")]
     pub params: Option<BTreeMap<String, Param>>,
 }
 
@@ -35,15 +36,19 @@ impl NextAction {
 pub struct Param {
     /// The value to give, known from this answer.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Scalar")]
     pub value: Option<Scalar>,
     /// What leaving it out means.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Scalar")]
     pub default: Option<Scalar>,
     /// The only values that it takes.
     #[serde(rename = "enum", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<String>")]
     pub choices: Option<Vec<String>>,
     /// What it means in the command.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
     pub description: Option<String>,
 }
 

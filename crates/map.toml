@@ -54,7 +54,7 @@ holds = "itself"
 may_import = []
 
 [row.utils]
-says = "Plumbing that carries no policy, each crate named for its one job."
+says = "Helpers that decide nothing and know no part of the program. Each crate does one thing."
 holds = "crates"
 may_import = []
 

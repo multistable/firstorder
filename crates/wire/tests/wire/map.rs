@@ -34,17 +34,16 @@ fn answered(list: &str, kind: &str) -> Option<Vec<Stated>> {
     let schema: Value = serde_json::from_str(&generated().first()?.text).ok()?;
     let names = answer.get(list)?.as_array()?;
     let cases = schema
-        .pointer(&format!("/$defs/{kind}/oneOf"))?
-        .as_array()?;
+        .pointer(&format!("/$defs/{kind}/x-known-values"))?
+        .as_object()?;
     if cases.len() != names.len() {
         return None;
     }
     names
         .iter()
         .map(|name| {
-            let case = cases.iter().find(|case| case.get("const") == Some(name))?;
-            let says = case.get("description")?.as_str()?;
-            Some((name.as_str()?.to_owned(), says.to_owned()))
+            let name = name.as_str()?;
+            Some((name.to_owned(), cases.get(name)?.as_str()?.to_owned()))
         })
         .collect()
 }

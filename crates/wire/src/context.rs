@@ -8,6 +8,7 @@ use serde::Serialize;
 
 /// A part of the program that decides, with its own words and its own code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "lowercase")]
 pub enum Context {
     /// What happens next to a piece of work.

@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 /// What kind of failure it was. A caller branches on it, and never on the message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Code {
     /// The command line names no command, or gives one what it does not take.
@@ -41,9 +42,11 @@ pub struct Refusal {
     retryable: bool,
     /// The finer cause, where `code` groups several.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
     reason: Option<String>,
     /// The facts of the failure, so that a caller need not read them out of the message.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Map<String, Value>")]
     details: Option<Map<String, Value>>,
 }
 
