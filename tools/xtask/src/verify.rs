@@ -3,6 +3,7 @@
 //!
 //! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone. Only a whole run judges the list of known findings. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, and the sum.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -14,6 +15,7 @@ use crate::finding::{Failure, Finding, Form, sentence};
 use crate::known::{self, Run};
 use crate::members::{self, Check, Kind, Member};
 use crate::pins;
+use crate::registry;
 use crate::reports::Report;
 use crate::reports::Told;
 use crate::tool::{self, Printed, Ran};
@@ -62,24 +64,8 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
             .flatten()
             .collect::<Vec<_>>()
     });
-    let (mut findings, mut failures, commands) = (Vec::new(), Vec::new(), ended.len());
-    for Ended { name, took, judged } in ended {
-        let (found, failed) = judged;
-        let came_to = match (found.len(), &failed) {
-            (0, Some(_)) => "a failed tool".to_owned(),
-            (many, Some(_)) => format!("{} and a failed tool", count(many, "finding")),
-            (many, None) => count(many, "finding"),
-        };
-        // A tool can name one fault, and stop at another that no reader knows.
-        let more = if found.is_empty() {
-            String::new()
-        } else {
-            format!("; `{}` may hold more", tool::log(&name))
-        };
-        writeln!(err, "note: {name}: {came_to}, {took:.1} s{more}")?;
-        findings.extend(found);
-        failures.extend(failed);
-    }
+    let commands = ended.len();
+    let (mut findings, mut failures) = noted(ended, err)?;
     let whole = !asked.fast && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
     if let Err(failure) = known::settle(&root, &mut findings, run) {
@@ -119,6 +105,47 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         (false, true) => 1,
         (true, true) => 0,
     })
+}
+
+/// Says on `err` what each command came to, and returns its findings and its failures. A fault is counted once, at the first command that meets it, so that the counts add up to the lines printed.
+fn noted(ended: Vec<Ended>, err: &mut impl Write) -> io::Result<(Vec<Finding>, Vec<Failure>)> {
+    let (mut findings, mut failures) = (Vec::new(), Vec::new());
+    let mut seen = BTreeSet::new();
+    for Ended { name, took, judged } in ended {
+        let (found, failed) = judged;
+        let (own, met): (Vec<Finding>, Vec<Finding>) = found.into_iter().partition(|one| {
+            seen.insert((
+                one.path.clone(),
+                one.line,
+                one.rule.clone(),
+                one.message.clone(),
+            ))
+        });
+        let others = match met.len() {
+            0 => String::new(),
+            many => format!(
+                ", and {} that it met once more or that a check above meets",
+                count(many, "other")
+            ),
+        };
+        let came_to = match (&failed, own.is_empty() && met.is_empty()) {
+            (Some(_), true) => "a failed tool".to_owned(),
+            (Some(_), false) => {
+                format!("{}{others}, and a failed tool", count(own.len(), "finding"))
+            }
+            (None, _) => format!("{}{others}", count(own.len(), "finding")),
+        };
+        // A tool can name one fault, and stop at another that no reader knows.
+        let more = if own.is_empty() {
+            String::new()
+        } else {
+            format!("; `{}` may hold more", tool::log(&name))
+        };
+        writeln!(err, "note: {name}: {came_to}, {took:.1} s{more}")?;
+        findings.extend(own);
+        failures.extend(failed);
+    }
+    Ok((findings, failures))
 }
 
 /// Returns the groups of checks that `asked` names: one member's; the repository's; or every member's and the repository's.
@@ -227,12 +254,23 @@ fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told)
         Kind::Test => "test".to_owned(),
     });
     let code = rule.split_once('/').map_or(&*rule, |(_, code)| code);
-    let fix = sentence(
-        &told
-            .fix
-            .unwrap_or_else(|| check.fix.replace("{code}", code)),
-    );
-    let message = sentence(&told.message);
+    let fix = told
+        .fix
+        .unwrap_or_else(|| check.fix.replace("{code}", code));
+    // A finding that a rule of ours shows speaks in that rule's words, and the tool's stand beside them.
+    let ours = registry::rules()
+        .ok()
+        .into_iter()
+        .flatten()
+        .find(|(_, entry)| entry.shows(&rule));
+    let (message, fix) = match ours {
+        Some((id, entry)) => (
+            format!("{id}, which `{rule}` holds: {}", sentence(&told.message)),
+            format!("{} `{rule}` says: {}", sentence(&entry.fix), sentence(&fix)),
+        ),
+        None => (told.message, fix),
+    };
+    let (message, fix) = (sentence(&message), sentence(&fix));
     Finding {
         path,
         line,

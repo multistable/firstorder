@@ -70,7 +70,7 @@ const TO_MAIN: &str = "This pushes to `main`, which takes a change by pull reque
 const FORCED: &str = "This push takes away commits that others may have read. Merge what is there, as `git pull --no-rebase` does, and push with no force.";
 
 /// Why a merge is refused.
-const MERGES: &str = "An agent's session merges no pull request by itself. Hand it over, with what you ran and what is left open: it lands once someone who did not write it has read it.";
+const MERGES: &str = "A pull request is merged by `cargo xtask land <number>` alone, which judges it from `main` as GitHub has it; a session merges none by `gh` or GitHub's API. Hand it over, with what you ran and what is left open: it lands once someone who did not write it has read it.";
 
 /// Why an approving review is refused.
 const APPROVES: &str = "An agent approves no review (`GOVERNANCE.md`). Say what you found in the conversation of the pull request, by `gh pr comment`, where `land` reads a record.";

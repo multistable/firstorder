@@ -102,7 +102,7 @@ case = "tools/xtask/tests/xtask/guides/words.rs::a_word_has_one_owner"
 unseen = "Whether two words mean one thing, which is review's; a plural is another word. A list in the form of an `Owns` list under another paragraph is not read."
 
 [LAND-001]
-rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it, clean: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled (Dependabot's description is its own), a record of its review naming its head (two where a file of a held path, by either of its names, changes), approved on its head by an owner or a member, in that reviewer's last review, where Dependabot changes a held path, the newest `ci-ok` of GitHub Actions passed on its head, not behind `main`, every thread resolved, and GitHub's own verdict that it merges; each list read whole; then squashed at that head, which the merge names, with its commits' trailers, each once, and with the signed-in account's no-reply address as its author's, so that landing publishes no address that the account keeps to itself."
+rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it, clean, on the branch `main` or detached at it: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled (Dependabot's description is its own), a record of its review naming its head (two where a file of a held path, by either of its names, changes), where Dependabot changes a held path, approved on its head by an owner or a member, in that reviewer's last review; the newest `ci-ok` of GitHub Actions passed on its head, not behind `main`, every thread resolved, and GitHub's own verdict that it merges; each list read whole; then squashed at that head, which the merge names, with its commits' trailers, each once, and with the signed-in account's no-reply address as its author's, so that landing publishes no address that the account keeps to itself."
 because = "so that what reaches `main` is the commit that was read and judged, and nothing else"
 fix = "Do what the refusal says, and run `land` again."
 held = ["tools/xtask/src/ci/land.rs", "tools/xtask/src/ci/land/github.rs", "tools/xtask/src/ci/land/words.rs", ".github/pull_request_template.md"]
@@ -162,6 +162,7 @@ because = "so that no second way to an outside system enters unseen"
 fix = "Reach the system through the crate that is its door, or name the new door in `wrappers` of its line in `deny.toml`."
 held = ["deny.toml"]
 case = "tools/xtask/planted/crates/utils/planted"
+unseen = "Whether the crate that `wrappers` names is an `infrastructure`: nothing checks it, and the two reads that `deny.toml`, a held path, waits for hold it."
 
 [NAME-005]
 rule = "A function takes no `bool` parameter: an enum names the choice."
@@ -201,7 +202,7 @@ fix = "Revoke the secret first, since it may have been read, and then take it ou
 held = ["tools/xtask/src/checks/secrets.rs", "tools/xtask/betterleaks.toml"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
 shown = ["betterleaks/"]
-unseen = "A secret that one commit adds and a later one takes out, since the files are read as they stand in the checkout; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over."
+unseen = "In `verify`, a secret that one commit adds and a later one takes out, since `verify` reads the files as they stand in the tree: `cargo xtask secrets --pushed`, which the hook runs before a push, reads each commit, and names the one that holds it; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over."
 
 [STRUCT-007]
 rule = "A file's name is UTF-8 text."

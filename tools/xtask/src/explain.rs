@@ -69,12 +69,7 @@ pub(crate) fn run(
         }
         return Ok(0);
     };
-    let named = |(id, entry): &&(String, Entry)| {
-        id == asked
-            || entry.shown.iter().any(|shown| {
-                shown == asked || shown.ends_with('/') && asked.starts_with(shown.as_str())
-            })
-    };
+    let named = |(id, entry): &&(String, Entry)| id == asked || entry.shows(asked);
     let own = rules.iter().find(named);
     if let Some((id, entry)) = own {
         writeln!(out, "{}", said(id, entry).print(Form::Text)?)?;

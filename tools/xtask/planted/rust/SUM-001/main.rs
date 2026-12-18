@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A planted fault.
 
+mod bound;
+mod single;
 mod tuple;
 
 use std::process::ExitCode;
@@ -24,5 +26,6 @@ fn main() -> ExitCode {
         Said::Told(_, at) => *at,
     });
     let all = whole.chain(one).chain(said.iter().map(tuple::one));
-    ExitCode::from(all.sum::<u8>())
+    let again = u8::from(bound::retryable(&single::Code::Usage));
+    ExitCode::from(all.sum::<u8>() + again)
 }

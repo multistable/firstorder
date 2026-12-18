@@ -196,7 +196,7 @@ pub(crate) fn token() -> String {
 /// Scenario: a clone commits a token in a file, then takes it out in the next commit; its commits are scanned as a push to a remote that lacks them, and then as one after the remote has them.
 ///
 /// Expected behavior:
-/// - the first names the file at its line, and not the token, and exits 1;
+/// - the first names the file at its line and the commit that holds it, and not the token, and exits 1;
 /// - the second finds nothing, and exits 0.
 #[test]
 fn a_secret_taken_out_again_is_found_in_what_is_pushed() {
@@ -224,6 +224,16 @@ fn a_secret_taken_out_again_is_found_in_what_is_pushed() {
     let said = tree.xtask("secrets --pushed far HEAD");
     assert_eq!(said.exit, Some(1), "{}", said.err);
     assert!(said.out.contains("] a.txt:2: "), "{}", said.out);
+    let two = tree
+        .run("git rev-parse --short HEAD~1")
+        .out
+        .trim()
+        .to_owned();
+    assert!(
+        said.out.contains(&format!("in the commit `{two}`")),
+        "{}",
+        said.out
+    );
     assert!(!said.out.contains(&token));
     tree.run("git push --quiet far HEAD:refs/heads/main");
     tree.run("git fetch --quiet far");

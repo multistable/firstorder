@@ -9,7 +9,7 @@ firstorder is not ready for use, and its contracts are still being written. An i
 3. Run the checks below. They need Rust by rustup, which installs the version that `rust-toolchain.toml` names.
 4. Open a pull request against `main`. A pushed branch is never rebased or force-pushed: merge `main` into it instead.
 5. Someone who did not write the change reads it before it merges. A change from a person outside waits for the maintainer before an agent runs or merges it.
-6. Fill each section of the pull request's template. A change lands by `cargo xtask land <number>`, run from `main` as GitHub has it: it squashes the pull request at the head that was read, once each reader has posted a comment whose first line is `Accepted at <that commit>` (two for a change to what judges a change), `ci-ok` has passed on that head, the branch is not behind `main` and every thread is resolved. `--check` says whether it would, and merges nothing; where it would not, each line says what to do.
+6. Fill each section of the pull request's template. A change lands by `cargo xtask land <number>`, run from `main` as GitHub has it: it squashes the pull request at the head that was read, once each reader has posted a comment whose first line is `Accepted at <that commit>` (two for a change to a held path, which `tools/xtask/door.toml` lists), `ci-ok` has passed on that head, the branch is not behind `main` and every thread is resolved. `--check` says whether it would, and merges nothing; where it would not, each line says what to do.
 
 ## Build and check
 

@@ -90,7 +90,61 @@ pub(crate) fn pushed(
             .map_err(|failure| io::Error::other(failure.print(crate::finding::Form::Text)));
         said.map(Some)
     };
-    judged(root, &files, &[], read)
+    let mut found = judged(root, &files, &[], read)?;
+    // The fix says to take the secret out of every commit, so each finding names the commits that hold its file so.
+    for finding in &mut found {
+        let mut holding = Vec::new();
+        for (blob, _) in blobs
+            .iter()
+            .zip(&files)
+            .filter(|(_, file)| **file == finding.path)
+        {
+            // Of the versions of the file, only those that hold this secret name their commits.
+            let alone = |_: usize, _: &str| {
+                let said = git(&["cat-file", "blob", blob]);
+                said.map(Some)
+                    .map_err(|failure| io::Error::other(failure.print(crate::finding::Form::Text)))
+            };
+            let again = judged(root, std::slice::from_ref(&finding.path), &[], alone)?;
+            if !again
+                .iter()
+                .any(|one| one.line == finding.line && one.rule == finding.rule)
+            {
+                continue;
+            }
+            let object = format!("--find-object={blob}");
+            // Git names the commits where the version comes or goes; those that bring it hold it.
+            let mut words = vec![
+                "log",
+                "--format=%h",
+                "--raw",
+                "--no-abbrev",
+                object.as_str(),
+            ];
+            words.extend(commits.iter().map(String::as_str));
+            words.extend(["--not", &not]);
+            let logged = String::from_utf8_lossy(&git(&words)?).into_owned();
+            let mut commit = "";
+            for line in logged.lines() {
+                match line.strip_prefix(':') {
+                    None if line.trim().is_empty() => {}
+                    None => commit = line.trim(),
+                    Some(raw) if raw.split_whitespace().nth(3) == Some(*blob) => {
+                        let short = git(&["rev-parse", "--short", commit])?;
+                        holding.push(String::from_utf8_lossy(&short).trim().to_owned());
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        holding.sort_unstable();
+        holding.dedup();
+        if !holding.is_empty() {
+            let message = finding.message.trim_end_matches('.');
+            finding.message = format!("{message}, in the commit `{}`.", holding.join("`, `"));
+        }
+    }
+    Ok(found)
 }
 
 /// Returns a finding for each secret in `files`, whose bytes `read` gives by each one's place, or none where it holds none. The scanner reads a copy of each, and those of `originals`, as they stand.
