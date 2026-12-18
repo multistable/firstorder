@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::Command;
 
@@ -110,7 +110,15 @@ fn hooked(root: &Path) -> Result<(), Failure> {
     let hooks = Path::new(&folder).join("hooks");
     let own = hooks.join("pre-push.local").exists();
     let listed = fs::read_dir(&hooks).into_iter().flatten().flatten();
+    // Git runs a hook that is a file of its own and can be run: no folder, link or other file.
+    let runs = |file: &fs::DirEntry| {
+        let kind = file.file_type().is_ok_and(|kind| kind.is_file());
+        kind && file
+            .metadata()
+            .is_ok_and(|data| data.permissions().mode() & 0o111 != 0)
+    };
     let mut others: Vec<String> = listed
+        .filter(runs)
         .map(|file| file.file_name().to_string_lossy().into_owned())
         .filter(|name| {
             !name.ends_with(".sample") && name != "pre-push.local" && !(own && name == "pre-push")

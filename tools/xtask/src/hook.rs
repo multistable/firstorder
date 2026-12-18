@@ -138,7 +138,14 @@ fn stopped() -> Option<Value> {
         Ok(Ran::Printed(printed)) => (printed.stdout, printed.stderr),
         Ok(Ran::Stopped(limit, last)) => (
             String::new(),
-            format!("it ran for {limit} seconds, and was ended: {last}"),
+            format!(
+                "it ran for {limit} seconds, and was ended{}",
+                if last.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {last}")
+                }
+            ),
         ),
         Err(failure) => (String::new(), failure.print(Form::Text)),
     };
@@ -152,9 +159,7 @@ fn stopped() -> Option<Value> {
         );
         return Some(json!({ "decision": "block", "reason": reason }));
     }
-    let failed = why
-        .lines()
-        .filter(|line| line.starts_with("tool `") || !line.starts_with("note: "));
+    let failed = why.lines().filter(|line| !line.starts_with("note: "));
     let why = cut.into_iter().chain(failed).collect::<Vec<_>>().join("\n");
     let text = format!(
         "Not every check ran at this stop. Run `cargo xtask verify --fast`, and see that it exits 0:\n{why}"

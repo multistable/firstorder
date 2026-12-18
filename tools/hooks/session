@@ -55,7 +55,9 @@ stop)
   command=$(printf '%s' "$given" | sed -n 's/.*"command" *: *"//p' | sed 's/" *, *"[a-z_]*" *:.*//; s/" *}.*//' | tr '[:upper:]' '[:lower:]')
   mode=$(printf '%s' "$given" | sed -n 's/.*"permission_mode" *: *"\([a-zA-Z]*\)".*/\1/p')
   case $event:$command in
-  shell:*"git "*push* | shell:*merge* | shell:*approve* | shell:*no-verify* | shell:*hookspath*)
+  shell:*"git "*push* | shell:*merge* | shell:*approve* | shell:*"review"*" -a"* | shell:*no-verify* | shell:*hookspath* | \
+  shell:*"git "*commit*" -"n* | shell:*"git "*commit*" -"[a-mo-tv-z]n* | shell:*"git "*commit*" -"[a-mo-tv-z][a-mo-tv-z]n* | \
+  shell:*"git am"*" -"n*)
     echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard that judges this is not built yet. '"$by_hand"' Then make the call again."}}'
     ;;
   edit:*)

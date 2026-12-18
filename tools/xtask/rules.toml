@@ -19,7 +19,7 @@ because = "so that a fault is found before it is pushed"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/doctor.rs", "tools/hooks/pre-push", "tools/xtask/src/hook.rs"]
 case = "tools/xtask/tests/xtask/hooks.rs::doctor_takes_no_hook_away"
-unseen = "A shell command that writes a held file; a line that means to get round the guard, through a variable, `eval`, backticks, a here-document fed to a shell or a script in a file; what goes unjudged until the session's program is built, but a push, a merge, an approval, a skipped hook and git's hooks moved; the stop judges the working tree with its own tool, not with `HEAD`'s, and where that tool's build and checks do not end within 100 seconds it is cut off, and the turn is told that not every check ran, and blocked by nothing; and a worktree added after the install, until `doctor` names it."
+unseen = "A shell command that writes a held file; a line that means to get round the guard, through a variable, `eval`, backticks, a here-document fed to a shell or a script in a file; what goes unjudged until the session's program is built, but a push, a merge, an approval, a skipped hook and git's hooks moved; before it is built, a command is read as far as the first `\"}` or the field after it, so a line such as `jq '{\"a\":\"b\"}' f && git push --force` passes, and a field that follows the command is read with it; the stop judges the working tree with its own tool, not with `HEAD`'s, and where that tool's build and checks do not end within 100 seconds it is cut off, and the turn is told that not every check ran, and blocked by nothing; and a worktree added after the install, until `doctor` names it."
 
 [KNOWN-001]
 rule = "The list of known findings only shrinks: an entry is added only with a reason, and one that finds less than it says goes."
@@ -137,7 +137,7 @@ fix = "Read the value with a `match` that names every case and every field, as `
 held = ["Cargo.toml", "tools/xtask/rules/SUM-001.yml"]
 case = "tools/xtask/planted/rust/SUM-001"
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
-unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`. Nor a set of ours named through the name that a crate imports ours by, such as `wire::Code::Usage` in an `if let … else` or a `let … else`: that name is the manifest's, and the rule reads the code alone, so it takes it for another crate's."
+unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`. Nor a set of ours named through the name that a crate imports ours by, such as `wire::Code::Usage` in an `if let … else` or a `let … else`: that name is the manifest's, and the rule reads the code alone, so it takes it for another crate's. And inside `matches!`, a set of ours named by any path, such as `crate::Code::Usage` or `firstorder_wire::Code::Usage`."
 
 [TEST-002]
 rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate."

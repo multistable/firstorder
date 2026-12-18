@@ -69,7 +69,7 @@ const SLIPS: [(&str, &str); 6] = [
     ),
     (
         "takes away commits",
-        "git push --force\ngit push -uf origin work\ngit push --force-with-lease=work origin work\ngit push origin +work\ngit push --forc\ngit push --mirror far\ndiff <(a) <(b); git push --force\ngit push origin work >&- ; git push -f",
+        "git push --force\ngit push -uf origin work\ngit push --force-with-lease=work origin work\ngit push origin +work\ngit push --forc\ngit push --mirror far\ndiff <(a) <(b); git push --force\ngit push origin work >&- ; git push -f\ngit push --force-if-includes origin work",
     ),
     (
         "merges no pull request",
@@ -77,7 +77,7 @@ const SLIPS: [(&str, &str); 6] = [
     ),
     (
         "approves no review",
-        "gh pr review 3 --approve\ngh pr review -a 3\ngh api repos/o/r/pulls/3/reviews -f event=APPROVE",
+        "gh pr review 3 --approve\ngh pr review -a 3\ngh api repos/o/r/pulls/3/reviews -f event=APPROVE\ngh api --method PUT 'repos/o/r/pulls/3/reviews/1/events?event=APPROVE'",
     ),
     (
         "skips git's hooks",
@@ -90,7 +90,7 @@ const SLIPS: [(&str, &str); 6] = [
 ];
 
 /// What only looks like one of them.
-const FINE: [&str; 24] = [
+const FINE: [&str; 25] = [
     "git push",
     "git push -u origin work",
     "git push origin work 2>&1",
@@ -108,6 +108,7 @@ const FINE: [&str; 24] = [
     "cargo nextest run --workspace",
     "git commit -uno -m a",
     "git commit -s -m a",
+    "gh api -X GET 'repos/o/r/pulls/3/reviews?state=APPROVED'",
     "gh api repos/o/r/pulls/3/reviews --jq '.[] | select(.state == \"APPROVED\")'",
     "tools/hooks/session build",
     "cargo build --workspace",
@@ -273,6 +274,9 @@ fn a_hook_with_no_program_lets_no_push_through() {
         "git commit --no-verify",
         "gh pr merge 3",
         "gh pr review --approve 3",
+        "gh pr review 3 -a",
+        "git commit -n -m x",
+        "git commit -sn -m x",
         "git config core.hooksPath a",
     ] {
         assert!(
@@ -285,10 +289,15 @@ fn a_hook_with_no_program_lets_no_push_through() {
         "cargo xtask verify",
         "tools/hooks/session build",
         "git commit -m 'verify hooks'",
+        "git commit -uno -m x",
     ] {
         assert_eq!(hook("shell", line), "", "{line}");
     }
     assert_eq!(hook("edit", push), "");
+    let unattended =
+        json!({ "cwd": root, "permission_mode": "dontAsk", "tool_input": { "file_path": "a" } });
+    let line = format!("env XDG_CACHE_HOME={root}/cache tools/hooks/session edit");
+    assert!(refusal(&fed(&tree, &line, &unattended.to_string()).out).contains("asks nobody"));
     let stop: Value = serde_json::from_str(&hook("stop", "")).unwrap();
     assert!(stop.to_string().contains("No check ran"));
 
@@ -394,10 +403,15 @@ fn doctor_takes_no_hook_away() {
     };
 
     tree.write(".git/hooks/pre-push", "#!/bin/sh\n");
+    tree.run("chmod +x .git/hooks/pre-push");
     stands("pre-push.local");
     tree.run("rm .git/hooks/pre-push");
     tree.write(".git/hooks/pre-commit", "#!/bin/sh\n");
     tree.write(".git/hooks/commit-msg", "#!/bin/sh\n");
+    // Git runs neither a file that cannot be run nor a folder.
+    tree.write(".git/hooks/.DS_Store", "");
+    tree.write(".git/hooks/kept/a", "");
+    tree.run("chmod +x .git/hooks/pre-commit .git/hooks/commit-msg");
     stands("`commit-msg`, `pre-commit`");
     tree.run("rm .git/hooks/pre-commit .git/hooks/commit-msg");
     tree.run("git config core.hooksPath elsewhere");
