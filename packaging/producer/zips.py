@@ -49,8 +49,8 @@ def end_problems(raw: bytes, held: int) -> list[str]:
         return ["its directory is not where the zip's closing record says: bytes stand before it"]
     if here != held or count != held:
         return [
-            f"the record that closes its zip counts {here} entries in this part and {count} "
-            f"in all, and its directory holds {held}"
+            f"the record that closes its zip counts its entries as {here} in this part and "
+            f"{count} in all, and its directory holds {held}"
         ]
     return []
 

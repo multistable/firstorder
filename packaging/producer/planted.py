@@ -430,14 +430,14 @@ def ill_laid(good: bytes) -> list[tuple[str, bytes, str]]:
     name_size, extra_size = LOCAL.unpack_from(good)[-2:]
     packed = LOCAL.size + name_size + extra_size
     several = "the zip is one part of several"
-    counted = "the record that closes its zip counts"
+    counted = "the record that closes its zip counts its entries as"
     return [
         *ill_named(good),
         *ill_said(good),
         (
             "whose closing record counts one entry in this part",
             restated_end(good, 8, 1),
-            f"{counted} 1 entries in this part and",
+            f"{counted} 1 in this part and",
         ),
         (
             "whose closing record counts 99 entries in all",
