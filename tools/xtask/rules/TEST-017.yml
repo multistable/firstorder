@@ -23,6 +23,6 @@ rule:
           field: body
           stopBy: end
           kind: call_expression
-          has: { field: function, regex: '(^|::|\.)(assert|check)_\w*$|(^|::)suite::' }
+          has: { field: function, regex: '(^|::|\.)(assert|check)(_\w*)?$|(^|::)suite::' }
       - has: { field: body, stopBy: end, kind: try_expression }
       - follows: { kind: attribute_item, regex: '^#\[should_panic\b', stopBy: { matches: other } }

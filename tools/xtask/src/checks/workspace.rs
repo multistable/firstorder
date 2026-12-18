@@ -76,7 +76,13 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
             });
             Crate {
                 folder: path.trim_end_matches("/Cargo.toml").to_owned(),
-                imports: imports.collect(),
+                imports: {
+                    // A crate that is both a dependency and a dev-dependency is one import, at its first line.
+                    let mut imports: Vec<Import> = imports.collect();
+                    imports.sort_by(|a, b| (&a.folder, a.line).cmp(&(&b.folder, b.line)));
+                    imports.dedup_by(|b, a| a.folder == b.folder);
+                    imports
+                },
                 named_at: line(&manifest, "[package]", "name"),
                 name,
                 manifest,

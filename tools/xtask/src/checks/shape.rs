@@ -61,9 +61,9 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(found)
 }
 
-/// Returns a finding for each comment of `text`, the file `file`, that turns ast-grep off and is not one for one rule on the next line, said on its own line below one that says why.
+/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: for one rule, on its own line, below a line comment that says why, and above a line of code.
 ///
-/// Where the next line is blank, ast-grep takes it for the whole file.
+/// Ast-grep honours the word in more forms than can be told from a line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
 fn quieted(file: &str, text: &str) -> Vec<Finding> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
@@ -71,42 +71,39 @@ fn quieted(file: &str, text: &str) -> Vec<Finding> {
         if !line.contains(IGNORE) {
             continue;
         }
-        let comment =
-            |line: Option<&&str>| line.is_some_and(|line| line.trim_start().starts_with("//"));
+        let said = line.trim_start().strip_prefix("// ");
+        let rule = said.and_then(|said| said.strip_prefix(IGNORE)?.strip_prefix(": "));
         let next = lines
             .get(at + 1)
             .is_some_and(|next| !next.trim().is_empty());
-        let rule = line
-            .trim_start()
-            .strip_prefix("// ")
-            .and_then(|rest| rest.strip_prefix(IGNORE)?.strip_prefix(": "));
-        let one = rule.is_some_and(|rule| {
-            let mut parts = rule.split('-');
-            let named = parts.next().is_some_and(|word| {
-                !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_uppercase())
-            });
-            named
-                && parts.next().is_some_and(|number| {
-                    // A part of a rule's file follows a dot, as `TEST-002.beside`.
-                    let number = number.split_once('.').map_or(number, |(number, _)| number);
-                    !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-                })
-                && parts.next().is_none()
+        let above = at.checked_sub(1).and_then(|above| lines.get(above));
+        let why = above.is_some_and(|above| {
+            let above = above.trim_start();
+            above.starts_with("// ") && !above.contains(IGNORE)
         });
-        let why = at.checked_sub(1).is_some_and(|above| {
-            comment(lines.get(above))
-                && !lines.get(above).is_some_and(|above| above.contains(IGNORE))
-        });
-        if one && next && why {
+        if rule.is_some_and(named) && next && why {
             continue;
         }
         found.push(Finding {
             path: file.to_owned(),
             line: u32::try_from(at + 1).unwrap_or(u32::MAX),
             rule: "LINTS-002".to_owned(),
-            message: "The comment turns ast-grep off for more than one rule on one line, or does not say why.".to_owned(),
-            fix: format!("Mend the code. Or put `// {IGNORE}: <rule>` on its own line above the one line, under a comment that says why."),
+            message: "The line holds the word of ast-grep's suppression, and is not one for one rule on the next line below a comment that says why.".to_owned(),
+            fix: format!("Mend the code, and take the word out. Or put `// {IGNORE}: <rule>` on its own line above the one line, under a comment that says why."),
         });
     }
     found
+}
+
+/// Whether `rule` is the id of one rule, as `TEST-002` or `TEST-002.beside`.
+fn named(rule: &str) -> bool {
+    let mut parts = rule.split('-');
+    let word = parts
+        .next()
+        .is_some_and(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_uppercase()));
+    let number = parts.next().is_some_and(|number| {
+        let number = number.split_once('.').map_or(number, |(number, _)| number);
+        !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    word && number && parts.next().is_none()
 }

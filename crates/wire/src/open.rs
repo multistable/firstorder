@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 /// Turns the schema of an enum whose cases are texts into one that takes any text, and tells the cases.
 pub(crate) fn open(schema: &mut Schema) {
-    let Some(Value::Array(cases)) = schema.remove("oneOf") else {
+    let Some(serde_json::Value::Array(cases)) = schema.remove("oneOf") else {
         return;
     };
     let known: Map<String, Value> = cases
