@@ -48,7 +48,10 @@ fn describe_says_what_the_program_is() {
     assert_eq!(answer["ok"], json!(true));
     assert_eq!(answer["command"], json!("firstorder describe"));
     assert_eq!(answer["result"]["name"], json!("firstorder"));
-    assert_eq!(answer["result"]["version"], json!("0.1.0-alpha.0"));
+    assert_eq!(
+        answer["result"]["version"],
+        json!(env!("CARGO_PKG_VERSION"))
+    );
     assert_eq!(answer["result"]["rows"][0], json!("hosts"));
     assert_eq!(answer["result"]["contexts"][0], json!("flow"));
 }
@@ -91,4 +94,27 @@ fn the_schema_refuses_a_planted_answer() {
 
     assert!(!admitted(&turned).unwrap());
     assert!(!admitted(&emptied).unwrap());
+}
+
+/// A caller that closes the output early is no fault.
+///
+/// Scenario: the program is run with an output whose reader is closed already, once with `describe` and once with no word.
+///
+/// Expected behavior:
+/// - it exits 0 and 2, as it does when its line is read;
+/// - standard error holds nothing.
+#[test]
+fn a_closed_output_ends_the_program_quietly() {
+    for (words, exit) in [(&["describe"][..], 0), (&[], 2)] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = Command::new(env!("CARGO_BIN_EXE_firstorder"))
+            .args(words)
+            .stdout(writer)
+            .output()
+            .unwrap();
+
+        assert_eq!(output.status.code(), Some(exit), "{words:?}");
+        assert_eq!(output.stderr, b"", "{words:?}");
+    }
 }

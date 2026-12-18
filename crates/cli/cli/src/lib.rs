@@ -4,7 +4,7 @@
 //! There is one command today, `describe`. A line that is not a command is answered too: the refusal says what to run instead.
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
@@ -15,11 +15,11 @@ const DESCRIBE: &str = "firstorder describe";
 
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's.
+/// `version` is the program's. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
-/// Where `output` cannot be written to.
+/// Where `output` cannot be written to for any other reason.
 ///
 /// # Examples
 ///
@@ -37,9 +37,13 @@ pub fn run(
 ) -> std::io::Result<u8> {
     let answer = answer(words, version);
     let line = serde_json::to_string(&answer)? + "\n";
-    output.write_all(line.as_bytes())?;
-    output.flush()?;
-    Ok(answer.exit())
+    let written = output
+        .write_all(line.as_bytes())
+        .and_then(|()| output.flush());
+    match written {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error),
+        Ok(()) | Err(_) => Ok(answer.exit()),
+    }
 }
 
 /// Returns the answer to `words`.
