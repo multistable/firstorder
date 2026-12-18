@@ -1,0 +1,36 @@
+# board
+
+What the work is, and what people decided about it. board is a core context, and the third of [the four](contexts.md#3-the-order) from the top: it may use access.
+
+## Language
+
+Owns:
+
+- **card**: the unit of work: what is asked, where it stands and who may act on it.
+- **column**: where a card stands on its board, under the name that an install gives it. An install is one running set-up of the program, with its own policy.
+- **role (of a column)**: what a column means to the program, whatever an install names it, from a closed set: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
+- **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
+- **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
+- **tag**: a word on a card. One that the policy declares has a meaning in words and effects; any other is plain information.
+- **effect (of a tag)**: what a declared tag makes the program do, from a closed set. An effect's meaning belongs to the context that judges it, as hold does to flow.
+- **type (of a card)**: what sort of work a card is. A tag gives it.
+- **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card it was split from.
+- **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
+- **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.
+- **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
+- **holder**: who may act on a card: the program, a person, or no one.
+- **log**: the record of what happened, in the order it happened: the truth of it.
+- **feed**: the log as a reader outside follows it, in order, from the place that the reader names.
+- **follower**: a reader of the feed that keeps its own place in it.
+- **inbox**: what arrived from outside, stored as it came until the program has taken it.
+- **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
+
+Reads from below: from access, actor, role (of a person), token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
+
+Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
+
+Never says: kind, for what a tag gives a card, which is its type; ledger, for the log; lane.
+
+## Laws
+
+A law is a statement of this page that code keeps and a named test holds. It enters the page in the change that brings both. This page states none.
