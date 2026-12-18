@@ -4,6 +4,8 @@
 use crate::tree::Tree;
 
 mod held;
+mod quoted;
+mod words;
 
 /// The settings of the tests: small budgets, so that a fault is a few lines.
 pub(super) const SETTINGS: &str = r#"

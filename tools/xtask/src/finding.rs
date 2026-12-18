@@ -63,7 +63,7 @@ impl Finding {
 }
 
 /// A tool that could not do its work, in words. It is never the fault of the code that the tool judges, so it is no finding.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Failure(String);
 
 impl Failure {
@@ -71,6 +71,11 @@ impl Failure {
     pub(crate) fn new(tool: &str, message: &str, fix: &str) -> Self {
         let (message, fix) = (sentence(message), sentence(fix));
         Self(format!("tool `{tool}` failed: {message} — fix: {fix}"))
+    }
+
+    /// Returns the failure that a run of this tool printed as a line of its own, as `new` words it, if `line` is one.
+    pub(crate) fn said(line: &str) -> Option<Self> {
+        line.starts_with("tool `").then(|| Self(line.to_owned()))
     }
 
     /// Returns the failure as one line: for GitHub the command that shows it, and otherwise the words.

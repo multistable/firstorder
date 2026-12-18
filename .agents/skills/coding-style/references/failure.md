@@ -68,7 +68,7 @@ Held by review. For a finding of the tool, `sentence` in [`tools/xtask/src/findi
 
 **What could not judge says so, apart from what judged and found a fault,** so that a broken tool is never read as clean code, and never as a fault of the code.
 
-Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 1 where there is a finding, and 2 where there is none and a tool failed.
+Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 2 where a tool failed, beside any finding, since what it did not judge is judged by nobody; 1 where there is a finding and no tool failed.
 
 The same holds for any judgement that the program makes: "could not tell" is a case of its own, never folded into yes or into no.
 

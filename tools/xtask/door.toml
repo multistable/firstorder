@@ -18,6 +18,9 @@ held = [
     "REVIEW.md",
     "REUSE.toml",
     "clippy.toml",
+    # It answers whether the program takes each `firstorder` line that a guide quotes (GUIDE-008),
+    # and stays in its crate, since the tool links no crate of the program.
+    "crates/cli/cli/examples/takes.rs",
     "crates/map.toml",
     "deny.toml",
     # The specification: what the program promises.

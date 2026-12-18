@@ -15,3 +15,8 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 wire.workspace = true
+
+# The example that answers which lines the program takes; its own tests run with the crate's.
+[[example]]
+name = "takes"
+test = true
