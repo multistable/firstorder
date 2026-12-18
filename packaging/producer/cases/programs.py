@@ -35,6 +35,9 @@ from producer.wheels import wheel_problems
 # older load command by which a Mach-O states that it is for iOS, at a version.
 NOTE = 4
 FOR_IOS = struct.pack("<IIII", 0x25, 16, 11 << 16, 0)
+# A load command of a kind that the reader passes over, and of the smallest
+# size that one has: its own two fields, and nothing more.
+SMALLEST = struct.pack("<II", 0x7F, 8)
 
 Unfit = list[tuple[str, bytes, str]]
 """Each file that is no program of its platform: what it is, its bytes, and
@@ -251,6 +254,23 @@ def binary_cases(release: Release) -> Cases:
         (
             "a macOS program that runs on an older macOS than its wheel's tag promises is held",
             unmet(mac, stand_in_binary(mac["target"], (10, 12))) is None,
+        ),
+        (
+            "a macOS program with a load command of 8 bytes, its own two fields and nothing "
+            "more, is held",
+            unmet(
+                mac,
+                mach_o(
+                    mac["target"].split("-", maxsplit=1)[0],
+                    [
+                        mach_o_segment(MACH_O_SIZE + len(SMALLEST)),
+                        SMALLEST,
+                        mach_o_version(RUST_MACOS[mac["target"]]),
+                        mach_o_main(),
+                    ],
+                ),
+            )
+            is None,
         ),
     ]
     results.extend(
