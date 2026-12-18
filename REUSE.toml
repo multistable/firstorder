@@ -172,10 +172,18 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 # The workflow of CI and the tool's answers to it follow
 # https://github.com/multistable/munus at 21c629d7dfd0cb433554f2958fdadfdf7690979c (the plan,
-# `ci-ok` and its verdict), and https://github.com/multistable/ordy at
+# `ci-ok` and its verdict, the rules of `main`, zizmor's and Dependabot's settings), and https://github.com/multistable/ordy at
 # decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner of the base, asked beside the change's).
 [[annotations]]
-path = [".github/workflows/ci.yml", "tools/xtask/src/ci.rs", "tools/xtask/src/ci/**"]
+path = [
+    ".github/CODEOWNERS",
+    ".github/dependabot.yml",
+    ".github/rules.toml",
+    ".github/workflows/ci.yml",
+    "tools/xtask/src/ci.rs",
+    "tools/xtask/src/ci/**",
+    "zizmor.yml",
+]
 precedence = "aggregate"
 SPDX-FileCopyrightText = [
     "The firstorder Authors",

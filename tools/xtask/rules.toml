@@ -21,6 +21,23 @@ held = ["tools/xtask/src/ci.rs", "tools/xtask/src/ci/plan.rs", "tools/xtask/src/
 case = "tools/xtask/tests/xtask/ci.rs::a_run_is_green_only_where_every_owed_job_succeeded"
 unseen = "A job that the workflow runs and that names itself as another; a run whose list of jobs GitHub gives short, which reads as a job that is missing; and a base whose planner itself was narrowed, by a change that landed before."
 
+[CI-002]
+rule = "Every workflow is hardened: each action from outside the repository is pinned by its full commit, a token reads alone unless a job says otherwise, no credential is kept in a checkout, and no expression from outside reaches a shell."
+because = "since a tag can be moved to other code, and a workflow runs with the repository's token"
+fix = "Pin the action by the commit that its tag names, with the tag in a comment after it, and change the rest as zizmor's page for the finding says."
+held = ["zizmor.yml", "tools/xtask/src/reports/zizmor.rs"]
+case = "tools/xtask/tests/xtask/ci.rs::an_unpinned_action_is_refused"
+shown = ["zizmor/"]
+unseen = "A pinned commit that is itself malicious; an action that fetches more code as it runs; and what zizmor has no audit for."
+
+[CI-003]
+rule = "The rules that GitHub applies to `main` are those that `.github/rules.toml` names, with the parameters that it gives them, and no other."
+because = "since a rule changed in GitHub's settings, or never applied, changes no file here, and would go unseen"
+fix = "Apply the rules again from where they are declared, or change `.github/rules.toml` in a change of its own, with the reason."
+held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
+case = "tools/xtask/tests/xtask/ci.rs::the_rules_of_main_are_those_the_file_names"
+unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights."
+
 [HOOK-001]
 rule = "Git runs `tools/hooks/pre-push` before each push of a clone, from every worktree of it. A session started here is refused the slips its shell guard knows, and its edit tools on the files that judge a change where it can ask nobody; its turn ends with the checks that need no test, run by the checkout's own tool as cargo builds it."
 because = "so that a fault is found before it is pushed"

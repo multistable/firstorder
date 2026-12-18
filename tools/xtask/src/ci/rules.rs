@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The rules that GitHub applies to `main`, as its API gives them (`GET /repos/{owner}/{repo}/rules/branches/main`), held to what `.github/rules.toml` names. Each rule that the file names is there with at least the parameters that the file gives it, and no rule is there that the file does not name.
+
+use serde_json::Value;
+
+use crate::finding::Finding;
+
+/// The file that names the rules, from the root.
+pub(crate) const FILE: &str = ".github/rules.toml";
+
+/// The rule of every finding.
+const RULE: &str = "CI-003";
+
+/// Returns a finding for each way in which `live`, the API's answer, differs from `named`, the file's text.
+pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
+    let opens: Vec<usize> = named
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.trim() == "[[rule]]")
+        .map(|(at, _)| at + 1)
+        .collect();
+    let named: toml::Table = toml::from_str(named).map_err(|error| format!("`{FILE}`: {error}"))?;
+    let named = serde_json::to_value(named).map_err(|error| error.to_string())?;
+    let named = named
+        .get("rule")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let live: Value = serde_json::from_str(live)
+        .map_err(|error| format!("the API's answer cannot be read: {error}"))?;
+    let live = live
+        .as_array()
+        .ok_or("the API's answer is no list of rules")?;
+    let kind = |rule: &Value| {
+        rule.get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut found = Vec::new();
+    for (at, rule) in named.iter().enumerate() {
+        let name = kind(rule);
+        let wanted = rule.get("parameters").cloned().unwrap_or(Value::Null);
+        let mut there = live.iter().filter(|one| kind(one) == name).peekable();
+        let what = if there.peek().is_none() {
+            format!("`main` has no rule `{name}`.")
+        } else if there.any(|one| holds(one.get("parameters").unwrap_or(&Value::Null), &wanted)) {
+            continue;
+        } else {
+            format!("`main`'s rule `{name}` does not have the parameters that the file gives it.")
+        };
+        found.push(finding(opens.get(at).copied().unwrap_or(1), &what));
+    }
+    for one in live {
+        let name = kind(one);
+        if !named.iter().any(|rule| kind(rule) == name) {
+            found.push(finding(
+                1,
+                &format!("`main` has the rule `{name}`, which the file does not name."),
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `live` holds all of `wanted`: each key of an object with what it holds, each item of a list in a list as long, and every other value as it is.
+fn holds(live: &Value, wanted: &Value) -> bool {
+    match (live, wanted) {
+        (_, Value::Null) => true,
+        (Value::Object(live), Value::Object(wanted)) => wanted
+            .iter()
+            .all(|(key, value)| live.get(key).is_some_and(|there| holds(there, value))),
+        (Value::Array(live), Value::Array(wanted)) => {
+            live.len() == wanted.len()
+                && wanted
+                    .iter()
+                    .all(|value| live.iter().any(|there| holds(there, value)))
+        }
+        _ => live == wanted,
+    }
+}
+
+/// Returns the finding at the `line` of the file.
+fn finding(line: usize, what: &str) -> Finding {
+    Finding {
+        path: FILE.to_owned(),
+        line: u32::try_from(line).unwrap_or(1),
+        rule: RULE.to_owned(),
+        message: what.to_owned(),
+        fix: "Apply the rules again from where they are declared, or change the file in a change of its own.".to_owned(),
+    }
+}

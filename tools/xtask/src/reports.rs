@@ -4,6 +4,7 @@
 mod ast_grep;
 mod cargo;
 mod deny;
+mod zizmor;
 
 use std::path::Path;
 
@@ -27,6 +28,8 @@ pub(crate) enum Report {
     Files,
     /// This tool's own: a finding on each line, as JSON.
     Own,
+    /// Zizmor's JSON: one array of its findings.
+    Zizmor,
 }
 
 /// What a tool says of one fault.
@@ -51,6 +54,7 @@ impl Report {
             Self::CargoDeny => deny::read(&printed.stderr),
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
             Self::Own => stdout.lines().filter_map(own).collect(),
+            Self::Zizmor => zizmor::read(stdout),
         }
     }
 }

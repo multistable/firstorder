@@ -2,15 +2,17 @@
 //! `cargo xtask ci`: what `.github/workflows/ci.yml` asks of the tool, so that each of its decisions is code with tests, and none is written in the workflow.
 //!
 //! - `ci plan` says what a run owes: the jobs, and the members whose checks `verify` runs ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: a change can widen its plan and never narrow it.
+//! - `ci rules` holds the rules that GitHub applies to `main`, as its API gives them, to `.github/rules.toml` ([`rules`]).
 //! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
 
 mod plan;
+mod rules;
 mod verdict;
 
 use std::io::{self, Write};
 use std::path::Path;
 
-use crate::finding::{Failure, Form};
+use crate::finding::{Failure, Finding, Form};
 use crate::members;
 
 /// The workflow whose jobs these commands serve, from the root.
@@ -26,6 +28,11 @@ pub(crate) enum Ci {
         between: Option<(String, String)>,
         /// The file that holds what the base's planner answered, on a pull request.
         base: Option<String>,
+    },
+    /// Hold the rules of `main` to the file that names them.
+    Rules {
+        /// The file that holds the rules of `main`, as GitHub's API gives them.
+        live: String,
     },
     /// Answer for the run.
     Verdict {
@@ -65,11 +72,15 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             };
             Ok((owed.print(), 0))
         }
+        Ci::Rules { live } => {
+            let fails =
+                |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
+            let named = read(&root.join(rules::FILE)).map_err(fails)?;
+            let found =
+                rules::judge(&named, &read(Path::new(live)).map_err(fails)?).map_err(fails)?;
+            printed(&found)
+        }
         Ci::Verdict { due, jobs } => {
-            let read = |path: &Path| {
-                std::fs::read_to_string(path)
-                    .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
-            };
             let fails = |why: String| {
                 Failure::new(
                     "xtask",
@@ -80,14 +91,25 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             let listed = read(Path::new(jobs)).map_err(fails)?;
             let workflow = read(&root.join(WORKFLOW)).unwrap_or_default();
             let found = verdict::judge(due, &listed, &workflow).map_err(fails)?;
-            let mut text = String::new();
-            for finding in &found {
-                let line = finding
-                    .print(Form::Text)
-                    .map_err(|error| fails(error.to_string()))?;
-                text = format!("{text}{line}\n");
-            }
-            Ok((text, u8::from(!found.is_empty())))
+            printed(&found)
         }
     }
+}
+
+/// Returns the text of the file at `path`, or why it cannot be read.
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path)
+        .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
+}
+
+/// Returns the findings as text, one a line, and the exit: 1 for any.
+fn printed(found: &[Finding]) -> Result<(String, u8), Failure> {
+    let mut text = String::new();
+    for finding in found {
+        let line = finding
+            .print(Form::Text)
+            .map_err(|error| Failure::new("xtask", &error.to_string(), "run it again"))?;
+        text = format!("{text}{line}\n");
+    }
+    Ok((text, u8::from(!found.is_empty())))
 }

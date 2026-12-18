@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and the members whose checks `verify` runs.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. A push to `main`, the schedule and a run by hand owe everything.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -16,17 +16,20 @@ pub(crate) enum Job {
     Verify,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,
+    /// The rules that GitHub applies to `main`, which change with no change here: on the schedule and by hand alone.
+    Rules,
 }
 
 impl Job {
     /// Every job, in the workflow's order.
-    const ALL: [Self; 2] = [Self::Verify, Self::Advisories];
+    const ALL: [Self; 3] = [Self::Verify, Self::Advisories, Self::Rules];
 
     /// The job's name in the workflow.
     fn name(self) -> &'static str {
         match self {
             Self::Verify => "verify",
             Self::Advisories => "advisories",
+            Self::Rules => "rules",
         }
     }
 }
@@ -95,7 +98,12 @@ pub(crate) fn owed(
         ("pull_request", None) => Err(refused(
             "a pull request's run names no base and no head, so its change cannot be read",
         )),
-        ("push" | "schedule" | "workflow_dispatch", _) => everything(root),
+        ("push", _) => everything(root),
+        ("schedule" | "workflow_dispatch", _) => {
+            let mut plan = everything(root)?;
+            plan.jobs.insert(Job::Rules);
+            Ok(plan)
+        }
         (other, _) => Err(refused(&format!(
             "the event `{other}` is none that the workflow answers"
         ))),
@@ -165,8 +173,6 @@ fn everything(root: &Path) -> Result<Plan, Failure> {
         .into_iter()
         .filter(|(_, member)| !member.check.is_empty());
     let members = checked.map(|(name, _)| name).collect();
-    Ok(Plan {
-        jobs: Job::ALL.into_iter().collect(),
-        members,
-    })
+    let jobs = BTreeSet::from([Job::Verify, Job::Advisories]);
+    Ok(Plan { jobs, members })
 }

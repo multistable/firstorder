@@ -132,17 +132,19 @@ fn a_change_cannot_narrow_its_own_plan() {
 /// Scenario: the plan is asked for a push, the schedule, a run by hand, a pull request with no commits, and an event it does not know.
 ///
 /// Expected behavior:
-/// - the first three owe everything;
+/// - the first three owe every member, the advisories, and the last two the rules of `main` too;
 /// - the last two exit 2 and say why.
 #[test]
 fn every_other_run_owes_everything() {
     let tree = repository("ci-events");
-    for event in ["push", "schedule", "workflow_dispatch"] {
+    for (event, rules) in [
+        ("push", ""),
+        ("schedule", " rules"),
+        ("workflow_dispatch", " rules"),
+    ] {
         let said = tree.xtask(&format!("ci plan --event {event}"));
-        assert_eq!(
-            said.out, "due=verify advisories\nmembers=crates docs site\n",
-            "{event}"
-        );
+        let owed = format!("due=verify advisories{rules}\nmembers=crates docs site\n");
+        assert_eq!(said.out, owed, "{event}");
     }
     for (event, why) in [
         ("pull_request", "names no base"),
@@ -236,5 +238,124 @@ fn a_run_is_green_only_where_every_owed_job_succeeded() {
         tree.xtask("ci verdict --due verify --jobs target/jobs.json")
             .exit,
         Some(2)
+    );
+}
+
+/// An action that is not pinned by its commit is refused, by the check of the workflows that `members.toml` lists.
+///
+/// Scenario: the check runs over a workflow whose one step takes an action by its tag, then by its commit.
+///
+/// Expected behavior:
+/// - the first exits 1 with a finding of `zizmor/unpinned-uses` at the step's line;
+/// - the second exits 0.
+#[test]
+fn an_unpinned_action_is_refused() {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let check = "[member.one.check.workflows]\nrun = \"zizmor --offline --config zizmor.yml --format json .github\"\nreport = \"zizmor\"\nfix = \"x\"\n";
+    let tree = Tree::new("ci-zizmor", &format!("[member.one]\nholds = \"\"\n{check}"));
+    tree.write(
+        "tools/xtask/tools.toml",
+        &std::fs::read_to_string(here.join("tools.toml")).unwrap(),
+    );
+    tree.write(
+        "zizmor.yml",
+        &std::fs::read_to_string(here.join("../../zizmor.yml")).unwrap(),
+    );
+    tree.tools();
+    let step = |uses: &str| {
+        format!(
+            "name: a\non: push\npermissions: {{}}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: {uses}\n        with:\n          persist-credentials: false\n"
+        )
+    };
+    tree.write(".github/workflows/a.yml", &step("actions/checkout@v4"));
+    let said = tree.xtask("verify");
+    assert_eq!(said.exit, Some(1), "{}{}", said.out, said.err);
+    assert!(
+        said.out
+            .starts_with("[zizmor/unpinned-uses] .github/workflows/a.yml:8: "),
+        "{}",
+        said.out
+    );
+    tree.write(
+        ".github/workflows/a.yml",
+        &step("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"),
+    );
+    let said = tree.xtask("verify");
+    assert_eq!(said.exit, Some(0), "{}{}", said.out, said.err);
+}
+
+/// The rules that GitHub applies to `main` are held to the file that names them.
+///
+/// Scenario: the file names two rules, one with parameters; the API answers with both, with more parameters than named; then with one missing, one whose parameter differs, and one more that the file does not name.
+///
+/// Expected behavior:
+/// - the first exits 0;
+/// - the second exits 1, with one finding of `CI-003` for each difference, each at the line of the rule it is about, or at the head for the rule not named.
+#[test]
+fn the_rules_of_main_are_those_the_file_names() {
+    let tree = repository("ci-rules");
+    tree.write(".github/rules.toml", "[[rule]]\ntype = \"deletion\"\n\n[[rule]]\ntype = \"pull_request\"\n\n[rule.parameters]\nallowed_merge_methods = [\"squash\"]\n");
+    let judged = |live: &str| {
+        tree.write("target/rules.json", live);
+        tree.xtask("ci rules --live target/rules.json")
+    };
+    let both = r#"[{"type": "deletion"}, {"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash"], "required_approving_review_count": 0}}]"#;
+    let said = judged(both);
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
+    );
+    let drifted = r#"[{"type": "pull_request", "parameters": {"allowed_merge_methods": ["merge"]}}, {"type": "creation"}]"#;
+    let said = judged(drifted);
+    assert_eq!(said.exit, Some(1));
+    let lines: Vec<&str> = said.out.lines().collect();
+    assert_eq!(lines.len(), 3, "{}", said.out);
+    for (line, at, word) in [
+        (lines[0], 1, "no rule `deletion`"),
+        (lines[1], 4, "`pull_request` does not have"),
+        (lines[2], 1, "`creation`, which"),
+    ] {
+        assert!(
+            line.starts_with(&format!("[CI-003] .github/rules.toml:{at}: ")) && line.contains(word),
+            "{line}"
+        );
+    }
+}
+
+/// `.github/CODEOWNERS` gives each held path to the maintainer, and nothing else: the same list as `tools/xtask/door.toml`.
+///
+/// Scenario: both files of this repository are read.
+///
+/// Expected behavior:
+/// - the paths of the one are those of the other, each once, and every line names the same owners.
+#[test]
+fn the_code_owners_are_the_held_paths() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let door: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root.join("tools/xtask/door.toml")).unwrap())
+            .unwrap();
+    let held: Vec<&str> = door["held"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|path| path.as_str().unwrap())
+        .collect();
+    let owners = std::fs::read_to_string(root.join(".github/CODEOWNERS")).unwrap();
+    let lines: Vec<Vec<&str>> = owners
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let paths: Vec<&str> = lines
+        .iter()
+        .map(|words| words[0].trim_start_matches('/').trim_end_matches('/'))
+        .collect();
+    assert_eq!(paths, held);
+    let first = &lines[0][1..];
+    assert!(
+        !first.is_empty() && lines.iter().all(|words| &words[1..] == first),
+        "{owners}"
     );
 }

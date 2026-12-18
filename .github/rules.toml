@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# The rules that GitHub applies to `main`, as its API names them
+# (`GET /repos/{owner}/{repo}/rules/branches/main`). Each night `cargo xtask ci rules`
+# holds the live rules to this file: each that it names is there with at least these
+# parameters, and none is there that it does not name. They are applied from where the
+# repository is declared, never by hand here; this file says what they must be.
+
+# `main` is never deleted.
+[[rule]]
+type = "deletion"
+
+# `main` is never pushed to by force.
+[[rule]]
+type = "non_fast_forward"
+
+# A change lands as one commit, squashed.
+[[rule]]
+type = "required_linear_history"
+
+# A change comes by pull request, its threads resolved, and the maintainer approves a
+# change to a held path that someone else opened.
+[[rule]]
+type = "pull_request"
+
+[rule.parameters]
+require_code_owner_review = true
+required_review_thread_resolution = true
+dismiss_stale_reviews_on_push = true
+allowed_merge_methods = ["squash"]
+
+# `ci-ok` passed on the commit, from GitHub Actions' own app alone, and the branch is
+# not behind `main`.
+[[rule]]
+type = "required_status_checks"
+
+[rule.parameters]
+strict_required_status_checks_policy = true
+required_status_checks = [{ context = "ci-ok", integration_id = 15368 }]

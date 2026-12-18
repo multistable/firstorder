@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# zizmor's configuration, which the check `workflows` of `members.toml` reads,
+# offline. Every action from outside this repository is pinned by its full commit.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin

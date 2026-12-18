@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The one workflow: `plan` says what the run owes, `verify` runs the checks of
 # the members it owes, `advisories` reads the advisories about the
-# dependencies, and `ci-ok`, the one check that the repository requires,
+# dependencies, `rules` holds the rules of `main` to `.github/rules.toml`, and `ci-ok`, the one check that the repository requires,
 # answers for the run.
 #
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
@@ -184,8 +184,48 @@ jobs:
       - name: Advisories about the dependencies
         run: target/tools/bin/cargo-deny --locked check advisories
 
+  # The rules that GitHub applies to `main`, held to `.github/rules.toml`: each
+  # night and by hand.
+  rules:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'rules') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github
+            members.toml
+          persist-credentials: false
+      - name: Fetch the tool that plan built, by its id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/fetched
+      - name: Check the tool against the hash that plan took
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          found="$RUNNER_TEMP/fetched/xtask"
+          if ! echo "$SHA256  $found" | sha256sum --check --strict --quiet; then
+            echo "::error title=rules::the tool fetched is not the one plan built: nothing it says can be trusted"
+            exit 1
+          fi
+          install -m 0755 "$found" "$RUNNER_TEMP/judge"
+      # The token reads the API here, and the tool runs in the next step with no
+      # token in its environment.
+      - name: Read the rules of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" > "$RUNNER_TEMP/rules.json"
+      - name: Hold the rules of main to the file that names them
+        run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
+
   ci-ok:
-    needs: [plan, verify, advisories]
+    needs: [plan, verify, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
