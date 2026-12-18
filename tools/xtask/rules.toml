@@ -26,16 +26,16 @@ rule = "Every workflow is hardened: each action from outside the repository is p
 because = "since a tag can be moved to other code, and a workflow runs with the repository's token"
 fix = "Pin the action by the commit that its tag names, with the tag in a comment after it, and change the rest as zizmor's page for the finding says."
 held = ["zizmor.yml", "tools/xtask/src/reports/zizmor.rs"]
-case = "tools/xtask/tests/xtask/ci.rs::an_unpinned_action_is_refused"
+case = "tools/xtask/tests/xtask/github.rs::an_unpinned_action_is_refused"
 shown = ["zizmor/"]
-unseen = "A pinned commit that is itself malicious; an action that fetches more code as it runs; and what zizmor has no audit for."
+unseen = "A pinned commit that is itself malicious; an action that fetches more code as it runs; what zizmor has no audit for; and what an offline run at the default level passes: a commit that is not the one its comment's tag names, an image by a tag that can be moved, and a finding that an `ignore` comment silences."
 
 [CI-003]
 rule = "The rules that GitHub applies to `main` are those that `.github/rules.toml` names, with the parameters that it gives them, and no other."
 because = "since a rule changed in GitHub's settings, or never applied, changes no file here, and would go unseen"
 fix = "Apply the rules again from where they are declared, or change `.github/rules.toml` in a change of its own, with the reason."
 held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
-case = "tools/xtask/tests/xtask/ci.rs::the_rules_of_main_are_those_the_file_names"
+case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
 [HOOK-001]

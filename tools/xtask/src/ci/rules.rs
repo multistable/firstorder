@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rules that GitHub applies to `main`, as its API gives them (`GET /repos/{owner}/{repo}/rules/branches/main`), held to what `.github/rules.toml` names. Each rule that the file names is there with at least the parameters that the file gives it, and no rule is there that the file does not name.
+//! The rules that GitHub applies to `main`, as its API gives them (`GET /repos/{owner}/{repo}/rules/branches/main`), held to what `.github/rules.toml` names. Each rule that the file names is there with the parameters that the file gives it, no more and no other, and no rule is there that the file does not name.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::finding::Finding;
 
@@ -41,13 +41,17 @@ pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
     for (at, rule) in named.iter().enumerate() {
         let name = kind(rule);
         let wanted = rule.get("parameters").cloned().unwrap_or(Value::Null);
-        let mut there = live.iter().filter(|one| kind(one) == name).peekable();
-        let what = if there.peek().is_none() {
-            format!("`main` has no rule `{name}`.")
-        } else if there.any(|one| holds(one.get("parameters").unwrap_or(&Value::Null), &wanted)) {
-            continue;
-        } else {
-            format!("`main`'s rule `{name}` does not have the parameters that the file gives it.")
+        let there: Vec<&Value> = live.iter().filter(|one| kind(one) == name).collect();
+        let differing = there
+            .iter()
+            .map(|one| differ(one.get("parameters").unwrap_or(&Value::Null), &wanted));
+        let what = match differing.min_by_key(Vec::len) {
+            None => format!("`main` has no rule `{name}`."),
+            Some(keys) if keys.is_empty() => continue,
+            Some(keys) => format!(
+                "`main`'s rule `{name}` differs from the file in {}.",
+                keys.join(", ")
+            ),
         };
         found.push(finding(opens.get(at).copied().unwrap_or(1), &what));
     }
@@ -63,18 +67,48 @@ pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
     Ok(found)
 }
 
-/// Whether `live` holds all of `wanted`: each key of an object with what it holds, each item of a list in a list as long, and every other value as it is.
-fn holds(live: &Value, wanted: &Value) -> bool {
+/// Returns the table that `value` is, `empty` where it is none at all, and nothing where it is another value.
+fn table<'a>(value: &'a Value, empty: &'a Map<String, Value>) -> Option<&'a Map<String, Value>> {
+    if value.is_null() {
+        Some(empty)
+    } else {
+        value.as_object()
+    }
+}
+
+/// Returns the parameters whose values differ between `live` and `wanted`, or that one has and the other does not, by name; where either is no table, `-` stands for the whole.
+fn differ(live: &Value, wanted: &Value) -> Vec<String> {
+    let empty = Map::new();
+    let (Some(live), Some(wanted)) = (table(live, &empty), table(wanted, &empty)) else {
+        return if same(live, wanted) {
+            Vec::new()
+        } else {
+            vec!["-".to_owned()]
+        };
+    };
+    let mut keys: Vec<&String> = live.keys().chain(wanted.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    keys.into_iter()
+        .filter(|key| !matches!((live.get(*key), wanted.get(*key)), (Some(one), Some(other)) if same(one, other)))
+        .map(|key| format!("`{key}`"))
+        .collect()
+}
+
+/// Whether `live` and `wanted` say the same: each key of a table with the same, the items of a list in any order, and every other value as it is.
+fn same(live: &Value, wanted: &Value) -> bool {
     match (live, wanted) {
-        (_, Value::Null) => true,
-        (Value::Object(live), Value::Object(wanted)) => wanted
-            .iter()
-            .all(|(key, value)| live.get(key).is_some_and(|there| holds(there, value))),
+        (Value::Object(live), Value::Object(wanted)) => {
+            live.len() == wanted.len()
+                && wanted
+                    .iter()
+                    .all(|(key, value)| live.get(key).is_some_and(|there| same(there, value)))
+        }
         (Value::Array(live), Value::Array(wanted)) => {
             live.len() == wanted.len()
                 && wanted
                     .iter()
-                    .all(|value| live.iter().any(|there| holds(there, value)))
+                    .all(|value| live.iter().any(|there| same(there, value)))
         }
         _ => live == wanted,
     }
