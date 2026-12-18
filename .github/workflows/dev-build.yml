@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: Apache-2.0
+# A development build: the program, built once for each platform of
+# `packaging/release.toml` and packed into the wheel that carries it. Nothing is
+# released yet, so this is how a project takes the program before the first
+# release: from a pre-release on GitHub, by each file's address and hash. No
+# registry receives anything. `packaging/README.md` says how to check a file and
+# how to take one.
+#
+# Started by hand alone, and on `main` alone: a run of any other ref is refused at
+# its first step. A build is of the commit that `main` stood at when the run
+# started. No other commit can be chosen, since the attestation names the commit
+# that the workflow itself ran at.
+#
+# With `nothing` chosen it is a dry run. It runs the producer's own cases, builds
+# the program for each platform, packs each wheel, installs it and compares what
+# the installed command says with what the program says, and sums the wheels,
+# which it keeps as the run's own artifacts for a week. It makes no tag, no
+# release and no attestation, and no job of it holds a token that could.
+#
+# With `pre-release` chosen it then attests the wheels, and publishes the
+# pre-release `dev-<commit>` with the wheels, `SHA256SUMS` and the attestation's
+# bundle. The repository's releases are immutable: a published one cannot be
+# changed, and its tag cannot move. So a commit is built once, and a run that
+# would publish a commit whose tag stands already is refused before it builds
+# anything. So too the pre-release is made as a draft, every file is attached and
+# read back against the sums, and it is published last. Its tag stands outside
+# `v*`, the tags of a release.
+#
+# Today `pre-release` is refused at the start: a wheel does not yet carry the
+# notices of the crates that the program links, and the step that refuses says so.
+#
+# No job is given more than it uses. Each reads the repository and nothing else,
+# but the two that run only with `pre-release`: `attest` signs with the run's
+# identity, and `publish` writes the pre-release and its tag.
+name: dev-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: What to publish. `nothing` builds, packs, checks and sums the wheels, and publishes none.
+        type: choice
+        default: nothing
+        options:
+          - nothing
+          - pre-release
+
+permissions: {}
+
+# One run at a time, and none cut off in the middle of an upload.
+concurrency:
+  group: dev-build
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # A failed command stops its step, in a pipe too, and so does an unset
+    # variable.
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      python: ${{ steps.plan.outputs.python }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - name: Refuse any ref but main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::A development build is of main alone, and this run is of $REF. Start it again with --ref main."
+            exit 1
+          fi
+      # The program is linked from the crates of `Cargo.lock` and from Rust's
+      # standard library, and on Linux from musl, so a wheel is a copy of each.
+      # It does not carry their notices yet. This step goes in the change that
+      # packs them into the wheel, and that refuses a wheel without them.
+      - name: Refuse to publish a wheel that does not carry the notices of what it links
+        if: ${{ inputs.publish == 'pre-release' }}
+        run: |
+          echo "::error::Nothing is published yet: a wheel does not carry the notices of the crates that the program links. Run it with publish=nothing, which builds and checks every wheel."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Read the platforms from packaging/release.toml, and name the pre-release for the commit
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          python3 --version
+          python3 -I packaging/package.py version
+          platforms=$(python3 -I packaging/package.py matrix)
+          python=$(python3 -I packaging/package.py runtime python)
+          {
+            echo "platforms=$platforms"
+            echo "python=$python"
+            echo "tag=dev-$SHA"
+          } >> "$GITHUB_OUTPUT"
+          python3 -I packaging/package.py files
+      - name: Refuse a commit that has its development build already
+        if: ${{ inputs.publish == 'pre-release' }}
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          held=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [ -n "$held" ]; then
+            echo "::error::This commit has its development build already: the tag $TAG stands. A published release cannot be changed, nor its tag moved, so a commit is built once. Take the files of $TAG, or build a later commit of main."
+            exit 1
+          fi
+      # A case that fails prints a line that starts with `FAIL`.
+      - name: Run the producer's own cases
+        run: python3 -I packaging/package.py check
+
+  # The program is built on a runner of its own platform, so the step that
+  # installs the wheel runs the program that it carries.
+  build:
+    name: build ${{ matrix.target }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      PROGRAM: ${{ github.workspace }}/target/${{ matrix.target }}/release/firstorder
+      PYTHON: ${{ needs.plan.outputs.python }}
+      WHEEL: ${{ matrix.wheel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names, and the target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+          rustc --version
+      # No crate of the program compiles C today, so Rust's own musl target links
+      # it with nothing added. The first crate that does needs musl's C compiler
+      # on the Linux runners, handed to that crate's build (`CC_<target>`).
+      - name: Build the program
+        run: cargo build --locked --release --package firstorder --target "$TARGET"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.13.6
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock
+        run: |
+          uv venv --no-config --python "$PYTHON" "$RUNNER_TEMP/wheel-env"
+          uv pip install --no-config --python "$RUNNER_TEMP/wheel-env" --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+      - name: Pack the wheel with the one program, twice, and hold it to the list of what it may hold
+        run: |
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py platform --target "$TARGET" --binary "$PROGRAM" --out "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py check-wheel "$RUNNER_TEMP/out/$WHEEL"
+          shasum -a 256 "$PROGRAM" "$RUNNER_TEMP/out/$WHEEL"
+      - name: Install the wheel by uv and by pip, on the oldest Python and on the newest, and compare what it says with what the program says
+        run: |
+          wheel="$RUNNER_TEMP/out/$WHEEL"
+          "$PROGRAM" describe > "$RUNNER_TEMP/program"
+          uv python install --no-config 3.11 3.15
+          for python in 3.11 3.15; do
+            by_uv="$RUNNER_TEMP/by-uv-$python"
+            UV_TOOL_DIR="$by_uv/tools" UV_TOOL_BIN_DIR="$by_uv/bin" uv tool install --no-config --offline --no-index --python "$python" "$wheel"
+            "$by_uv/bin/firstorder" describe > "$by_uv/said"
+            cmp "$RUNNER_TEMP/program" "$by_uv/said"
+            by_pip="$RUNNER_TEMP/by-pip-$python"
+            "$(uv python find --no-config --no-project "$python")" -m venv "$by_pip"
+            "$by_pip/bin/python" -m pip install --no-index "$wheel"
+            "$by_pip/bin/firstorder" describe > "$by_pip/said"
+            cmp "$RUNNER_TEMP/program" "$by_pip/said"
+            cmp "$PROGRAM" "$by_pip/bin/firstorder"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.target }}
+          path: ${{ runner.temp }}/out/${{ matrix.wheel }}
+          if-no-files-found: error
+          retention-days: 7
+
+  sums:
+    name: sums
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: wheels
+          merge-multiple: true
+      - name: Check that the run made every wheel that release.toml names, and nothing else
+        run: |
+          python3 -I packaging/package.py files > expected.txt
+          (cd wheels && ls -1) | LC_ALL=C sort > made.txt
+          diff -u expected.txt made.txt
+          python3 -I packaging/package.py check-wheel wheels/*.whl
+      - name: List each wheel with its size and digest
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          (cd wheels && sha256sum -- *) > SHA256SUMS
+          {
+            echo "## Wheels"
+            echo
+            echo "| Wheel | Bytes | SHA-256 |"
+            echo "|---|---:|---|"
+            for file in wheels/*; do
+              echo "| \`$(basename "$file")\` | $(stat -c %s "$file") | \`$(sha256sum "$file" | cut -d' ' -f1)\` |"
+            done
+            echo
+            if [ "$PUBLISH" = nothing ]; then
+              echo "A dry run: the wheels and \`SHA256SUMS\` are this run's artifacts, and nothing is published."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums
+          path: SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  # One attestation of the build's provenance, whose subjects are the wheels. It
+  # is stored with the repository, and its bundle goes to the pre-release, for a
+  # check with no network.
+  attest:
+    name: attest
+    if: ${{ inputs.publish == 'pre-release' && github.ref == 'refs/heads/main' }}
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # to sign the attestation with the run's identity
+      attestations: write # to store it with the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: wheels
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums
+          path: sums
+      - name: Hold the wheels to the sums, each one and no other
+        run: |
+          (cd wheels && sha256sum --check --strict ../sums/SHA256SUMS)
+          diff <(cd wheels && ls -1 | LC_ALL=C sort) <(sed 's/^[0-9a-f]*  //' sums/SHA256SUMS | LC_ALL=C sort)
+      - id: provenance
+        name: Attest the build's provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: wheels/*.whl
+      - name: Keep the bundle, for the pre-release
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          mkdir bundle
+          cp "$BUNDLE" bundle/provenance.sigstore.json
+      # The check that a person runs on a file, run here first, before anything
+      # is published: a bundle of another run, on `main` or not, is refused.
+      - name: Check the bundle against each wheel, this workflow and this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/dev-build.yml
+          SHA: ${{ github.sha }}
+        run: |
+          for wheel in wheels/*.whl; do
+            gh attestation verify "$wheel" --bundle bundle/provenance.sigstore.json --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://slsa.dev/provenance/v1
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attestation
+          path: bundle/provenance.sigstore.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # The pre-release, last. A draft holds no tag and can be changed, so a run that
+  # stopped half way is run again and finds its draft. Publishing makes the tag,
+  # and from then on neither the tag nor a file can change.
+  publish:
+    name: publish
+    if: ${{ inputs.publish == 'pre-release' && github.ref == 'refs/heads/main' }}
+    needs: [plan, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to make the pre-release, and its tag at this commit
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: files
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: attestation
+          path: files
+      - name: Make the pre-release as a draft, attach every file, read each back, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          (cd files && sha256sum --check --strict SHA256SUMS)
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none)
+          if [ "$draft" = false ]; then
+            echo "::error::The pre-release $TAG is published already, and a published release cannot be changed. Take its files, or build a later commit of main."
+            exit 1
+          fi
+          if [ "$draft" = none ]; then
+            gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$TAG" --notes "A development build of the commit $SHA: the wheels that carry the program, their sums, and the attestation of their build. Nothing is released, and it is not ready for use. packaging/README.md says how to check a file and how to take one."
+          fi
+          gh release upload "$TAG" --clobber files/*
+          gh release download "$TAG" --dir back
+          diff <(cd files && ls -1 | LC_ALL=C sort) <(cd back && ls -1 | LC_ALL=C sort)
+          for file in files/*; do
+            cmp "$file" "back/$(basename "$file")"
+          done
+          gh release edit "$TAG" --draft=false
+          {
+            echo "## The pre-release $TAG"
+            echo
+            echo "| File | SHA-256 |"
+            echo "|---|---|"
+            while read -r sum name; do
+              echo "| https://github.com/$GH_REPO/releases/download/$TAG/$name | \`$sum\` |"
+            done < files/SHA256SUMS
+          } | tee -a "$GITHUB_STEP_SUMMARY"
