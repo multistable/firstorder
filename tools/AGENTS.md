@@ -1,0 +1,44 @@
+The repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
+No part of the program: `xtask` is a crate of the workspace that stands outside the rows.
+
+## Rules
+
+- **What a change owes is listed as data:** a check is an entry of [`members.toml`](../members.toml), a rule an entry of [`xtask/rules.toml`](xtask/rules.toml), a tool that the checks run a row of [`xtask/tools.toml`](xtask/tools.toml), and a held file an entry of [`xtask/door.toml`](xtask/door.toml), so that each is added in one place, and a person can read the list. Held by review.
+- **A rule enters with a planted fault that it must refuse,** so that a rule which is loosened or dropped fails a test: [`planted-faults.md`](../.agents/skills/writing-tests/references/planted-faults.md). Held by the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `each_planted_fault_is_refused_by_its_own_rule_alone`.
+- **A tool that the checks run is held to one version and to the hash of its bytes, and the copy in use is that one,** which `cargo xtask doctor --install` puts in the checkout's own build folder, so that a laptop and CI run the same tools. Held by PIN-001.
+- **A tool that could not judge is no finding:** it is told apart, and a run with no finding exits 2 for it, so that a tool that broke never reads as code that is clean. Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`.
+- **Nothing of `crates/` imports a tool,** so that the program carries nothing of what judges it. Held by MAP-001.
+- **Git runs `hooks/pre-push` before each push, and a coding session that is started here answers to `hooks/session`,** so that a fault is found before it is pushed: [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what each does, and `cargo xtask explain HOOK-001` what neither sees. Held by HOOK-001, once `cargo xtask doctor --install` has set git's hook.
+
+## Map
+
+- [`xtask/`](xtask/src/main.rs): the tool that `cargo xtask` runs. [`xtask/ORIGIN.md`](xtask/ORIGIN.md) says where it comes from.
+- [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults.
+- [`hooks/`](hooks/pre-push): `pre-push`, which git runs before a push, and `session`, which answers the hooks that `.claude/settings.json` names.
+
+## Language
+
+Owns:
+
+- **fault**: one thing wrong with the tree: where it is, the rule that it breaks, and what is wrong.
+- **finding**: one fault as it is reported, with what to do about it. The tool prints each as one line; a review writes one as [`REVIEW.md`](../REVIEW.md) says.
+- **rule**: what a finding says is broken, by the name that the finding carries: an id of ours, as `MAP-001`, which `xtask/rules.toml` states with its reason and its fix; another tool's name for what it found, as clippy's lint `unwrap_used`; or a check's own name.
+- **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
+
+Reads: check, as [`members.toml`](../members.toml) writes it: a command that a change to a member owes. A check on a card is board's, and another thing.
+
+Never says: lane; ledger.
+
+## Commands
+
+```sh
+cargo xtask  # lists every command of the tool
+cargo xtask explain  # lists the rules; with an id, says what one holds, why, and what to do
+cargo xtask doctor  # says what the checkout lacks, and changes nothing
+cargo test --package xtask  # the tool's own tests
+```
+
+## Pointers
+
+- [`lints-and-suppressions.md`](../.agents/skills/coding-style/references/lints-and-suppressions.md#reading-a-finding), how a finding is read, and what to do about one
+- [`changing-a-test.md`](../.agents/skills/writing-tests/references/changing-a-test.md), the list of known findings, and the trailers that a commit ends with

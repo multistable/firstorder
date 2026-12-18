@@ -1,0 +1,42 @@
+The Rust workspace: every crate of the program, in the folder of its row.
+[`map.toml`](map.toml) lists the rows, the contexts and the layers, each with what it may import. This hub states their words, and when a part gains a guide of its own.
+
+## Rules
+
+- **A crate's folder is its place, and its package is named for that folder,** so that a path says what the code may import. Held by MAP-001 and MAP-002; [`the-map.md`](../.agents/skills/architecture/references/the-map.md) says how the map is read.
+- **Code is placed by what it knows and by what it may import, before it is written:** [`architecture`](../.agents/skills/architecture/SKILL.md). Held by review.
+- **A hub is owed where a part owns a word or a rule of its own, and nowhere else,** so that no hub stands empty. A row gains its hub with its first such word or rule: `cli/` and `wire/` have one, and `hosts/` has none. A context gains its hub with its first crate; a crate gains one of its own when its row holds a second crate, or when it has a rule that its row's hub lacks. Held by review.
+- **A layer's rule card arrives with the first crate of that layer:** a file of `.claude/rules/` named for the layer, whose `paths:` match that layer's folder in every context, of at most 30 lines, which points at the map, the skills and the context's page and copies none of them. Held by review.
+
+## Map
+
+<!-- begin generated map -->
+- [`cli/`](cli/AGENTS.md): the commands: each line of words is answered with one envelope, and with the status to exit with.
+- [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program, and the schemas that other languages read it by.
+<!-- end generated map -->
+- [`hosts/`](hosts/firstorder/src/main.rs): the program `firstorder`. It hands its words to the commands, and exits with the status that they answer.
+
+The other rows of the map have no code, and so no folder.
+
+## Language
+
+Owns:
+
+- **row**: a level of the workspace, which the map lists from the top down, and its folder of `crates/` once it has code. Its crates import only the rows that the map lists for it, and never one above it.
+- **context**: one of the four parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) defines it. Its code stands in its folder of the row `contexts`.
+- **layer**: a level inside a context, which the map lists from `api` down to `domain`, and its folder of that context once it has code.
+- **crate**: one Cargo package of the workspace, in the folder that names it.
+- **host**: a crate of the row `hosts`: a program that somebody runs. It puts the parts together, and decides nothing.
+- **driver (of an outside system)**: a library from outside the workspace that speaks to an outside system. It enters by one door, the crate that its line of [`deny.toml`](../deny.toml) names: MAP-006.
+
+Never says: lane; ledger; driver alone, since flow owns **driver (of the engine)**.
+
+## Commands
+
+```sh
+cargo xtask map  # each crate and each import that the map refuses
+```
+
+## Pointers
+
+- [`docs/spec/contexts.md`](../docs/spec/contexts.md), the four contexts, their order and the words that change meaning. A context's words are its page's

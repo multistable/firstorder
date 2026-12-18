@@ -1,0 +1,41 @@
+The commands: each line of words is answered with one envelope, and with the status to exit with.
+The row `cli`, which holds one crate today: `cli/`, the package `firstorder-cli`. This hub speaks for that crate too.
+
+## Rules
+
+- **The skill [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md) is the long form of every rule here:** load it before you add or change a command, its answer or a refusal.
+- **Every command is an entry of the one list, `COMMANDS`,** so that what the program runs, what it offers to run next and what the census reads are the same list. Held by the census, for a next action; by review, for the rest.
+- **A command returns its answer, and never prints or ends the process,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `exit`.
+- **What a command answers is a type of [`wire/`](../wire/AGENTS.md), and this row adds no shape and no code of a refusal,** so that every caller reads one language. Held by review.
+- **A command's name enters `## Language` below in the change that lists it,** before the code says it, so that a word has one definition: [`a-command.md`](../../.agents/skills/writing-clis/references/a-command.md#adding-a-command). Held by review.
+
+## Map
+
+- [`cli/src/commands.rs`](cli/src/commands.rs): the list of commands, each with its words, its sentence and its effect.
+- [`cli/src/answers.rs`](cli/src/answers.rs): `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
+- [`cli/tests/cli/census.rs`](cli/tests/cli/census.rs): the census.
+
+## Language
+
+Owns:
+
+- **command**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect.
+- **`describe`**: the command that says what the program is, and the parts that it is made of. It is the one command today.
+- **census**: the test that reads the list of commands, and holds each one to what every command owes its callers, whatever it does.
+- **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys.
+
+Reads from below: from `wire`, envelope, refusal, code, next action and description. Each keeps its owner's sense.
+
+Never says: lane; ledger; effect alone, since board owns **effect (of a tag)** and flow **effect (an act owed outside)**.
+
+## Commands
+
+```sh
+cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
+cargo test --package firstorder-cli  # the crate's tests, the census among them
+```
+
+## Pointers
+
+- [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md), how a command is written, and each rule with what holds it
+- [`../wire/AGENTS.md`](../wire/AGENTS.md), the envelope, the refusal and its codes
