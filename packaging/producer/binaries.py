@@ -9,6 +9,7 @@ states, and whether it asks for a C library. Nothing read here says that it runs
 
 import re
 import struct
+from collections.abc import Iterator
 
 from producer.release import Platform
 
@@ -43,15 +44,34 @@ ELF_MACHINES = {0x3E: "x86_64", 0xB7: "aarch64"}
 CUT_SHORT = "the program is cut short: a segment that it loads ends past the file's end"
 
 
+def load_commands(binary: bytes, count: int) -> Iterator[tuple[int, int]]:
+    """Each of the `count` load commands that a Mach-O file's header says it
+    holds: its kind, and its place in the file. A `ValueError` says that one
+    is smaller than its own first two fields, so that the next would stand
+    where it does. `struct.error` is raised where the file ends first."""
+    offset = 32
+    for _ in range(count):
+        command, size = struct.unpack_from("<II", binary, offset)
+        if size < 8:
+            raise ValueError(
+                f"the program holds a load command that says it is {size} bytes, "
+                "and one is 8 or more: its own first two fields"
+            )
+        yield command, offset
+        offset += size
+
+
 def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
     """A 64-bit Mach-O program's processor, and the oldest macOS it runs on, as
     major and minor: `minos` of its `LC_BUILD_VERSION`, or `version` of the
     older `LC_VERSION_MIN_MACOSX`, which the linker writes below 10.14. A
     `ValueError` says what is wrong with a file that is no such program: it is
     no Mach-O file, or no program, or built for another system of Apple's; a
-    segment of it ends past the file's end; no `LC_MAIN` names a place to
-    start at in a segment that is run; or it states no oldest macOS.
-    `struct.error` is raised by one that ends before its load commands do."""
+    load command of it is none (`load_commands`); a segment of it ends past
+    the file's end; no `LC_MAIN` names a place to start at in a
+    segment that is run; or it states no oldest macOS. `struct.error` is
+    raised by one that ends before its load commands do, as one does that
+    says more commands than it holds."""
     if binary[:4] != struct.pack("<I", MACH_O_64):
         raise ValueError("the program is not a 64-bit Mach-O file")
     _, cputype, _, kind, commands = struct.unpack_from("<IIiII", binary)
@@ -61,9 +81,7 @@ def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
         )
     oldest, start = None, None
     segments: list[tuple[int, int, int]] = []
-    offset = 32
-    for _ in range(commands):
-        command, size = struct.unpack_from("<II", binary, offset)
+    for command, offset in load_commands(binary, commands):
         if command == LC_SEGMENT_64:
             held_from, held, _, protection = struct.unpack_from("<QQii", binary, offset + 40)
             segments.append((held_from, held, protection))
@@ -83,7 +101,6 @@ def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
                 "the program is built for another system of Apple's than macOS: "
                 f"it holds the load command {command:#x}"
             )
-        offset += size
     if any(held_from + held > len(binary) for held_from, held, _ in segments):
         raise ValueError(CUT_SHORT)
     if start is None or not any(
@@ -105,23 +122,25 @@ def linux_binary(binary: bytes) -> tuple[str, bool]:
     no program interpreter, so that it loads no C library of the machine. A
     `ValueError` says what is wrong with a file that is no such program: it is
     no such ELF file, or one of another system than Linux, or no program; a
-    segment that it loads, or its table of sections, ends past the file's end;
+    segment that it loads, or its table of sections or of segments, ends past
+    the file's end;
     or its `e_entry` lies in no loaded segment that is run. `struct.error` is
-    raised by one that ends before its table of segments does."""
+    raised by one that ends before its header does."""
     if binary[:6] != b"\x7fELF\x02\x01":
         raise ValueError("the program is not a 64-bit little-endian ELF file")
-    if binary[7] not in ELF_SYSTEMS:
+    system, kind, machine = struct.unpack_from("<B8xHH", binary, 7)
+    if system not in ELF_SYSTEMS:
         raise ValueError(
-            "the program is an ELF file of another system than Linux: "
-            f"its `EI_OSABI` is {binary[7]}"
+            f"the program is an ELF file of another system than Linux: its `EI_OSABI` is {system}"
         )
-    kind, machine = struct.unpack_from("<HH", binary, 0x10)
     if kind not in ELF_PROGRAMS:
         raise ValueError(f"the program is an ELF file that is no program: its `e_type` is {kind}")
     start, table, sections = struct.unpack_from("<QQQ", binary, 0x18)
     size, count, row, rows = struct.unpack_from("<HHHH", binary, 0x36)
     if sections + row * rows > len(binary):
         raise ValueError("the program is cut short: its table of sections ends past the file's end")
+    if table + size * count > len(binary):
+        raise ValueError("the program is cut short: its table of segments ends past the file's end")
     # A segment's kind, flags, place in the file, address, size in the file and size loaded.
     segments = [
         struct.unpack_from("<IIQQ8xQQ", binary, table + index * size) for index in range(count)
@@ -154,13 +173,15 @@ ELF_BASE = 0x400000
 START = 64
 
 
-def mach_o(cpu: str, commands: list[bytes], *, kind: int = MH_EXECUTE) -> bytes:
+def mach_o(
+    cpu: str, commands: list[bytes], *, kind: int = MH_EXECUTE, count: int | None = None
+) -> bytes:
     """A Mach-O file of `kind` for `cpu` that holds its header and the load
-    commands `commands`, and nothing else."""
+    commands `commands`, and nothing else. With `count`, its header says that
+    it holds that many commands."""
     size = sum(len(command) for command in commands)
-    header = struct.pack(
-        "<IIiIIIII", MACH_O_64, MACH_O_CPU[cpu], 0, kind, len(commands), size, 0, 0
-    )
+    said = len(commands) if count is None else count
+    header = struct.pack("<IIiIIIII", MACH_O_64, MACH_O_CPU[cpu], 0, kind, said, size, 0, 0)
     return header + b"".join(commands)
 
 

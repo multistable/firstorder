@@ -198,25 +198,16 @@ def fields(data: bytes) -> Message:
 
 def mode_problems(entries: list[zipfile.ZipInfo], allowed: dict[str, int]) -> list[str]:
     """What is wrong with the kind or the mode of an entry that the list
-    allows: each is a regular file, with the list's mode and no other bit. A
-    zip made on Unix keeps both in the upper half of an entry's attributes;
-    hatchling states the kind of the program alone, and a file whose kind is
-    not stated is unpacked as a regular one."""
-    problems = []
-    for entry in entries:
-        if entry.filename not in allowed:
-            continue
-        unix = entry.external_attr >> 16
-        if stat.S_IFMT(unix) not in (0, stat.S_IFREG):
-            problems.append(
-                f"`{entry.filename}` is not a regular file: its kind and mode are {oct(unix)}"
-            )
-        elif stat.S_IMODE(unix) != allowed[entry.filename]:
-            problems.append(
-                f"`{entry.filename}` has mode {oct(stat.S_IMODE(unix))}, "
-                f"and the list gives it {oct(allowed[entry.filename])}"
-            )
-    return problems
+    allows: each is of the list's kind and mode, with no other bit. A zip made
+    on Unix keeps both in the upper half of an entry's attributes. hatchling
+    states the kind of the program alone, a regular file's, and one installer
+    makes the program executable only where it is stated."""
+    return [
+        f"`{entry.filename}` is of the kind and mode {oct(entry.external_attr >> 16)}, "
+        f"and the list gives it {oct(allowed[entry.filename])}"
+        for entry in entries
+        if entry.filename in allowed and entry.external_attr >> 16 != allowed[entry.filename]
+    ]
 
 
 def metadata_problems(release: Release, metadata_file: bytes) -> list[str]:
@@ -302,8 +293,8 @@ def wheel_problems(
     """What is wrong with the wheel at `path` for `platform`, against the one
     list of what a wheel may hold: the program, executable, under
     `.data/scripts/`, and in `.dist-info/` the licence files, the notices,
-    `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each a regular
-    file with the list's mode and no other bit, in a zip of the one layout
+    `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each of the
+    list's kind and mode with no other bit, in a zip of the one layout
     (`read_zip`), past which nothing is read. `RECORD` names each entry with
     its hash and size, `WHEEL` the platform's tags, which PyPI accepts, and
     `METADATA` the project's fields and no other. The licence files are the
@@ -315,7 +306,7 @@ def wheel_problems(
     info = f"{stem}.dist-info"
     script = f"{stem}.data/scripts/{PROGRAM}"
     allowed = {
-        script: 0o755,
+        script: stat.S_IFREG | 0o755,
         f"{info}/METADATA": 0o644,
         f"{info}/WHEEL": 0o644,
         f"{info}/RECORD": 0o644,
@@ -343,7 +334,7 @@ def wheel_problems(
     ]
     problems += [f"it lacks `{name}`" for name in sorted(set(allowed) - set(names))]
     problems += mode_problems(entries, allowed)
-    record = data.get(f"{info}/RECORD", b"").decode().splitlines()
+    record = data.get(f"{info}/RECORD", b"").decode("utf-8", "replace").splitlines()
     wanted = sorted(
         [record_line(name, data[name]) for name in data if name != f"{info}/RECORD"]
         + [f"{info}/RECORD,,"]

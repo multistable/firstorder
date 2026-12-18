@@ -73,8 +73,13 @@ def unfit_for_linux(target: str) -> Unfit:
             "its table of sections ends past the file's end",
         ),
         (
-            "an ELF program cut off in its header",
+            "an ELF program cut off before its table of segments",
             stand_in_binary(target)[:64],
+            "its table of segments ends past the file's end",
+        ),
+        (
+            "an ELF program of seven bytes",
+            stand_in_binary(target)[:7],
             "its header names more than the file holds",
         ),
         (
@@ -117,6 +122,11 @@ def unfit_for_macos(target: str) -> Unfit:
             "the program needs macOS 99.0, and the tag",
         ),
         (
+            "a macOS program that needs a later minor of macOS than its wheel's tag promises",
+            stand_in_binary(target, (RUST_MACOS[target][0], RUST_MACOS[target][1] + 5)),
+            f"the program needs macOS {RUST_MACOS[target][0]}.{RUST_MACOS[target][1] + 5}, and",
+        ),
+        (
             "a Mach-O object file",
             mach_o(cpu, [whole, oldest, main], kind=1),
             "is no program: its file type is 1",
@@ -145,6 +155,11 @@ def unfit_for_macos(target: str) -> Unfit:
             "a Mach-O program cut off in its load commands",
             stand_in_binary(target)[:36],
             "its header names more than the file holds",
+        ),
+        (
+            "a Mach-O program that says 4294967295 load commands, the first of no size",
+            mach_o(cpu, [struct.pack("<II", 1, 0)], count=0xFFFFFFFF),
+            "holds a load command that says it is 0 bytes",
         ),
         (
             "a Mach-O program that names no place to start at",
@@ -217,7 +232,11 @@ def binary_cases(release: Release) -> Cases:
         (
             "every platform of `release.toml` meets a stand-in binary of its target",
             all(unmet(p, stand_in_binary(p["target"])) is None for p in release.platforms),
-        )
+        ),
+        (
+            "a macOS program that runs on an older macOS than its wheel's tag promises is held",
+            unmet(mac, stand_in_binary(mac["target"], (10, 12))) is None,
+        ),
     ]
     results.extend(
         (f"{what} is refused", words in (unmet(platform, binary) or ""))

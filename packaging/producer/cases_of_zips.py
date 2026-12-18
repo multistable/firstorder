@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The cases of a wheel's zip, held to the one layout that every reader takes alike."""
+"""The cases of a wheel's zip, held to the one layout that a wheel's writer writes."""
 
 import tempfile
 import zipfile
@@ -8,7 +8,7 @@ from pathlib import Path
 from producer.binaries import stand_in_binary
 from producer.files import write_bytes, write_zip
 from producer.outcomes import Cases, only
-from producer.planted import ill_laid, laid_out, places, recorded, stand_in_notices
+from producer.planted import ill_laid, laid_out, places, recorded, restated, stand_in_notices
 from producer.release import Release
 from producer.wheels import wheel_problems
 
@@ -28,15 +28,24 @@ def zip_cases(release: Release) -> Cases:
         bzip2 = write_zip(Path(folder) / "bzip2" / name, entries, packed=zipfile.ZIP_BZIP2)
         said = write_zip(Path(folder) / "said" / name, entries, comment=b"more")
         moved = write_zip(Path(folder) / "moved" / name, entries, before=b"\0\0\0\0")
+        stored = write_zip(Path(folder) / "stored" / name, entries, packed=zipfile.ZIP_STORED)
+        results.append(
+            (
+                "a wheel whose entries are stored, each as many bytes as it is, holds what the "
+                "list gives",
+                wheel_problems(stored, release, platform, notices, program) == [],
+            )
+        )
         planted = [
             *ill_laid(good),
-            ("whose entries are packed by LZMA", lzma.read_bytes(), "is packed by method 14"),
-            (
-                "whose entries are packed by bzip2",
-                bzip2.read_bytes(),
-                "is packed by method 12 with the flags 0x0",
-            ),
+            ("whose entries are packed by LZMA", lzma.read_bytes(), "for a reader at 63, in"),
+            ("whose entries are packed by bzip2", bzip2.read_bytes(), "for a reader at 46, in"),
             ("whose zip carries a comment", said.read_bytes(), "or the zip carries a comment"),
+            (
+                "whose first entry is stored, and said to be a byte more than is stored",
+                restated(stored.read_bytes(), 22, (len(program) + 1).to_bytes(4, "little")),
+                "are not the whole entry and nothing more",
+            ),
             (
                 "that bytes stand before, with every place in it counted from them",
                 moved.read_bytes(),
