@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `explain`: what a rule holds, why, and what to do. A rule of ours is printed from the list of them, in the one form of a finding; another tool's is pointed to the tool's own page.
+//!
+//! The answer's form is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+
+use std::io::{self, Write};
+
+use crate::UNJUDGED;
+use crate::finding::{Failure, Finding, Form, sentence};
+use crate::registry::{self, Entry};
+
+/// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`.
+const TOOLS: [(&str, &str); 4] = [
+    (
+        "cargo/",
+        "https://doc.rust-lang.org/cargo/reference/lints.html#{rule}",
+    ),
+    (
+        "clippy/",
+        "https://rust-lang.github.io/rust-clippy/stable/index.html#{rule}",
+    ),
+    (
+        "rustc/",
+        "https://doc.rust-lang.org/rustc/lints/listing/index.html, under `{rule}`",
+    ),
+    (
+        "rustdoc/",
+        "https://doc.rust-lang.org/rustdoc/lints.html#{rule}",
+    ),
+];
+
+/// Prints what `asked`, as a finding names it, holds and how to mend it, or every rule of ours where it is none. Returns the exit: 0, or 2 for a rule that nothing names.
+pub(crate) fn run(
+    asked: Option<&str>,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<u8> {
+    let rules = match registry::rules() {
+        Ok(rules) => rules,
+        Err(error) => {
+            let why = format!("`tools/xtask/rules.toml` cannot be read: {error}");
+            let failure = Failure::new("xtask", &why, "correct the file");
+            return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED);
+        }
+    };
+    let Some(asked) = asked else {
+        for (id, entry) in &rules {
+            writeln!(out, "cargo xtask explain {id}  # {}", entry.rule)?;
+        }
+        return Ok(0);
+    };
+    let named = |(id, entry): &&(String, Entry)| {
+        id == asked || entry.shown.iter().any(|shown| shown == asked)
+    };
+    let own = rules.iter().find(named);
+    if let Some((id, entry)) = own {
+        writeln!(out, "{}", said(id, entry).print(Form::Text)?)?;
+    }
+    let page = TOOLS
+        .iter()
+        .find_map(|(prefix, page)| Some(page.replace("{rule}", asked.strip_prefix(prefix)?)));
+    if let Some(page) = &page {
+        writeln!(out, "{page}")?;
+    }
+    if own.is_some() || page.is_some() {
+        return Ok(0);
+    }
+    let why = format!("no rule of ours and no tool's is named `{asked}`");
+    let fix = "give the rule as a finding names it, such as `clippy/unwrap_used`, or run `cargo xtask explain`, which lists ours";
+    writeln!(
+        err,
+        "{}",
+        Failure::new("xtask", &why, fix).print(Form::Text)
+    )
+    .map(|()| UNJUDGED)
+}
+
+/// Returns a rule of ours as a finding of it, at the first file that holds it.
+fn said(id: &str, entry: &Entry) -> Finding {
+    let shown = match entry.shown.join("`, `") {
+        none if none.is_empty() => none,
+        names => format!(" Its findings carry the name of the lint that holds it: `{names}`."),
+    };
+    let (rule, because) = (entry.rule.trim_end_matches('.'), &entry.because);
+    Finding {
+        path: entry.held.first().cloned().unwrap_or_default(),
+        line: 1,
+        rule: id.to_owned(),
+        message: format!(
+            "{}{shown} A fault that it refuses: `{}`.",
+            sentence(&format!("{rule}, {because}")),
+            entry.case
+        ),
+        fix: sentence(&entry.fix),
+    }
+}

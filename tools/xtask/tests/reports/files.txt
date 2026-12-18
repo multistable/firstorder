@@ -1,0 +1,5 @@
+{root}/crates/wire/src/lib.rs
+$ node generate.mjs --check
+stale typescript/firstorder/src/describe.ts: run `pnpm --dir typescript/firstorder run generate`, and commit what it writes
+[ELIFECYCLE] Command failed with exit code 1.
+typescript/firstorder/generate.ts

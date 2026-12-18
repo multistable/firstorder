@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The planted faults: the real tools, with the repository's own settings and the commands of its `members.toml`, over files that each hold one fault.
+//!
+//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crate/` is a whole crate, for the rules that a program cannot break. No check of a member reads either, so no fault in them is one of the repository's.
+//!
+//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In the crate, such a comment opens with `The fault of <rule>: `. A line that ends with `// <n> times` is put there so often, without these words.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde_json::Value;
+use toml::Table;
+
+use crate::tree::Tree;
+
+/// Where the files of each rule are put: each is a program of its own, so that no fault hides another.
+const PROGRAMS: &str = "crates/wire/src/bin";
+
+/// The folder of the planted faults.
+const PLANTED: &str = "tools/xtask/planted";
+
+/// The settings of the root manifest that no fault is planted for, and why.
+const UNPLANTED: [(&str, &str); 4] = [
+    ("all", "it is a group of lints: `needless_return` is of it"),
+    (
+        "bare_urls",
+        "clippy's `doc_markdown` refuses the same address at the same line",
+    ),
+    (
+        "pedantic",
+        "it is a group of lints: `semicolon_if_nothing_returned` is of it",
+    ),
+    (
+        "missing_crate_level_docs",
+        "`missing_docs` refuses the same crate at the same line",
+    ),
+];
+
+/// Each planted fault is refused at its line, by the rule that it is named for and by no other.
+///
+/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crate beside the others, and every check that is no test runs.
+///
+/// Expected behavior:
+/// - the run exits 1, and no tool fails;
+/// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here.
+#[test]
+fn each_planted_fault_is_refused_by_its_own_rule_alone() {
+    let tree = Tree::copy("planted");
+    let mut planted = BTreeSet::new();
+    for path in tree.listed(&format!("{PLANTED}/rust")) {
+        let place = path.strip_prefix(PLANTED).unwrap();
+        let (rule, file) = place
+            .strip_prefix("/rust/")
+            .unwrap()
+            .split_once('/')
+            .unwrap();
+        let text = repeated(&tree.read(&path));
+        let put = format!("{PROGRAMS}/{rule}/{file}");
+        tree.write(&put, &text);
+        let said = text.lines().position(|line| line.contains("The fault: "));
+        let line = said.map_or(1, |above| above + 2);
+        planted.insert(format!("{put}:{line}: {rule}"));
+    }
+    for path in tree.listed(&format!("{PLANTED}/crate")) {
+        let text = tree.read(&path);
+        let put = path.replace(&format!("{PLANTED}/crate"), "crates/planted");
+        tree.write(&put, &text);
+        for (above, line) in text.lines().enumerate() {
+            if let Some((_, fault)) = line.split_once(" The fault of ") {
+                let (rule, _) = fault.split_once(": ").unwrap();
+                planted.insert(format!("{put}:{}: {rule}", above + 2));
+            }
+        }
+    }
+    let manifest = tree.read("Cargo.toml");
+    let members = manifest.replace("members = [", "members = [\"crates/planted\", ");
+    tree.write("Cargo.toml", &members);
+    let locked = tree.run("cargo update --quiet --workspace --offline");
+    assert_eq!(locked.exit, Some(0), "{}", locked.err);
+
+    let said = tree.xtask("verify --fast --format json");
+
+    assert!(said.err.contains(" and no failed tool in "), "{}", said.err);
+    let found = said.out.lines().map(|line| {
+        let one: Value = serde_json::from_str(line).unwrap();
+        let [path, rule] = ["path", "rule"].map(|key| one[key].as_str().unwrap());
+        let rule = rule.rsplit('/').next().unwrap();
+        format!("{path}:{}: {rule}", one["line"])
+    });
+    let found: BTreeSet<String> = found.collect();
+    let passed: Vec<&String> = planted.difference(&found).collect();
+    let other: Vec<&String> = found.difference(&planted).collect();
+    assert_eq!(
+        (said.exit, passed, other),
+        (Some(1), Vec::new(), Vec::new()),
+        "on the left are the exit, the planted faults that no check refuses now, and the findings that nothing planted"
+    );
+}
+
+/// Returns the text with each line that ends with `// <n> times` put there so often.
+fn repeated(text: &str) -> String {
+    let lines = text.lines().map(|line| {
+        let words: Vec<&str> = line.rsplitn(4, ' ').collect();
+        let (code, times) = match words[..] {
+            ["times", times, "//", code] => (code.trim_end(), times.parse().unwrap()),
+            _ => (line, 1),
+        };
+        format!("{code}\n").repeat(times)
+    });
+    lines.collect()
+}
+
+/// Every lint that the root manifest switches on has a planted fault, or a reason why it has none.
+///
+/// Scenario: the tables of `[workspace.lints]` are read beside the names of the planted faults.
+///
+/// Expected behavior:
+/// - no lint is without a fault, and no reason is of a lint that is not switched on.
+#[test]
+fn every_lint_of_the_workspace_has_a_planted_fault() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| std::fs::read_to_string(here.join(path)).unwrap();
+    let manifest: Table = toml::from_str(&read("../../Cargo.toml")).unwrap();
+    let whole = read("planted/crate/Cargo.toml") + &read("planted/crate/src/lib.rs");
+    let lints = manifest["workspace"]["lints"].as_table().unwrap();
+    let lints: Vec<&String> = lints
+        .values()
+        .flat_map(|tool| tool.as_table().unwrap().keys())
+        .collect();
+    let reasoned = |lint: &str| UNPLANTED.iter().any(|(name, _)| *name == lint);
+    let planted = |lint: &str| {
+        here.join("planted/rust").join(lint).is_dir()
+            || whole.contains(&format!("The fault of {lint}: "))
+    };
+
+    let without: Vec<&&String> = lints
+        .iter()
+        .filter(|lint| planted(lint) == reasoned(lint))
+        .collect();
+
+    assert_eq!(without, Vec::<&&String>::new());
+    for (name, why) in UNPLANTED {
+        assert!(lints.iter().any(|lint| *lint == name), "{name}: {why}");
+    }
+}

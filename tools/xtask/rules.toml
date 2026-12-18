@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# The repository's own rules, each by the id that a finding names it by.
+# `cargo xtask explain <id>` prints one, and `cargo xtask explain` lists them all.
+#
+# - `rule` is what holds, as a full sentence, and `because` is why, as a clause.
+# - `fix` is what to do about a finding of it.
+# - `held` are the files that hold it, the first one first.
+# - `case` is a planted fault that it must refuse: a folder of `tools/xtask/planted/`,
+#   or a test as `<file>::<test>`.
+# - `shown` are the names that its findings carry where another tool's lint holds it.
+
+[LINTS-002]
+rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
+because = "so that it says why it is there, and fails once it silences nothing"
+fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one item where the lint fires."
+held = ["Cargo.toml"]
+case = "tools/xtask/planted/rust/allow_attributes"
+shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
+
+[NAME-005]
+rule = "A function takes no `bool` parameter: an enum names the choice."
+because = "so that a call says what it chooses"
+fix = "Replace the `bool` parameter with an enum of two named cases."
+held = ["Cargo.toml", "clippy.toml"]
+case = "tools/xtask/planted/rust/fn_params_excessive_bools"
+shown = ["clippy/fn_params_excessive_bools"]
+
+[OUT-001]
+rule = "Nothing prints but the program's one output, which its `main` opens."
+because = "so that what it prints can be parsed, and no content leaks beside it"
+fix = "Return what the code has to say to the command that owns the output, and let it write."
+held = ["Cargo.toml", "clippy.toml"]
+case = "tools/xtask/planted/rust/print_stdout"
+shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
+
+[SUM-001]
+rule = "A closed set of cases is matched in full, with no arm that takes whatever is left."
+because = "so that a case added later stops the build wherever it is not handled"
+fix = "Name every case of the set in the `match`."
+held = ["Cargo.toml"]
+case = "tools/xtask/planted/rust/wildcard_enum_match_arm"
+shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
+
+# What follows is no rule of the house: each is what a check's finding is called where
+# the tool that it runs names none.
+
+[limit]
+rule = "A check ends within the `limit` that `members.toml` gives it."
+because = "so that what waits without end is a finding, and not a run that never ends"
+fix = "Read the check's log under `target/xtask/` for what waits without end, and correct it."
+held = ["tools/xtask/src/tool.rs"]
+case = "tools/xtask/tests/xtask/main.rs::a_check_past_its_limit_is_stopped_with_all_that_it_started"
+
+[rustfmt]
+rule = "Every Rust file is laid out as rustfmt lays it out."
+because = "so that a change shows what changed, and nothing else"
+fix = "Run `cargo fmt --all`."
+held = ["members.toml"]
+case = "tools/xtask/planted/rust/rustfmt"
+
+[test]
+rule = "Every test passes."
+because = "since each says what the code must do"
+fix = "Make the code do what the test expects, or change the test where what it expects is wrong."
+held = ["members.toml"]
+case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
