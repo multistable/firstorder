@@ -4,7 +4,7 @@ This is the root hub. Read it first, and then each hub on the way down to the fi
 ## Rules
 
 - **Read the hubs, then load the skill for the work, before you plan or write,** so that a change starts from the rules as written: [`.claude/rules/skills.md`](.claude/rules/skills.md) names them. Held by review.
-- **`cargo xtask verify` judges every change, on a laptop and in CI, and nothing goes round it,** so that a fault is found before it merges. Held by CI, and by HOOK-001 before a push.
+- **`cargo xtask verify` judges every change, on a laptop and in CI, and nothing goes round it,** so that a fault is found before it merges. Held by CI-001, and by HOOK-001 before a push.
 - **A word has one owner, which states it before the code says it:** a context on its page, any other part in its hub, so that a word has one definition: [`a-word.md`](.agents/skills/writing-the-specification/references/a-word.md). Held by review.
 - **A fact has one home, and every other place points at it,** so that no two copies drift apart. Held by review.
 - **A part that owns a word or a rule has a hub,** so that an agent finds them where it works: two lines that say what the part is, then `## Rules`, `## Map`, `## Language`, `## Commands` and `## Pointers`, each left out where it has nothing to say. A rule gives its reason and what holds it. A hub holds no date, no history and no promise, and no `CLAUDE.md` stands beside one. [`crates/AGENTS.md`](crates/AGENTS.md) says when one is owed. Held by review.

@@ -47,7 +47,7 @@ Each one that fails is a Medium finding, on the file that it concerns most.
 
 Every finding is answered: fixed, declined with its reason, or deferred. Whoever read the change then accepts it, in the record of the review:
 
-- **Where:** a comment on the pull request, and never an edit of its title or its description, which are the writer's.
+- **Where:** a comment on the pull request, and never an edit of its title or its description: an edit of either starts CI again on the same commit.
 - **What it names:** its first line is `Accepted at` and the full id of the head commit, 40 lowercase hex characters, alone or in a code span, so that it speaks for that one commit. The rest of that line is free. A commit that is added after the read is read too, and a new comment names it. A change to prose alone is read and accepted in the same way.
 - **Who writes it:** an account that GitHub marks as an owner or as a member of the repository, in a comment that is never edited, so that it says what was accepted when it was written.
 - **A held path,** one that [`tools/xtask/door.toml`](tools/xtask/door.toml) lists: two such comments that name the same head, from two whole reads, so that no one reader loosens what judges every change.
