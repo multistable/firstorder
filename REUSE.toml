@@ -11,7 +11,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The firstorder Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/NOTICE", "**/package.json", "Cargo.lock", "schemas/*.json"]
+path = ["**/*.md", "**/NOTICE", "**/package.json", ".claude/skills", "Cargo.lock", "schemas/*.json"]
 SPDX-FileCopyrightText = "The firstorder Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -97,9 +97,47 @@ SPDX-License-Identifier = "Apache-2.0"
 # The guides that follow those of https://github.com/multistable/ordy at
 # 1c69b9071d718d1e6d1dba8bc470b82734d3640f.
 [[annotations]]
-path = ["docs/AGENTS.md"]
+path = [
+    ".agents/patterns/decide-apart-from-apply.md",
+    ".agents/patterns/ports-as-one-value.md",
+    ".agents/skills/architecture/SKILL.md",
+    ".agents/skills/architecture/references/inside-a-crate.md",
+    ".agents/skills/architecture/references/placing.md",
+    ".agents/skills/coding-style/SKILL.md",
+    ".agents/skills/coding-style/references/documentation.md",
+    ".agents/skills/coding-style/references/lints-and-suppressions.md",
+    "docs/AGENTS.md",
+]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commit of ordy, and https://github.com/multistable/munus at
+# 8f9426f662ce63c1f85c8189324ce6981027a901 for how a crate is added and how a finding
+# of the map is read.
+[[annotations]]
+path = [".agents/skills/architecture/references/the-map.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The munus Authors",
+    "The ordy Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commit of ordy, and https://github.com/multistable/kinegraph at
+# bbef0b72508d07689f05b2b8866ba6fe4e9acb51 for the rules that hold in every language.
+[[annotations]]
+path = [
+    ".agents/skills/coding-style/references/failure.md",
+    ".agents/skills/coding-style/references/types.md",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The kinegraph Authors",
+    "The ordy Authors",
+]
 SPDX-License-Identifier = "Apache-2.0"
 
 # What packs the program into its wheel: https://github.com/multistable/kinegraph at

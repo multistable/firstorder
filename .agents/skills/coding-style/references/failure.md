@@ -1,0 +1,86 @@
+# Failure
+
+How code fails here: what never panics, how a failure is typed, what a refusal holds, and how a message is worded. Open this before you write code that can fail, return a refusal, word a message or a fix, or reach for `unwrap`, an index or `unsafe`.
+
+## No panic that input can reach
+
+**Outside a test, nothing panics,** so that no input ends the program with a trace where an answer was owed.
+
+In Rust, outside a test:
+
+- No `unwrap` and no `expect`: return the failure with `?`, or match it.
+- No `panic!`, `todo!`, `unimplemented!` or `unreachable!`. A case that cannot happen is a case that the type should not have: [`types.md`](types.md).
+- No index and no slice of a text by position: use `get`, a pattern, or an iterator.
+
+A test may do each of these, since its failure is the panic: [`clippy.toml`](../../../../clippy.toml) says so.
+
+Held by `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `indexing_slicing` and `string_slice`.
+
+## A failure is told by its type
+
+**A caller does something else for each kind of failure without reading a message,** so that a change of wording changes no behaviour.
+
+In Rust, in a crate of the program:
+
+- A function that can fail returns a `Result` whose error is an enum or a struct of its crate, with a case for each thing that a caller does otherwise. Never a text, and never `Box<dyn Error>`.
+- Whether a failure is worth trying again is said by its type, where the failure is made. No list elsewhere names failures by their words.
+- A library's error is read into the crate's own, in the adapter that calls the library. A library's type does not travel up.
+- A case is named for the condition, never for the function that met it.
+
+The repository's own tool is held less strictly: a reader there may return a text, since its one caller prints it.
+
+Held by review.
+
+## A refusal is whole where it is made
+
+**A refusal that a caller acts on is data: its code, its sentence, its fix, and what can be run next,** all set where the refusal is made, so that nothing on the way to the caller adds to it, drops from it, or turns its type into text.
+
+On main, in `crates/wire`:
+
+- `Refusal::new` takes the code and the sentence, and sets whether to retry from the code. No caller says it apart.
+- `Envelope::refused` takes the refusal, its fix, and the commands that can be run next.
+- `Code::exit` gives the status that the program exits with. The writer of the answer chooses nothing.
+
+So the exit status and whether to retry are each one fact, kept in one place: the code. A table elsewhere that maps a refusal to a status, a sentence or a fix is a second copy, and it drifts.
+
+A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type. A code is never taken away.
+
+Exemplar: `answer`, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs).
+
+Held by the types of `crates/wire`, and by the tests `a_refusal_holds_its_error_and_its_fix` and `another_line_is_refused_with_what_to_run`.
+
+## A message states a fact, and a fix gives an instruction
+
+**The message says what is wrong, and the fix says what to do. Neither says the other again.**
+
+- Each is full sentences: a capital first, a full stop last.
+- An identifier, a path, a command and a value stand in backticks.
+- What varies is named exactly: the file, the line, the value that was given and the one that was expected. Never "an error occurred".
+- A fix is something that the reader can do now: a command to run, a line to change. Where nothing can be done, the message says who can.
+- A message holds no secret, and no content of a file that may hold one.
+
+Exemplar: the two texts of the refusal in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs); each `fix` of [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml).
+
+Held by review. For a finding of the tool, `sentence` in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs) makes each text full sentences on one line.
+
+## A tool that failed is no finding, and no pass
+
+**What could not judge says so, apart from what judged and found a fault,** so that a broken tool is never read as clean code, and never as a fault of the code.
+
+Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 1 for the first and 2 for the second.
+
+The same holds for any check that the program makes: "could not tell" is a case of its own, never folded into yes or into no.
+
+Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`, for the tool. Elsewhere, by review.
+
+## Only `main` ends the process
+
+A function returns its status, and `main` returns it to the system. Nothing calls `exit`.
+
+Held by `exit`.
+
+## No `unsafe`
+
+The workspace forbids `unsafe`, and a forbidden lint cannot be lifted in place.
+
+Held by `unsafe_code`.

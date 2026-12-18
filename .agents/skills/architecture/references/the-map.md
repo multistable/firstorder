@@ -1,0 +1,96 @@
+# The map
+
+How [`crates/map.toml`](../../../../crates/map.toml) is read, what the check `map` holds every crate to, how a crate is added, and what to do about a finding. Open this before you add a crate or an import, and when a finding names MAP-001, MAP-002 or MAP-006.
+
+## How the map is read
+
+The map opens with three lists, each from the top down: the rows, the contexts, and the layers of a context. A name is listed there before it has code, and only what has code has a folder.
+
+| Key | Of | What it says |
+|---|---|---|
+| `says` | a row, a context, a layer | what it holds, in one sentence. A crate that the sentence does not describe is in the wrong place |
+| `holds` | a row | `crates`, a folder for each crate; `itself`, the row is one crate; `contexts`, a folder for each context, which holds the layers |
+| `may_import` | a row | the rows that its crates may import. A row names itself where its crates may import one another |
+| `may_import` | a context | the contexts that it may reach |
+| `may_import` | a layer | layers of its own context, rows, and a single crate of a row by its path |
+| `reaches` | a layer | the layers that it may import of a context that its own may reach |
+
+Where the row `contexts` allows more than a layer does, the layer's list holds.
+
+A map that names what it does not list, or lets a row or a context import one above it, is refused before any crate is judged. Such a finding is named `map`.
+
+## A crate's folder is its place
+
+**A crate stands in the folder that the map gives it, and its package is named for that folder,** so that a path says what a crate may do.
+
+| The crate is | Its folder | Its package |
+|---|---|---|
+| a crate of a row that holds crates | `crates/<row>/<crate>` | `firstorder-<crate>` |
+| a row that is one crate | `crates/<row>` | `firstorder-<row>` |
+| a layer of a context | `crates/contexts/<context>/<layer>` | `firstorder-<context>-<layer>` |
+| a second crate of a layer | `crates/contexts/<context>/<layer>/<crate>` | `firstorder-<context>-<layer>-<crate>` |
+| the program | `crates/hosts/firstorder` | `firstorder` |
+| a tool of the repository | `tools/<tool>` | `<tool>` |
+
+Exemplar: [`crates/cli/cli/Cargo.toml`](../../../../crates/cli/cli/Cargo.toml) names `firstorder-cli`, and [`crates/wire/Cargo.toml`](../../../../crates/wire/Cargo.toml) names `firstorder-wire`.
+
+Held by MAP-002, whose finding stands at the manifest's `name`, or at its first line where the folder is no place of the map.
+
+## What a crate may import
+
+**Imports run downward only.** The check reads every dependency that a manifest names by a path: for the crate's code, for its build and for its tests. So a test may not import what its crate may not.
+
+| From | To | It is allowed where |
+|---|---|---|
+| a crate of a row | a crate of a row | the importer's row lists the other row |
+| a crate of a row | a layer of a context | the importer's row lists `contexts`: `hosts` alone does |
+| a layer | a crate of a row | the layer lists the row, or that crate by its path, and the row `contexts` lists the row |
+| a layer | a layer of its own context | the layer lists it |
+| a layer | a layer of another context | its context lists the other, and its own `reaches` lists that layer: [`across-contexts.md`](across-contexts.md) |
+
+Three things are refused wherever they stand: an import of a tool of `tools/`, which is no part of the program; an import of a crate that is no member of the workspace, which no check judges; and a `[patch]` or a `[replace]` in the root manifest, which puts another crate in the place of one. A tool is held to its name alone, and may import any crate.
+
+Held by MAP-001, whose finding stands at the line of the manifest that names the import.
+
+## A driver's door
+
+**A driver enters by one door,** so that no second way to an outside system comes in unseen. [`deny.toml`](../../../../deny.toml) lists each driver under `[bans]`. A driver whose line names no door is refused everywhere. The crate that becomes its door is named in `wrappers` of that line, in the form that the comment above the list gives, in the change that adds the crate.
+
+Held by MAP-006, in the check `dependencies`.
+
+## Adding a crate
+
+1. **See that it passes.** [`placing.md`](placing.md) says what a crate shows before it exists, and gives its place.
+2. **See that the map lists the place.** A row, a context or a layer that the map lacks is a change to the map, in a pull request of its own.
+3. **Write the manifest** in the form of [`crates/cli/cli/Cargo.toml`](../../../../crates/cli/cli/Cargo.toml): the licence line, the `name` that the folder gives, a `description` in one sentence, every other key of `[package]` from the workspace, and `[lints]` with `workspace = true` and nothing else.
+4. **Write the root,** the crate's `lib.rs`: the licence line, then `//!` whose first sentence says what the crate is. [`inside-a-crate.md`](inside-a-crate.md) says what else a root holds.
+5. **List it** in `members` of the root [`Cargo.toml`](../../../../Cargo.toml). Where another crate will import it, give it a line under `[workspace.dependencies]`, by the word of its folder, as `cli` and `wire` have. An importer then writes `<word>.workspace = true`.
+6. **Run `cargo xtask verify --fast`.**
+
+LINTS-001 holds the `[lints]` of step 3, and MAP-002 the name.
+
+## A crate from outside the workspace
+
+- **Ask first whether it is a driver:** a library that speaks to an outside system. A driver has a line in `deny.toml` and one door, as above.
+- **Take the fewest features.** Write `default-features = false`, and name each feature that the code needs. Where a feature, or the crate, needs a reason, the reason stands in a comment above it: read [`crates/wire/Cargo.toml`](../../../../crates/wire/Cargo.toml) and the comment on `serde_json` in the root manifest.
+- **What only tests need goes under `[dev-dependencies]`,** with its reason, as `jsonschema` does in [`crates/hosts/firstorder/Cargo.toml`](../../../../crates/hosts/firstorder/Cargo.toml).
+- **It comes from crates.io, under a licence that `[licenses]` of `deny.toml` allows.** No git dependency, and no other registry. A new licence is a change to `deny.toml`, with its reason beside it.
+
+The check `dependencies` holds the source, the licence and the driver's door. The features and the reasons are held by review.
+
+## Reading a finding
+
+`cargo xtask map` prints the findings of the map alone, and `cargo xtask explain MAP-001` says why the rule holds. A finding of MAP-001 says which import is refused, and by which list of the map.
+
+| The finding says | What happened | Do |
+|---|---|---|
+| the row `…` may import `…` alone | a crate reached a row above it, or beside it | write what the crate needs inside it, or move what both need down to a row that both may import |
+| the layer `…` may import `…` alone | a layer reached one above it in its context, or a row that is not its to import | where `application` or `domain` needs what only an adapter can do, turn the import round with a port: [`ports-as-one-value.md`](../../../patterns/ports-as-one-value.md) |
+| the context `…` may reach `…` alone | a context reached one above it, or beside it | [`across-contexts.md`](across-contexts.md) |
+| of another context, the layer `…` may import `…` alone | a layer that is not `application` reached across, or `application` reached past the other's `application` | move the call into `application`, and ask the other context's `application` |
+| a tool is no part of the program | a crate of `crates/` imports a tool | take the import out |
+| it is no member of the workspace | the crate that is imported is not listed in `members` | list it, where it stands at a place of the map |
+
+A finding of MAP-002 says that the crate stands at no place of the map, or that its package is not named for its folder: move the crate, or name it as the table above gives.
+
+**A finding is answered in the code.** Never answer one by a change to the map, and never by moving a crate to a row or a layer whose sentence does not describe it.
