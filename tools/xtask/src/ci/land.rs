@@ -7,12 +7,14 @@
 //! - its description fills each section of `.github/pull_request_template.md`;
 //! - a record names its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and the head's full id; two such for a change to a held path;
 //! - a change that Dependabot opens on a held path is approved on its head by an owner or a member;
-//! - `ci-ok` passed on its head, in the run that started last;
-//! - it is not behind `main`, and no review thread is open.
+//! - the newest check run named `ci-ok` on its head, by GitHub Actions, passed;
+//! - it is not behind `main`, and no review thread is open;
+//! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
-//! The merge's message is the title, and the trailers that the commits say: `Test-Change`, `Known-Finding` and `Co-Authored-By`. It merges through the rules of `main`, never past them. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's.
+//! Each list is read whole, or the run exits 2. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's.
 
 mod github;
+mod words;
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -20,7 +22,8 @@ use std::path::Path;
 use crate::finding::{Failure, Finding, Form};
 use crate::{hook, members, tool};
 
-use self::github::{Pull, Said, gh, list, read};
+use self::github::{Pull, Said, gh, list, read, short};
+use self::words::{accepts, carried, unfilled};
 
 /// The rule of every refusal.
 const RULE: &str = "LAND-001";
@@ -35,16 +38,7 @@ const TEMPLATE: &str = ".github/pull_request_template.md";
 const DEPENDABOT: &str = "dependabot[bot]";
 
 /// How an account that may open, accept and approve a change stands to the repository.
-const OURS: [&str; 2] = ["OWNER", "MEMBER"];
-
-/// The trailers of the commits that the merge's message carries.
-const CARRIED: [&str; 5] = [
-    "Test-Change:",
-    "Known-Finding:",
-    "Co-Authored-By:",
-    "Signed-off-by:",
-    "Assisted-by:",
-];
+pub(super) const OURS: [&str; 2] = ["OWNER", "MEMBER"];
 
 /// What `land` is asked.
 pub(crate) struct Asked {
@@ -81,12 +75,22 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
         root,
         &format!("repos/{{owner}}/{{repo}}/pulls/{number}/files"),
     )?;
+    if files.len() != pull.changed_files {
+        return Err(short(
+            "the files that it changes",
+            files.len(),
+            pull.changed_files,
+        ));
+    }
     let judging =
         hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it on `main`"))?;
     let within = |file: &str, path: &str| file == path || file.starts_with(&format!("{path}/"));
-    let names = files
-        .iter()
-        .filter_map(|file| file.get("filename")?.as_str());
+    // A moved file owes both its places.
+    let names = files.iter().flat_map(|file| {
+        ["filename", "previous_filename"]
+            .into_iter()
+            .filter_map(|key| file.get(key)?.as_str())
+    });
     let touches = names
         .into_iter()
         .any(|file| judging.iter().any(|path| within(file, path)));
@@ -97,11 +101,21 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
     if !refused.is_empty() {
         return Ok(Err(refused));
     }
+    if let Some(refused) = verdict(root, number)? {
+        return Ok(Err(vec![refused]));
+    }
     let head = &pull.head.sha;
     if asked.check {
         return Ok(Ok(format!("land: #{number} would merge at `{head}`.")));
     }
-    let message = carried(root, number)?;
+    let commits: Vec<serde_json::Value> = list(
+        root,
+        &format!("repos/{{owner}}/{{repo}}/pulls/{number}/commits"),
+    )?;
+    let messages = commits
+        .iter()
+        .filter_map(|commit| commit.pointer("/commit/message")?.as_str());
+    let message = carried(messages);
     let title = format!("commit_title={} (#{number})", pull.title);
     let path = format!("repos/{{owner}}/{{repo}}/pulls/{number}/merge");
     let (sha, message) = (format!("sha={head}"), format!("commit_message={message}"));
@@ -155,7 +169,12 @@ fn whose(root: &Path, pull: &Pull, number: u64) -> Vec<Finding> {
             "Mark it ready for review.",
         ));
     }
-    let template = std::fs::read_to_string(root.join(TEMPLATE)).unwrap_or_default();
+    // Dependabot's description is its own, and fills no template.
+    let template = if pull.user.login == DEPENDABOT {
+        String::new()
+    } else {
+        std::fs::read_to_string(root.join(TEMPLATE)).unwrap_or_default()
+    };
     for section in unfilled(&template, pull.body.as_deref().unwrap_or_default()) {
         let what = format!(
             "The description of #{number} leaves the section `{section}` of the template empty."
@@ -194,12 +213,7 @@ fn accepted(root: &Path, pull: &Pull, number: u64, reach: Reach) -> Result<Vec<F
             root,
             &format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews"),
         )?;
-        let approved = |said: &Said| {
-            let ours = OURS.contains(&said.author_association.as_str());
-            ours && said.state.as_deref() == Some("APPROVED")
-                && said.commit_id.as_deref() == Some(head)
-        };
-        if !reviews.iter().any(approved) {
+        if !approved(&reviews, head) {
             let what = format!(
                 "#{number}, which Dependabot opened, changes a held path, and no code owner approved its head."
             );
@@ -212,22 +226,108 @@ fn accepted(root: &Path, pull: &Pull, number: u64, reach: Reach) -> Result<Vec<F
     Ok(refused)
 }
 
+/// Whether a reviewer's last review that decides approves `head`: by an owner or a member, on that commit. A review that only comments decides nothing; an approval followed by the same reviewer's request for changes is none.
+fn approved(reviews: &[Said], head: &str) -> bool {
+    let login = |said: &Said| said.user.as_ref().map(|user| user.login.clone());
+    let decides = |said: &&Said| {
+        matches!(
+            said.state.as_deref(),
+            Some("APPROVED" | "CHANGES_REQUESTED" | "DISMISSED")
+        )
+    };
+    let last = |said: &&Said| {
+        !reviews
+            .iter()
+            .filter(decides)
+            .skip_while(|one| !std::ptr::eq(*one, *said))
+            .skip(1)
+            .any(|later| login(later) == login(said))
+    };
+    reviews.iter().filter(decides).filter(last).any(|said| {
+        OURS.contains(&said.author_association.as_str())
+            && said.state.as_deref() == Some("APPROVED")
+            && said.commit_id.as_deref() == Some(head)
+    })
+}
+
+/// The tries of GitHub's verdict while it is still `unknown`: each read's round trip to GitHub is the wait, as nothing here sleeps.
+const TRIES: usize = 5;
+
+/// Returns a refusal where GitHub, read last before the merge, says that the pull request does not merge now; a verdict still unknown after a few tries fails as a tool that could not judge.
+fn verdict(root: &Path, number: u64) -> Result<Option<Finding>, Failure> {
+    for _ in 0..TRIES {
+        let pull: Pull = read(root, &format!("repos/{{owner}}/{{repo}}/pulls/{number}"))?;
+        let fix = match pull.mergeable_state.as_str() {
+            "clean" | "unstable" | "has_hooks" => return Ok(None),
+            "unknown" => continue,
+            "blocked" => {
+                "Read what the rules of `main` ask that it lacks, on the pull request's page, and give it."
+            }
+            "behind" => "Merge `main` into the branch, and push.",
+            "dirty" => "Merge `main` into the branch, settle what conflicts, and push.",
+            "draft" => "Mark it ready for review.",
+            other => {
+                return Err(Failure::new(
+                    "gh",
+                    &format!(
+                        "GitHub says that #{number} is `{other}`, which `land` does not know."
+                    ),
+                    "Ask the maintainer.",
+                ));
+            }
+        };
+        let what = format!(
+            "GitHub says that #{number} does not merge now: it is `{}`.",
+            pull.mergeable_state
+        );
+        return Ok(Some(refusal(&what, fix)));
+    }
+    Err(Failure::new(
+        "gh",
+        &format!("GitHub did not say whether #{number} merges, after {TRIES} tries."),
+        "Run `land` again in a minute.",
+    ))
+}
+
 /// Returns a refusal where `ci-ok` did not pass on the head in its last run, where the head is behind `main`, and where a review thread is open.
 fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure> {
     let mut refused = Vec::new();
     let runs: serde_json::Value = read(
         root,
-        &format!("repos/{{owner}}/{{repo}}/commits/{head}/check-runs?check_name=ci-ok"),
+        &format!(
+            "repos/{{owner}}/{{repo}}/commits/{head}/check-runs?check_name=ci-ok&per_page=100"
+        ),
     )?;
+    let all = runs
+        .get("total_count")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or_default();
     let started = |one: &&serde_json::Value| {
         one.get("started_at")
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default()
             .to_owned()
     };
-    let runs = runs.get("check_runs").and_then(serde_json::Value::as_array);
+    let runs = runs
+        .get("check_runs")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if usize::try_from(all).unwrap_or(usize::MAX) != runs.len() {
+        return Err(short(
+            "the runs of `ci-ok`",
+            runs.len(),
+            usize::try_from(all).unwrap_or(usize::MAX),
+        ));
+    }
+    // Only the runs of GitHub Actions count, as the rule of `main` counts them.
+    let ours = |one: &&serde_json::Value| {
+        one.pointer("/app/slug").and_then(serde_json::Value::as_str) == Some("github-actions")
+    };
     let ended = runs
-        .and_then(|runs| runs.iter().max_by_key(started))
+        .iter()
+        .filter(ours)
+        .max_by_key(started)
         .and_then(|run| run.get("conclusion")?.as_str());
     if ended != Some("success") {
         let how = ended.map_or("it has not ended, or not run".to_owned(), |ended| {
@@ -300,67 +400,4 @@ fn checkout(root: &Path) -> Result<Option<Finding>, Failure> {
         .unwrap_or_default();
     let fits = branch == "main" && here == main && !dirty;
     Ok((!fits).then(|| refusal(&format!("`land` judges from `main` as GitHub has it, at `{main}`; this checkout is on `{branch}` at `{here}`{}.", if dirty { ", with changes" } else { "" }), "Switch to `main`, pull it, and run `land` from there.")))
-}
-
-/// Whether `said` is a record that accepts `head`: by an owner or a member, never edited, its first line `Accepted at` and the head's full id, alone or in a code span.
-fn accepts(said: &Said, head: &str) -> bool {
-    let ours = OURS.contains(&said.author_association.as_str());
-    let unedited = said.created_at == said.updated_at;
-    let first = said
-        .body
-        .as_deref()
-        .unwrap_or_default()
-        .lines()
-        .next()
-        .unwrap_or_default();
-    let named = first
-        .strip_prefix("Accepted at ")
-        .and_then(|rest| rest.split_whitespace().next())
-        .map(|id| id.trim_matches('`'));
-    ours && unedited && named == Some(head)
-}
-
-/// Returns each section of `template`, by its heading, that `body` leaves empty or does not hold.
-fn unfilled(template: &str, body: &str) -> Vec<String> {
-    let headings = template.lines().filter(|line| line.starts_with("## "));
-    let filled = |heading: &str| {
-        let Some(at) = body.lines().position(|line| line.trim() == heading) else {
-            return false;
-        };
-        let below = body
-            .lines()
-            .skip(at + 1)
-            .take_while(|line| !line.starts_with("## "));
-        below
-            .map(str::trim)
-            .any(|line| !line.is_empty() && !line.starts_with("<!--"))
-    };
-    headings
-        .filter(|heading| !filled(heading))
-        .map(|heading| heading.trim_start_matches("## ").to_owned())
-        .collect()
-}
-
-/// Returns the trailers that the pull request's commits say, each once, in their order.
-fn carried(root: &Path, number: u64) -> Result<String, Failure> {
-    let commits: Vec<serde_json::Value> = list(
-        root,
-        &format!("repos/{{owner}}/{{repo}}/pulls/{number}/commits"),
-    )?;
-    let mut said: Vec<String> = Vec::new();
-    for commit in &commits {
-        let message = commit
-            .pointer("/commit/message")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
-        for line in message
-            .lines()
-            .filter(|line| CARRIED.iter().any(|key| line.starts_with(key)))
-        {
-            if !said.iter().any(|one| one == line) {
-                said.push(line.to_owned());
-            }
-        }
-    }
-    Ok(said.join("\n"))
 }

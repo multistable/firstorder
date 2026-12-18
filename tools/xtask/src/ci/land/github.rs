@@ -28,6 +28,10 @@ pub(crate) struct Pull {
     pub(crate) base: Branch,
     /// Its head.
     pub(crate) head: Branch,
+    /// How many files it changes.
+    pub(crate) changed_files: usize,
+    /// GitHub's own verdict on whether it merges now: `clean`, `unstable`, `blocked`, `behind`, `dirty`, `draft`, `unknown` and others.
+    pub(crate) mergeable_state: String,
 }
 
 /// An account.
@@ -50,6 +54,8 @@ pub(crate) struct Branch {
 /// A comment, or a review, by an account.
 #[derive(Deserialize)]
 pub(crate) struct Said {
+    /// Who wrote it, or none where the account is gone.
+    pub(crate) user: Option<User>,
     /// What it says, or none.
     pub(crate) body: Option<String>,
     /// How its author stands to the repository.
@@ -67,16 +73,34 @@ pub(crate) struct Said {
 /// Runs `gh` with `words` at `root`, and returns what it printed.
 pub(crate) fn gh(root: &Path, words: &[&str]) -> Result<String, Failure> {
     let said = Command::new("gh").args(words).current_dir(root).output();
-    let fails = |why: &str| {
+    let asked = words.join(" ");
+    let said = said.map_err(|error| {
         Failure::new(
             "gh",
-            &format!("`gh {}` failed: {why}", words.join(" ")),
-            "see that `gh` is signed in, and can reach GitHub",
+            &format!("`gh {asked}` cannot be run: {error}"),
+            "install `gh`, as `CONTRIBUTING.md` says",
         )
-    };
-    let said = said.map_err(|error| fails(&error.to_string()))?;
+    })?;
     if !said.status.success() {
-        return Err(fails(String::from_utf8_lossy(&said.stderr).trim()));
+        let why = String::from_utf8_lossy(&said.stderr).trim().to_owned();
+        // `gh api` ends GitHub's own words with the status, as `(HTTP 405)`; a `gh` that is signed out says so before it asks.
+        let (what, fix) = if why.contains("(HTTP ") && !why.contains("(HTTP 401)") {
+            (
+                format!("GitHub refused `gh {asked}`: {why}"),
+                "Do what GitHub's words ask, and run it again.",
+            )
+        } else if why.contains("gh auth login") || why.contains("(HTTP 401)") {
+            (
+                format!("`gh` is not signed in to GitHub: {why}"),
+                "Sign in with `gh auth login`, and run it again.",
+            )
+        } else {
+            (
+                format!("`gh {asked}` failed: {why}"),
+                "See that `gh` can reach GitHub, and run it again.",
+            )
+        };
+        return Err(Failure::new("gh", &what, fix));
     }
     Ok(String::from_utf8_lossy(&said.stdout).into_owned())
 }
@@ -109,9 +133,9 @@ pub(crate) fn list<T: DeserializeOwned>(root: &Path, path: &str) -> Result<Vec<T
     items.map(read).collect()
 }
 
-/// Returns how many review threads of the pull request `number` are not resolved.
+/// Returns how many review threads of the pull request `number` are not resolved, having read them all.
 pub(crate) fn open_threads(root: &Path, number: u64) -> Result<usize, Failure> {
-    let query = "query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100) { nodes { isResolved } } } } }";
+    let query = "query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100) { totalCount nodes { isResolved } } } } }";
     let number = format!("n={number}");
     let words = [
         "api",
@@ -125,14 +149,31 @@ pub(crate) fn open_threads(root: &Path, number: u64) -> Result<usize, Failure> {
         "-f",
         &format!("query={query}"),
         "--jq",
-        "[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length",
+        ".data.repository.pullRequest.reviewThreads | \"\\(.totalCount) \\(.nodes | length) \\([.nodes[] | select(.isResolved | not)] | length)\"",
     ];
     let text = gh(root, &words)?;
-    text.trim().parse().map_err(|_| {
-        Failure::new(
+    let counts: Vec<usize> = text
+        .split_whitespace()
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    match counts.as_slice() {
+        [all, read, open] if all == read => Ok(*open),
+        [all, read, _] => Err(short("the review threads", *read, *all)),
+        _ => Err(Failure::new(
             "gh",
             &format!("the review threads cannot be read: `{}`", text.trim()),
             "run it again",
-        )
-    })
+        )),
+    }
+}
+
+/// Returns the failure of a list of `what` that GitHub gave short: `read` of `all`.
+pub(crate) fn short(what: &str, read: usize, all: usize) -> Failure {
+    Failure::new(
+        "gh",
+        &format!(
+            "GitHub gave {read} of the {all} items of {what}, and `land` judges a list only whole."
+        ),
+        "Ask the maintainer: a list this long is past what `land` reads.",
+    )
 }

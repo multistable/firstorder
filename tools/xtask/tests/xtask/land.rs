@@ -6,14 +6,15 @@ use serde_json::{Value, json};
 use crate::tree::Tree;
 
 /// A `gh` that answers each call that `land` makes from a file of `target/gh`, and keeps the words of a merge.
-const GH: &str = r#"d=target/gh
+const GH: &str = r#"#!/bin/sh
+d=target/gh
 case "$*" in
 *"commits/main"*) cat $d/main ;;
 *"pulls/7/files"*) cat $d/files ;;
 *"issues/7/comments"*) cat $d/comments ;;
 *"pulls/7/reviews"*) cat $d/reviews ;;
 *"pulls/7/commits"*) cat $d/commits ;;
-*"pulls/7/merge"*) printf '%s\n' "$@" > $d/merged; echo m3rged ;;
+*"pulls/7/merge"*) if test -e $d/refuse; then cat $d/refuse >&2; exit 1; fi; printf '%s\n' "$@" > $d/merged; echo m3rged ;;
 *"pulls/7"*) cat $d/pull ;;
 *check-runs*) cat $d/runs ;;
 *compare*) cat $d/compare ;;
@@ -26,6 +27,7 @@ esac
 const HEAD: &str = "1111111111111111111111111111111111111111";
 
 /// One pull request as GitHub would give it, each answer by its file's name.
+#[derive(Clone)]
 struct Pull(Vec<(&'static str, String)>);
 
 impl Pull {
@@ -35,9 +37,10 @@ impl Pull {
             "state": "open", "draft": false, "title": "a change", "body": "## The task\nA.\n## The scope\nB.\n",
             "user": { "login": "someone" }, "author_association": "OWNER",
             "base": { "ref": "main", "sha": "0" }, "head": { "ref": "work", "sha": HEAD },
+            "changed_files": 1, "mergeable_state": "clean",
         });
         let commit = json!({ "commit": { "message": "a\n\nTest-Change: a reason\nClaude-Session: x\nCo-Authored-By: A <a@b>" } });
-        let runs = json!({ "check_runs": [{ "started_at": "1", "conclusion": "failure" }, { "started_at": "2", "conclusion": "success" }] });
+        let runs = runs(&[("1", "failure"), ("2", "success")]);
         Self(vec![
             ("pull", pull.to_string()),
             ("files", json!({ "filename": "crates/a.rs" }).to_string()),
@@ -47,9 +50,9 @@ impl Pull {
             ),
             ("reviews", String::new()),
             ("commits", commit.to_string()),
-            ("runs", runs.to_string()),
+            ("runs", runs),
             ("compare", json!({ "behind_by": 0 }).to_string()),
-            ("threads", "0".to_owned()),
+            ("threads", "0 0 0".to_owned()),
         ])
     }
 
@@ -78,6 +81,17 @@ impl Pull {
     }
 }
 
+/// Returns the runs of `ci-ok` by GitHub Actions, each when it started and how it ended.
+fn runs(each: &[(&str, &str)]) -> String {
+    let runs: Vec<Value> = each.iter().map(|(started, ended)| json!({ "started_at": started, "conclusion": ended, "app": { "slug": "github-actions" } })).collect();
+    json!({ "total_count": runs.len(), "check_runs": runs }).to_string()
+}
+
+/// Returns a review of `state` by `login`, an account of `association`, on `commit`.
+fn review(login: &str, association: &str, state: &str, commit: &str) -> String {
+    json!({ "user": { "login": login }, "author_association": association, "state": state, "commit_id": commit }).to_string()
+}
+
 /// Returns a comment with `body`, by an account of `association`, last changed at `updated`.
 fn record(body: &str, association: &str, updated: &str) -> String {
     json!({ "body": body, "author_association": association, "created_at": "t", "updated_at": updated }).to_string()
@@ -104,7 +118,7 @@ fn repository(name: &str) -> Tree {
 
 /// Runs `land` with the answers of `pull`, and returns its exit and what it printed.
 fn landed(tree: &Tree, pull: &Pull, words: &str) -> (Option<i32>, String) {
-    tree.run("rm -f target/gh/merged");
+    tree.run("rm -f target/gh/merged target/gh/refuse");
     for (name, answer) in &pull.0 {
         tree.write(&format!("target/gh/{name}"), &format!("{answer}\n"));
     }
@@ -168,12 +182,12 @@ fn a_reviewed_change_lands_and_an_unreviewed_one_is_refused() {
 
 /// A change to a held path owes two records, and one that Dependabot opens there owes the maintainer's approval too.
 ///
-/// Scenario: a change to the tool has one record, then two; then Dependabot opens it, with two records and no approval, and then with the approval of an owner on its head.
+/// Scenario: a change to the tool has one record, then two; then Dependabot opens it, with two records and no approval, with an approval that does not hold (on another commit, by no member, a comment alone, or followed by the same reviewer's request for changes), and then with the approval of an owner on its head and a description of its own.
 ///
 /// Expected behavior:
 /// - with one record it is refused, and names the held path as the reason;
 /// - with two it lands;
-/// - Dependabot's is refused with the move that clears it, the maintainer's approval on GitHub, until that approval is there.
+/// - Dependabot's is refused with the move that clears it, the maintainer's approval on GitHub, until an approval that holds is there; its description owes no section.
 #[test]
 fn a_change_to_a_held_path_owes_more() {
     let tree = repository("land-held");
@@ -203,12 +217,73 @@ fn a_change_to_a_held_path_owes_more() {
             && said.contains("The maintainer approves it on GitHub"),
         "{said}"
     );
-    let approval = json!({ "author_association": "OWNER", "state": "APPROVED", "commit_id": HEAD })
-        .to_string();
+    let other = "2".repeat(40);
+    for (reviews, why) in [
+        (
+            review("m", "OWNER", "APPROVED", &other),
+            "on another commit",
+        ),
+        (review("m", "NONE", "APPROVED", HEAD), "by no member"),
+        (review("m", "OWNER", "COMMENTED", HEAD), "a comment"),
+        (
+            format!(
+                "{}\n{}",
+                review("m", "OWNER", "APPROVED", HEAD),
+                review("m", "OWNER", "CHANGES_REQUESTED", HEAD)
+            ),
+            "then changes asked",
+        ),
+    ] {
+        assert_eq!(
+            landed(&tree, &bot.clone().with("reviews", &reviews), " --check").0,
+            Some(1),
+            "{why}"
+        );
+    }
+    let unfilled = bot.clone().set("body", json!("Bumps a crate."));
+    let approval = review("m", "OWNER", "APPROVED", HEAD);
+    assert_eq!(
+        landed(&tree, &unfilled.with("reviews", &approval), " --check").0,
+        Some(0)
+    );
     assert_eq!(
         landed(&tree, &bot.with("reviews", &approval), " --check").0,
         Some(0)
     );
+}
+
+/// A moved file owes both its places, and a held path holds the files under it alone.
+///
+/// Scenario: with no record, a file is moved out of the tool, then one into it, then a file of `tools/xtask-other` is changed.
+///
+/// Expected behavior:
+/// - each move owes two records, and the other file one.
+#[test]
+fn a_moved_file_owes_both_its_places() {
+    let tree = repository("land-moved");
+    for (moved, owed) in [
+        (
+            json!({ "filename": "crates/b.rs", "previous_filename": "tools/xtask/b.rs" }),
+            2,
+        ),
+        (
+            json!({ "filename": "tools/xtask/b.rs", "previous_filename": "crates/b.rs" }),
+            2,
+        ),
+        (json!({ "filename": "tools/xtask-other/b.rs" }), 1),
+    ] {
+        let (exit, said) = landed(
+            &tree,
+            &Pull::landing()
+                .with("comments", "")
+                .with("files", &moved.to_string()),
+            " --check",
+        );
+        assert!(
+            exit == Some(1) && said.contains(&format!("0 of the {owed} records")),
+            "{moved}: {said}"
+        );
+    }
 }
 
 /// Each other way in which a pull request is not ready is refused, with the move that clears it, and a checkout that is not `main` as GitHub has it judges nothing.
@@ -221,8 +296,9 @@ fn a_change_to_a_held_path_owes_more() {
 #[test]
 fn each_way_of_not_being_ready_is_refused() {
     let tree = repository("land-ready");
-    let failed =
-        json!({ "check_runs": [{ "started_at": "3", "conclusion": "failure" }] }).to_string();
+    let failed = runs(&[("3", "failure")]);
+    let skipped = runs(&[("3", "skipped")]);
+    let elsewhere = json!({ "total_count": 1, "check_runs": [{ "started_at": "3", "conclusion": "success", "app": { "slug": "another" } }] }).to_string();
     let cases = [
         (Pull::landing().set("state", json!("closed")), "is closed"),
         (
@@ -239,15 +315,24 @@ fn each_way_of_not_being_ready_is_refused() {
             "section `The scope`",
         ),
         (Pull::landing().with("runs", &failed), "ended `failure`"),
+        (Pull::landing().with("runs", &skipped), "ended `skipped`"),
+        (Pull::landing().with("runs", &elsewhere), "not run"),
+        (Pull::landing().with("runs", &runs(&[])), "not run"),
         (
-            Pull::landing().with("runs", &json!({ "check_runs": [] }).to_string()),
-            "not run",
+            Pull::landing()
+                .set("user", json!({ "login": "dependabot[bot]x" }))
+                .set("author_association", json!("NONE")),
+            "no owner or member",
+        ),
+        (
+            Pull::landing().set("mergeable_state", json!("blocked")),
+            "it is `blocked`",
         ),
         (
             Pull::landing().with("compare", &json!({ "behind_by": 2 }).to_string()),
             "2 commits behind",
         ),
-        (Pull::landing().with("threads", "1"), "1 review threads"),
+        (Pull::landing().with("threads", "1 1 1"), "1 review threads"),
     ];
     for (pull, word) in cases {
         let (exit, said) = landed(&tree, &pull, " --check");
@@ -257,8 +342,83 @@ fn each_way_of_not_being_ready_is_refused() {
             "{word}: {said}"
         );
     }
+    tree.write("tools/xtask/door.toml", "held = []\n");
+    let (exit, said) = landed(&tree, &Pull::landing(), " --check");
+    assert_eq!(exit, Some(1));
+    assert!(
+        said.contains("with changes") && said.contains("Switch to `main`"),
+        "{said}"
+    );
+    tree.run("git checkout --quiet -- tools");
     tree.run("git switch --quiet --create work");
     let (exit, said) = landed(&tree, &Pull::landing(), " --check");
     assert_eq!(exit, Some(1));
     assert!(said.contains("Switch to `main`"), "{said}");
+}
+
+/// The merge carries each trailer once, in our casing; a list that GitHub gives short, and a verdict that it does not give, judge nothing; and a merge that GitHub refuses is told apart from a `gh` that is signed out.
+///
+/// Scenario: the commits say `Co-authored-by:` as GitHub writes it, and one trailer twice; then GitHub gives fewer files than the pull request changes, 100 of 101 threads, a page of runs short, a verdict that stays `unknown`; then it refuses the merge, and then `gh` is signed out.
+///
+/// Expected behavior:
+/// - the message holds `Co-Authored-By:` once and `Test-Change:` once;
+/// - each short list, and the verdict never given, exits 2 and names what was short;
+/// - GitHub's refusal exits 2 with its own words, and the signed-out `gh` with how to sign in.
+#[test]
+fn what_cannot_be_judged_is_not_merged() {
+    let tree = repository("land-whole");
+    let commits = [
+        json!({ "commit": { "message": "a\n\nTest-Change: a reason\nCo-authored-by: A <a@b>" } }),
+        json!({ "commit": { "message": "b\n\ntest-change: a reason\nCo-Authored-By: A <a@b>" } }),
+    ];
+    let commits = format!("{}\n{}", commits[0], commits[1]);
+    let (exit, said) = landed(&tree, &Pull::landing().with("commits", &commits), "");
+    assert_eq!(exit, Some(0), "{said}");
+    let message = "commit_message=Test-Change: a reason\nCo-Authored-By: A <a@b>\n";
+    assert!(
+        tree.read("target/gh/merged").contains(message),
+        "{}",
+        tree.read("target/gh/merged")
+    );
+    let page = json!({ "total_count": 101, "check_runs": [] }).to_string();
+    for (pull, word) in [
+        (
+            Pull::landing().set("changed_files", json!(2)),
+            "1 of the 2 items of the files",
+        ),
+        (
+            Pull::landing().with("threads", "101 100 0"),
+            "100 of the 101 items of the review threads",
+        ),
+        (
+            Pull::landing().with("runs", &page),
+            "0 of the 101 items of the runs",
+        ),
+        (
+            Pull::landing().set("mergeable_state", json!("unknown")),
+            "did not say whether #7 merges",
+        ),
+    ] {
+        let (exit, said) = landed(&tree, &pull, " --check");
+        assert!(exit == Some(2) && said.contains(word), "{word}: {said}");
+    }
+    let refuse = |words: &str| {
+        tree.write("target/gh/refuse", words);
+        let said = tree.xtask("land 7");
+        (said.exit, said.err)
+    };
+    landed(&tree, &Pull::landing(), " --check");
+    let (exit, said) =
+        refuse("gh: Head branch was modified. Review and try the merge again. (HTTP 409)\n");
+    assert!(
+        exit == Some(2)
+            && said.contains("GitHub refused")
+            && said.contains("Head branch was modified"),
+        "{said}"
+    );
+    let (exit, said) = refuse("To get started with GitHub CLI, please run:  gh auth login\n");
+    assert!(
+        exit == Some(2) && said.contains("gh auth login") && !said.contains("GitHub refused"),
+        "{said}"
+    );
 }
