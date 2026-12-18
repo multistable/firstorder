@@ -6,7 +6,7 @@
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 
-use crate::{Description, Envelope};
+use crate::{CasesLine, Description, Envelope};
 
 /// A file that is written from a type.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,10 +28,16 @@ impl Generated {
 /// Returns every file that is written from the types of this crate.
 #[must_use]
 pub fn generated() -> Vec<Generated> {
-    vec![Generated {
-        path: "schemas/describe.json",
-        text: schema::<Envelope<Description>>(),
-    }]
+    vec![
+        Generated {
+            path: "schemas/describe.json",
+            text: schema::<Envelope<Description>>(),
+        },
+        Generated {
+            path: "schemas/dev-cases.json",
+            text: schema::<CasesLine>(),
+        },
+    ]
 }
 
 /// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft, as a file holds it.

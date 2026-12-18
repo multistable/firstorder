@@ -1,0 +1,99 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/CaseAnswer",
+      "description": "What a case's rule answered."
+    },
+    {
+      "$ref": "#/$defs/CasesEnded",
+      "description": "How the stream ended, as its last line."
+    }
+  ],
+  "description": "One line of `dev cases`, but for the refusal that may end it.",
+  "title": "CasesLine",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CaseAnswer": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The rule that the case names."
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": true
+          },
+          "required": [
+            "ok"
+          ],
+          "description": "It answered this value, written as the case writes it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "raised": {
+              "$ref": "#/$defs/Raised"
+            }
+          },
+          "required": [
+            "raised"
+          ],
+          "description": "It refused the case."
+        }
+      ],
+      "description": "What a case's rule answered, with the case's own keys."
+    },
+    "Raised": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "The kind of error, as the case names it."
+        },
+        "message": {
+          "type": "string",
+          "description": "Its sentence."
+        }
+      },
+      "required": [
+        "error",
+        "message"
+      ],
+      "description": "What a rule raised: the kind of error, and its sentence."
+    },
+    "CasesEnded": {
+      "type": "object",
+      "properties": {
+        "ended": {
+          "$ref": "#/$defs/Ending",
+          "description": "Why it ended."
+        },
+        "answered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "How many lines it answered."
+        }
+      },
+      "required": [
+        "ended",
+        "answered"
+      ],
+      "description": "How the stream ended, and how many lines it answered."
+    },
+    "Ending": {
+      "description": "Why a stream ended.",
+      "type": "string",
+      "x-known-values": {
+        "input": "Its input ended, and every line was answered."
+      }
+    }
+  }
+}

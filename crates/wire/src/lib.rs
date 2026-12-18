@@ -3,6 +3,7 @@
 //!
 //! The types here are the source. The files that [`generated`] lists are written from them, and every other language's types are written from those files. This crate imports nothing of the workspace, so that whatever speaks the language needs nothing else of the program.
 
+mod cases;
 mod context;
 mod description;
 mod envelope;
@@ -13,6 +14,7 @@ mod open;
 mod refusal;
 mod row;
 
+pub use cases::{CaseAnswer, CasesEnded, CasesLine, Ending, Outcome, Raised};
 pub use context::Context;
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};

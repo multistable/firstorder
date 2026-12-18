@@ -2,18 +2,19 @@
 //! The answer to a line of words: the command that the list names, run, or the refusal that says what to run instead.
 
 use std::ffi::OsString;
-use std::io::{ErrorKind, Write};
+use std::io::{BufRead, ErrorKind, Write};
 
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
-use crate::commands::{COMMANDS, DESCRIBE};
+use crate::cases::{Rules, stream};
+use crate::commands::{COMMANDS, DESCRIBE, DEV_CASES};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's. A caller that closed the output has read all that it wants, so that is no error.
+/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
@@ -23,7 +24,13 @@ const PROGRAM: &str = "firstorder";
 ///
 /// ```
 /// let mut output = Vec::new();
-/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &mut output)?;
+/// # struct NoRules;
+/// # impl firstorder_cli::Rules for NoRules {
+/// #     fn answer(&self, _: &str, _: &serde_json::Value) -> firstorder_cli::Ruled {
+/// #         firstorder_cli::Ruled::NoSuchRule
+/// #     }
+/// # }
+/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
@@ -31,8 +38,13 @@ const PROGRAM: &str = "firstorder";
 pub fn run(
     words: &[OsString],
     version: &'static str,
+    rules: &impl Rules,
+    input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
+    if words == DEV_CASES.words.split(' ').collect::<Vec<_>>().as_slice() {
+        return stream(rules, input, output);
+    }
     let answer = answer(words, version);
     let line = serde_json::to_string(&answer)? + "\n";
     let written = output
@@ -60,7 +72,7 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
         ),
-        "Give `describe` and nothing after it: it is the only command there is today.",
+        "Give `describe`, or `dev cases`, and nothing after it.",
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }

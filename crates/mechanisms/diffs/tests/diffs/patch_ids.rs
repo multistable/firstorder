@@ -25,8 +25,8 @@ fn ids(diff: &str) -> Option<(String, String)> {
 }
 
 /// Returns `ids` as owned text, to compare with [`ids`].
-fn owned(ids: (&str, &str)) -> Option<(String, String)> {
-    Some((ids.0.to_owned(), ids.1.to_owned()))
+fn owned(ids: (&str, &str)) -> (String, String) {
+    (ids.0.to_owned(), ids.1.to_owned())
 }
 
 /// A diff of one file has the ids that git prints for it.
@@ -37,7 +37,7 @@ fn owned(ids: (&str, &str)) -> Option<(String, String)> {
 /// - its stable and verbatim ids are the ones git prints.
 #[test]
 fn a_diff_has_the_ids_that_git_prints() {
-    assert_eq!(ids(ONE_FILE), owned(ONE_FILE_IDS));
+    assert_eq!(ids(ONE_FILE), Some(owned(ONE_FILE_IDS)));
 }
 
 /// An indent moves the verbatim id and keeps the stable one.
@@ -53,7 +53,7 @@ fn an_indent_moves_the_verbatim_id_alone() {
 
     assert_eq!(
         ids(&indented),
-        owned((ONE_FILE_IDS.0, "ef94ca420cea79f04bd7d3b2bd484c2d0aea96e3"))
+        Some(owned((ONE_FILE_IDS.0, "ef94ca420cea79f04bd7d3b2bd484c2d0aea96e3")))
     );
 }
 
@@ -67,7 +67,7 @@ fn an_indent_moves_the_verbatim_id_alone() {
 fn a_moved_hunk_keeps_both_ids() {
     let moved = ONE_FILE.replace("@@ -1,3 +1,3 @@", "@@ -40,3 +40,3 @@");
 
-    assert_eq!(ids(&moved), owned(ONE_FILE_IDS));
+    assert_eq!(ids(&moved), Some(owned(ONE_FILE_IDS)));
 }
 
 /// The order of a diff's text files does not count.
@@ -78,10 +78,10 @@ fn a_moved_hunk_keeps_both_ids() {
 /// - both orders have the ids that git prints for them, and they are equal.
 #[test]
 fn the_order_of_text_files_does_not_count() {
-    let both = owned((
+    let both = Some(owned((
         "2dab4c5d7830da1a71c9a0220107c7ff58eea214",
         "9b2dae238af10b379ef883ecc416a8bcec021b1b",
-    ));
+    )));
 
     assert_eq!(ids(&format!("{ONE_FILE}{OTHER_FILE}")), both);
     assert_eq!(ids(&format!("{OTHER_FILE}{ONE_FILE}")), both);
@@ -99,7 +99,7 @@ fn a_message_before_the_diff_does_not_count() {
         "From: Somebody <somebody@example.com>\nSubject: a change\n\nwhat it does\n---\n{ONE_FILE}"
     );
 
-    assert_eq!(ids(&mailed), owned(ONE_FILE_IDS));
+    assert_eq!(ids(&mailed), Some(owned(ONE_FILE_IDS)));
 }
 
 /// The no-newline marker counts in the verbatim id alone.
@@ -115,7 +115,7 @@ fn the_no_newline_marker_counts_in_the_verbatim_id_alone() {
 
     assert_eq!(
         ids(&marked),
-        owned((ONE_FILE_IDS.0, "470747fcfdbdd0a6cae3ffa6b0f8deca9318919b"))
+        Some(owned((ONE_FILE_IDS.0, "470747fcfdbdd0a6cae3ffa6b0f8deca9318919b")))
     );
 }
 
@@ -131,17 +131,17 @@ fn a_binary_file_is_hashed_by_its_blob_ids() {
 
     assert_eq!(
         ids(BINARY),
-        owned((
+        Some(owned((
             "cb413a19c1b5b7c4cd98e449836348ae2283d54c",
             "80aab161ed3dacd542b79c8706826ecf07f64eed",
-        ))
+        )))
     );
     assert_eq!(
         ids(&other_blob),
-        owned((
+        Some(owned((
             "5986c61542010bdcaf09f98e933d437be770d31b",
             "df826e4c910e65da322900ceb566015191cf2010",
-        ))
+        )))
     );
 }
 

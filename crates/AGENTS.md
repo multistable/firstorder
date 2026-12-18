@@ -14,7 +14,9 @@ The crates of the program: the program itself, its commands and the published la
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the commands, and the typed client.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
-- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words to the commands, and exits with the status that they answer.
+- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words, its rules and its input to the commands, and exits with the status that they answer.
+- [`mechanisms/`](mechanisms/): closed languages and their readers, which know no word of the program.
+- [`mechanisms/diffs/`](mechanisms/diffs/): the diffs of git, read as git reads them. Today, a diff's patch ids: [`patch_ids`].
 - [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.
 <!-- end generated map -->
 
