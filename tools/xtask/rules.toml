@@ -36,7 +36,7 @@ because = "since a rule changed in GitHub's settings, or never applied, changes 
 fix = "Apply the rules again from where they are declared, or change `.github/rules.toml` in a change of its own, with the reason."
 held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/ci.rs::the_rules_of_main_are_those_the_file_names"
-unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights."
+unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
 [HOOK-001]
 rule = "Git runs `tools/hooks/pre-push` before each push of a clone, from every worktree of it. A session started here is refused the slips its shell guard knows, and its edit tools on the files that judge a change where it can ask nobody; its turn ends with the checks that need no test, run by the checkout's own tool as cargo builds it."

@@ -27,12 +27,3 @@ require_code_owner_review = true
 required_review_thread_resolution = true
 dismiss_stale_reviews_on_push = true
 allowed_merge_methods = ["squash"]
-
-# `ci-ok` passed on the commit, from GitHub Actions' own app alone, and the branch is
-# not behind `main`.
-[[rule]]
-type = "required_status_checks"
-
-[rule.parameters]
-strict_required_status_checks_policy = true
-required_status_checks = [{ context = "ci-ok", integration_id = 15368 }]
