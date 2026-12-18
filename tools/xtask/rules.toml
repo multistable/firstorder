@@ -154,9 +154,9 @@ case = "tools/xtask/planted/rust/TEST-016"
 unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder; and a test that asserts as often and asks for less, or an assertion that a helper or a macro of another name makes."
 
 [TEST-017]
-rule = "Every test asserts something in its own body."
+rule = "Every test asserts something: in its body, in a helper named `assert_*` or `check_*`, in a port's `suite`, or by a `?` or a panic."
 because = "because a test that cannot fail holds nothing"
-fix = "Assert the value that the code produces, in the test's own body."
+fix = "Assert the value that the code produces."
 held = ["tools/xtask/rules/TEST-017.yml"]
 case = "tools/xtask/planted/rust/TEST-017"
 unseen = "It is a net for the empty test, and no prover: an assertion that never runs, or a helper that asserts nothing, is review's; so is the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
