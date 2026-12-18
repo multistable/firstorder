@@ -54,7 +54,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | The exit status and whether to retry follow from the code alone | the types of `crates/wire` |
 | A message states a fact and a fix gives an instruction, each in full sentences | review |
 | A tool that failed is told apart from a finding | the test `a_tool_that_could_not_judge_is_a_failed_tool` |
-| Only `main` ends the process | `exit`, outside a `main`; review |
+| Only `main` ends the process | `clippy/exit`, outside a `main`; review |
 | No `unsafe` | `unsafe_code`, which the workspace forbids |
 
 [`lints-and-suppressions.md`](references/lints-and-suppressions.md):
@@ -96,5 +96,7 @@ The families that are one rule each:
 - The root [`Cargo.toml`](../../../Cargo.toml), `[workspace.lints]`: the workspace's lints, each with a comment that says why
 - [`clippy.toml`](../../../clippy.toml): the thresholds, and the calls that are refused
 - [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, what holds it and what it does not see
+- [`tools/AGENTS.md`](../../../tools/AGENTS.md): the hub of the tool that judges a change, with the words fault, finding and rule
 - [`architecture`](../architecture/SKILL.md), where the code goes
 - [`writing-tests`](../writing-tests/SKILL.md), how the code is tested
+- [`REVIEW.md`](../../../REVIEW.md): what a review reports of a change

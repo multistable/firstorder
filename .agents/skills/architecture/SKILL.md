@@ -76,9 +76,11 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 ## Pointers
 
 - [`crates/map.toml`](../../../crates/map.toml), the map
+- [`crates/AGENTS.md`](../../../crates/AGENTS.md), the hub of the workspace: the words row, layer, crate, host and driver (of an outside system), and when a part gains a hub or a rule card
 - [`deny.toml`](../../../deny.toml), the crates from outside: the licences, the sources, and each driver's door
 - [`tools/xtask/src/checks/map.rs`](../../../tools/xtask/src/checks/map.rs), what the check `map` reads, and each sentence that it says
 - [`docs/spec/contexts.md`](../../../docs/spec/contexts.md), the four contexts, their order, and the words that change meaning
 - [`coding-style`](../coding-style/SKILL.md), how the code inside the place is written
 - [`decide-apart-from-apply.md`](../../patterns/decide-apart-from-apply.md), why `api` never decides and a host only puts the parts together
 - [`ports-as-one-value.md`](../../patterns/ports-as-one-value.md), when a port is earned, and how it arrives
+- [`REVIEW.md`](../../../REVIEW.md), what a review reports of a change

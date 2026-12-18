@@ -7,7 +7,7 @@ Where a behaviour goes, and what a row, a context, a layer or a crate shows befo
 **Before you choose a folder, list the concepts of the change, each with its owner and its word,** so that a concept is placed by what it knows, and never by what kind of code it is.
 
 1. Write each concept as a noun: a card, a turn, a pull, a token.
-2. Find the owner that lists the word under Owns: a context's page of [`docs/spec/`](../../../../docs/spec/contexts.md), or the hub, the `AGENTS.md`, of a part that is no context. The owner is where the concept is decided.
+2. Find the owner that lists the word under Owns: a context's page of [`docs/spec/`](../../../../docs/spec/contexts.md), or the hub, the `AGENTS.md`, of a part that is no context: [`a-word.md`](../../writing-the-specification/references/a-word.md#its-owner-first) names them. The owner is where the concept is decided.
 3. Use the word as its owner spells it, with its qualifier where it has one. A word that an owner lists under Never says is not used there.
 4. A concept that nobody owns gains its word with its owner in the same change. A word of a context enters its page first, as [`docs/AGENTS.md`](../../../../docs/AGENTS.md) says.
 

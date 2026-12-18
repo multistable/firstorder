@@ -78,7 +78,7 @@ Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`, for the tool. E
 
 A function returns its status, and `main` returns it to the system. Nothing calls `exit`.
 
-Held by `exit`, outside a `main`. Inside one the lint passes a call, and review holds it.
+Held by `clippy/exit`, outside a `main`. Inside one the lint passes a call, and review holds it.
 
 ## No `unsafe`
 

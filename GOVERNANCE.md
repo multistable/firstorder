@@ -14,6 +14,7 @@ The project is owned and published by the organisation that holds its repository
 
 - A change arrives by pull request, and is squashed when it merges. Deletion and force pushes are refused.
 - Review threads are resolved before a change merges.
+- A change to a held path waits for the maintainer's approval on GitHub where someone else opened it. The held paths are the files that judge a change, the specification and the licences: [`.github/CODEOWNERS`](.github/CODEOWNERS) lists them.
 - The maintainer, as the repository's administrator, can merge a pull request past the rule on reviews, its open threads included. The project's agents work under the same account, so for them it is this page that forbids it, and not GitHub. Deletion and force pushes are refused to everyone.
 
 ## Who merges

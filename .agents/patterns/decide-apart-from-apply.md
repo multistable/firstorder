@@ -44,6 +44,6 @@ Each check of [`tools/xtask/src/checks/`](../../tools/xtask/src/checks/map.rs) r
 
 - OUT-001: the lints `print_stdout`, `print_stderr` and `dbg_macro` refuse a print anywhere.
 - `disallowed_methods`, whose list is in [`clippy.toml`](../../clippy.toml), refuses the opening of a standard stream. The one `main` that opens it lifts the lint there, with its reason.
-- The lint `exit` refuses a call that ends the process outside a `main`, which returns its status.
+- The lint `clippy/exit` refuses a call that ends the process outside a `main`, which returns its status.
 - MAP-001 holds a `domain` crate to importing no other layer, so that it cannot reach a port.
 - A function that decides and also writes a file, or calls outside, is held by review.
