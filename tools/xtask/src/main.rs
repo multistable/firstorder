@@ -8,6 +8,7 @@ mod checks;
 mod doctor;
 mod explain;
 mod finding;
+mod known;
 mod members;
 mod pins;
 mod registry;
@@ -19,8 +20,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use crate::asked::{Asked, COMMANDS};
-use crate::checks::{map, secrets, shape};
+use crate::asked::{Asked, COMMANDS, Gen};
+use crate::checks::{generate, grown, map, secrets, shape, weakened};
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
@@ -59,6 +60,10 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
         Ok(Asked::Map(form)) => judged(map::check, form, out, err),
         Ok(Asked::Shape(form)) => judged(shape::check, form, out, err),
+        Ok(Asked::Tests(form)) => judged(weakened::check, form, out, err),
+        Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
+        Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
+        Ok(Asked::Gen(Gen::Write)) => generated(out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {
@@ -84,4 +89,15 @@ fn judged(
         writeln!(out, "{}", finding.print(form)?)?;
     }
     Ok(u8::from(!found.is_empty()))
+}
+
+/// Writes every generated file, says which it wrote, and returns the exit.
+fn generated(out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    let mut files = String::new();
+    let write = |root: &Path| {
+        files = generate::write(root)?;
+        Ok(Vec::new())
+    };
+    let exit = judged(write, Form::Text, out, err)?;
+    write!(out, "{files}").map(|()| exit)
 }
