@@ -6,7 +6,7 @@ use std::io::{BufRead, ErrorKind, Write};
 
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
-use crate::cases::{Rules, stream};
+use crate::cases::{self, Rules};
 use crate::commands::{COMMANDS, DESCRIBE, DEV_CASES};
 
 /// The program's name, as a caller types it.
@@ -43,16 +43,22 @@ pub fn run(
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
     if words == DEV_CASES.words.split(' ').collect::<Vec<_>>().as_slice() {
-        return stream(rules, input, output);
+        let answer = cases::answer(rules, input)?;
+        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     let answer = answer(words, version);
-    let line = serde_json::to_string(&answer)? + "\n";
+    written(&serde_json::to_string(&answer)?, answer.exit(), output)
+}
+
+/// Writes `line` and its newline to `output`, and returns `exit`.
+fn written(line: &str, exit: u8, output: &mut impl Write) -> std::io::Result<u8> {
+    let line = format!("{line}\n");
     let written = output
         .write_all(line.as_bytes())
         .and_then(|()| output.flush());
     match written {
         Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error),
-        Ok(()) | Err(_) => Ok(answer.exit()),
+        Ok(()) | Err(_) => Ok(exit),
     }
 }
 

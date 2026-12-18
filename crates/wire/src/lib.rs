@@ -14,7 +14,7 @@ mod open;
 mod refusal;
 mod row;
 
-pub use cases::{CaseAnswer, CasesEnded, CasesLine, Ending, Outcome, Raised};
+pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use context::Context;
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};

@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 pub enum Code {
     /// The command line names no command, or gives one what it does not take.
     Usage,
-    /// A line of input is no case: it is no JSON, names no rule, or holds a value by reference.
+    /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
     /// A case names a rule that this program does not know.
     UnknownRule,

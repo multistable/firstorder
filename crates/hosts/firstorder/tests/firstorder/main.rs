@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The built program, run as a caller runs it.
 
+#[cfg(test)]
+mod cases;
+
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};

@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The lines of `dev cases`: what a recorded case's rule answers, and how the stream ended.
+//! What `dev cases` answers: for each recorded case it was given, in their order, what the case's rule answered.
 //!
-//! The stream is answer lines, then exactly one last line: the closing line where the input ended, or a refusal, the envelope that any command refuses with, where a line could not be answered. An answer line has a case's own keys, so that a feeder compares it with the case that it sent, key for key.
+//! An answer has a case's own keys, so that whoever sent the cases compares each answer with its case, key for key.
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-/// One line of `dev cases`, but for the refusal that may end it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum CasesLine {
-    /// What a case's rule answered.
-    Answer(CaseAnswer),
-    /// How the stream ended, as its last line.
-    Ended(CasesEnded),
-}
+/// The answers to the cases, in the order of the lines that held them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct CaseAnswers(pub Vec<CaseAnswer>);
 
 /// What a case's rule answered, with the case's own keys.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -44,22 +39,4 @@ pub struct Raised {
     pub error: String,
     /// Its sentence.
     pub message: String,
-}
-
-/// How the stream ended, and how many lines it answered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct CasesEnded {
-    /// Why it ended.
-    pub ended: Ending,
-    /// How many lines it answered.
-    pub answered: u64,
-}
-
-/// Why a stream ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[schemars(transform = crate::open::open)]
-#[serde(rename_all = "snake_case")]
-pub enum Ending {
-    /// Its input ended, and every line was answered.
-    Input,
 }

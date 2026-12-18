@@ -1,18 +1,67 @@
 {
   "anyOf": [
     {
-      "$ref": "#/$defs/CaseAnswer",
-      "description": "What a case's rule answered."
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
     },
     {
-      "$ref": "#/$defs/CasesEnded",
-      "description": "How the stream ended, as its last line."
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
     }
   ],
-  "description": "One line of `dev cases`, but for the refusal that may end it.",
-  "title": "CasesLine",
+  "description": "What a command answers.",
+  "title": "Envelope",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/CaseAnswers",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "CaseAnswers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CaseAnswer"
+      },
+      "description": "The answers to the cases, in the order of the lines that held them."
+    },
     "CaseAnswer": {
       "type": "object",
       "properties": {
@@ -68,31 +117,153 @@
       ],
       "description": "What a rule raised: the kind of error, and its sentence."
     },
-    "CasesEnded": {
+    "NextAction": {
       "type": "object",
       "properties": {
-        "ended": {
-          "$ref": "#/$defs/Ending",
-          "description": "Why it ended."
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
         },
-        "answered": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "How many lines it answered."
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
         }
       },
       "required": [
-        "ended",
-        "answered"
+        "command",
+        "description"
       ],
-      "description": "How the stream ended, and how many lines it answered."
+      "description": "A command that can be run next."
     },
-    "Ending": {
-      "description": "Why a stream ended.",
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "message": {
+          "type": "string",
+          "description": "What went wrong, in a sentence."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the same command, run again unchanged, may succeed."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The finer cause, where `code` groups several."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The facts of the failure, so that a caller need not read them out of the message."
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "description": "One failure. Whether to retry follows from its code, and is never said apart from it."
+    },
+    "Code": {
+      "description": "What kind of failure it was. A caller branches on it, and never on the message.",
       "type": "string",
       "x-known-values": {
-        "input": "Its input ended, and every line was answered."
+        "usage": "The command line names no command, or gives one what it does not take.",
+        "not_a_case": "A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.",
+        "unknown_rule": "A case names a rule that this program does not know."
       }
     }
   }

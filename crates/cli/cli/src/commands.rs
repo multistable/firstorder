@@ -36,6 +36,6 @@ pub(crate) const DESCRIBE: Command = Command {
 /// The recorded cases, answered by the program's own rules.
 pub(crate) const DEV_CASES: Command = Command {
     words: "dev cases",
-    says: "Answer each recorded case on standard input, one JSON line each, by the rule that it names; then print one last line, which is either the closing line, where the input ended, or a refusal, where a line could not be answered.",
+    says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
     effect: Effect::Reads,
 };

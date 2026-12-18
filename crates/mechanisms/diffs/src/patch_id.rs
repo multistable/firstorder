@@ -141,11 +141,12 @@ impl Cursor<'_> {
 
 /// The lines of `diff`, each with its newline, as git reads them. A NUL ends a line's text, as it does in C.
 fn lines(diff: &[u8]) -> impl Iterator<Item = &[u8]> {
-    diff.split_inclusive(|byte| *byte == b'\n')
-        .map(|line| match line.iter().position(|byte| *byte == 0) {
+    diff.split_inclusive(|byte| *byte == b'\n').map(|line| {
+        match line.iter().position(|byte| *byte == 0) {
             Some(nul) => line.get(..nul).unwrap_or_default(),
             None => line,
-        })
+        }
+    })
 }
 
 /// Each patch of `lines` that hashed a line, as what it asks of the sum.
@@ -224,9 +225,17 @@ fn opens_commit(line: &[u8]) -> bool {
 /// Reads a line of a file's header.
 ///
 /// A binary file's line hashes its blob ids and ends the file; an `index` line keeps them; `--- ` opens the hunks and, like any line that opens with a letter, is hashed; any other line ends the patch.
-fn header<'a>(cursor: Cursor<'a>, line: &'a [u8], hashes: &mut Vec<Hash<'a>>) -> Option<Cursor<'a>> {
+fn header<'a>(
+    cursor: Cursor<'a>,
+    line: &'a [u8],
+    hashes: &mut Vec<Hash<'a>>,
+) -> Option<Cursor<'a>> {
     if line.starts_with(b"GIT binary patch") || line.starts_with(b"Binary files") {
-        hashes.extend([Hash::Exact(cursor.pre), Hash::Exact(cursor.post), Hash::Flush]);
+        hashes.extend([
+            Hash::Exact(cursor.pre),
+            Hash::Exact(cursor.post),
+            Hash::Flush,
+        ]);
         return Some(Cursor {
             binary: true,
             before: 0,
@@ -267,7 +276,11 @@ fn indexed<'a>(cursor: Cursor<'a>, line: &'a [u8]) -> Cursor<'a> {
 }
 
 /// Reads the line after a hunk: the next hunk's header, the next file, or the end of the patch.
-fn boundary<'a>(cursor: Cursor<'a>, line: &'a [u8], hashes: &mut Vec<Hash<'a>>) -> Option<Cursor<'a>> {
+fn boundary<'a>(
+    cursor: Cursor<'a>,
+    line: &'a [u8],
+    hashes: &mut Vec<Hash<'a>>,
+) -> Option<Cursor<'a>> {
     if line.starts_with(b"@@ -") {
         let (before, after) = hunk_counts(line, cursor.after);
         return Some(Cursor {
@@ -348,7 +361,9 @@ fn atoi(text: &[u8]) -> i64 {
         .iter()
         .take_while(|byte| byte.is_ascii_digit())
         .fold(0_i64, |value, digit| {
-            value.saturating_mul(10).saturating_add(i64::from(digit - b'0'))
+            value
+                .saturating_mul(10)
+                .saturating_add(i64::from(digit - b'0'))
         });
     if negative { -value } else { value }
 }

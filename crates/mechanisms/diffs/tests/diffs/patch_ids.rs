@@ -53,7 +53,10 @@ fn an_indent_moves_the_verbatim_id_alone() {
 
     assert_eq!(
         ids(&indented),
-        Some(owned((ONE_FILE_IDS.0, "ef94ca420cea79f04bd7d3b2bd484c2d0aea96e3")))
+        Some(owned((
+            ONE_FILE_IDS.0,
+            "ef94ca420cea79f04bd7d3b2bd484c2d0aea96e3"
+        )))
     );
 }
 
@@ -115,7 +118,10 @@ fn the_no_newline_marker_counts_in_the_verbatim_id_alone() {
 
     assert_eq!(
         ids(&marked),
-        Some(owned((ONE_FILE_IDS.0, "470747fcfdbdd0a6cae3ffa6b0f8deca9318919b")))
+        Some(owned((
+            ONE_FILE_IDS.0,
+            "470747fcfdbdd0a6cae3ffa6b0f8deca9318919b"
+        )))
     );
 }
 

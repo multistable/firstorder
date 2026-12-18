@@ -16,6 +16,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 <!-- begin generated map -->
 <!-- end generated map -->
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): the shapes of an answer.
+- [`src/cases.rs`](src/cases.rs): what `dev cases` answers.
 - [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the rows, the contexts and the layers, as the program names them.
 - [`src/open.rs`](src/open.rs): how a set that may grow is published.
 - [`src/generated.rs`](src/generated.rs): the files that are written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
@@ -27,12 +28,13 @@ Owns:
 - **published language**: the shapes that leave the program, each stated by a type of this crate and by the schema that the type writes. A **shape** is one of them.
 - **envelope**: the one JSON object that every command answers, on one line. It is `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: what an envelope holds as its `error` where the command did not do what was asked: its `code`, a `message`, `retryable`, and where they apply a `reason` and `details`.
-- **code**: the one word of a refusal that a caller branches on, from a set that may grow. The exit status and whether to retry follow from it. `usage` is the one code today: the command line names no command, or gives one what it does not take.
+- **code**: the one word of a refusal that a caller branches on, from a set that may grow. The exit status and whether to retry follow from it. `usage`: the command line names no command, or gives one what it does not take; `NotACase`, written not_a_case: a line of input is no case that can be read; `UnknownRule`, written unknown_rule: a case names a rule that the program does not know.
+- **case answer**: what `dev cases` answers for one case, in the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`. The result of `dev cases` is the list of them, in the order of the lines.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows`, its `contexts` and its `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command, which the hub of [`cli/`](../cli/AGENTS.md) owns; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command and case, which the hub of [`cli/`](../cli/AGENTS.md) owns; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 
