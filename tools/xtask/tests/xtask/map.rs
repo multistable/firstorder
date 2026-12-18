@@ -130,15 +130,25 @@ fn manifest(named: &str, imports: &[&str]) -> String {
 
 /// Returns a workspace of `crates`, with the map of this repository.
 fn workspace(name: &str, crates: &[(&str, String)]) -> Tree {
+    workspace_with(name, crates, &[], "")
+}
+
+/// Returns a workspace of `crates`, with the map of this repository, crates `beside` it that are no members, and `more` in its root manifest.
+fn workspace_with(
+    name: &str,
+    crates: &[(&str, String)],
+    beside: &[(&str, String)],
+    more: &str,
+) -> Tree {
     let tree = Tree::new(name, "");
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let map = fs::read_to_string(here.join("../../crates/map.toml")).unwrap();
     tree.write("crates/map.toml", &map);
     let folders: Vec<String> = crates.iter().map(|(at, _)| format!("\"{at}\"")).collect();
     let members = folders.join(", ");
-    let root = format!("[workspace]\nresolver = \"3\"\nmembers = [{members}]\n");
+    let root = format!("[workspace]\nresolver = \"3\"\nmembers = [{members}]\n{more}");
     tree.write("Cargo.toml", &root);
-    for (folder, manifest) in crates {
+    for (folder, manifest) in crates.iter().chain(beside) {
         tree.write(&format!("{folder}/Cargo.toml"), manifest);
         tree.write(&format!("{folder}/src/lib.rs"), "");
     }
@@ -229,7 +239,7 @@ fn a_crate_stands_where_the_map_puts_it() {
 
 /// A map that says what its form has no place for, or names what it does not list, is a finding, and no import is judged by it.
 ///
-/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, and a context that is listed with nothing said of it.
+/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, and a context that is listed with nothing said of it.
 ///
 /// Expected behavior:
 /// - each is one finding of `map`, which names the word.
@@ -253,6 +263,16 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
             "`infrastructure` names `helpers/pg`, which the map does not list",
         ),
         (
+            "holds = \"crates\"\nmay_import = []\n\n# `may_import` names the contexts",
+            "holds = \"crates\"\nmay_import = [\"hosts\"]\n\n# `may_import` names the contexts",
+            "row `utils` may import `hosts`, which the map lists above it",
+        ),
+        (
+            "says = \"Who is asking, and what they may do.\"\nmay_import = []",
+            "says = \"Who is asking, and what they may do.\"\nmay_import = [\"flow\"]",
+            "context `access` may import `flow`, which the map lists above it",
+        ),
+        (
             "contexts = [\"flow\",",
             "contexts = [\"lake\", \"flow\",",
             "lists the context `lake`, and says nothing of it",
@@ -268,4 +288,48 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
         assert!(found[0].starts_with("[map] crates/map.toml:1: "));
         assert!(found[0].contains(why), "{}", found[0]);
     }
+}
+
+/// What is outside the workspace is imported by no crate of it, and an import for the tests is held like any other.
+///
+/// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports, for its tests alone and in a table of its own, what its row may not; and the root manifest patches a crate.
+///
+/// Expected behavior:
+/// - each is a finding at its line, and the fix of the second says what the row may import;
+/// - nothing else is.
+#[test]
+fn what_is_outside_or_for_the_tests_is_held_too() {
+    let wire = "[package]\nname = \"firstorder-wire\"\nedition = \"2024\"\n\n[dev-dependencies.firstorder-text]\npath = \"{root}/crates/utils/text\"\n";
+    let crates = [
+        ("crates/wire", wire.to_owned()),
+        ("crates/utils/text", manifest("firstorder-text", &[])),
+        (
+            "crates/cli/cli",
+            "[package]\nname = \"firstorder-cli\"\nedition = \"2024\"\n[dependencies]\nfirstorder-away = { path = \"{root}/../map-away\" }\n".to_owned(),
+        ),
+    ];
+    let tree = workspace_with(
+        "map-outside",
+        &crates,
+        &[("../map-away", manifest("firstorder-away", &[]))],
+        "\n[patch.crates-io]\nfirstorder-away = { path = \"../map-away\" }\n",
+    );
+
+    let all = tree.xtask("map");
+    let (exit, mut found) = said(&all);
+    found.sort();
+
+    let mut owed = vec![
+        "[MAP-001] Cargo.toml:5: `[patch]` puts another crate in the place of one, which no check sees.".to_owned(),
+        "[MAP-001] crates/cli/cli/Cargo.toml:5: The crate imports `firstorder-away`, and it is no member of the workspace, so no check judges it.".to_owned(),
+        "[MAP-001] crates/wire/Cargo.toml:5: The crate imports `firstorder-text`, and the row `wire` may import nothing.".to_owned(),
+    ];
+    owed.sort();
+    assert_eq!((exit, found), (Some(1), owed));
+    assert!(
+        all.out
+            .contains("— fix: Take the import out, since the row `wire` may import nothing;"),
+        "{}",
+        all.out
+    );
 }

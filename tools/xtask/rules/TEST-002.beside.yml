@@ -11,7 +11,7 @@ utils:
   marked:
     follows:
       kind: attribute_item
-      regex: '^#\[(cfg\(.*\btest\b|([a-z_]+::)*test\b)'
+      regex: '^#\[(cfg\(.*\btest\b|(\w+::)*\w*test\b)'
       stopBy: { not: { any: [{ kind: attribute_item }, { kind: line_comment }] } }
 rule:
   matches: names-the-machine

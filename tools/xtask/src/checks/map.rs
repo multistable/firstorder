@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The map: `crates/map.toml` says the rows, the contexts and the layers, and what each may import. This holds to it the place, the name and the imports of each crate of the workspace. An import for the tests alone is not read.
+//! The map: `crates/map.toml` says the rows, the contexts and the layers, and what each may import. This holds to it the place, the name and the imports of each crate of the workspace, its tests' included. A crate that is no member of the workspace is imported by none, and no `[patch]` or `[replace]` of the root manifest stands in for one.
 //!
 //! The frame is from <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::Deserialize;
@@ -112,7 +112,33 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         return Ok(unknown);
     }
     let crates = workspace::crates(root)?;
-    Ok(crates.iter().flat_map(|one| map.faults(one)).collect())
+    let members: BTreeSet<&str> = crates.iter().map(|one| one.folder.as_str()).collect();
+    let mut found = swapped(root);
+    found.extend(crates.iter().flat_map(|one| map.faults(one, &members)));
+    Ok(found)
+}
+
+/// Returns a finding for each table of the root manifest that puts another crate in the place of one.
+fn swapped(root: &Path) -> Vec<Finding> {
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
+    let tables = (1..).zip(manifest.lines()).filter_map(|(number, line)| {
+        let name = line.strip_prefix('[')?.split([']', '.']).next()?;
+        ["patch", "replace"]
+            .contains(&name)
+            .then_some((number, name))
+    });
+    let mut first: BTreeMap<&str, u32> = BTreeMap::new();
+    for (number, name) in tables {
+        first.entry(name).or_insert(number);
+    }
+    first
+        .into_iter()
+        .map(|(name, number)| {
+            let what = format!("`[{name}]` puts another crate in the place of one, which no check sees");
+            let fix = "take it out, and depend on the release that holds the change, or make the crate a member";
+            finding("Cargo.toml", number, "MAP-001", &what, fix)
+        })
+        .collect()
 }
 
 /// Returns a finding, with its words as full sentences.
@@ -173,11 +199,28 @@ impl Map {
             });
             named(by, &of.reaches, &layer);
         }
+        let mut upward = |kind: &str, order: &[String], by: &String, names: &[String]| {
+            let at = |name: &String| order.iter().position(|listed| listed == name);
+            let above = names
+                .iter()
+                .filter(|name| *name != by && at(name) <= at(by));
+            for name in above {
+                faults.push(format!(
+                    "the {kind} `{by}` may import `{name}`, which the map lists above it, and imports run downward"
+                ));
+            }
+        };
+        for (by, of) in &self.row {
+            upward("row", &self.rows, by, &of.may_import);
+        }
+        for (by, of) in &self.context {
+            upward("context", &self.contexts, by, &of.may_import);
+        }
         faults
     }
 
     /// Returns the faults of one crate: its place, its name, and each import that the map refuses.
-    fn faults(&self, one: &Crate) -> Vec<Finding> {
+    fn faults(&self, one: &Crate, members: &BTreeSet<&str>) -> Vec<Finding> {
         let Crate { folder, name, .. } = one;
         let manifest = format!("{folder}/Cargo.toml");
         if let Some(tool) = folder
@@ -198,6 +241,9 @@ impl Map {
         let named = (owed != *name).then(|| misnamed(&manifest, one, &owed));
         let imports = one.imports.iter().filter_map(|import| {
             let why = match self.place(&import.folder) {
+                _ if !members.contains(import.folder.as_str()) => {
+                    "it is no member of the workspace, so no check judges it".to_owned()
+                }
                 Some(to) => self.refused(&from, &to)?,
                 None if import.folder.starts_with("tools/") => {
                     "a tool is no part of the program".to_owned()
@@ -206,8 +252,8 @@ impl Map {
                 None => return None,
             };
             let what = format!("the crate imports `{}`, and {why}", import.name);
-            let fix = "take the import out, or move the crate, or what it needs, to where the map lets the import run";
-            Some(finding(&manifest, import.line, "MAP-001", &what, fix))
+            let fix = format!("take the import out, since {why}; or move the crate, or what it needs, to where the map lets the import run");
+            Some(finding(&manifest, import.line, "MAP-001", &what, &fix))
         });
         named.into_iter().chain(imports).collect()
     }

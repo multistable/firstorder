@@ -1,12 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-# Clippy refuses the arm that takes the other cases. A case is told from a struct by its
-# path, `<Set>::<Case>`, so a case that a `use` names alone is not seen, and a struct may
-# leave fields out. Nothing inside a macro is seen, such as `matches!`.
+# Clippy refuses the arm that takes the other cases. This refuses the other forms that take
+# them, as munus's rule does on its main at 00732d3c6c113f68dc16ac93bd1db34e275dbfc7:
+# `if let … else`, `let … else` and `matches!`, and a `..` that takes the fields of a case.
+# Each of a set of ours alone: one named by `crate::`, `self::`, `super::`, a crate of
+# ours, or bare, as `Set::Case`, but for the sets of `std`. A foreign set may ask for the
+# `..`. A case that a `use` names alone is not seen, nor one inside another macro.
 id: SUM-001
 language: rust
 severity: error
-message: The `..` takes each field of the case that is not named, and a new one with them.
-note: Name each field, or write `_` in its place.
+message: The form takes each case, or each field, that it does not name, and a new one with them.
+note: Read the value with a `match` that names every case and every field, or `_` in its place.
+utils:
+  ours:
+    all:
+      - regex: '^&?\s*((crate|self|super|firstorder_\w+)::(\w+::)*)?[A-Z]\w*::[A-Z]\w*\b'
+      - not: { regex: '^&?\s*(Option|Result|Ordering|Cow|Bound|Entry|Poll|ControlFlow)::' }
 rule:
-  kind: remaining_field_pattern
-  inside: { has: { field: type, regex: '(^|::)[A-Z]\w*::[A-Z]\w*$' } }
+  any:
+    - kind: remaining_field_pattern
+      inside: { has: { field: type, matches: ours } }
+    - kind: if_expression
+      all:
+        - has: { field: condition, kind: let_condition, has: { field: pattern, matches: ours } }
+        - has: { field: alternative, kind: else_clause }
+    - kind: let_declaration
+      all:
+        - has: { field: pattern, matches: ours }
+        - has: { field: alternative, kind: block }
+    - kind: macro_invocation
+      all:
+        - regex: '^matches!\(.*,\s*&?\s*((crate|self|super|firstorder_\w+)::(\w+::)*)?[A-Z]\w*::[A-Z]\w*'
+        - not: { regex: '^matches!\(.*,\s*&?\s*(Option|Result|Ordering|Cow|Bound|Entry|Poll|ControlFlow)::' }

@@ -18,7 +18,7 @@ pub(crate) struct Crate {
     pub(crate) named_at: u32,
     /// Its manifest's text.
     pub(crate) manifest: String,
-    /// What it imports of the workspace, for its code and its build.
+    /// What it imports by a path, for its code, its build and its tests.
     pub(crate) imports: Vec<Import>,
 }
 
@@ -66,16 +66,14 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
             let manifest = std::fs::read_to_string(root.join(&path)).unwrap_or_default();
             let name = text(&package["name"]);
             let dependencies = package["dependencies"].as_array().into_iter().flatten();
-            let imports = dependencies
-                .filter(|one| one["kind"] != "dev")
-                .filter_map(|one| {
-                    let named = one["rename"].as_str().or_else(|| one["name"].as_str())?;
-                    Some(Import {
-                        folder: below(one["path"].as_str()?),
-                        name: named.to_owned(),
-                        line: line(&manifest, "dependencies]", named),
-                    })
-                });
+            let imports = dependencies.filter_map(|one| {
+                let named = one["rename"].as_str().or_else(|| one["name"].as_str())?;
+                Some(Import {
+                    folder: below(one["path"].as_str()?),
+                    name: named.to_owned(),
+                    line: line(&manifest, "dependencies]", named),
+                })
+            });
             Crate {
                 folder: path.trim_end_matches("/Cargo.toml").to_owned(),
                 imports: imports.collect(),
@@ -89,12 +87,18 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
     Ok(all)
 }
 
-/// Returns the line of `manifest` that sets `key`, after a heading that ends with `heading`, or the first line.
+/// Returns the line of `manifest` that sets `key`, after a heading that ends with `heading`, or the heading that is of `key` alone, or the first line.
 fn line(manifest: &str, heading: &str, key: &str) -> u32 {
     let mut inside = false;
     for (number, line) in (1..).zip(manifest.lines()) {
         if line.starts_with('[') {
             inside = line.ends_with(heading);
+            let alone = heading
+                .strip_suffix(']')
+                .map(|of| [format!("{of}.{key}]"), format!("{of}.\"{key}\"]")]);
+            if alone.is_some_and(|alone| alone.iter().any(|alone| line.ends_with(alone.as_str()))) {
+                return number;
+            }
         }
         let set = line.strip_prefix(key);
         if inside && set.is_some_and(|rest| rest.starts_with([' ', '.', '='])) {

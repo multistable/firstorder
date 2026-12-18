@@ -24,6 +24,7 @@ because = "so that it says why it is there, and fails once it silences nothing"
 fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one item where the lint fires."
 held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml"]
 case = "tools/xtask/planted/rust/LINTS-002"
+unseen = "An `allow` that a macro writes, and a comment of ast-grep that a macro writes."
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
 
 [MAP-001]
@@ -32,6 +33,7 @@ because = "so that the imports run one way, and a part can be read from the bott
 fix = "Take the import out, or move the crate, or what it needs, to where the map lets the import run."
 held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
 case = "tools/xtask/tests/xtask/map.rs::an_import_is_held_to_the_map"
+unseen = "A `[patch]` that a cargo setting outside the manifest holds."
 
 [MAP-002]
 rule = "A crate stands in a folder that `crates/map.toml` gives it, and its package is named for that folder."
@@ -106,6 +108,7 @@ because = "so that a case added later stops the build wherever it is not handled
 fix = "Name every case of the set in the `match`."
 held = ["Cargo.toml", "tools/xtask/rules/SUM-001.yml"]
 case = "tools/xtask/planted/rust/SUM-001"
+unseen = "A case of ours that a `use` names alone, and a form inside a macro but `matches!`."
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
 
 [TEST-002]
@@ -114,6 +117,7 @@ because = "so that it ends the same way on every machine"
 fix = "Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository."
 held = ["tools/xtask/rules/TEST-002.yml", "tools/xtask/rules/TEST-002.beside.yml", "tools/xtask/patterns/names-the-machine.yml"]
 case = "tools/xtask/planted/rust/TEST-002"
+unseen = "What a helper outside the test reaches, a call by another name, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-005]
 rule = "A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list."
@@ -121,6 +125,7 @@ because = "so that a reader knows what a failure means without reading the code"
 fix = "Open the test with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list."
 held = ["tools/xtask/rules/TEST-005.yml"]
 case = "tools/xtask/planted/rust/TEST-005"
+unseen = "Whether the words are true, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-016]
 rule = "No test is skipped."
@@ -128,6 +133,7 @@ because = "because it holds nothing while it still reads as held"
 fix = "Make the test pass and take `ignore` away, or delete it."
 held = ["tools/xtask/rules/TEST-016.yml"]
 case = "tools/xtask/planted/rust/TEST-016"
+unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-017]
 rule = "Every test asserts something in its own body."
@@ -135,6 +141,7 @@ because = "because a test that cannot fail holds nothing"
 fix = "Assert the value that the code produces, in the test's own body."
 held = ["tools/xtask/rules/TEST-017.yml"]
 case = "tools/xtask/planted/rust/TEST-017"
+unseen = "It is a net for the empty test, and no prover: an assertion that never runs, or a helper that asserts nothing, is review's; so is the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-027]
 rule = "A test runs for less than 4 seconds."
