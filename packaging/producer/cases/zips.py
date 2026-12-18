@@ -73,8 +73,8 @@ def zip_cases(release: Release) -> Cases:
     tracemalloc.stop()
     results.append(
         (
-            "a zip whose entry says 10 bytes and unpacks to 16 MiB is refused, and no more of "
-            "it is unpacked than the entry says",
+            "a zip whose entry says 10 bytes and unpacks to 16 MiB is refused with less than "
+            "1 MiB held: it is not unpacked past what the entry says",
             only(found, "are not the whole entry and nothing more") and most < HELD,
         )
     )

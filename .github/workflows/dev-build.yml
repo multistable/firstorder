@@ -165,7 +165,10 @@ jobs:
           retention-days: 1
 
   # The program is built on a runner of its own platform, so the step that
-  # installs the wheel runs the program that it carries.
+  # installs the wheel runs the program that it carries. The wheel is packed in
+  # the same job, after the build: `platform` asks cargo again for the crates of
+  # its target's program, with nothing fetched, which the build's own fetch
+  # allows, and refuses notices that were written for another list.
   build:
     name: build ${{ matrix.target }}
     needs: [plan, notices]
@@ -469,10 +472,14 @@ jobs:
           # the bytes that were summed.
           held
           jq -r '.assets[] | "\(.id) \(.name)"' said/release.json > said/attached.txt
-          diff <(cd files && ls -1 | LC_ALL=C sort) <(cut -d' ' -f2- said/attached.txt | LC_ALL=C sort)
+          if ! diff <(cd files && ls -1 | LC_ALL=C sort) <(cut -d' ' -f2- said/attached.txt | LC_ALL=C sort); then
+            refuse "The draft of $TAG, the release $id, does not hold this run's files and no other: the lines above say which. Nothing is published. Start the run again, and it attaches each file anew."
+          fi
           while read -r asset name; do
             gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$asset" < /dev/null > "back/$name"
-            cmp "files/$name" "back/$name"
+            if ! cmp "files/$name" "back/$name"; then
+              refuse "$name, read back from the draft of $TAG, is not of the bytes that this run made. Nothing is published. Start the run again, and it attaches each file anew."
+            fi
           done < said/attached.txt
           gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=false > /dev/null
           {
