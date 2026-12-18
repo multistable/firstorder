@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// From https://github.com/multistable/kinegraph at
-// 5b5990a0c464785b435cd2f6f0dbe5c1eb015454, by The kinegraph Authors, changed.
 //! Writes the committed files that the crate's types state: the generator of `schemas/`.
 //!
 //! Run from anywhere in the repository:

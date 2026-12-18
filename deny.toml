@@ -2,9 +2,6 @@
 # The workspace's dependency policy, which cargo-deny holds:
 #
 #     cargo deny --locked check
-#
-# The form is that of https://github.com/multistable/munus at
-# e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 [graph]
 # Every feature of every crate, so that no optional dependency escapes the policy.

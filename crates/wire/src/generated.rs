@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// From https://github.com/multistable/kinegraph at
-// 5b5990a0c464785b435cd2f6f0dbe5c1eb015454, by The kinegraph Authors, changed.
 //! The committed files that are written from the types of this crate.
 //!
 //! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.

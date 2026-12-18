@@ -34,10 +34,7 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 # is denied, so that `cargo clippy` alone refuses what CI refuses, but for the
 # compiler's own warnings, such as an unused variable, which only CI denies. A
 # suppression is `#[expect(lint, reason = "…")]`, in place. The thresholds and
-# the disallowed methods are in `clippy.toml`. The list is that of
-# https://github.com/multistable/kinegraph at
-# 5b5990a0c464785b435cd2f6f0dbe5c1eb015454, by The kinegraph Authors, which has it from
-# https://github.com/multistable/ordy.
+# the disallowed methods are in `clippy.toml`.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"

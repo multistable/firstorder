@@ -25,7 +25,7 @@ cargo deny --locked check        # needs cargo-deny
 
 A crate's folder is its place, and [`crates/map.toml`](crates/map.toml) says what it may import.
 
-Every file states its licence: an SPDX line at its head or, for a form that carries no comment, a line of `REUSE.toml`. A file taken from another project names the project and the commit.
+Every file states its licence: an SPDX line at its head or, for a form that carries no comment, a line of `REUSE.toml`. A file that follows another project's text is listed in `REUSE.toml`, with the project and the commit.
 
 ## Who answers for a contribution
 

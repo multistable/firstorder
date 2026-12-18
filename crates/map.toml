@@ -9,10 +9,6 @@
 # A name is listed here before it has code, and only what has code gets a folder.
 # Crates from outside the workspace are not listed here: `deny.toml` holds those
 # that only one place may name.
-#
-# The form is that of https://github.com/multistable/munus at
-# e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors, with `processes`, `reaches`
-# and a crate named by its path added.
 
 rows = ["hosts", "connectors", "pages", "cli", "contexts", "mechanisms", "wire", "utils"]
 contexts = ["flow", "landing", "board", "access"]
