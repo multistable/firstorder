@@ -14,7 +14,7 @@ firstorder is not ready for use, and its contracts are still being written. An i
 
 ```sh
 cargo build --release --locked   # the program is target/release/firstorder
-cargo xtask doctor --install     # once: puts the pinned tools in target/tools, and nowhere else
+cargo xtask doctor --install     # once: pinned tools in target/tools, and git's hook
 cargo xtask verify               # every check that members.toml lists; --fast leaves out the tests
 cargo xtask explain <rule>       # why a rule holds, and what to do
 ```
@@ -22,6 +22,10 @@ cargo xtask explain <rule>       # why a rule holds, and what to do
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge. The checks run on macOS on Apple silicon (`macos-aarch64`) and on Linux on x86-64 (`linux-x86_64`), which are the machines that the tools are pinned for; on another, `verify` and `doctor` say so and exit 2.
 
 `schemas/` is written from the types of `crates/wire`, and never by hand. After a change to one, run `cargo xtask gen` and commit what it writes: `cargo xtask verify` refuses the change until you do. A published shape only grows.
+
+`cargo xtask doctor --install` points git at `tools/hooks`, for every worktree of the clone. `tools/hooks/pre-push` then runs `cargo xtask verify` before a push of the commit that is checked out. A clone can have a hook of its own, `hooks/pre-push.local` in the folder that `git rev-parse --git-common-dir` names: it is run first, with the words and the lines that git gives, and where it refuses nothing is pushed. A worktree whose commit has no `tools/hooks` would run no hook, so `doctor` sets nothing while there is one.
+
+`.claude/settings.json` names hooks for a coding session that is started in this repository: what it is told as it starts, the shell lines and the edits that it is refused, and the checks that end a turn. A session that is started elsewhere does not have them.
 
 A crate's folder is its place, and [`crates/map.toml`](crates/map.toml) says what it may import. `cargo xtask verify` holds each crate to it.
 

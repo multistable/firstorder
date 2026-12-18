@@ -49,6 +49,57 @@ const FORMS: [(&str, &[u8]); 10] = [
 /// Returns a finding for each secret in the files of the repository, and for each file that cannot be read for its name.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let Listed { files, unnamed } = tree::files(root, &[])?;
+    let read = |_, file: &str| {
+        // Git holds where a link points, and not what is there.
+        let path = root.join(file);
+        let held = path.symlink_metadata()?.is_file();
+        held.then(|| fs::read(path)).transpose()
+    };
+    let found = judged(root, &files, &files, read)?;
+    Ok(unnamed.into_iter().chain(found).collect())
+}
+
+/// Returns a finding for each secret in a file that one of `commits` holds and no branch of `remote` has, by the path that it stood at. A secret that a later commit takes out is found too.
+pub(crate) fn pushed(
+    root: &Path,
+    remote: &str,
+    commits: &[String],
+) -> Result<Vec<Finding>, Failure> {
+    let git = |words: &[&str]| {
+        let fails = |why: String| Failure::new("git", &why, "see that the commits are there");
+        tool::git(root, words).map_err(fails)
+    };
+    let not = format!("--remotes={remote}");
+    let mut words = vec![
+        "rev-list",
+        "--objects",
+        "--filter=object:type=blob",
+        "--filter-provided-objects",
+    ];
+    words.extend(commits.iter().map(String::as_str));
+    words.extend(["--not", &not]);
+    let listed = String::from_utf8_lossy(&git(&words)?).into_owned();
+    let (blobs, files): (Vec<&str>, Vec<String>) = listed
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(blob, path)| (blob, path.to_owned()))
+        .unzip();
+    let read = |place: usize, _: &str| {
+        let blob = blobs.get(place).copied().unwrap_or_default();
+        let said = git(&["cat-file", "blob", blob])
+            .map_err(|failure| io::Error::other(failure.print(crate::finding::Form::Text)));
+        said.map(Some)
+    };
+    judged(root, &files, &[], read)
+}
+
+/// Returns a finding for each secret in `files`, whose bytes `read` gives by each one's place, or none where it holds none. The scanner reads a copy of each, and those of `originals`, as they stand.
+fn judged(
+    root: &Path,
+    files: &[String],
+    originals: &[String],
+    read: impl Fn(usize, &str) -> io::Result<Option<Vec<u8>>>,
+) -> Result<Vec<Finding>, Failure> {
     let uncopied = |error: io::Error| {
         let fix = "make each file one that can be read, and `target/xtask` a folder that can be written to";
         Failure::new(
@@ -61,9 +112,9 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     // It holds no list of what to pass over.
     let scratch = Scratch::new(root, "secrets").map_err(uncopied)?;
     let own = scratch.own.clone();
-    let said = copy(root, &own, &files)
+    let said = copy(root, &own, files, read)
         .map_err(uncopied)
-        .and_then(|()| scan(root, &own, &files));
+        .and_then(|()| scan(root, &own, originals));
     drop(scratch);
     let mut seen = [false; FORMS.len()];
     // What stands in a file and in its copy is one secret.
@@ -96,19 +147,23 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         );
         return Err(Failure::new(SCANNER, &what, &fix));
     }
-    Ok(unnamed.into_iter().chain(secrets.into_values()).collect())
+    Ok(secrets.into_values().collect())
 }
 
 /// Copies each of `files` to `own`, and then a token in each of the forms: each is named by its place in that list.
-fn copy(root: &Path, own: &str, files: &[String]) -> io::Result<()> {
+fn copy(
+    root: &Path,
+    own: &str,
+    files: &[String],
+    read: impl Fn(usize, &str) -> io::Result<Option<Vec<u8>>>,
+) -> io::Result<()> {
     let put = |place: usize, bytes: &[u8]| {
         let copied = root.join(own).join(format!("{place}.txt"));
         fs::write(copied, [FIRST, bytes].concat())
     };
     for (place, file) in files.iter().enumerate() {
-        // Git holds where a link points, and not what is there.
-        if root.join(file).symlink_metadata()?.is_file() {
-            put(place, &fs::read(root.join(file))?)?;
+        if let Some(bytes) = read(place, file)? {
+            put(place, &bytes)?;
         }
     }
     for (place, (_, opening)) in (files.len()..).zip(FORMS) {

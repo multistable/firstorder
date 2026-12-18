@@ -8,6 +8,8 @@ mod doctor;
 #[cfg(test)]
 mod explain;
 #[cfg(test)]
+mod hooks;
+#[cfg(test)]
 mod map;
 #[cfg(test)]
 mod planted;

@@ -4,10 +4,8 @@
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::finding::{Failure, Finding};
-use crate::tool::inside;
 
 /// What git lists.
 pub(crate) struct Listed {
@@ -23,20 +21,19 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> 
         let fix = "run it in a checkout of the repository, with `git` on `PATH`";
         Failure::new("git", &format!("the files cannot be listed: {what}"), fix)
     };
-    let mut git = Command::new("git");
-    inside(&mut git, root);
-    let listed = git
-        .args(["ls-files", "-z", "--cached", "--others"])
-        .args(["--exclude-standard", "--deduplicate", "--"])
-        .args(pathspecs)
-        .current_dir(root)
-        .output()
-        .map_err(|error| fails(&error.to_string()))?;
-    if !listed.status.success() {
-        return Err(fails(String::from_utf8_lossy(&listed.stderr).trim()));
-    }
+    let mut words = vec![
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--deduplicate",
+        "--",
+    ];
+    words.extend_from_slice(pathspecs);
+    let listed = crate::tool::git(root, &words).map_err(|why| fails(&why))?;
     let (mut files, mut unnamed) = (Vec::new(), Vec::new());
-    for name in listed.stdout.split(|byte| *byte == 0) {
+    for name in listed.split(|byte| *byte == 0) {
         match std::str::from_utf8(name) {
             // Git still lists a file that is deleted and not committed.
             Ok(file) if !file.is_empty() && root.join(file).is_file() => {

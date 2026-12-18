@@ -60,13 +60,32 @@ fn faulted(text: &str) -> usize {
         .unwrap_or(1)
 }
 
+/// Checks that a session's stop, answered by a program built from another folder, judges the copy with the copy's own tool: its findings block the turn, those of the tool's own checks among them.
+fn stopped_by_its_own_tool(tree: &Tree) {
+    tree.write("target/given", "{}");
+    tree.write("target/feed.sh", "exec \"$@\" < target/given\n");
+    let hook = format!(
+        "sh target/feed.sh {} hook stop",
+        env!("CARGO_BIN_EXE_xtask")
+    );
+    let ran = tree.run(&hook);
+    assert!(ran.out.starts_with('{'), "{}{}", ran.out, ran.err);
+    let said: Value = serde_json::from_str(&ran.out).unwrap();
+    assert_eq!(said["decision"], "block", "{said}");
+    assert!(
+        said["reason"].as_str().unwrap().contains("\n[LINTS-002] "),
+        "{said}"
+    );
+}
+
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
 /// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
 ///
 /// Expected behavior:
 /// - the run exits 1, and no tool fails;
-/// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here.
+/// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here;
+/// - a session's stop there, answered by a program built elsewhere, blocks the turn with the findings of the copy's own tool.
 #[test]
 fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let tree = Tree::copy("planted");
@@ -144,6 +163,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         let explained = tree.run(&format!("{tool} explain {rule}"));
         assert_eq!(explained.exit, Some(0), "{}", explained.err);
     }
+    stopped_by_its_own_tool(&tree);
     let passed: Vec<&String> = planted.difference(&found).collect();
     let other: Vec<&String> = found.difference(&planted).collect();
     assert_eq!(

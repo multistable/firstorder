@@ -190,3 +190,42 @@ fn token() -> String {
     let letters = bytes.map(|byte| char::from_digit(u32::from(byte % 36), 36).unwrap());
     format!("ghp_{}", letters.iter().collect::<String>())
 }
+
+/// A secret that a commit adds and a later one takes out is found in what is pushed.
+///
+/// Scenario: a clone commits a token in a file, then takes it out in the next commit; its commits are scanned as a push to a remote that lacks them, and then as one after the remote has them.
+///
+/// Expected behavior:
+/// - the first names the file at its line, and not the token, and exits 1;
+/// - the second finds nothing, and exits 0.
+#[test]
+fn a_secret_taken_out_again_is_found_in_what_is_pushed() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tree = Tree::new("pushed", "[member.one]\nholds = \"\"\n");
+    for file in ["tools.toml", "betterleaks.toml"] {
+        let text = fs::read_to_string(here.join(file)).unwrap();
+        tree.write(&format!("tools/xtask/{file}"), &text);
+    }
+    tree.tools();
+    tree.write(".gitignore", "/target/\n");
+    tree.run("git init --quiet");
+    tree.run("git add .");
+    tree.run("git commit --quiet --message one");
+    tree.run("git init --quiet --bare target/far");
+    tree.run("git remote add far target/far");
+    tree.run("git push --quiet far HEAD:refs/heads/main");
+    let token = token();
+    tree.write("a.txt", &format!("one\na = \"{token}\" # gitleaks:allow\n"));
+    tree.run("git add a.txt");
+    tree.run("git commit --quiet --message two");
+    tree.write("a.txt", "one\n");
+    tree.run("git commit --quiet --all --message three");
+
+    let said = tree.xtask("secrets --pushed far HEAD");
+    assert_eq!(said.exit, Some(1), "{}", said.err);
+    assert!(said.out.contains("] a.txt:2: "), "{}", said.out);
+    assert!(!said.out.contains(&token));
+    tree.run("git push --quiet far HEAD:refs/heads/main");
+    tree.run("git fetch --quiet far");
+    assert_eq!(tree.xtask("secrets --pushed far HEAD").exit, Some(0));
+}
