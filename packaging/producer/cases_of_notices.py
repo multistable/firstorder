@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The cases of the notices, of the crates that they must name, and of a pinned tool."""
+"""The cases of the notices, of the crates that they must name, and of the files kept for them."""
 
 import hashlib
 import subprocess
@@ -8,20 +8,27 @@ from pathlib import Path
 
 from producer.files import write_bytes
 from producer.notices import (
+    TEMPLATE,
+    WRITTEN_FROM,
+    Kept,
     Notices,
     Run,
     crates_file,
     keep,
+    kept_files,
+    kept_records,
     listed,
     made_notices,
     named,
     policy,
     policy_gaps,
     read_notices,
+    toolchain,
     unfit,
+    unread,
+    write_notices,
 )
 from producer.outcomes import Cases, command, refusal
-from producer.pins import Row, pin, pinned_program, pinned_tools
 from producer.planted import stand_in_notices
 from producer.release import PROGRAM, Release
 
@@ -89,22 +96,80 @@ def notice_cases(release: Release) -> Cases:
     ]
 
 
-def stand_in_run(notices: Notices, fails: str = "") -> Run:
+def kept_cases() -> Cases:
+    """The cases of the files kept for the notices: another project's own
+    notice, carried whole, and read for the compiler that is pinned."""
+    held = b"Another project's own notice.\n"
+    record: Kept = {
+        "file": "a-notice",
+        "rust": "1.0.0",
+        "source": "a place",
+        "sha256": hashlib.sha256(held).hexdigest(),
+    }
+    results: Cases = [
+        (
+            "each file kept for the notices is the one that its record sums",
+            refusal(lambda: kept_files(kept_records())) == "" and len(kept_records()) > 0,
+        ),
+        (
+            "each kept file was read for the compiler that `rust-toolchain.toml` pins",
+            unread(kept_records(), toolchain()) == [],
+        ),
+        (
+            "the template names each kept file once, on a line of its own",
+            all(
+                TEMPLATE.read_text(encoding="utf-8").splitlines().count(f"<<< {kept['file']} >>>")
+                == 1
+                for kept in kept_records()
+            ),
+        ),
+        (
+            "a kept file that was read for another compiler is named",
+            unread([record, {**record, "file": "another", "rust": "1.0.1"}], "1.0.1")
+            == ["`a-notice` was read for Rust 1.0.0, and not for 1.0.1"],
+        ),
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        whole, other, empty = (Path(folder) / name for name in ("whole", "other", "empty"))
+        write_bytes(whole / "a-notice", held)
+        write_bytes(other / "a-notice", held + b"More.\n")
+        empty.mkdir()
+        results.append(
+            (
+                "a kept file of the bytes that its record sums is taken whole",
+                kept_files([record], whole) == {"a-notice": held},
+            )
+        )
+        for what, where in (("of other bytes", other), ("that is not there", empty)):
+            said = refusal(lambda where=where: kept_files([record], where))
+            results.append(
+                (
+                    f"a kept file {what} is refused",
+                    f"`{where / 'a-notice'}` is not the file that `packaging/notices/linked.toml` "
+                    "records, from a place" in said,
+                )
+            )
+    return results
+
+
+def stand_in_run(notices: Notices, fails: str = "", ran: list[str] | None = None) -> Run:
     """What runs cargo and cargo-about in the cases, on a machine with no
-    network: `cargo fetch` does nothing, `cargo tree` lists the crates that
-    `notices` give its target, and `generate` writes the notices' text. Any
-    other command, and one that could reach the network, fails, and so does
-    the one whose second word is `fails`."""
+    network, whose lock may not change: `cargo fetch --locked` does nothing,
+    `cargo tree` lists the crates that `notices` give its target, and
+    `generate` writes the notices' text. Any other command fails, and so do
+    one that could reach the network and the one whose second word is
+    `fails`. Each command's second word is added to `ran`."""
 
     def run(line: list[str]) -> subprocess.CompletedProcess[str]:
-        ended = 0
+        if ran is not None:
+            ran.append(line[1])
+        offline = "--frozen" in line or line[1:] == ["fetch", "--locked"]
+        ended = 0 if offline and line[1] != fails else 1
         printed = ""
-        if line[1] == fails or (line[1] != "fetch" and "--frozen" not in line):
-            ended = 1
-        elif line[1] == "tree":
+        if ended == 0 and line[1] == "tree":
             crates = notices.linked[line[line.index("--target") + 1]]
             printed = "".join(f"{' v'.join(crate.split())}\n" for crate in sorted(crates))
-        elif line[1] == "generate":
+        elif ended == 0 and line[1] == "generate":
             Path(line[line.index("--output-file") + 1]).write_bytes(notices.text)
         elif line[1] != "fetch":
             ended = 1
@@ -113,25 +178,48 @@ def stand_in_run(notices: Notices, fails: str = "") -> Run:
     return run
 
 
+def made(release: Release, kept: dict[str, bytes], run: Run) -> Notices | str:
+    """The notices as a stand-in's commands make them, or what they are
+    refused with."""
+    try:
+        return made_notices(release, Path("cargo-about"), kept, run)
+    except SystemExit as stop:
+        return str(stop.code)
+
+
 def making_cases(release: Release) -> Cases:
     """The cases of the notices as they are made: by cargo and cargo-about,
-    each run by a stand-in."""
+    each run by a stand-in, with a kept file in its place."""
     notices = stand_in_notices(release)
+    kept = {"a-notice": b"Another project's own notice.\n"}
+    names = b"<<< a-notice >>>\n"
+    written = Notices(notices.text + names, notices.linked)
+    whole = Notices(notices.text + kept["a-notice"], notices.linked)
     first, second = (platform["target"] for platform in release.platforms[:2])
-    uneven = Notices(
-        notices.text, {**notices.linked, first: notices.linked[second] | {"tokio 1.0.0"}}
-    )
-    about = Path("cargo-about")
+    uneven = Notices(written.text, {**written.linked, first: written.linked[second] | {"tokio 1"}})
     results: Cases = [
         (
-            "the notices are made of what cargo-about writes and of what cargo lists for each "
-            "target, with no command after the fetch that could reach the network",
-            made_notices(release, about, stand_in_run(notices)) == notices,
+            "the notices are made of what cargo-about writes, with each kept file whole where "
+            "the template names it, and of what cargo lists for each target, with no command "
+            "after the locked fetch that could reach the network",
+            made(release, kept, stand_in_run(written)) == whole,
         ),
         (
             "notices that cargo-about writes without a crate that cargo lists are refused",
-            f"the notices are wrong: they do not name `tokio 1.0.0`, which the program of `{first}`"
-            in refusal(lambda: made_notices(release, about, stand_in_run(uneven))),
+            f"the notices are wrong: they do not name `tokio 1`, which the program of `{first}`"
+            in str(made(release, kept, stand_in_run(uneven))),
+        ),
+        (
+            "notices whose template names a kept file nowhere are refused",
+            "holds the line `<<< a-notice >>>` 0 times"
+            in str(made(release, kept, stand_in_run(notices))),
+        ),
+        (
+            "notices whose template names a kept file twice are refused",
+            "holds the line `<<< a-notice >>>` 2 times"
+            in str(
+                made(release, kept, stand_in_run(Notices(written.text + names, written.linked)))
+            ),
         ),
     ]
     for word, name in (
@@ -139,46 +227,75 @@ def making_cases(release: Release) -> Cases:
         ("tree", "cargo tree"),
         ("generate", "cargo-about generate"),
     ):
-        said = refusal(lambda word=word: made_notices(release, about, stand_in_run(notices, word)))
+        said = str(made(release, kept, stand_in_run(written, word)))
         results.append(
             (
                 f"a `{name}` that fails is refused in its words",
                 f"`{name}` failed: it failed" in said,
             )
         )
+    ran: list[str] = []
+    with tempfile.TemporaryDirectory() as folder:
+        tools, out = Path(folder) / "tools", Path(folder) / "out"
+        write_bytes(tools / "cargo-about", b"another program", 0o755)
+        said = refusal(lambda: write_notices(release, out, tools, stand_in_run(written, ran=ran)))
+        results.append(
+            (
+                "a cargo-about of other bytes than the pinned is refused before it is run, "
+                "and no notices are written",
+                f"`{tools / 'cargo-about'}` is not the `cargo-about`" in said
+                and ran == []
+                and not out.exists(),
+            )
+        )
     return results
 
 
 def folder_cases(release: Release) -> Cases:
-    """The cases of the folder that holds the notices and each platform's
-    crates, as a wheel is packed with it and checked against it."""
+    """The cases of the folder that holds the notices, each platform's crates
+    and what they were written from, as a wheel is packed with it and checked
+    against it."""
     notices = stand_in_notices(release)
     first = release.platforms[0]["target"]
     results: Cases = []
     with tempfile.TemporaryDirectory() as folder:
-        whole, partial, stale = (Path(folder) / name for name in ("whole", "partial", "stale"))
-        for held in (whole, partial, stale):
+        whole, partial, unsaid, stale = (
+            Path(folder) / name for name in ("whole", "partial", "unsaid", "stale")
+        )
+        for held in (whole, partial, unsaid, stale):
             keep(notices, held)
         (partial / crates_file(first)).unlink()
-        write_bytes(stale / crates_file(first), b"firstorder 0.0.0\nserde 1.0.0\n")
+        (unsaid / WRITTEN_FROM).unlink()
+        from_lock = (stale / WRITTEN_FROM).read_text(encoding="utf-8").splitlines(keepends=True)
+        other_lock = f"{'0' * 64}  Cargo.lock\n"
+        write_bytes(stale / WRITTEN_FROM, "".join([other_lock, *from_lock[1:]]).encode())
         results.append(
             (
                 "the folder of the notices is read as the notices and each platform's crates",
-                read_notices(whole, release) == notices,
+                from_lock[0].endswith("  Cargo.lock\n") and read_notices(whole, release) == notices,
             )
         )
         results.append(
             (
                 "a folder that lacks the crates of a platform is refused",
-                f"each platform's crates (`{partial / crates_file(first)}`)"
+                f"what they were written from (`{partial / crates_file(first)}`)"
                 in refusal(lambda: read_notices(partial, release)),
             )
         )
         results.append(
             (
-                "a folder whose crates are those of another version of the program is refused",
-                f"does not list `{PROGRAM} {release.version}`"
-                in refusal(lambda: read_notices(stale, release)),
+                "a folder that does not say what its notices were written from is refused",
+                f"what they were written from (`{unsaid / WRITTEN_FROM}`)"
+                in refusal(lambda: read_notices(unsaid, release)),
+            )
+        )
+        another = (
+            f"the notices of `{stale}` were written from another `Cargo.lock` than this checkout's"
+        )
+        results.append(
+            (
+                "a folder whose notices were written from another lock is refused",
+                another in refusal(lambda: read_notices(stale, release)),
             )
         )
         ran = command("check-wheel", "--notices", str(partial), str(Path(folder) / "a.whl"))
@@ -188,64 +305,11 @@ def folder_cases(release: Release) -> Cases:
                 ran.returncode == 1 and "`package.py notices --out" in ran.stderr,
             )
         )
-    return results
-
-
-def pin_cases() -> Cases:
-    """The cases of a tool taken at the version, and by the bytes, that
-    `tools/xtask/tools.toml` pins."""
-    rows = pinned_tools()
-    held = b"the program"
-    sum_of_it = hashlib.sha256(held).hexdigest()
-    row: Row = {"name": "tool", "version": "1.2.3", "program_sha256": sum_of_it}
-    twice = [row, {**row, "version": "1.2.4"}]
-    results: Cases = [
-        (
-            "a tool that is pinned for each machine at one version is taken at it",
-            pin([row, dict(row)], "tool") == "1.2.3",
-        ),
-        (
-            "a tool that is pinned at two versions is refused",
-            "pins `tool` at 1.2.3 and 1.2.4" in refusal(lambda: pin(twice, "tool")),
-        ),
-        (
-            "a tool that is not pinned is refused",
-            "pins `another` at no version" in refusal(lambda: pin([row], "another")),
-        ),
-    ]
-    ran = command("pin", "uv")
-    results.append(
-        (
-            "`pin uv` prints the one version that `tools/xtask/tools.toml` gives `uv`",
-            ran.returncode == 0
-            and [ran.stdout] == sorted({f"{r['version']}\n" for r in rows if r["name"] == "uv"}),
-        )
-    )
-    ran = command("pin", "no-such")
-    results.append(
-        (
-            "`pin` refuses a tool that `tools/xtask/tools.toml` does not name",
-            ran.returncode == 1 and "pins `no-such` at no version" in ran.stderr,
-        )
-    )
-    with tempfile.TemporaryDirectory() as folder:
-        installed, other, empty = (Path(folder) / name for name in ("installed", "other", "empty"))
-        write_bytes(installed / "tool", held, 0o755)
-        write_bytes(other / "tool", held + b"\0", 0o755)
-        empty.mkdir()
+        ran = command("check-wheel", "--notices", str(stale), str(Path(folder) / "a.whl"))
         results.append(
             (
-                "a pinned tool's program of the pinned bytes is taken from where the door puts it",
-                pinned_program([row], "tool", installed) == installed / "tool",
+                "`check-wheel` refuses a folder of notices written from another lock",
+                ran.returncode == 1 and another in ran.stderr,
             )
         )
-        for what, where in (("of other bytes", other), ("that is not installed", empty)):
-            said = refusal(lambda where=where: pinned_program([row], "tool", where))
-            results.append(
-                (
-                    f"a pinned tool's program {what} is refused",
-                    f"`{where / 'tool'}` is not the `tool` 1.2.3 that" in said
-                    and "`cargo xtask doctor --install` puts it there" in said,
-                )
-            )
     return results

@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """The notices of what the program links, and the crates that they must name.
 
-cargo-about writes the notices, one file for every platform. cargo lists the
-crates that the program of each platform is built from, with the features that
-its build resolves. The two read the same lock by different code, and the
-notices are refused unless they name exactly what cargo lists.
+cargo-about writes the notices of the crates, one file for every platform.
+cargo lists the crates that the program of each platform is built from, with
+the features that its build resolves. The two read the same lock by different
+code, and the notices are refused unless they name exactly what cargo lists.
+
+A Linux program links two things more, which no crate names: musl and LLVM's
+libunwind, from the standard library of its target. The notice of each is its
+project's own file, kept beside the template unchanged, and written whole into
+the notices where the template names it.
 """
 
+import hashlib
 import re
 import subprocess
 import sys
@@ -18,11 +24,17 @@ from pathlib import Path
 
 from producer.files import write_bytes
 from producer.pins import INSTALLED, pinned_program, pinned_tools
-from producer.release import NOTICES, PROGRAM, PROGRAM_CRATE, ROOT, Release
+from producer.release import NOTICES, PROGRAM_CRATE, ROOT, Release
 
-ABOUT = ROOT / "packaging" / "notices" / "about.toml"
-TEMPLATE = ROOT / "packaging" / "notices" / "notices.hbs"
+FOLDER = ROOT / "packaging" / "notices"
+ABOUT = FOLDER / "about.toml"
+TEMPLATE = FOLDER / "notices.hbs"
+LINKED = FOLDER / "linked.toml"
 POLICY = ROOT / "deny.toml"
+LOCK = ROOT / "Cargo.lock"
+TOOLCHAIN = ROOT / "rust-toolchain.toml"
+# The file of a folder of notices that says what they were written from.
+WRITTEN_FROM = "written-from.sha256"
 
 # A line of `cargo tree --prefix none --format {p}`: a crate, its version, and
 # in brackets its path, that it is a procedural macro, or that it was listed above.
@@ -30,6 +42,10 @@ LISTED = re.compile(r"(?P<name>\S+) v(?P<version>\S+)(?: \(.*\))?")
 
 Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
 """What runs a command, given as its words, and returns how it ended."""
+
+Kept = dict[str, str]
+"""A record of `linked.toml`: a file kept beside it, the compiler whose
+standard library it was read for, where it is from, and its sum."""
 
 
 @dataclass(frozen=True)
@@ -89,15 +105,83 @@ def unfit(text: bytes, linked: dict[str, frozenset[str]]) -> list[str]:
     return problems
 
 
+def kept_records() -> list[Kept]:
+    """The records of `linked.toml`: one for each file kept beside it."""
+    return tomllib.loads(LINKED.read_text(encoding="utf-8"))["kept"]
+
+
+def toolchain() -> str:
+    """The compiler that `rust-toolchain.toml` pins."""
+    return tomllib.loads(TOOLCHAIN.read_text(encoding="utf-8"))["toolchain"]["channel"]
+
+
+def unread(records: list[Kept], rust: str) -> list[str]:
+    """The kept files that were read for another compiler than `rust`. What a
+    Linux program links of musl and of libunwind comes with the compiler's
+    standard library, so each is read again when the compiler moves."""
+    return [
+        f"`{record['file']}` was read for Rust {record['rust']}, and not for {rust}"
+        for record in records
+        if record["rust"] != rust
+    ]
+
+
+def kept_files(records: list[Kept], folder: Path = FOLDER) -> dict[str, bytes]:
+    """The bytes of each kept file in `folder`, by its name. Refused unless
+    they are those that its record sums: the file is another project's own
+    notice, and it is carried whole and unchanged."""
+    files = {}
+    for record in records:
+        path = folder / record["file"]
+        held = path.read_bytes() if path.is_file() else b""
+        if hashlib.sha256(held).hexdigest() != record["sha256"]:
+            sys.exit(
+                f"package.py: `{path}` is not the file that `{LINKED.relative_to(ROOT)}` "
+                f"records, from {record['source']}. It is that project's own notice, "
+                "and is carried whole and unchanged."
+            )
+        files[record["file"]] = held
+    return files
+
+
+def placed(text: bytes, kept: dict[str, bytes]) -> bytes:
+    """The notices `text` with each file of `kept` in the place of the one
+    line that names it, `<<< <its name> >>>`. Refused unless that line stands
+    there once, so that no kept file is left out of the notices."""
+    lines = text.split(b"\n")
+    for name, held in kept.items():
+        line = f"<<< {name} >>>".encode()
+        if lines.count(line) != 1:
+            sys.exit(
+                f"package.py: what cargo-about writes holds the line `<<< {name} >>>` "
+                f"{lines.count(line)} times, and the template `{TEMPLATE.relative_to(ROOT)}` "
+                "names each kept file once, where it stands in the notices."
+            )
+        lines[lines.index(line)] = held.removesuffix(b"\n")
+    return b"\n".join(lines)
+
+
 def crates_file(target: str) -> str:
     """The name of the file that lists the crates of `target`'s program."""
     return f"crates-{target}.txt"
 
 
+def written_from() -> str:
+    """The sum of each file of this checkout that the notices are written
+    from: the lock, cargo-about's configuration, the template, and the kept
+    files with their records. One a line, as `sha256sum` writes them at the
+    repository's root."""
+    paths = [LOCK, ABOUT, TEMPLATE, LINKED, *(FOLDER / kept["file"] for kept in kept_records())]
+    return "".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(ROOT).as_posix()}\n"
+        for path in paths
+    )
+
+
 def read_notices(folder: Path, release: Release) -> Notices:
     """The notices and each platform's crates, from the folder that `notices`
-    wrote them to. Refused where a file is missing, or where a list is not one
-    of this checkout's program at its version."""
+    wrote them to. Refused where a file is missing, or where they were
+    written from another lock, template or kept file than this checkout's."""
     try:
         text = (folder / NOTICES).read_bytes()
         linked = {
@@ -106,27 +190,31 @@ def read_notices(folder: Path, release: Release) -> Notices:
             )
             for platform in release.platforms
         }
+        theirs = set((folder / WRITTEN_FROM).read_text(encoding="utf-8").splitlines())
     except OSError as missing:
         sys.exit(
-            f"package.py: `{folder}` does not hold the notices and each platform's crates "
-            f"(`{missing.filename}`). `package.py notices --out {folder}` writes them."
+            f"package.py: `{folder}` does not hold the notices, each platform's crates and "
+            f"what they were written from (`{missing.filename}`). "
+            f"`package.py notices --out {folder}` writes them."
         )
-    program = f"{PROGRAM} {release.version}"
-    stale = sorted(target for target, crates in linked.items() if program not in crates)
-    if stale:
+    moved = sorted({line.partition("  ")[2] for line in theirs ^ set(written_from().splitlines())})
+    if moved:
         sys.exit(
-            f"package.py: `{folder / crates_file(stale[0])}` does not list `{program}`, "
-            f"this checkout's program. `package.py notices --out {folder}` writes it again."
+            f"package.py: the notices of `{folder}` were written from another "
+            f"{' and '.join(f'`{name}`' for name in moved)} than this checkout's. "
+            f"`package.py notices --out {folder}` writes them again."
         )
     return Notices(text, linked)
 
 
 def keep(notices: Notices, out: Path) -> None:
-    """Writes `notices` into the folder `out`, as `read_notices` reads them."""
+    """Writes `notices` into the folder `out`, as `read_notices` reads them,
+    with the sums of what this checkout writes notices from."""
     write_bytes(out / NOTICES, notices.text)
     for target, crates in notices.linked.items():
         listing = "".join(f"{crate}\n" for crate in sorted(crates))
         write_bytes(out / crates_file(target), listing.encode())
+    write_bytes(out / WRITTEN_FROM, written_from().encode())
 
 
 def at_root(line: list[str]) -> subprocess.CompletedProcess[str]:
@@ -145,14 +233,16 @@ def printed(run: Run, line: list[str]) -> str:
     return done.stdout
 
 
-def made_notices(release: Release, about: Path, run: Run = at_root) -> Notices:
-    """The notices, written by the cargo-about at `about`, and for each
-    platform the crates that cargo lists for its program. cargo fetches the
-    lock's crates first, and no command after that may reach the network: a
-    licence's text is the one that the crate's own package holds. The notices
-    are refused unless they name exactly the crates that cargo lists
-    (`unfit`). `run` runs each command: `at_root`, but in the producer's own
-    cases, which hand it a stand-in."""
+def made_notices(
+    release: Release, about: Path, kept: dict[str, bytes], run: Run = at_root
+) -> Notices:
+    """The notices, written by the cargo-about at `about` with each file of
+    `kept` in its place (`placed`), and for each platform the crates that
+    cargo lists for its program. cargo fetches the lock's crates first, and no
+    command after that may reach the network: a licence's text is the one that
+    the crate's own package holds. The notices are refused unless they name
+    exactly the crates that cargo lists (`unfit`). `run` runs each command:
+    `at_root`, but in the producer's own cases, which hand it a stand-in."""
     manifest = str(PROGRAM_CRATE / "Cargo.toml")
     printed(run, ["cargo", "fetch", "--locked"])
     linked = {}
@@ -166,18 +256,21 @@ def made_notices(release: Release, about: Path, run: Run = at_root) -> Notices:
         line = [str(about), "generate", "--frozen", "--fail", "--config", str(ABOUT)]
         line += ["--manifest-path", manifest, "--output-file", str(written), str(TEMPLATE)]
         printed(run, line)
-        text = written.read_bytes()
+        text = placed(written.read_bytes(), kept)
     problems = unfit(text, linked)
     if problems:
         sys.exit("package.py: the notices are wrong: " + "; ".join(problems) + ".")
     return Notices(text, linked)
 
 
-def write_notices(release: Release, out: Path) -> None:
+def write_notices(release: Release, out: Path, tools: Path = INSTALLED, run: Run = at_root) -> None:
     """Writes into `out` the notices, and for each platform the crates that
     its program links (`made_notices`), with the cargo-about that the door
-    pins and installs, and no other."""
-    notices = made_notices(release, pinned_program(pinned_tools(), "cargo-about", INSTALLED))
+    pins and installs in `tools`, and no other, and with the kept files as
+    their records sum them. `tools` and `run` are the door's folder and
+    `at_root`, but in the producer's own cases."""
+    about = pinned_program(pinned_tools(), "cargo-about", tools)
+    notices = made_notices(release, about, kept_files(kept_records()), run)
     keep(notices, out)
     print(f"{out / NOTICES}: names the {len(named(notices.text))} crates that the programs link")
 

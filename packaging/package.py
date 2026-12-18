@@ -7,22 +7,27 @@
 Run with `uv run --no-project packaging/package.py <command>`:
 
 - `notices --out N` writes into the folder N the notices of every crate that
-  the program links, and for each platform the crates that cargo lists for its
-  program. cargo-about writes the notices: the one that
+  the program links, for each platform the crates that cargo lists for its
+  program, and the sums of the files that the notices were written from.
+  cargo-about writes the crates' notices: the one that
   `tools/xtask/tools.toml` pins, where `cargo xtask doctor --install` puts it.
-  The notices are refused unless they name exactly the crates that cargo lists.
+  The notices are refused unless they name exactly the crates that cargo
+  lists. The notices of musl and of libunwind, which a Linux program links
+  besides, are the files kept in `notices/`, each whole.
 - `platform --target T --binary B --notices N --out D` writes, from the binary
   B built for T and the notices of N, the platform's wheel into D. A binary
   whose own header does not say a program that T and the wheel's tags promise
   is refused before the build, and so are notices that do not name a crate
-  that the program of T links. hatchling writes the wheel, so this command
-  runs with the interpreter of an environment installed from `wheel/build.txt`.
+  that the program of T links, and notices that were written from another
+  lock, template or kept file than this checkout's. hatchling writes the
+  wheel, so this command runs with the interpreter of an environment
+  installed from `wheel/build.txt`.
 - `check-wheel --notices N FILE...` checks each wheel against the one list of
   what it may hold, by its name: its zip's layout, its tags against PyPI's own
   rule, its metadata against the project's, its licence files and the notices
-  of N byte for byte, and the program in it against its platform. A wheel is
-  checked so when it is written, and again where every platform's are brought
-  together.
+  of N byte for byte, and the program in it against its platform. N is held
+  to this checkout, as for `platform`. A wheel is checked so when it is
+  written, and again where every platform's are brought together.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix` prints, as JSON, the platforms as the matrix of a workflow's job:

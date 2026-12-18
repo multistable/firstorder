@@ -11,11 +11,12 @@ import warnings
 from pathlib import Path
 
 from producer.binaries import stand_in_binary
-from producer.cases_of_notices import folder_cases, making_cases, notice_cases, pin_cases
+from producer.cases_of_notices import folder_cases, kept_cases, making_cases, notice_cases
+from producer.cases_of_pins import pin_cases
 from producer.cases_of_programs import binary_cases, program_cases
 from producer.cases_of_zips import zip_cases
 from producer.files import write_zip
-from producer.notices import Notices, keep
+from producer.notices import WRITTEN_FROM, Notices, keep
 from producer.outcomes import Cases, command, only, refusal
 from producer.planted import (
     early_faults,
@@ -51,10 +52,10 @@ FIX = (
 def self_check(release: Release, *, findings: bool = False) -> None:
     """The producer's own cases: the list of what a wheel may hold refuses each
     fault planted in a good wheel, in its zip, in its program or in its
-    notices; PyPI's tag rule passes and refuses its cases; and a tool is taken
-    as it is pinned. Prints one line a case, or with `findings` one finding, as
-    JSON, for each case that fails and nothing for one that passes; exits
-    non-zero when one fails."""
+    notices; PyPI's tag rule passes and refuses its cases; and a tool, and a
+    file kept for the notices, is taken as it is pinned. Prints one line a
+    case, or with `findings` one finding, as JSON, for each case that fails
+    and nothing for one that passes; exits non-zero when one fails."""
     results = build_cases(release)
     results += fault_cases(release)
     results += zip_cases(release)
@@ -63,6 +64,7 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += tag_cases(release)
     results += binary_cases(release)
     results += notice_cases(release)
+    results += kept_cases()
     results += making_cases(release)
     results += folder_cases(release)
     results += pin_cases()
@@ -303,6 +305,17 @@ def command_cases(release: Release) -> Cases:
                 "`platform` refuses a binary of another system, and writes nothing",
                 ran.returncode == 1
                 and "is not a 64-bit little-endian ELF file, so no wheel is written" in ran.stderr
+                and not out.exists(),
+            )
+        )
+        (Path(held) / WRITTEN_FROM).write_text(f"{'0' * 64}  Cargo.lock\n", encoding="utf-8")
+        ran = command("platform", "--target", mac["target"], *given)
+        results.append(
+            (
+                "`platform` refuses a folder of notices written from another lock, and writes "
+                "nothing",
+                ran.returncode == 1
+                and "were written from another `Cargo.lock`" in ran.stderr
                 and not out.exists(),
             )
         )

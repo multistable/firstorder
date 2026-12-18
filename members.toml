@@ -27,7 +27,7 @@
 
 [member.crates]
 holds = "The Rust workspace: the program, its commands, the published language, and the tool that runs these checks."
-publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
+publishes = ["schemas", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"

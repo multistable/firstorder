@@ -179,6 +179,24 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "Apache-2.0"
 
+# What a Linux program links besides its crates: each file is its project's own notice,
+# unchanged, under that project's licence and not the repository's. A wheel's notices
+# carry each whole, and `packaging/notices/linked.toml` gives its source and its sum.
+# musl's `COPYRIGHT`, at musl 1.2.5.
+[[annotations]]
+path = "packaging/notices/musl-COPYRIGHT"
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2020 Rich Felker, et al."
+SPDX-License-Identifier = "MIT"
+
+# `libunwind/LICENSE.TXT` of https://github.com/rust-lang/llvm-project at
+# 0a5579eb649d3634a9c30ac873300cc2944fa070.
+[[annotations]]
+path = "packaging/notices/libunwind-LICENSE.TXT"
+precedence = "override"
+SPDX-FileCopyrightText = "The LLVM Project's contributors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
 # The code of conduct is the Contributor Covenant's text, with the way to report and
 # the moderators filled in, under its own licence and not the repository's.
 [[annotations]]
