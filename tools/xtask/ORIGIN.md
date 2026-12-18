@@ -14,4 +14,5 @@ What differs, and why:
 - Every lint that the root `Cargo.toml` switches on has a planted fault, which a test holds. The programs among the faults show one lint each, and the planted crate shows what only a library or a manifest can do wrong.
 - The map is read by the form of this repository's `crates/map.toml`, which says for each row, context and layer what it may import. An import for the tests alone is not read.
 - A weakened test is read from the text that rustfmt lays out, and not from the syntax, and a test that moves to another file is the same test.
+- The hooks of a session, and what their guard refuses, are ordy's, at `a4f19c041f1d625e6ce92c22afe5995732b6aee3`, written anew and smaller: the guard is a check against a slip, and no wall. The shell script that starts them holds no reading of a command.
 - The readers of Python's and TypeScript's tools are left out until the repository holds such code.

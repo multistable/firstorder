@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Every hook that `.claude/settings.json` names: `session start|shell|edit|stop`, with the
+# harness's input on standard input. `session build` builds their program by hand.
+#
+# These hooks bind a session that is started in this repository, and no other: a session
+# that is started elsewhere and works here has the hooks of where it started. What holds
+# for everyone is git's hook, `pre-push` beside this file, and the rules of `main`.
+#
+# `cargo xtask hook` decides. Cargo could wait on another build, so the program is built
+# ahead, behind the session's start, from the commit that is checked out, and is kept in
+# the user's cache by the hash of its sources: one build serves every checkout of them.
+# Until it is there, a shell line that may push, merge, approve or skip a hook is refused,
+# and so is an edit of a session that asks nobody for leave. Every other call goes ahead.
+set -u
+
+event=${1:-}
+root=$(cd "$(dirname "$0")/../.." && pwd) && cd "$root" || exit 2
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/firstorder/xtask
+key=$(git rev-parse HEAD:tools/xtask HEAD:Cargo.lock | git hash-object --stdin)
+program=$cache/$key/xtask
+
+build() {
+  mkdir -p "$cache" && from=$(mktemp -d "$cache/new.XXXXXX") || return 1
+  trap 'rm -rf "$from"' EXIT
+  git archive HEAD | tar -x -C "$from" &&
+    (cd "$from" && cargo build --quiet --locked --package xtask --target-dir "$from/target") &&
+    mkdir -p "$cache/$key" && mv -f "$from/target/debug/xtask" "$program" &&
+    # What no checkout has built for a month.
+    find "$cache" -mindepth 1 -maxdepth 1 -mtime +30 ! -name "$key" -exec rm -rf {} +
+}
+
+if [ "$event" = build ]; then
+  [ -x "$program" ] || build
+  exit
+fi
+if [ -x "$program" ]; then
+  exec "$program" hook "$event"
+fi
+
+by_hand='Run `tools/hooks/session build`, and wait for it to end.'
+case $event in
+start)
+  ( build ) < /dev/null > /dev/null 2>&1 &
+  echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Read `CONTRIBUTING.md` before you change a file. The program of this session'"'"'s hooks is being built: until it is there, a shell line that names a push, a merge, a review or a hook is refused."}}'
+  ;;
+stop)
+  echo '{"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":"No check ran at this stop, since the hooks'"'"' program is not built. '"$by_hand"' Then run `cargo xtask verify --fast`."}}'
+  ;;
+*)
+  given=$(tr '[:upper:]' '[:lower:]')
+  case $event:$given in
+  shell:*push* | shell:*merge* | shell:*review* | shell:*verify* | shell:*hook* | shell:*commit*-n* | \
+    edit:*'"dontask"'* | edit:*'"bypasspermissions"'*)
+    echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard that judges this is not built yet. '"$by_hand"' Then make the call again."}}'
+    ;;
+  esac
+  ;;
+esac

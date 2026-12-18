@@ -8,6 +8,7 @@ mod checks;
 mod doctor;
 mod explain;
 mod finding;
+mod hook;
 mod known;
 mod members;
 mod pins;
@@ -47,7 +48,7 @@ fn main() -> ExitCode {
 fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let asked = asked::read(words);
     let judges = match asked {
-        Ok(Asked::List) | Err(_) => false,
+        Ok(Asked::List | Asked::Hook(_)) | Err(_) => false,
         Ok(_) => true,
     };
     let stray = || members::stray().filter(|_| judges);
@@ -65,6 +66,11 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
         Ok(Asked::Gen(Gen::Write)) => generated(out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
+        Ok(Asked::Pushed(remote, commits)) => {
+            let check = |root: &Path| secrets::pushed(root, &remote, &commits);
+            judged(check, Form::Text, out, err)
+        }
+        Ok(Asked::Hook(hook)) => hook::run(hook, out),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {
             writeln!(err, "xtask: {refused}. The commands:\n{COMMANDS}").map(|()| UNJUDGED)

@@ -13,6 +13,13 @@
 #   A tool's own settings must repeat it, and a test holds them to it.
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
 
+[HOOK-001]
+rule = "Git runs `tools/hooks/pre-push` before each push of a clone."
+because = "so that a fault is found before it is pushed"
+fix = "Run `cargo xtask doctor --install`."
+held = ["tools/xtask/src/doctor.rs", "tools/hooks/pre-push"]
+case = "tools/xtask/tests/xtask/hooks.rs::doctor_takes_no_hook_away"
+
 [KNOWN-001]
 rule = "The list of known findings only shrinks: an entry is added only with a reason, and one that finds less than it says goes."
 because = "so that what is let stand is chosen, and is not forgotten"

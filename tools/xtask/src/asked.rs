@@ -2,6 +2,7 @@
 //! What the words after `cargo xtask` ask for.
 
 use crate::finding::Form;
+use crate::hook::Hook;
 
 /// Every command, with what it does.
 pub(crate) const COMMANDS: &str = "\
@@ -14,8 +15,8 @@ cargo xtask verify [--fast] [--member <name>] [--format text|json|github]
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
     exit 0: no fault; 1: at least one; 2: none, and a tool failed or the words ask for nothing
 cargo xtask doctor [--install]
-    says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins
-    --install  puts them there first, and changes nothing outside this checkout
+    says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins, and whether git runs `tools/hooks/pre-push`
+    --install  puts them there first, and sets git's `core.hooksPath` for this clone and its worktrees
     exit 0: each is in place; 1: one is not; 2: an install failed
 cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
@@ -34,8 +35,13 @@ cargo xtask gen [--check [--format text|json|github]]
     --check    writes nothing, and prints each file that its source would write otherwise
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask secrets [--format text|json|github]
+cargo xtask secrets --pushed <remote> <commit>...
     prints each secret in the files that git lists, as they stand, without its text
+    --pushed   reads instead each file of the commits that no branch of the remote has
     exit 0: none; 1: at least one; 2: the scan could not be trusted
+cargo xtask hook start|shell|edit|stop
+    answers a coding session's hook, whose input is on standard input
+    exit 0: what is printed carries the answer
 cargo xtask explain [<rule>]
     prints what a rule holds, why, and what to do, for a rule as a finding names it; with no rule, lists those of `tools/xtask/rules.toml`
     exit 0: it is printed; 2: nothing names the rule";
@@ -60,6 +66,10 @@ pub(crate) enum Asked {
     Gen(Gen),
     /// The files, scanned for secrets.
     Secrets(Form),
+    /// The files of commits that a remote lacks, by its name, scanned for secrets.
+    Pushed(String, Vec<String>),
+    /// The answer to a session's hook.
+    Hook(Hook),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -90,6 +100,8 @@ pub(crate) struct Verify {
     pub(crate) member: Option<String>,
     /// The form of the findings.
     pub(crate) form: Form,
+    /// How many seconds the checks of a member may take together, or as many as each takes.
+    pub(crate) within: Option<u64>,
 }
 
 /// Returns what `words` ask for, or the word that is not understood.
@@ -110,7 +122,26 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
                 Some(other) => Err(format!("`gen` takes no `{other}`")),
             };
         }
-        Some("secrets") => return form("secrets", words).map(Asked::Secrets),
+        Some("secrets") => {
+            let mut words = words.peekable();
+            if words.next_if_eq(&"--pushed").is_none() {
+                return form("secrets", words).map(Asked::Secrets);
+            }
+            let remote = words.next().ok_or("`--pushed` takes a remote")?.to_owned();
+            return Ok(Asked::Pushed(remote, words.map(str::to_owned).collect()));
+        }
+        Some("hook") => {
+            let hook = match words.next() {
+                Some("start") => Hook::Start,
+                Some("shell") => Hook::Shell,
+                Some("edit") => Hook::Edit,
+                Some("stop") => Hook::Stop,
+                _ => return Err("`hook` takes `start`, `shell`, `edit` or `stop`".to_owned()),
+            };
+            return words.next().map_or(Ok(Asked::Hook(hook)), |word| {
+                Err(format!("`hook` takes one event, and no `{word}`"))
+            });
+        }
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -123,6 +154,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         fast: false,
         member: None,
         form: Form::Text,
+        within: None,
     };
     while let Some(word) = words.next() {
         let mut value = || {

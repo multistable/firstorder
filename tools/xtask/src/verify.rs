@@ -144,16 +144,18 @@ fn commands(
     asked: &Verify,
 ) -> Vec<Ended> {
     let mut all = Vec::new();
+    let (start, mut spent) = (asked.within, 0.0);
     for (own, check) in owed(of, asked) {
         let name = format!("{member}/{own}");
         let (judged, took) = timed(|| {
-            let printed = match tool::run(place, &name, &check.run, check.limit)? {
-                Ran::Content => return Ok(Vec::new()),
-                Ran::Printed(printed) => printed,
-                Ran::Stopped(limit, last) => {
-                    return Ok(vec![stopped((member, own), &check.run, (limit, &last))]);
-                }
-            };
+            let printed =
+                match tool::run(place, &name, &check.run, left(start, spent).or(check.limit))? {
+                    Ran::Content => return Ok(Vec::new()),
+                    Ran::Printed(printed) => printed,
+                    Ran::Stopped(limit, last) => {
+                        return Ok(vec![stopped((member, own), &check.run, (limit, &last))]);
+                    }
+                };
             let told = check.report.read(place.0, &printed).into_iter();
             let found: Vec<Finding> = told
                 .map(|told| finding(place.0, (member, own), check, told))
@@ -164,9 +166,20 @@ fn commands(
                 Ok(found)
             }
         });
+        spent += took;
         all.push(Ended { name, took, judged });
     }
     all
+}
+
+/// Returns the seconds that are left of those that all the checks have, at least one.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a run takes a small number of seconds, and never less than none"
+)]
+fn left(within: Option<u64>, spent: f64) -> Option<u64> {
+    within.map(|within| within.saturating_sub(spent as u64).max(1))
 }
 
 /// Returns the finding of a check that ran for its `limit` and was stopped, with the `last` lines that it printed.

@@ -13,6 +13,8 @@ const MEMBERS: &str = "[member.one]\nholds = \"\"\n[member.one.check.its]\nrun =
 fn pinned(name: &str) -> Tree {
     let tree = Tree::new(name, MEMBERS);
     tree.run("git init --quiet");
+    tree.write("tools/hooks/pre-push", "");
+    tree.run("git config core.hooksPath tools/hooks");
     let says = |version: &str| format!("#!/bin/sh\necho {{root}}/{version}\nexit 1\n");
     tree.write("pinned", &says("1.2.3"));
     tree.run("chmod +x pinned");

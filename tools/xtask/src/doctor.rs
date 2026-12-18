@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools.
+//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, and git's hook.
 
 use std::fs;
 use std::io::{self, Write};
@@ -23,23 +23,15 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
     let tools = pins::tools(&root);
     let installed = tools.and_then(|tools| match asked {
         Doctor::Judge => Ok(tools),
-        Doctor::Install => install(&root, &tools).map(|()| tools),
+        Doctor::Install => install(&root, &tools)
+            .and_then(|()| hooked(&root))
+            .map(|()| tools),
     });
     let tools = match installed {
         Ok(tools) => tools,
         Err(failure) => return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED),
     };
-    let finding = |path: &str, rule: &str, message: &str, fix: &str| Finding {
-        path: path.to_owned(),
-        line: 1,
-        rule: rule.to_owned(),
-        message: sentence(message),
-        fix: sentence(fix),
-    };
-    let absent = tools.iter().filter_map(|tool| tool.absence(&root));
-    let found: Vec<Finding> = absent
-        .map(|absence| finding(FILE, "PIN-001", &absence, INSTALL))
-        .collect();
+    let found = lacking(&root);
     for finding in &found {
         writeln!(out, "{}", finding.print(Form::Text)?)?;
     }
@@ -54,6 +46,107 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
     )?;
     Ok(u8::from(!found.is_empty()))
 }
+
+/// Returns a finding for each pinned tool that is not in place, and one where git does not run our hook.
+pub(crate) fn lacking(root: &Path) -> Vec<Finding> {
+    let finding = |path: &str, rule: &str, message: &str, fix: &str| Finding {
+        path: path.to_owned(),
+        line: 1,
+        rule: rule.to_owned(),
+        message: sentence(message),
+        fix: sentence(fix),
+    };
+    // A file that cannot be read is said by `doctor` itself.
+    let tools = pins::tools(root).unwrap_or_default();
+    let absent = tools.iter().filter_map(|tool| tool.absence(root));
+    let mut found: Vec<Finding> = absent
+        .map(|absence| finding(FILE, "PIN-001", &absence, INSTALL))
+        .collect();
+    if git(root, &["config", "--get", "core.hooksPath"]).as_deref() != Some(HOOKS) {
+        let what = format!("git does not run `{HOOK}` before a push");
+        found.push(finding(HOOK, "HOOK-001", &what, INSTALL));
+    }
+    found
+}
+
+/// Points git at our hooks, for every worktree of the clone.
+///
+/// Git finds the folder from the worktree that pushes, and runs no hook at all in one that has none. So this refuses while a worktree lacks the hook, and while setting it would switch off another that our own does not run.
+fn hooked(root: &Path) -> Result<(), Failure> {
+    let refused = |what: &str, fix: &str| Err(Failure::new("git", what, fix));
+    let set = git(root, &["config", "--get", "core.hooksPath"]);
+    match set.as_deref() {
+        Some(HOOKS) => return Ok(()),
+        Some(other) => {
+            let what = format!("`core.hooksPath` names `{other}`, whose hooks would no longer run");
+            return refused(
+                &what,
+                "unset it, where nothing needs them, and install again",
+            );
+        }
+        None => {}
+    }
+    let folder = git(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    );
+    let Some(folder) = folder else {
+        return refused(
+            "the checkout is no repository of git's",
+            "run it in a clone",
+        );
+    };
+    let hooks = Path::new(&folder).join("hooks");
+    if hooks.join("pre-push").exists() && !hooks.join("pre-push.local").exists() {
+        let what = format!("`{}/pre-push` would no longer run", hooks.display());
+        return refused(
+            &what,
+            "rename it to `pre-push.local`, which ours runs first, and install again",
+        );
+    }
+    let listed = git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    for tree in listed.split("\n\n") {
+        let gone = tree
+            .lines()
+            .any(|line| line == "bare" || line.starts_with("prunable"));
+        let Some(path) = tree.lines().find_map(|line| line.strip_prefix("worktree ")) else {
+            continue;
+        };
+        if !gone && !Path::new(path).join(HOOK).is_file() {
+            let what = format!(
+                "the worktree `{path}` has no `{HOOK}`, so a push from it would run no hook"
+            );
+            return refused(
+                &what,
+                "merge `main` there, or remove the worktree, and install again",
+            );
+        }
+    }
+    match git(root, &["config", "core.hooksPath", HOOKS]) {
+        Some(_) => Ok(()),
+        None => refused(
+            "`core.hooksPath` cannot be set",
+            "see that the clone's `config` can be written to",
+        ),
+    }
+}
+
+/// Returns what git says at `root`, or nothing where it fails.
+fn git(root: &Path, words: &[&str]) -> Option<String> {
+    let said = Command::new("git")
+        .args(words)
+        .current_dir(root)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&said.stdout).trim().to_owned();
+    said.status.success().then_some(text)
+}
+
+/// The folder of git's hooks, from the root of each worktree.
+const HOOKS: &str = "tools/hooks";
+
+/// The one hook of git's that it holds.
+const HOOK: &str = "tools/hooks/pre-push";
 
 /// Installs each tool that is not held, all at once. Returns the first failure.
 fn install(root: &Path, tools: &[Tool]) -> Result<(), Failure> {
