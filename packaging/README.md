@@ -7,6 +7,7 @@ What packs the built program for each place that it is installed from. Nothing i
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. [`release.yml`](../.github/workflows/release.yml) builds and publishes them. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, and of each one's wheel tags. |
 | [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. |
+| [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 
 ## The wheel
@@ -15,7 +16,20 @@ The wheel `firstorder-cli` carries the program `firstorder` for one platform, an
 
 A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
-A wheel holds the program, byte for byte, the metadata that hatchling writes, and the project's `LICENSE` and `NOTICE`. `package.py` refuses a wheel that holds anything else, one whose two builds differ by a byte, and a program that its tags would promise to a machine it does not run on: when it packs the wheel, and again when it checks one. A wheel does not yet carry the notices of the crates that the program links, and until it does no wheel is published.
+A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, and `THIRD-PARTY-NOTICES`: the notices of every crate that the program links, of Rust's standard library and, on Linux, of musl. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
+
+`package.py` holds a wheel to four more things, when it packs one and again when it checks one:
+
+- **Its zip says one thing to every reader.** The entries stand one after another from the file's first byte, each stored or deflated and said alike by its own header and by the directory, with no comment and no byte that neither names.
+- **Its metadata is the project's fields, and no other.** So it names no dependency, and asks for no Python that the project does not.
+- **Its licence files are the repository's, byte for byte,** and its notices are those that it is checked against, which name every crate that the platform's program links.
+- **Its program is read, never run.** Its header and what the header points at say a program for the platform's system and processor, with a place to start at in a part that is run, and every part that is loaded inside the file. On Linux it asks for no program interpreter, and so loads no C library of the machine; on macOS it needs no newer macOS than the wheel's tag promises. Nothing read there says that the program runs: the workflow installs each wheel on a runner of its platform, and runs it.
+
+### The notices
+
+`package.py notices` writes the notices once, for the three platforms. cargo-about writes them: the one that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins by version and by hash, which `cargo xtask doctor --install` puts in `target/tools`. It reads each crate's licence from the crate's own package, and nothing is fetched but the crates of `Cargo.lock`.
+
+A second reader of the same lock holds them: `cargo tree` lists the crates that each platform's program is built from, with the features that its build resolves, and the notices are refused unless they name exactly those. The command writes that list beside the notices, one file for each platform, and a wheel is packed with the folder and checked against it.
 
 ## A development build
 
@@ -27,9 +41,8 @@ gh workflow run dev-build.yml --ref main -f publish=pre-release   # the pre-rele
 ```
 
 - **A development build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at, and `pre-release` is refused on any other ref.
-- **A dry run** runs the producer's cases, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
-- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything.
-- **Today `pre-release` is refused,** until a wheel carries the notices of what the program links.
+- **A dry run** runs the producer's cases, writes the notices, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
+- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made, and once it is published the run reads back that the tag stands at the commit and that the release is immutable.
 
 The pre-release `dev-<commit>` holds five files:
 
@@ -71,16 +84,18 @@ dev = [
 uv run --no-project packaging/package.py check   # the producer's own cases; a line for each
 ```
 
-`cargo xtask verify` runs the same cases, with the `uv` that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins and on the Python that [`release.toml`](release.toml) names. The first run on a machine fetches that Python through `uv`, once.
+`cargo xtask verify` runs the same cases, with the `uv` that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins and on the Python that [`release.toml`](release.toml) names. That Python is fetched inside `verify`, through `uv`, on a machine's first run, and `uv` holds the download to its sum. `cargo xtask doctor` reads the tools and not the Python: it says `0 out of place` on a machine that has not fetched it yet, and a first run with no network ends with `uv`'s own message.
 
 To pack the wheel of a Mac on Apple silicon, as the workflow does:
 
 ```sh
+cargo xtask doctor --install   # the pinned tools, cargo-about among them
 cargo build --locked --release --package firstorder --target aarch64-apple-darwin
+uv run --no-project packaging/package.py notices --out target/notices
 uv venv --python "$(uv run --no-project packaging/package.py runtime python)" target/wheel-env
 uv pip install --python target/wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
 target/wheel-env/bin/python -I packaging/package.py platform --target aarch64-apple-darwin \
-  --binary target/aarch64-apple-darwin/release/firstorder --out target/wheels
+  --binary target/aarch64-apple-darwin/release/firstorder --notices target/notices --out target/wheels
 ```
 
-The last command prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel <wheel>` checks one again.
+The third command writes the notices, and each platform's crates, into `target/notices`: it is how the notices reach a wheel that is packed here. The last command prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of this checkout.
