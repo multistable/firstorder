@@ -20,8 +20,8 @@ SPDX-License-Identifier = "Apache-2.0"
 #
 # https://github.com/multistable/kinegraph at
 # 5b5990a0c464785b435cd2f6f0dbe5c1eb015454. The heads of
-# `packaging/names/build.sh` and `.github/workflows/release.yml` name an older commit
-# of it, which is the one that those two were taken from.
+# `packaging/names/build.sh` and `.github/workflows/release.yml` each name the older
+# commit of it that the file was taken from.
 [[annotations]]
 path = [
     ".gitattributes",
