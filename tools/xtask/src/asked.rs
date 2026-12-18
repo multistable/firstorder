@@ -210,12 +210,7 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
     match asked {
         Some("plan") => Ok(Ci::Plan {
             event: needs("--event")?,
-            between: given
-                .iter()
-                .find(|(word, _)| *word == "--between")
-                .and_then(|(_, values)| {
-                    Some(((*values.first()?).to_owned(), (*values.get(1)?).to_owned()))
-                }),
+            between: between(&given)?,
             base: one("--base"),
         }),
         Some("verdict") => Ok(Ci::Verdict {
@@ -223,6 +218,19 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
             jobs: needs("--jobs")?,
         }),
         _ => Err("`ci` takes `plan` or `verdict`".to_owned()),
+    }
+}
+
+/// Returns the two commits after `--between`, each an id of hexadecimal digits alone, so that git never reads one as an option.
+fn between(given: &[(&str, Vec<&str>)]) -> Result<Option<(String, String)>, String> {
+    let Some((_, values)) = given.iter().find(|(word, _)| *word == "--between") else {
+        return Ok(None);
+    };
+    let id =
+        |value: &str| !value.is_empty() && value.chars().all(|letter| letter.is_ascii_hexdigit());
+    match values[..] {
+        [base, head] if id(base) && id(head) => Ok(Some((base.to_owned(), head.to_owned()))),
+        _ => Err("`--between` takes two commits by their ids".to_owned()),
     }
 }
 

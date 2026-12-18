@@ -6,8 +6,12 @@
 #
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
 # request the planner of the base is asked about the same change, from the
-# base's own tree, and the run owes what either names: a change can widen its
-# plan and never narrow it, and a base that gives no plan owes everything.
+# base's own tree, before the change's code is built, and the run owes what
+# either names, and everything where the base gives no plan. That holds for a
+# change that touches neither the tool nor this workflow: a change to either
+# plans, runs and judges itself, and nothing in its own run can stop it, so it
+# is held by review alone (two whole reads, and a code owner's approval for
+# anyone but the maintainer).
 # `ci-ok` reads the run's own list of jobs from GitHub's API and is green only
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
@@ -54,6 +58,7 @@ jobs:
       contents: read
     outputs:
       due: ${{ steps.plan.outputs.due }}
+      whole: ${{ steps.plan.outputs.whole }}
       members: ${{ steps.plan.outputs.members }}
       artifact: ${{ steps.keep.outputs.artifact-id }}
       sha256: ${{ steps.hash.outputs.sha256 }}
@@ -65,12 +70,10 @@ jobs:
           fetch-depth: 0
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
-      - name: Build the tool
-        run: cargo build --locked --quiet --package xtask
 
       # The base is checked out beside the change, its planner is built there
-      # with the base's own toolchain, and it is asked from its own tree about
-      # the change. What is kept is its plan, or what it said in place of one,
+      # with the base's own toolchain before any code of the change is built,
+      # and it is asked from its own tree about the change. What is kept is its plan, or what it said in place of one,
       # which owes everything.
       - name: Ask the planner of the base
         if: ${{ github.event_name == 'pull_request' }}
@@ -94,6 +97,8 @@ jobs:
           echo "The planner of the base answered:"
           cat "$answer"
 
+      - name: Build the tool
+        run: cargo build --locked --quiet --package xtask
       - name: Plan what the run owes
         id: plan
         env:
@@ -121,25 +126,14 @@ jobs:
           retention-days: 7
 
   # The program built and run, the pinned tools, the scan of every file for
-  # secrets, then the checks of each member that the run owes.
+  # secrets, then `verify`: whole, or the checks of each member that the run owes.
   verify:
     needs: plan
-    if: ${{ contains(needs.plan.outputs.due, 'verify') }}
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
-        # A database of the runner alone, which nothing outside it reaches: no password.
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: postgres://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,10 +150,18 @@ jobs:
         run: cargo xtask doctor --install
       - name: Every file, scanned for secrets
         run: cargo xtask secrets --format github
-      - name: The checks of each member that the run owes
+      # A run that owes everything runs `verify` whole, once, as a person does, so
+      # that the list of known findings is judged whole; another runs the checks of
+      # each member that it owes, which judge the entries in that member's folder.
+      - name: Every check, or those of each member that the run owes
         env:
+          WHOLE: ${{ needs.plan.outputs.whole }}
           MEMBERS: ${{ needs.plan.outputs.members }}
         run: |
+          if [ "$WHOLE" = yes ]; then
+            cargo xtask verify --format github
+            exit
+          fi
           status=0
           for member in $MEMBERS; do
             cargo xtask verify --member "$member" --format github || status=1
@@ -170,7 +172,7 @@ jobs:
   # each night, and when a change touches a manifest or the policy.
   advisories:
     needs: plan
-    if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' advisories ') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
