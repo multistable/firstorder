@@ -9,8 +9,8 @@ use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::registry::{self, Entry};
 
-/// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`.
-const TOOLS: [(&str, &str); 4] = [
+/// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
+const TOOLS: [(&str, &str); 7] = [
     (
         "cargo/",
         "https://doc.rust-lang.org/cargo/reference/lints.html#{rule}",
@@ -20,12 +20,24 @@ const TOOLS: [(&str, &str); 4] = [
         "https://rust-lang.github.io/rust-clippy/stable/index.html#{rule}",
     ),
     (
+        "rustc/E",
+        "https://doc.rust-lang.org/error_codes/E{rule}.html",
+    ),
+    (
         "rustc/",
         "https://doc.rust-lang.org/rustc/lints/listing/index.html, under `{rule}`",
     ),
     (
         "rustdoc/",
         "https://doc.rust-lang.org/rustdoc/lints.html#{rule}",
+    ),
+    (
+        "rustc",
+        "https://doc.rust-lang.org/reference/, which says what the compiler reads: its message names what it could not",
+    ),
+    (
+        "cargo",
+        "https://doc.rust-lang.org/cargo/reference/manifest.html, which says what a manifest holds: the message names what it could not read",
     ),
 ];
 

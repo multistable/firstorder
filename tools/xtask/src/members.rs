@@ -37,8 +37,6 @@ pub(crate) struct Member {
     /// The members that it reads.
     #[serde(default)]
     reads: Vec<String>,
-    /// The command that its checks need to have run, such as the one that installs its packages. It judges nothing.
-    pub(crate) prepare: Option<String>,
     /// Each check by its name, in the order in which they run. A member may owe none yet.
     #[serde(default, deserialize_with = "ordered")]
     pub(crate) check: Vec<(String, Check)>,
@@ -53,8 +51,6 @@ pub(crate) struct Check {
     /// What it does.
     #[serde(default)]
     pub(crate) kind: Kind,
-    /// The folder that its tool names files from, where that is not the repository's root.
-    pub(crate) at: Option<String>,
     /// The form of what it prints.
     pub(crate) report: Report,
     /// The seconds that it may run for, after which it is stopped, and is a finding. A check that names none runs for as long as it takes.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A small repository of a test's own, in which the built tool runs. Its checks run `says.sh`, which prints a file and ends as it is told, so that no test needs the tools themselves.
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -82,11 +83,24 @@ impl Tree {
 
     /// Runs the words of `line` here. Programs that stand in the repository's root are found before any other, and git reads no settings but the repository's and those of the file `global`.
     pub(crate) fn run(&self, line: &str) -> Said {
+        self.run_with(line, &[])
+    }
+
+    /// Runs the words of `line` here, with these variables too. Of those that this test was started with, none that tells cargo, Rust or git what to do is there.
+    pub(crate) fn run_with(&self, line: &str, with: &[(&str, &str)]) -> Said {
+        let told = |(name, _): &(OsString, OsString)| {
+            let name = name.to_string_lossy();
+            let is_place = ["CARGO_HOME", "RUSTUP_HOME"].contains(&&*name);
+            let opens = |opening: &&str| name.starts_with(opening);
+            !is_place && ["CARGO", "RUST", "GIT_"].iter().any(opens)
+        };
         let mut words = line.split_whitespace();
         let path = format!("{}:{}", self.0.display(), std::env::var("PATH").unwrap());
         let ended = Command::new(words.next().unwrap())
             .args(words)
             .current_dir(&self.0)
+            .env_clear()
+            .envs(std::env::vars_os().filter(|of| !told(of)))
             .env("PATH", path)
             .env("GIT_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
             .env("GIT_CONFIG_GLOBAL", self.0.join("global"))
@@ -99,6 +113,7 @@ impl Tree {
                 ("GIT_COMMITTER_NAME", "a"),
                 ("GIT_COMMITTER_EMAIL", "a@example.com"),
             ])
+            .envs(with.iter().copied())
             .output()
             .unwrap();
         let [out, err] = [ended.stdout, ended.stderr].map(|text| String::from_utf8(text).unwrap());

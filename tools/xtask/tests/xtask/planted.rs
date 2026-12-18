@@ -19,6 +19,22 @@ const PROGRAMS: &str = "crates/wire/src/bin";
 /// The folder of the planted faults.
 const PLANTED: &str = "tools/xtask/planted";
 
+/// What a person may have told cargo, Rust or git for other work, each of which would change a verdict: a folder that checkouts share, flags that silence a lint, a compiler that is not there, another toolchain, other settings, another repository.
+const OUTSIDE: [(&str, &str); 9] = [
+    (
+        "CARGO_TARGET_DIR",
+        concat!(env!("CARGO_TARGET_TMPDIR"), "/.."),
+    ),
+    ("CARGO_BUILD_RUSTFLAGS", "--cap-lints=allow"),
+    ("CARGO_BUILD_TARGET", "no-such-target"),
+    ("CLIPPY_CONF_DIR", "/"),
+    ("GIT_DIR", "/no-such-repository"),
+    ("RUSTC_WRAPPER", "no-such-wrapper"),
+    ("RUSTDOCFLAGS", "--cap-lints=allow"),
+    ("RUSTFLAGS", "--cap-lints=allow"),
+    ("RUSTUP_TOOLCHAIN", "no-such-toolchain"),
+];
+
 /// The settings of the root manifest that no fault is planted for, and why.
 const UNPLANTED: [(&str, &str); 4] = [
     ("all", "it is a group of lints: `needless_return` is of it"),
@@ -38,7 +54,7 @@ const UNPLANTED: [(&str, &str); 4] = [
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crate beside the others, and every check that is no test runs.
+/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crate beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it.
 ///
 /// Expected behavior:
 /// - the run exits 1, and no tool fails;
@@ -78,7 +94,11 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let locked = tree.run("cargo update --quiet --workspace --offline");
     assert_eq!(locked.exit, Some(0), "{}", locked.err);
 
-    let said = tree.xtask("verify --fast --format json");
+    let verify = format!(
+        "{} verify --fast --format json",
+        env!("CARGO_BIN_EXE_xtask")
+    );
+    let said = tree.run_with(&verify, &OUTSIDE);
 
     assert!(said.err.contains(" and no failed tool in "), "{}", said.err);
     let found = said.out.lines().map(|line| {
@@ -88,6 +108,14 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         format!("{path}:{}: {rule}", one["line"])
     });
     let found: BTreeSet<String> = found.collect();
+    let rules = said.out.lines().map(|line| {
+        let one: Value = serde_json::from_str(line).unwrap();
+        one["rule"].as_str().unwrap().to_owned()
+    });
+    for rule in rules.collect::<BTreeSet<String>>() {
+        let explained = tree.xtask(&format!("explain {rule}"));
+        assert_eq!(explained.exit, Some(0), "{}", explained.err);
+    }
     let passed: Vec<&String> = planted.difference(&found).collect();
     let other: Vec<&String> = found.difference(&planted).collect();
     assert_eq!(

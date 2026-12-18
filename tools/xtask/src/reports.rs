@@ -3,13 +3,12 @@
 
 mod cargo;
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::tool::Printed;
-
-/// What is wrong with a generated file that its generator would write otherwise.
-const STALE: &str = "the file is not what its generator writes now";
 
 /// The form of what a check prints.
 #[derive(Clone, Copy, Deserialize)]
@@ -17,7 +16,7 @@ const STALE: &str = "the file is not what its generator writes now";
 pub(crate) enum Report {
     /// Cargo's: the compilers' messages as JSON, cargo's own lints, and the tests that fail.
     Cargo,
-    /// A line for each file that its tool would write otherwise: its path, whole or from `at`, or the repository's own `stale <path>: <what to do>`.
+    /// A line for each file that its tool would write otherwise: its path, whole or from the root. The file is there, or the line is none.
     Files,
 }
 
@@ -34,12 +33,12 @@ pub(crate) struct Told {
 }
 
 impl Report {
-    /// Returns each fault that the tool named, in its order.
-    pub(crate) fn read(self, printed: &Printed) -> Vec<Told> {
+    /// Returns each fault that the tool, run from `root`, named, in its order.
+    pub(crate) fn read(self, root: &Path, printed: &Printed) -> Vec<Told> {
         let stdout = printed.stdout.as_str();
         match self {
             Self::Cargo => cargo::read(stdout, &printed.stderr),
-            Self::Files => stdout.lines().filter_map(file).collect(),
+            Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
         }
     }
 }
@@ -80,14 +79,9 @@ fn number(value: &Value) -> Option<u32> {
     value.as_u64()?.try_into().ok()
 }
 
-/// Reads a file that its tool would write otherwise. A path that is not whole is told from a tool's other words by its having no space.
-fn file(line: &str) -> Option<Told> {
-    let Some(stale) = line.strip_prefix("stale ") else {
-        let path = |line: &&str| line.starts_with('/') || !line.is_empty() && !line.contains(' ');
-        let path = Some(line).filter(path)?;
-        let message = "the file is not laid out as its tool lays it out";
-        return Some(Told::new(None, Some((path, 1)), message, None));
-    };
-    let (path, fix) = stale.split_once(": ")?;
-    Some(Told::new(None, Some((path, 1)), STALE, Some(fix)))
+/// Reads a file that its tool would write otherwise: a line that is the path of one, whole or from `root`. A tool's other words are none.
+fn file(root: &Path, line: &str) -> Option<Told> {
+    let message = "the file is not laid out as its tool lays it out";
+    let is_file = !line.is_empty() && root.join(line).is_file();
+    is_file.then(|| Told::new(None, Some((line, 1)), message, None))
 }

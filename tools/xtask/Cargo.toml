@@ -20,4 +20,6 @@ workspace = true
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
+# To end the checks when this program is told to end, with no `unsafe`.
+signal-hook = "0.4.6"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "preserve_order", "serde", "std"] }

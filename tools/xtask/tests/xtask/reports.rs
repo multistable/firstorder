@@ -21,7 +21,7 @@ const REPORTS: [(&str, &str, u8); 5] = [
 /// Scenario: each report is printed by a check that ends badly. Among the faults are a test that fails by an error that it returns, and for want of a panic; an example in the documentation; and a file that does not parse. Beside them stand warnings, sums, and lines that look like a fault's.
 ///
 /// Expected behavior:
-/// - the run exits 1, with the findings that are written beside the report: each at the file and the line that the tool names, or at the member where it names none, and with the tool's own help as its fix where it gives any.
+/// - the run exits 1, with the findings that are written beside the report: each at the file and the line that the tool names, or at the member where it names none, and with the tool's own help as its fix where it gives any, and first the help that gives the code to write.
 #[test]
 fn what_a_tool_prints_of_a_fault_becomes_a_finding() {
     for (name, form, stream) in REPORTS {
@@ -37,6 +37,12 @@ fn what_a_tool_prints_of_a_fault_becomes_a_finding() {
             fs::read_to_string(format!("{reports}/{name}.{kind}")).unwrap()
         });
         tree.write("said.txt", &report);
+        for file in [
+            "crates/wire/src/lib.rs",
+            "typescript/firstorder/generate.ts",
+        ] {
+            tree.write(file, "");
+        }
 
         let said = tree.xtask("verify");
 

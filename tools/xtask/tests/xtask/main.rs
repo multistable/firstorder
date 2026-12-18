@@ -51,6 +51,7 @@ fix = "mend it"
 #[test]
 fn a_fault_is_one_line_in_each_form() {
     let tree = Tree::new("forms", MEMBERS);
+    tree.write("b, c%.txt", "");
     tree.write("found.txt", "{root}/b, c%.txt\n");
     let says = "The file is not laid out as its tool lays it out.";
     let text = format!("[layout] b, c%.txt:1: {says} — fix: Run `layout`.\n");
@@ -209,9 +210,18 @@ fn a_check_past_its_limit_is_stopped_with_all_that_it_started() {
         )
     );
     let pid = |file: &str| Pid::from_raw(tree.read(file).trim().parse().unwrap());
-    // A signal ends a program a moment after it is sent, so its end is waited for, 5 s at most.
-    let ended = (0..250).any(|_| {
-        if kill(pid("waits.pid"), None) == Err(Errno::ESRCH) {
+    assert!(
+        is_gone(pid("waits.pid")),
+        "the program that the stopped check started still runs"
+    );
+    kill(pid("leaves.pid"), Signal::SIGKILL).unwrap();
+}
+
+/// Whether the program `pid` ends. A signal ends a program a moment after it is sent, so its end is waited for, 5 s at most.
+#[cfg(test)]
+fn is_gone(pid: Pid) -> bool {
+    (0..250).any(|_| {
+        if kill(pid, None) == Err(Errno::ESRCH) {
             return true;
         }
         #[expect(
@@ -220,21 +230,55 @@ fn a_check_past_its_limit_is_stopped_with_all_that_it_started() {
         )]
         std::thread::sleep(std::time::Duration::from_millis(20));
         false
-    });
-    assert!(
-        ended,
-        "the program that the stopped check started still runs"
-    );
-    kill(pid("leaves.pid"), Signal::SIGKILL).unwrap();
+    })
+}
+
+/// A tool that is told to end ends what it started, and then as it was told to.
+///
+/// Scenario: a check starts a program that sleeps, and sleeps itself; the run is interrupted, as by a person's Ctrl-C, and another is terminated.
+///
+/// Expected behavior:
+/// - each run ends by its signal, and names no finding;
+/// - the check and the program that it started are ended.
+#[test]
+fn a_tool_that_is_told_to_end_ends_its_checks() {
+    let check = "run = \"sh waits.sh\"\nreport = \"files\"\nfix = \"x\"\n";
+    let members = format!("[member.one]\nholds = \"\"\n[member.one.check.its]\n{check}");
+    for (signal, exit) in [("INT", 130), ("TERM", 143)] {
+        let tree = Tree::new(&format!("told-{signal}"), &members);
+        tree.write(
+            "waits.sh",
+            "sleep 60 &\necho $! $$ > now && mv now waits.pid\nwait\n",
+        );
+        tree.write(
+            "tells.sh",
+            "\"$1\" verify &\nfor _ in $(seq 500); do [ -e waits.pid ] && break; sleep 0.02; done\nkill -$2 $!\nwait $!\n",
+        );
+
+        let said = tree.run(&format!(
+            "sh tells.sh {} {signal}",
+            env!("CARGO_BIN_EXE_xtask")
+        ));
+
+        assert_eq!(
+            (said.exit, said.out),
+            (Some(exit), String::new()),
+            "{}",
+            said.err
+        );
+        for pid in tree.read("waits.pid").split_whitespace() {
+            assert!(is_gone(Pid::from_raw(pid.parse().unwrap())), "{signal}");
+        }
+    }
 }
 
 /// A tool that could not judge is never a pass, and never a finding.
 ///
-/// Scenario: a check whose program does not exist; one that ends badly and names no fault; one whose packages cannot be made ready; and the second again, beside one that finds a file.
+/// Scenario: a check whose program does not exist; one that ends badly and names no fault; one that prints one word, which is no file; and the second again, beside one that finds a file.
 ///
 /// Expected behavior:
 /// - the first three exit 2, print nothing on standard output, and say which tool failed and what to do;
-/// - the second names the file that holds all that the tool printed, and the third does not run the check;
+/// - the second names the file that holds all that the tool printed, and the third takes no word for a file;
 /// - the last exits 1, since a finding outranks a failed tool, and still says which tool failed.
 #[test]
 fn a_tool_that_could_not_judge_is_a_failed_tool() {
@@ -245,6 +289,7 @@ fn a_tool_that_could_not_judge_is_a_failed_tool() {
     let broken = check("layout", "sh says.sh said.txt 3 2");
     let tree = Tree::new("failed", "");
     tree.write("said.txt", "reading the files\nerror: no such rule\n\n");
+    tree.write("b.txt", "");
     tree.write("found.txt", "{root}/b.txt\n");
     let fails = |members: &str, exit: i32, why: &str| {
         tree.write("members.toml", members);
@@ -270,11 +315,11 @@ fn a_tool_that_could_not_judge_is_a_failed_tool() {
         tree.read("target/xtask/one-layout.log")
             .contains("reading the files\n")
     );
-    let unready = format!("prepare = \"sh says.sh said.txt 1 2\"\n{broken}");
+    tree.write("word.txt", "Aborted\n/no/such/file\n");
     fails(
-        &one(&unready),
+        &one(&check("layout", "sh says.sh word.txt 1 1")),
         2,
-        "no finding and 1 failed tool in 1 command, the checks of one, ",
+        "named no fault that can be read. Its last line: /no/such/file. ",
     );
     let both = broken.clone() + &check("other", "sh says.sh found.txt 1 1");
     fails(&one(&both), 1, "tool `sh` failed: ");
@@ -292,7 +337,10 @@ fn findings_are_sorted_and_a_person_is_shown_the_first() {
     let both = MEMBERS.replacen("found.txt 0 1", "found.txt 1 1", 1);
     let tree = Tree::new("many", &both);
     let files = (10..70).rev().chain([69]);
-    let files: Vec<String> = files.map(|n| format!("{{root}}/{n}.txt")).collect();
+    let files: Vec<String> = files.map(|n| format!("{n}.txt")).collect();
+    for file in &files {
+        tree.write(file, "");
+    }
     tree.write("found.txt", &files.join("\n"));
 
     let text = tree.xtask("verify");

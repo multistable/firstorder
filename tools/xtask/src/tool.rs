@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs a tool for no longer than its limit, keeps all that it prints, and tells a tool that judged from one that could not.
 //!
-//! The second is from <https://github.com/multistable/munus> at 5ab447bd31afb14566779abdb615758c324d802e, by The munus Authors.
+//! The last is from <https://github.com/multistable/munus> at 5ab447bd31afb14566779abdb615758c324d802e, by The munus Authors.
+//!
+//! What judges a change is this repository, so a check does not see the variables by which cargo, Rust or git would be told otherwise from outside.
 
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -9,17 +11,49 @@ use std::io;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
 
 use crate::finding::Failure;
 
 /// The folder that holds what each command printed, from the repository's root.
 const LOGS: &str = "target/xtask";
+
+/// How the variables open that tell cargo, rustup, Rust, its lints or its tests what to do.
+const TOLD: [&str; 4] = ["CARGO", "CLIPPY", "NEXTEST", "RUST"];
+
+/// How those of them open that say where things are, how they are fetched or how many run at once, and so change no verdict.
+const KEPT: [&str; 8] = [
+    "CARGO_BUILD_JOBS",
+    "CARGO_HOME",
+    "CARGO_HTTP_",
+    "CARGO_INCREMENTAL",
+    "CARGO_NET_",
+    "CARGO_REGISTRIES_",
+    "RUSTUP_DIST_",
+    "RUSTUP_HOME",
+];
+
+/// The variables by which git names another repository than the one it stands in, as it does for its hooks.
+const ELSEWHERE: [&str; 5] = [
+    "GIT_COMMON_DIR",
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_WORK_TREE",
+];
+
+/// The variables that, where they are empty, undo what a person's own cargo settings say.
+const PLAIN: [&str; 3] = ["RUSTC_WRAPPER", "RUSTDOCFLAGS", "RUSTFLAGS"];
+
+/// The process groups of the checks that run now.
+static GROUPS: Mutex<Vec<Pid>> = Mutex::new(Vec::new());
 
 /// How a command that started came to its end.
 pub(crate) enum Ran {
@@ -65,6 +99,7 @@ pub(crate) fn run(
     let program = words.next().unwrap_or_default();
     let own = (program == "xtask").then_some(own);
     let mut tool = Command::new(own.unwrap_or(Path::new(program)));
+    inside(&mut tool, root);
     tool.args(words)
         .current_dir(root)
         .env("PATH", path)
@@ -136,6 +171,59 @@ pub(crate) fn run(
     }))
 }
 
+/// Takes from `tool` each variable by which its verdict could be another outside this repository, and gives cargo the checkout's own folder to build in: in one that checkouts share, cargo takes a file of this one for the file of another that it has judged.
+fn inside(tool: &mut Command, root: &Path) {
+    let opens = |name: &str, all: &[&str]| all.iter().any(|opening| name.starts_with(opening));
+    for (name, _) in std::env::vars_os() {
+        let name = name.to_string_lossy();
+        if opens(&name, &TOLD) && !opens(&name, &KEPT) || ELSEWHERE.contains(&&*name) {
+            tool.env_remove(&*name);
+        }
+    }
+    tool.envs(PLAIN.map(|name| (name, "")))
+        .env("CARGO_TARGET_DIR", root.join("target"));
+}
+
+/// Ends every check that runs, with all that it started, once this program is told to end, and then ends as it was told to.
+///
+/// Returns the failure of a system that lets no signal be waited for.
+pub(crate) fn end_with_this() -> Result<(), Failure> {
+    let signals = Signals::new([SIGHUP, SIGINT, SIGTERM]);
+    let mut signals = signals.map_err(|error| {
+        let why = format!("it cannot wait for a signal: {error}");
+        Failure::new("xtask", &why, "run it where a program may handle signals")
+    })?;
+    std::thread::spawn(move || {
+        for signal in signals.forever() {
+            // Held to the end, so that no other check starts.
+            let groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+            at_once(&groups, |&group| end(group));
+            let _ = signal_hook::low_level::emulate_default_handler(signal);
+        }
+    });
+    Ok(())
+}
+
+/// Ends the process group: it is asked to end, so that a program in it can end what it started in groups of their own, and is ended where it has not within 2 seconds.
+fn end(group: Pid) -> Result<(), Errno> {
+    let mut asked = killpg(group, Signal::SIGTERM);
+    for _ in 0..100 {
+        if asked == Err(Errno::ESRCH) {
+            return Ok(());
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the end of another's process sends no event; waited for 2 s at most"
+        )]
+        std::thread::sleep(Duration::from_millis(20));
+        asked = killpg(group, None);
+    }
+    match killpg(group, Signal::SIGKILL) {
+        Err(Errno::ESRCH) => Ok(()),
+        ended => ended,
+    }
+}
+
 /// Starts `tool`, the program `program`, as the first of a process group of its own, and waits for it to end for `limit` seconds at most. Returns how it ended, or nothing where it ran for its limit, and then the whole group is ended, since a tool starts others.
 ///
 /// Each stream goes to its file, and no pipe: a program that outlives the tool would hold a pipe open, and its end would be waited for without end.
@@ -158,10 +246,21 @@ fn ended(
         made.and_then(|()| File::create(stream)).map_err(unkept)
     };
     let tool = tool.stdout(kept(out)?).stderr(kept(err)?).process_group(0);
-    let mut child = tool.spawn().map_err(|error| {
+    let unstarted = |error: &dyn std::fmt::Display| {
         let fix = format!("install `{program}`, and put it on `PATH`");
         Failure::new(program, &format!("it did not start: {error}"), &fix)
-    })?;
+    };
+    // No signal is answered between the start of a check and its being listed.
+    let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut child = tool.spawn().map_err(|error| unstarted(&error))?;
+    let group = i32::try_from(child.id()).map_err(|error| unstarted(&error))?;
+    let group = Pid::from_raw(group);
+    groups.push(group);
+    drop(groups);
+    let unlisted = move || {
+        let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+        groups.retain(|&one| one != group);
+    };
     let lost = |error: &dyn std::fmt::Display| {
         let fix = format!("read `{log}`, and end what is left of it by hand");
         Failure::new(
@@ -170,20 +269,20 @@ fn ended(
             &fix,
         )
     };
+    let (end_of, wait) = mpsc::channel();
+    std::thread::spawn(move || {
+        let status = child.wait();
+        unlisted();
+        end_of.send(status)
+    });
     let Some(limit) = limit else {
-        return child.wait().map(Some).map_err(|error| lost(&error));
+        let status = wait.recv().map_err(|error| lost(&error))?;
+        return status.map(Some).map_err(|error| lost(&error));
     };
-    let group = Pid::from_raw(i32::try_from(child.id()).map_err(|error| lost(&error))?);
-    let (end, wait) = mpsc::channel();
-    std::thread::spawn(move || end.send(child.wait()));
     if let Ok(status) = wait.recv_timeout(Duration::from_secs(limit)) {
         return status.map(Some).map_err(|error| lost(&error));
     }
-    // The group may have ended in the instant after the limit, and then there is none to signal.
-    match killpg(group, Signal::SIGKILL) {
-        Ok(()) | Err(Errno::ESRCH) => {}
-        Err(error) => return Err(lost(&error)),
-    }
+    end(group).map_err(|error| lost(&error))?;
     let status = wait.recv().map_err(|error| lost(&error))?;
     status.map(|_| None).map_err(|error| lost(&error))
 }

@@ -21,12 +21,8 @@
 #   check of `kind = "test"` has one. A check with no limit runs as long as it takes.
 # - `report` is the form of what the tool prints: `tools/xtask/src/reports.rs` lists
 #   them, and says what each reads.
-# - `at` is the folder that the tool names files from, where that is not the root.
 # - `fix` is what to do about a finding for which the tool names no fix. `{code}`
 #   stands for the tool's own name of the rule.
-#
-# A member's `prepare` is the command that its checks need to have run. It judges
-# nothing, and where it fails, none of them runs.
 
 [member.crates]
 holds = "The Rust workspace: the program, its commands, the published language, and the tool that runs these checks."

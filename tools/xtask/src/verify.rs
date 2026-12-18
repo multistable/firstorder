@@ -50,6 +50,9 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     let path = std::env::var_os("PATH").unwrap_or_default();
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
+    if let Err(failure) = tool::end_with_this() {
+        return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED);
+    }
     let (ended, took) = timed(|| {
         let run = |(name, of): &(String, Member)| commands((&root, &path, &own), name, of, asked);
         tool::at_once(&members, run)
@@ -122,58 +125,44 @@ fn owed<'a>(of: &'a Member, asked: &Verify) -> impl Iterator<Item = &'a (String,
     checks.filter(move |(_, check)| !fast || check.kind == Kind::Lint)
 }
 
-/// Runs the commands of one member, and returns what each came to. Where its packages cannot be made ready, no check of it runs.
+/// Runs the commands of one member, and returns what each came to.
 fn commands(
     place: (&Path, &OsStr, &Path),
     member: &str,
     of: &Member,
     asked: &Verify,
 ) -> Vec<Ended> {
-    let prepare = of.prepare.iter().map(|run| ("prepare", run, None));
-    let checks = owed(of, asked).map(|(name, check)| (name.as_str(), &check.run, Some(check)));
     let mut all = Vec::new();
-    for (own, run, check) in prepare.chain(checks) {
+    for (own, check) in owed(of, asked) {
         let name = format!("{member}/{own}");
         let (judged, took) = timed(|| {
-            let printed = match tool::run(place, &name, run, check.and_then(|check| check.limit))? {
+            let printed = match tool::run(place, &name, &check.run, check.limit)? {
                 Ran::Content => return Ok(Vec::new()),
                 Ran::Printed(printed) => printed,
                 Ran::Stopped(limit, last) => {
-                    return Ok(vec![stopped((member, own), run, check, (limit, &last))]);
+                    return Ok(vec![stopped((member, own), &check.run, (limit, &last))]);
                 }
             };
-            let found: Vec<Finding> = check.map_or_else(Vec::new, |check| {
-                let told = check.report.read(&printed).into_iter();
-                told.map(|told| finding(place.0, (member, own), check, told))
-                    .collect()
-            });
+            let told = check.report.read(place.0, &printed).into_iter();
+            let found: Vec<Finding> = told
+                .map(|told| finding(place.0, (member, own), check, told))
+                .collect();
             if found.is_empty() {
                 Err(printed.unread)
             } else {
                 Ok(found)
             }
         });
-        let unready = check.is_none() && judged.is_err();
         all.push(Ended { name, took, judged });
-        if unready {
-            break;
-        }
     }
     all
 }
 
 /// Returns the finding of a check that ran for its `limit` and was stopped, with the `last` lines that it printed.
-fn stopped(
-    (member, name): (&str, &str),
-    run: &str,
-    check: Option<&Check>,
-    (limit, last): (u64, &str),
-) -> Finding {
+fn stopped((member, name): (&str, &str), run: &str, (limit, last): (u64, &str)) -> Finding {
     let log = tool::log(&format!("{member}/{name}"));
     Finding {
-        path: check
-            .and_then(|check| check.at.clone())
-            .unwrap_or_else(|| member.to_owned()),
+        path: member.to_owned(),
         line: 1,
         rule: "limit".to_owned(),
         message: format!(
@@ -187,10 +176,9 @@ fn stopped(
 
 /// Returns the finding of what a tool said: its place from the root, and the member's folder and the check's fix where the tool names none.
 fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told) -> Finding {
-    let at = check.at.as_deref();
     let (path, line) = match told.place {
-        Some((path, line)) => (placed(root, at.unwrap_or_default(), &path), line.max(1)),
-        None => (at.unwrap_or(member).to_owned(), 1),
+        Some((path, line)) => (placed(root, &path), line.max(1)),
+        None => (member.to_owned(), 1),
     };
     let rule = told.rule.unwrap_or_else(|| match check.kind {
         Kind::Lint => name.to_owned(),
@@ -212,10 +200,10 @@ fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told)
     }
 }
 
-/// Returns the path that a tool printed as it stands from the root. The tool gives it whole, or from the folder `at`.
-fn placed(root: &Path, at: &str, printed: &str) -> String {
+/// Returns the path that a tool printed as it stands from the root. The tool gives it whole, or from the root.
+fn placed(root: &Path, printed: &str) -> String {
     let mut whole = PathBuf::new();
-    for part in root.join(at).join(printed).components() {
+    for part in root.join(printed).components() {
         if part == Component::ParentDir {
             whole.pop();
         } else {

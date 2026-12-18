@@ -40,7 +40,9 @@ fn message(line: &str) -> Option<Told> {
         Some(Err(name)) => format!("rustc/{name}"),
         None => "rustc".to_owned(),
     };
-    let fix = message["children"].as_array()?.iter().find_map(help);
+    let helps = message["children"].as_array()?.iter().filter_map(help);
+    let (changes, says): (Vec<_>, Vec<_>) = helps.partition(|(_, how)| *how == How::Change);
+    let fix = changes.into_iter().chain(says).map(|(fix, _)| fix).next();
     let told = Told::new(
         Some(rule),
         Some(at),
@@ -50,8 +52,17 @@ fn message(line: &str) -> Option<Told> {
     (message["level"] == "error").then_some(told)
 }
 
-/// Returns the help that says what to change, with the code that it suggests where that is one piece.
-fn help(child: &Value) -> Option<String> {
+/// What a help gives.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// The code to write.
+    Change,
+    /// Words alone.
+    Words,
+}
+
+/// Returns the help that says what to change, with the code that it suggests where that is one piece, and what it gives.
+fn help(child: &Value) -> Option<(String, How)> {
     let says = child["message"].as_str()?;
     if child["level"] != "help" || NO_FIX.iter().any(|opening| says.starts_with(opening)) {
         return None;
@@ -59,8 +70,11 @@ fn help(child: &Value) -> Option<String> {
     let spans = child["spans"].as_array()?.iter();
     let mut pieces = spans.filter_map(|span| span["suggested_replacement"].as_str());
     Some(match (pieces.next(), pieces.next()) {
-        (Some(one), None) if !says.contains(one) => format!("{says}: `{}`", one.trim()),
-        _ => says.to_owned(),
+        (Some(one), None) if !says.contains(one) => {
+            (format!("{says}: `{}`", one.trim()), How::Change)
+        }
+        (Some(_), _) => (says.to_owned(), How::Change),
+        (None, _) => (says.to_owned(), How::Words),
     })
 }
 
