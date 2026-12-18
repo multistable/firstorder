@@ -127,9 +127,12 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
         &body,
         &email,
     )?;
-    Ok(Ok(format!(
-        "land: #{number} merged at `{head}` as `{merged}`."
-    )))
+    // GitHub's answer may hold no commit, as `null`, though the merge went through.
+    let commit = match merged.as_str() {
+        "" | "null" => "GitHub's answer names no commit, so its commit was not read".to_owned(),
+        merged => format!("as `{merged}`"),
+    };
+    Ok(Ok(format!("land: #{number} merged at `{head}`, {commit}.")))
 }
 
 /// Returns a refusal for each way in which the pull request is not one that lands: closed, against another branch, opened by an account of no owner or member, a draft, or with a section of the template left empty.
@@ -346,7 +349,8 @@ fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure
             )
         })?;
     if behind > 0 {
-        let what = format!("#{number} is {behind} commits behind `main`.");
+        let commits = if behind == 1 { "commit" } else { "commits" };
+        let what = format!("#{number} is {behind} {commits} behind `main`.");
         refused.push(refusal(
             &what,
             "Merge `main` into the branch, and push: it is never rebased.",
@@ -396,6 +400,17 @@ fn checkout(root: &Path) -> Result<Option<Finding>, Failure> {
         .get("sha")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let fits = branch == "main" && here == main && !dirty;
-    Ok((!fits).then(|| refusal(&format!("`land` judges from `main` as GitHub has it, at `{main}`; this checkout is on `{branch}` at `{here}`{}.", if dirty { ", with changes" } else { "" }), "Switch to `main`, pull it, and run `land` from there.")))
+    // Git gives the branch `main` to one worktree; another may stand detached at the same commit.
+    let fits = (branch == "main" || branch.is_empty()) && here == main && !dirty;
+    let on = if branch.is_empty() {
+        "detached".to_owned()
+    } else {
+        format!("on `{branch}`")
+    };
+    let changes = if dirty { ", with changes" } else { "" };
+    let what = format!(
+        "`land` judges from `main` as GitHub has it, at `{main}`; this checkout is {on} at `{here}`{changes}."
+    );
+    let fix = "Run `land` from a clean checkout of that commit: on the branch `main`, pulled; or, in any worktree, detached at it, by `git fetch origin main` and `git switch --detach FETCH_HEAD`.";
+    Ok((!fits).then(|| refusal(&what, fix)))
 }

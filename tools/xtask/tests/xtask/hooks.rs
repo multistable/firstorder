@@ -72,7 +72,7 @@ const SLIPS: [(&str, &str); 6] = [
         "git push --force\ngit push -uf origin work\ngit push --force-with-lease=work origin work\ngit push origin +work\ngit push --forc\ngit push --mirror far\ndiff <(a) <(b); git push --force\ngit push origin work >&- ; git push -f\ngit push --force-if-includes origin work",
     ),
     (
-        "merges no pull request",
+        "is merged by `cargo xtask land <number>` alone",
         "gh pr merge 3 --squash\ngh -R o/r pr merge 3\ngh api -X PUT repos/o/r/pulls/3/merge\ngh api graphql -f query='mutation { enqueuePullRequest }'\ngh api graphql -f query='mutation { mergePullRequest }'\ngh api graphql -f query='mutation { enablePullRequestAutoMerge }'",
     ),
     (

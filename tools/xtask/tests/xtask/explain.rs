@@ -39,11 +39,9 @@ fn a_rule_is_explained_by_what_the_list_says() {
     );
     assert_eq!(said("clippy/unwrap_used"), (Some(0), page("unwrap_used")));
     let unseen = said("SECRET-001").1;
-    assert!(
-        unseen.contains(
-            " It does not see: A secret that one commit adds and a later one takes out, "
-        )
-    );
+    assert!(unseen.contains(
+        " It does not see: In `verify`, a secret that one commit adds and a later one takes out, "
+    ));
     let unseen = " It does not see: A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`. Nor a set of ours";
     assert!(said("SUM-001").1.contains(unseen));
     let (exit, listed) = said("");

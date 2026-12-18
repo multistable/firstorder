@@ -1,1 +1,1 @@
-[zizmor/unpinned-uses] crates/wire/src/lib.rs:1: Unpinned action reference: action is not pinned to a hash. — fix: Do as https://docs.zizmor.sh/audits/#unpinned-uses says.
+[zizmor/unpinned-uses] crates/wire/src/lib.rs:1: CI-002, which `zizmor/unpinned-uses` holds: Unpinned action reference: action is not pinned to a hash. — fix: Pin the action by the commit that its tag names, with the tag in a comment after it, and change the rest as zizmor's page for the finding says. `zizmor/unpinned-uses` says: Do as https://docs.zizmor.sh/audits/#unpinned-uses says.

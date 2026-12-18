@@ -21,6 +21,15 @@ utils:
     has: { field: path, matches: set }
 rule:
   any:
+    # A `match` of one arm that takes whatever is left, `_` or a bare name: clippy asks to drop
+    # the `match`, and a case added later would then stop no build.
+    - kind: match_expression
+      has:
+        field: body
+        kind: match_block
+        all:
+          - has: { kind: match_arm, has: { field: pattern, regex: '^(_|[a-z_][a-z0-9_]*)$' } }
+          - not: { has: { kind: match_arm, follows: { kind: match_arm, stopBy: end } } }
     - kind: remaining_field_pattern
       inside: { has: { field: type, matches: case } }
     - kind: let_declaration

@@ -50,7 +50,7 @@ cargo xtask ci verdict --due <jobs> --jobs <file>
     exit 0: green; 1: not green; 2: the list cannot be read
 cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
-    --check    judges, and merges nothing
+    --check    judges, and merges nothing. It judges in three stages, the checkout, then the pull request, then GitHub's verdict, and stops at the first that refuses, so a run may not show all that is owed
     exit 0: merged, or would be; 1: refused; 2: `gh` failed, or its answer cannot be read
 cargo xtask guides [--format text|json|github]
     prints each way in which a hub, a skill, a pattern or a rule card breaks a rule of guides
