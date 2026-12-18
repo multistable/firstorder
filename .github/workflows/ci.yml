@@ -152,7 +152,7 @@ jobs:
         run: cargo xtask secrets --format github
       # A run that owes everything runs `verify` whole, once, as a person does, so
       # that the list of known findings is judged whole; another runs the checks of
-      # each member that it owes, which judge the entries in that member's folder.
+      # each member that it owes, which judge no entry of that list.
       - name: Every check, or those of each member that the run owes
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}

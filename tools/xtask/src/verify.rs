@@ -79,8 +79,9 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
             Err(failure) => failures.push(failure),
         }
     }
-    let run = ran(asked, &failures);
-    if let Err(failure) = known::settle(&root, &mut findings, &run) {
+    let whole = !asked.fast && asked.member.is_none() && failures.is_empty();
+    let run = if whole { Run::Whole } else { Run::Part };
+    if let Err(failure) = known::settle(&root, &mut findings, run) {
         failures.push(failure);
     }
     // Of the checks that meet one fault, the first in the file's order says what to do.
@@ -242,13 +243,4 @@ fn timed<T>(work: impl FnOnce() -> T) -> (T, f64) {
     let start = Instant::now();
     let done = work();
     (done, start.elapsed().as_secs_f64())
-}
-
-/// Returns what the run met of the list of known findings: all, one member's, or too little to judge an entry, where a check was left out or could not judge.
-fn ran(asked: &Verify, failures: &[Failure]) -> Run {
-    match (asked.fast || !failures.is_empty(), &asked.member) {
-        (true, _) => Run::Part,
-        (false, None) => Run::Whole,
-        (false, Some(member)) => Run::Member(member.clone()),
-    }
 }

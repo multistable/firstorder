@@ -52,7 +52,7 @@ because = "so that what is let stand is chosen, and is not forgotten"
 fix = "Mend the finding and take its entry out, or end a commit's message with `Known-Finding: <rule> <path> <reason>`."
 held = ["tools/xtask/src/known.rs", "known.toml"]
 case = "tools/xtask/tests/xtask/change.rs::the_known_findings_only_shrink"
-unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
+unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix."
 
 [LINTS-001]
 rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."

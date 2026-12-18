@@ -17,12 +17,10 @@ const FILE: &str = "known.toml";
 const TRAILER: &str = "Known-Finding";
 
 /// Whether the run could meet every finding that the list names.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Run {
     /// Every check ran, and each could judge.
     Whole,
-    /// Every check of one member ran, and each could judge: an entry in its folder is judged.
-    Member(String),
     /// A check was left out, or could not judge.
     Part,
 }
@@ -52,7 +50,7 @@ struct Entry {
 }
 
 /// Takes out of `findings` those that the list names, and adds one for each entry that covers less than it says, where the run was whole, or that the change adds without saying why.
-pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: &Run) -> Result<(), Failure> {
+pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Result<(), Failure> {
     let text = match std::fs::read_to_string(root.join(FILE)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -84,12 +82,7 @@ pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: &Run) -> Res
         if met <= *count {
             findings.retain(|one| !named(one));
         }
-        let judged = match run {
-            Run::Whole => true,
-            Run::Member(member) => path.starts_with(&format!("{member}/")),
-            Run::Part => false,
-        };
-        if met < *count && judged {
+        if met < *count && run == Run::Whole {
             let fix = if met == 0 {
                 "Take the entry out.".to_owned()
             } else {
