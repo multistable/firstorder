@@ -277,6 +277,7 @@ fn a_hook_with_no_program_lets_no_push_through() {
         "gh pr review 3 -a",
         "git commit -n -m x",
         "git commit -sn -m x",
+        "git am -n a.patch",
         "git config core.hooksPath a",
     ] {
         assert!(
@@ -376,7 +377,7 @@ fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
 
 /// `doctor` says that the hook is not set, and takes no other hook away to set it.
 ///
-/// Scenario: `doctor` judges a clone; it is told to install where the clone has a hook of its own that is no `pre-push.local`, then two others, where git is pointed at another folder, and where a worktree of the clone has no `tools/hooks`, which `doctor` also names; then with none of these.
+/// Scenario: `doctor` judges a clone; it is told to install where the clone has a hook of its own that is no `pre-push.local`, then three others, one a link, beside a file that cannot be run, a folder and a dangling link, which stay; where git is pointed at another folder, and where a worktree of the clone has no `tools/hooks`, which `doctor` also names; then with none of these.
 ///
 /// Expected behavior:
 /// - the first exits 1 and names the rule;
@@ -412,8 +413,13 @@ fn doctor_takes_no_hook_away() {
     tree.write(".git/hooks/.DS_Store", "");
     tree.write(".git/hooks/kept/a", "");
     tree.run("chmod +x .git/hooks/pre-commit .git/hooks/commit-msg");
-    stands("`commit-msg`, `pre-commit`");
-    tree.run("rm .git/hooks/pre-commit .git/hooks/commit-msg");
+    // Git runs a link to a file that can be run, and no dangling one.
+    tree.write("target/post-merge", "#!/bin/sh\n");
+    tree.run("chmod +x target/post-merge");
+    tree.run("ln -s ../../target/post-merge .git/hooks/post-merge");
+    tree.run("ln -s ../../target/gone .git/hooks/post-checkout");
+    stands("`commit-msg`, `post-merge`, `pre-commit`");
+    tree.run("rm .git/hooks/pre-commit .git/hooks/commit-msg .git/hooks/post-merge");
     tree.run("git config core.hooksPath elsewhere");
     stands("`elsewhere`");
     tree.run("git config --unset core.hooksPath");
