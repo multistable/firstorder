@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod change;
 #[cfg(test)]
+mod ci;
+#[cfg(test)]
 mod doctor;
 #[cfg(test)]
 mod explain;
