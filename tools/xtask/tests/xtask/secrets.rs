@@ -125,6 +125,31 @@ fn the_copies_are_closed_and_go_with_the_scan() {
     assert_eq!(left.trim(), other.rsplit('/').next().unwrap());
 }
 
+/// A run that is told to end and cannot take its copies away says which folder is left, and ends.
+///
+/// Scenario: the scanner that stands in closes the run's folder, so that what is in it cannot be taken away; the run is terminated.
+///
+/// Expected behavior:
+/// - it exits 2, and names the folder.
+#[test]
+fn a_folder_that_cannot_go_is_named() {
+    let tree = Tree::new("left", "");
+    tree.write(".gitignore", "/target/\n/waits.pid\n");
+    tree.run("git init --quiet");
+    tree.write("a.txt", "");
+    let scanner =
+        "#!/bin/sh\nchmod 500 target/xtask/secrets-*\necho $$ > waits.pid\nexec sleep 60\n";
+    tree.write("betterleaks", scanner);
+    tree.run("chmod +x betterleaks");
+    tree.write("ends.sh", "\"$1\" secrets &\nfor _ in $(seq 500); do [ -s waits.pid ] && break; sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nchmod -R 700 target/xtask\nexit $ended\n");
+
+    let said = tree.run(&format!("sh ends.sh {}", env!("CARGO_BIN_EXE_xtask")));
+
+    assert_eq!(said.exit, Some(2), "{}", said.err);
+    assert!(said.err.contains("cannot take away `"), "{}", said.err);
+    assert!(said.err.contains("/target/xtask/secrets-"), "{}", said.err);
+}
+
 /// A file whose name is no text is a finding, since no check can say that it read it.
 ///
 /// Scenario: git is told to hold a file whose name is in Latin-1. Not every file system allows one, so no file stands beside it.

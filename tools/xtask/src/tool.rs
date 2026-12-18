@@ -213,8 +213,12 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
             at_once(&groups, |&group| end(group));
             let folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
             for folder in folders.iter() {
-                // What is written there meanwhile can stop it, and is no more once it is gone.
+                // What is written there meanwhile can stop it, a few times.
+                let mut tries = 0..100;
                 while folder.exists() && fs::remove_dir_all(folder).is_err() {
+                    if tries.next().is_none() {
+                        left(folder);
+                    }
                     std::thread::yield_now();
                 }
             }
@@ -222,6 +226,25 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
         }
     });
     Ok(())
+}
+
+/// Says that `folder` could not be taken away, and ends with the exit of a run that could not judge.
+#[expect(
+    clippy::print_stderr,
+    clippy::exit,
+    reason = "a run that is told to end, and cannot, says so on its own"
+)]
+fn left(folder: &Path) -> ! {
+    let fix = format!("take it away by hand: `rm -rf {}`", folder.display());
+    let what = format!(
+        "it was told to end, and cannot take away `{}`",
+        folder.display()
+    );
+    eprintln!(
+        "{}",
+        Failure::new("xtask", &what, &fix).print(crate::finding::Form::Text)
+    );
+    std::process::exit(2);
 }
 
 /// Ends the process group: it is asked to end, so that a program in it can end what it started in groups of their own, and is ended where it has not within 2 seconds.
