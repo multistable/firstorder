@@ -36,6 +36,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | Rule | Held by |
 |---|---|
 | A crate's tests stand in one folder, `tests/<crate>/`, which is one test program | review |
+| The root of a crate's tests names each other file with `#[cfg(test)] mod`, so that a helper there may panic as a test may | `unwrap_used` and the lints beside it, for a helper that panics outside the mark; review |
 | A file of tests is named for the concept that it holds, as the file of code is | review |
 | A test asks its crate as a caller does: through what the crate publishes, or by running the program | review |
 | A host's tests run the built program, and hold what only a process shows | review |
@@ -47,7 +48,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 |---|---|
 | A test is a free function, named for what holds and when | review |
 | A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list | TEST-005, for the three parts; review, for whether the list and the body agree |
-| Every test asserts something that the code could get wrong | TEST-017, a net for the empty test; `unreachable_code`; `assertions_on_constants`; review |
+| Every test asserts something that the code could get wrong | TEST-017, a net for the empty test; `unreachable_code`; `assertions_on_constants`, for an `assert!` of a constant; review |
 | A test names the exact value that it expects, and takes it from what states the behaviour, never from the code under test | review |
 | A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate | TEST-002 |
 | A test reads no clock and never sleeps | `disallowed_methods` |
@@ -61,7 +62,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | A rule of ours, and a lint that the root `Cargo.toml` switches on, enters with a planted fault that it is seen to refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses`, `every_lint_of_the_workspace_has_a_planted_fault` and `each_planted_fault_is_refused_by_its_own_rule_alone` |
 | A function that finds faults enters with an input that it passes, and with a planted input for each fault that it can say | review |
 | A list is tested member by member, and a bound on both its sides | review |
-| A statement that names the test which holds it is checked by opening the test | review |
+| A statement that names the test which holds it is confirmed by opening the test | review |
 | Each judgement that a change adds is broken on purpose, and a test that can be named fails | review |
 
 [`changing-a-test.md`](references/changing-a-test.md):
@@ -70,9 +71,9 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 |---|---|
 | A failing test is mended at its cause, and never changed so that it passes | review |
 | A test that conflicts with what a page states is reported, and that part of the work stops there | review |
-| No test is marked to be passed over | TEST-016 |
+| No test is marked to be passed over | TEST-016; review, for a suppression of it |
 | A test that a change removes, or that asserts less, is named in a commit of the change, with the reason | TEST-016, a net; review, for what it does not see |
-| A finding is mended, and one that is let stand is listed with a reason, in a list that only shrinks | KNOWN-001 |
+| A finding is mended, and one that is let stand is listed with a reason, in a list that only shrinks and holds no finding of a test | KNOWN-001; review, for what the list is never for |
 | A generated file is never edited so that a test passes | the check `gen`; OUT-003 |
 
 ## Running tests

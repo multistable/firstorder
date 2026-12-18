@@ -6,10 +6,10 @@ How a word, a law or a stated behaviour changes: the page first. Open this when 
 
 **Where a change brings a word, a law, or a behaviour that a page states, its order is the page, then its tests, then the code, and one pull request holds all three,** so that the code is written to a statement and tested against it, and the page never trails what the program does.
 
-1. **The page.** Write the statement, and give each word that it brings its place: [`a-page.md`](a-page.md) and [`a-word.md`](a-word.md).
+1. **The page.** Write the statement, and have each word that it brings stated by its owner: [`a-page.md`](a-page.md) and [`a-word.md`](a-word.md).
 2. **Its tests.** Give each statement at least one input, with the exact answer that the page gives it, written out in the test: [`form.md`](../../writing-tests/references/form.md#the-exact-value-and-where-it-comes-from) of `writing-tests`. Run them, and see them fail.
 3. **The code,** until the tests pass.
-4. **What holds it.** Name the test beside the statement, after you have opened the test: under the law itself on a context's page, and in the last section of the page of an area.
+4. **What holds it.** Name the test after you have opened it: with the law, in the law's own item, on a context's page, and in the last section of the page of an area.
 
 A law that lands with no test promises what nothing holds. Where a statement is held by review alone, the page says so, in the words "held by review".
 
@@ -33,7 +33,8 @@ Held by review.
 
 **A statement stops promising in the change that stops holding it,** so that the page is never wider than what is held.
 
-- Its number is not given to another statement, and the statements after it keep theirs. Where another statement of its section follows it, it stays at its number as one line that says where its matter went.
+- It stays at its number, as one line that says where its matter went, whether or not another statement follows it. So its number is given to no other, and the statements after it keep theirs.
+- A statement that takes its place is a new one, added last in its section, never between two.
 - Its row leaves the section that names what holds each statement, or changes with it.
 - The test that held it goes or changes in the same change, and a commit says why, with the trailer that TEST-016 asks for: [`changing-a-test.md`](../../writing-tests/references/changing-a-test.md) of `writing-tests`.
 
@@ -52,7 +53,7 @@ Held by MAP-001, for what a crate may import; by the test `the_answer_and_the_ma
 
 ## A published shape
 
-A shape that leaves the program is stated by its type in `crates/wire`, and by the schema that the type writes, under [`schemas/`](../../../../schemas/describe.json). A change to one follows the same order: the statement, where a page has one; the type; `cargo xtask gen`, which writes the schema; and then the code that fills the shape. A published shape only grows, so a field or a known value that a change takes away is refused.
+A shape that leaves the program is stated by its type in `crates/wire`, and by the schema that the type writes, under [`schemas/`](../../../../schemas/describe.json). A change to one follows the same order: each word that it brings, which the hub of the published shapes states, and the statement, where a page has one; the type; `cargo xtask gen`, which writes the schema; and then the code that fills the shape. A published shape only grows, so a field or a known value that a change takes away is refused.
 
 Held by the check `gen`, for a schema that is not what its type writes, and by OUT-003, for a shape that lost something.
 

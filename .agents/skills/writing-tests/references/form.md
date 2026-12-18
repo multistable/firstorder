@@ -2,34 +2,13 @@
 
 Open this before you write a test's name, its three parts or its body, and before you state a value that it expects.
 
-One test in full, from [`crates/wire/tests/wire/envelopes.rs`](../../../../crates/wire/tests/wire/envelopes.rs):
-
-```rust
-/// A refusal says what went wrong and what to do, and holds no result.
-///
-/// Scenario: a command line that names no command is refused.
-///
-/// Expected behavior:
-/// - the error holds its code, its message and whether to retry;
-/// - the program exits 2.
-#[test]
-fn a_refusal_holds_its_error_and_its_fix() {
-    let error = Refusal::new(Code::Usage, "No command has this name.");
-    let refused = Envelope::<u8>::refused("firstorder", error, "Run another.", Vec::new());
-
-    assert_eq!(
-        to_string(&refused).unwrap(),
-        r#"{"ok":false,"command":"firstorder","error":{"code":"usage","message":"No command has this name.","retryable":false},"fix":"Run another.","next_actions":[]}"#
-    );
-    assert_eq!(refused.exit(), 2);
-}
-```
+One test in full is `a_refusal_holds_its_error_and_its_fix`, in [`crates/wire/tests/wire/envelopes.rs`](../../../../crates/wire/tests/wire/envelopes.rs). Read it beside this file: its name is a sentence, its three parts stand above its attribute, and it expects one whole line, written out.
 
 ## Named for what holds
 
 **A test is a free function, named for what holds and when,** so that the name of a failing test says what broke.
 
-The name is a sentence in snake case: `a_refusal_holds_its_error_and_its_fix`, and never a name that says only which function is called. A name claims no more than its body shows: `each` and `every` are for a body that goes through every member. No type groups tests, and no test needs another to have run before it. A function that builds an input is a plain function beside the tests, with a `///` of its own.
+The name is a sentence in snake case: `a_refusal_holds_its_error_and_its_fix`, and never a name that says only which function is called. A name claims no more than its body shows: `each` and `every` are for a body that goes through every member. No type groups tests, and no test needs another to have run before it. A function that builds an input is a plain function beside the tests, with a `///` of its own. It may panic only in a file that the root names with `#[cfg(test)] mod`: [`kinds-and-places.md`](kinds-and-places.md#one-folder-of-tests).
 
 Held by review.
 
@@ -63,17 +42,17 @@ Held by TEST-005, for the three parts, their order and a list of at least one it
 **Every test asserts something that the code could get wrong,** because a test that cannot fail holds nothing.
 
 - **The assertion is in the body,** or in a helper that the body calls and whose name opens with `assert_` or `check_`, so that a reader of the body sees where the judgement is made. A port's `suite`, the tests that every implementation of the port passes, asserts for the test that calls it: [`ports-as-one-value.md`](../../../patterns/ports-as-one-value.md).
-- **A test may panic, since its failure is the panic.** [`clippy.toml`](../../../../clippy.toml) admits `unwrap`, `expect`, `panic!` and an index in tests alone.
+- **A test may panic, since its failure is the panic.** [`clippy.toml`](../../../../clippy.toml) admits `unwrap`, `expect`, `panic!` and an index in a `#[test]` function and under `#[cfg(test)]`, and nowhere else.
 - **An assertion in a loop names its case,** as the last argument of the assertion, so that a failure says which member failed: `assert_eq!(output.status.code(), Some(2), "{words:?}");`. A loop over a list that may be empty asserts first that it is not.
 - **A test asserts what a caller observes,** never a private field.
 
-Held by TEST-017, a net for the test that asserts nothing; by `unreachable_code`, for an assertion that stands after a `return`; and by `assertions_on_constants`, for one that holds whatever the code does. An assertion that a branch passes by, and a helper that asserts nothing under such a name, are held by review.
+Held by TEST-017, a net for the test that asserts nothing; by `unreachable_code`, for an assertion that stands after a `return`; and by `assertions_on_constants`, for an `assert!` of a constant. An assertion that compares two constants, one that a branch passes by, and a helper that asserts nothing under such a name, are held by review.
 
 ## The exact value, and where it comes from
 
 **A test names the exact value that it expects, and takes it from what states the behaviour, never from the code under test,** so that the test fails when the code and its statement differ.
 
-- **Write the value out, whole:** the whole line, the whole finding, the whole list. A part lets the rest change in silence. The test at the head of this file compares the entire line.
+- **Write the value out, whole:** the whole line, the whole finding, the whole list. A part lets the rest change in silence. The test that the head of this file names compares the entire line.
 - **Take it from where the behaviour is stated:** a statement of a page of [`docs/spec/`](../../../../docs/spec/contexts.md), the doc comment of the item under test, a rule's own sentence in [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml), or a file that the repository publishes, read with `include_str!`.
 - **Never work the value out with the code under test,** and never paste what the code printed without reading it against its statement. A constant of the code under test is the code's own answer too: the test writes the text out.
 - **Where nothing states the behaviour, state it first:** in the item's doc comment, or on a page where a reader relies on it. [`writing-the-specification`](../../writing-the-specification/SKILL.md) says how a statement enters a page.

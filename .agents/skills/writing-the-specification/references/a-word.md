@@ -1,16 +1,16 @@
 # A word
 
-How a word of the program gets its meaning, its owner and its place. Open this before you name a type, a field, a command or a concept that a page does not have, before you use a word of another context, and when one word turns out to mean two things.
+How a word of the program gets its meaning, its owner and its place. Open this before you name a type, a field, a command or a concept that no owner states, before you use a word of another context, and when one word turns out to mean two things.
 
-## The page first
+## Its owner first
 
-**A word of the program enters its page first, and the hub and the code that use it follow in the same change,** so that a word has one definition, and a reader finds it where the specification is. A hub is a folder's `AGENTS.md`.
+**A word is stated by its owner before the code says it: a word that a context owns, on that context's page, and a word of a part that is no context, in that part's hub, its `AGENTS.md`,** so that a word has one definition, and a reader finds it where its owner is. The code and the other hubs that use it follow in the same change.
 
-A further word enters with the change that first makes it a type, a field of the published language or a command: the page is written first, and the code is named from it.
+The parts that are no context are the command line, the published shapes and the repository's tools: a command's name, a field of an answer and a word of a rule are theirs. A further word enters with the change that first makes it a type, a field of the published language or a command: its owner states it first, and the code is named from it.
 
-1. **Search before you coin.** Read the `## Language` of the four contexts' pages, and section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md). A word that a context owns is not coined again: use it in its owner's sense, or choose another.
-2. **Find the owner:** the context that decides the thing. A word that is said of the workspace and not of the program, as row, layer and crate are, is no context's: [`crates/map.toml`](../../../../crates/map.toml) says those.
-3. **Define it on the owner's page,** under Owns, in one sentence.
+1. **Search before you coin.** Read the `## Language` of the four contexts' pages and of the hubs, and section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md). A word that has an owner is not coined again: use it in its owner's sense, or choose another.
+2. **Find the owner:** the context that decides the thing, or the part that is no context and holds it. A word that is said of the workspace and not of the program, as row, layer and crate are, is no context's: [`crates/map.toml`](../../../../crates/map.toml) says those.
+3. **Define it where its owner states its words,** under Owns, in one sentence.
 4. **Spell it the same everywhere:** in a type's name, in a message, in a test's three parts and in a hub.
 
 Held by review.

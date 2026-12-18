@@ -21,16 +21,17 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 - **A caller branches on the code, and never on the message.** So what a caller must tell apart is a code or a reason of its own, and the words of a message may change.
 - **What varies goes in `details`.** A value that the caller gave, a number that was met, a name that was expected: each is a key, so that no caller reads it out of a sentence.
 - **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
+- **A field is set by a maker of `crates/wire`, and three have none today.** `Refusal::new` takes the code and the message, and sets neither `reason` nor `details`. `Envelope::answered` and `Envelope::refused` set no `args`. The change that first needs one of the three adds its maker to `crates/wire`, with its test.
 
 Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
-Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; and by the test `a_refusal_holds_its_error_and_its_fix`. The three rules of the list are held by review.
+Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; and by the test `a_refusal_holds_its_error_and_its_fix`. The rules of the list are held by review.
 
 ## The codes are the published language's
 
 **The codes are one set, in `crates/wire`, each with its sentence, the status that it exits with and whether it is worth trying again,** so that every command refuses by the same codes, and a caller learns the set once.
 
-A command adds no code of its own. Where no code says what happened, the code is added to `Code`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the schema is written again with `cargo xtask gen`. The set is closed in the code, so that every `match` on it is whole, and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so) of `coding-style`. A code that was published stays.
+A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
 
 [`schemas/describe.json`](../../../../schemas/describe.json) lists each code under `x-known-values`, with its sentence.
 
@@ -42,10 +43,12 @@ Held by the types of `crates/wire`; by OUT-003, for a code that a change takes a
 
 - The exit status says the class of the failure, and the code says which failure: several codes may give one exit status.
 - `ok` and the exit status agree: `ok` is true where the program exits 0, and nowhere else.
+- **A new code gets its exit status where it is added.** `Code::exit` names a number for each code in one `match`, which is whole, so the build stops until the new code has its own. Today the one code, `usage`, gives 2.
+- **One failure has no envelope:** where the output itself cannot be written, the program exits 1, and Rust's own report of the error goes to standard error. A reader of the output that went away is no such failure: the program exits with the status of the answer.
 
 Exemplar: `Envelope::exit`, in [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs), asks the code. `run` returns that status, and the program's `main` exits with it.
 
-Held by the types of `crates/wire`, and by the census, for an `ok` and a status that disagree.
+Held by the types of `crates/wire`; by the census, for an `ok` and a status that disagree; and by the test `a_closed_output_ends_the_program_quietly`, for a reader that went away. An output that cannot be written is held by review.
 
 ## A wrong command line is refused before anything runs
 

@@ -15,13 +15,15 @@ Open this before you write any test: it says which kind the behaviour needs, and
 
 ## One folder of tests
 
-**A crate's tests stand in one folder, `tests/<crate>/`, which is one test program,** because each program costs a link, and so that a reader finds a crate's tests in one place. Its `main.rs` opens with a `//!` that says what the program holds, and names each other file with a `mod` line: a file for each concept.
+**A crate's tests stand in one folder, `tests/<crate>/`, which is one test program,** because each program costs a link, and so that a reader finds a crate's tests in one place. Its `main.rs`, the root, opens with a `//!` that says what the program holds, and names each other file with `#[cfg(test)] mod`: a file for each concept.
 
-Exemplar: [`crates/wire/tests/wire/main.rs`](../../../../crates/wire/tests/wire/main.rs) names `envelopes`, `files` and `map`.
+The mark lets a function beside the tests panic as a test may: clippy admits a panic in a `#[test]` function and under `#[cfg(test)]`, and nowhere else. Under a plain `mod` line a helper that unwraps is refused. So is one in the root itself, which returns its failure, as the helpers of the host's tests do.
+
+Exemplar: [`crates/cli/cli/tests/cli/main.rs`](../../../../crates/cli/cli/tests/cli/main.rs) names `census` so.
 
 A folder of code has a size that it does not pass, so a folder of tests at that size groups its files in folders, each named for one area. [`coding-style`](../../coding-style/SKILL.md) gives the number.
 
-Held by STRUCT-006, for the size; review, for the one folder.
+Held by STRUCT-006, for the size; by `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`, for a helper that panics outside the mark; and by review, for the one folder and for the mark.
 
 ## The mirror
 
@@ -60,6 +62,6 @@ A census is a test that reads every member of one list and holds each to what ev
 
 ## What runs them
 
-`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Two of them run tests: `test`, which runs every test of the workspace, and `examples`, which runs every example of a doc comment. `--fast` leaves both out. A test that fails is a finding named `test`, at the line where it failed.
+`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Two of them run the tests of the Rust workspace: `test`, which runs every test, and `examples`, which runs every example of a doc comment. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
 
 Three more checks read the tests and run none: `rules`, which holds TEST-002, TEST-005, TEST-017 and the skipped test of TEST-016; `clippy`, which holds the lints; and `weakened`, which compares each test with what it was where the change left `main`.

@@ -12,7 +12,7 @@ The program's first reader is another program: an agent that runs a command in a
 ## Before you add or change a command
 
 1. **Run the program, and read what it answers:** a command, and a line that is no command. The second shows a refusal.
-2. **Say what the command answers, and each way in which it refuses,** before you write it. Its result is a type of `crates/wire`, the published language: [`the-answer.md`](references/the-answer.md).
+2. **Say what the command answers, and each way in which it refuses,** before you write it, in words that their owner states: [`a-command.md`](references/a-command.md#adding-a-command). Its result is a type of `crates/wire`, the published language: [`the-answer.md`](references/the-answer.md).
 3. **List it,** with its words, a sentence that says what it does, and its effect: [`a-command.md`](references/a-command.md).
 4. **Refuse whole:** a code, a message, a fix, and a command to run next. Add no code where one of the published language says what happened: [`refusals-and-exits.md`](references/refusals-and-exits.md).
 5. **Print nothing, and choose no exit status.** The command returns its answer, the program's `main` writes it, and the code gives the status.
@@ -61,7 +61,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 | Rule | Held by |
 |---|---|
-| Every command is an entry of one list, and the program runs, describes and offers a command only from that list | the census, for a next action; review |
+| Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
 | A command declares its effect: it reads, it writes, or it destroys | the type `Command`; review, for an effect that is true |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `exit`; review |

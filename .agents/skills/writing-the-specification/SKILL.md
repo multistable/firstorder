@@ -11,8 +11,8 @@ The specification is the pages of [`docs/spec/`](../../../docs/spec/contexts.md)
 
 ## Before you change what a page states
 
-1. **Ask whether the change brings a word.** A type, a field, a command and a concept each have a name, and the name is a word of some page, or becomes one first: [`a-word.md`](references/a-word.md).
-2. **Search before you coin:** the `## Language` of the four contexts' pages, and the table of the words that change meaning.
+1. **Ask whether the change brings a word.** A type, a field, a command and a concept each have a name, and the name is a word that its owner states, or becomes one first: a context on its page, and a part that is no context in its hub, its `AGENTS.md`: [`a-word.md`](references/a-word.md).
+2. **Search before you coin:** the `## Language` of the four contexts' pages and of the hubs, and the table of the words that change meaning.
 3. **Find the page and the statement.** A behaviour that a page states changes there first. A law enters its context's page with the test that holds it.
 4. **Write the statement in the page's form:** [`a-page.md`](references/a-page.md).
 5. **Write its tests,** with the exact value that the page gives, and see them fail. Then write the code: [`a-change.md`](references/a-change.md).
@@ -38,7 +38,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 | Rule | Held by |
 |---|---|
 | A page states what the program is and does, in public words, as it holds now | review |
-| A statement is one numbered sentence of a section, or one row of a table, and its number names it for good | review |
+| A statement is one numbered sentence of a section, or one row of a table, and its number never names a second | review |
 | A law is a statement of a context's page that code keeps and a named test holds, and it enters the page in the change that brings both | review |
 | The page of an area says what it does not state, and its last section names what holds each statement | review |
 | An example on a page runs | review |
@@ -48,7 +48,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 
 | Rule | Held by |
 |---|---|
-| A word of the program enters its page first, and the hub and the code that use it follow in the same change | review |
+| A word is stated by its owner before the code says it: a context's word on its page, and a word of a part that is no context in that part's hub | review |
 | A context's page states its words in four parts: what it owns, what it reads from below, where it translates, and what it never says | review |
 | A word has one meaning inside a context, and where two contexts mean two things by it, each owns its sense under a qualifier, or one takes another word | review |
 | A word of a page is the name of its type, and a word that a page never says is in no name | review |
@@ -59,7 +59,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 |---|---|
 | Where a change brings a word, a law, or a behaviour that a page states, its order is the page, its tests, then the code, in one pull request | review |
 | A behaviour that a page states and its page change together | review |
-| A statement stops promising in the change that stops holding it, and its number is given to no other | review; TEST-016, for its test |
+| A statement stops promising in the change that stops holding it, and stays at its number as one line | review; TEST-016, for its test |
 | The contexts, their order and the table of the words that change meaning change only in a pull request of their own, and the page of the contexts says what the map says | MAP-001; the test `the_answer_and_the_map_agree`; review |
 | A published shape is stated by its type and by the schema that the type writes, and it only grows | the check `gen`; OUT-003 |
 

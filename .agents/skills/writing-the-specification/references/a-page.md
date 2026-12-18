@@ -38,7 +38,7 @@ The page of an area states one thing that runs across contexts, or that belongs 
 **A statement is one numbered sentence of a section, or one row of a table,** so that it is cited, held and removed alone.
 
 - **A section has a number, and its statements theirs.** The second statement of section 3 is cited `3.2`.
-- **A number names its statement for good.** The pages cite it, and so do the hubs, each folder's `AGENTS.md`, so it is never given to another statement, and the statements after one that goes keep theirs: [`a-change.md`](a-change.md#a-statement-that-no-longer-holds).
+- **A number names one statement, and never a second.** The pages cite it, and so do the hubs, each folder's `AGENTS.md`. So a statement that goes stays at its number as one line, the last of its section too, and a new statement is added last in its section, never between two: [`a-change.md`](a-change.md#a-statement-that-no-longer-holds).
 - **One fact to a statement.** A sentence that states two is two statements.
 - **A table is for members that have the same parts:** the four contexts, the words that change meaning. Each row is a statement.
 - **A statement is one that could be shown false.** If you cannot name what a reader would see where it did not hold, it states nothing: say what the reader would see.
@@ -49,9 +49,14 @@ Held by review.
 
 ## A law
 
-**A law is a statement of a context's page that code keeps and a named test holds. It enters the page in the change that brings both,** so that no page promises what nothing checks.
+**A law is a statement of a context's page that code keeps and a named test holds. It enters the page in the change that brings both,** so that no page promises what nothing holds.
 
-- A law is one numbered sentence under `## Laws`, with the name of the test that holds it and the test's file.
+- A law is one numbered item under `## Laws`: its sentence, and with it, in the same item, the name of the test that holds it and the test's file. No page states a law today, so the form is shown with a placeholder for each part:
+
+  ```markdown
+  1. <The law, as one sentence in the present tense.> Held by `<the_name_of_its_test>`, in [`<the test's file>`](<the way to it from the page>).
+  ```
+
 - Open the test before you name it, and ask whether it would fail if the law were false: [`planted-faults.md`](../../writing-tests/references/planted-faults.md#a-named-test-is-opened) of `writing-tests`.
 - What code does not keep is no law: it is not written down as one, however sure the design is.
 - When the first law enters a page, the sentence that says the page states none goes.

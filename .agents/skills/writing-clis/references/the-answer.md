@@ -10,7 +10,7 @@ The first reader of the program is another program: an agent that runs `firstord
 
 - **The answer is JSON whatever the command and whoever reads it:** no table, no colour, and no flag that turns JSON on.
 - **A command that did not do what was asked answers with an envelope too.** A caller never reads prose to learn that something failed.
-- **The envelope has two shapes, and `ok` says which:** an answer holds `result`, and a refusal holds `error` and `fix`. Both hold `command`, the command that ran or that was asked for, and `next_actions`. The two are two types, so that no answer holds both or neither.
+- **The envelope has two shapes, and `ok` says which:** an answer holds `result`, and a refusal holds `error` and `fix`. Both hold `command`, the command that ran or that was asked for, and `next_actions`. The two are two types, so that no answer holds both or neither. Both may hold `args`, the arguments that the command ran with. No maker of `crates/wire` sets it today: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole) says what the change that first needs it brings.
 - **A field that has nothing to say is absent, and never `null`.**
 - **A reader passes over a field that it does not know,** since a newer program may write one. So a published shape may gain a field, and never loses one.
 
@@ -34,7 +34,7 @@ Held by the check `gen`, for a schema that is not what its type writes; by OUT-0
 
 **Nothing reaches standard output but the envelope,** so that the caller parses all of it. No command prints: it returns its answer, and the program's `main` writes it. [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md) says why.
 
-- What a person is told while a command works is no part of the answer. It goes to standard error, and a command says nothing there unless its caller asks.
+- Nothing is told beside the answer today: a command that wrote to standard error would be refused, by `print_stderr` and by `disallowed_methods`. The change that first has more to tell brings its one writer, to standard error, and never to the output that holds the answer.
 - A caller that closes the output early has read all that it wants: that is no failure.
 
 Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
