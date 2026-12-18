@@ -68,9 +68,12 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 ## Pointers
 
+- [`crates/cli/AGENTS.md`](../../../crates/cli/AGENTS.md): the hub of the command line, with the words command, census and effect (of a command)
+- [`crates/wire/AGENTS.md`](../../../crates/wire/AGENTS.md): the hub of the published language, with the words envelope, refusal, code, next action and description
 - [`crates/wire/src/`](../../../crates/wire/src/lib.rs): the envelope, the refusal and its codes, the next action
 - [`crates/cli/cli/src/commands.rs`](../../../crates/cli/cli/src/commands.rs): the list of commands
 - [`crates/cli/cli/tests/cli/census.rs`](../../../crates/cli/cli/tests/cli/census.rs): the census
 - [`schemas/describe.json`](../../../schemas/describe.json): the published shape of an answer, written from the types
 - [`decide-apart-from-apply.md`](../../patterns/decide-apart-from-apply.md): why a command returns and the program writes
 - [`failure.md`](../coding-style/references/failure.md) of `coding-style`: how a refusal is made, and how its texts are worded
+- [`REVIEW.md`](../../../REVIEW.md): what a review reports of a change

@@ -96,5 +96,7 @@ The families that are one rule each:
 - The root [`Cargo.toml`](../../../Cargo.toml), `[workspace.lints]`: the workspace's lints, each with a comment that says why
 - [`clippy.toml`](../../../clippy.toml): the thresholds, and the calls that are refused
 - [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, what holds it and what it does not see
+- [`tools/AGENTS.md`](../../../tools/AGENTS.md): the hub of the tool that judges a change, with the words fault, finding and rule
 - [`architecture`](../architecture/SKILL.md), where the code goes
 - [`writing-tests`](../writing-tests/SKILL.md), how the code is tested
+- [`REVIEW.md`](../../../REVIEW.md): what a review reports of a change

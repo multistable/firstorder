@@ -50,7 +50,7 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 
 ## Adding a command
 
-1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's `AGENTS.md`, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
+1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/AGENTS.md`](../../../../crates/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
 2. **Give its result a type,** in `crates/wire`: [`the-answer.md`](the-answer.md#the-result-is-a-type-of-the-published-language).
 3. **List it:** one entry of `COMMANDS`, with its words, its sentence and its effect.
 4. **Answer it where the list is read:** return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).

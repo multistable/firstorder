@@ -106,7 +106,16 @@ path = [
     ".agents/skills/coding-style/references/documentation.md",
     ".agents/skills/writing-clis/**",
     ".agents/skills/writing-the-specification/**",
+    ".claude/rules/landing.md",
+    ".claude/rules/review.md",
+    ".claude/rules/skills.md",
+    "AGENTS.md",
+    "REVIEW.md",
+    "crates/AGENTS.md",
+    "crates/cli/AGENTS.md",
+    "crates/wire/AGENTS.md",
     "docs/AGENTS.md",
+    "tools/AGENTS.md",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]

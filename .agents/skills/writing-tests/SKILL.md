@@ -95,3 +95,5 @@ cargo xtask explain TEST-016  # what a rule holds, why, and what it does not see
 - [`CONTRIBUTING.md`](../../../CONTRIBUTING.md): the trailers that a commit may end with
 - [`architecture`](../architecture/SKILL.md), [`inside-a-crate.md`](../architecture/references/inside-a-crate.md): how a crate is laid out
 - [`writing-clis`](../writing-clis/SKILL.md): what the census of commands holds
+- [`tools/AGENTS.md`](../../../tools/AGENTS.md): the hub of the tool that judges a change, with the words fault, finding, rule and planted fault
+- [`REVIEW.md`](../../../REVIEW.md): what a review reports of a change: among the rest, a test that cannot fail, and an expected value that moved with the code
