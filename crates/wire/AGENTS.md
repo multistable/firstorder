@@ -1,5 +1,5 @@
-The published language: every shape that leaves the program, and the schemas that other languages read it by.
-The row `wire`, which is this one crate, the package `firstorder-wire`.
+The published language: every shape that leaves the program.
+The row `wire`, which is this one crate, the package `firstorder-wire`, with the schemas that other languages read the shapes by.
 
 ## Rules
 
@@ -12,6 +12,8 @@ The row `wire`, which is this one crate, the package `firstorder-wire`.
 
 ## Map
 
+<!-- begin generated map -->
+<!-- end generated map -->
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): the shapes of an answer.
 - [`src/row.rs`](src/row.rs) and [`src/context.rs`](src/context.rs): the rows and the contexts, as the program names them.
 - [`src/open.rs`](src/open.rs): how a set that may grow is published.

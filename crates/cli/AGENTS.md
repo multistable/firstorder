@@ -1,5 +1,5 @@
-The commands: each line of words is answered with one envelope, and with the status to exit with.
-The row `cli`, which holds one crate today: `cli/`, the package `firstorder-cli`. This hub speaks for that crate too.
+The commands, and the typed client.
+The row `cli`, which holds one crate today: `cli/`, the commands, in the package `firstorder-cli`. This hub speaks for that crate too.
 
 ## Rules
 
@@ -11,6 +11,9 @@ The row `cli`, which holds one crate today: `cli/`, the package `firstorder-cli`
 
 ## Map
 
+<!-- begin generated map -->
+- [`cli/`](cli/): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, and with the status to exit with.
+<!-- end generated map -->
 - [`cli/src/commands.rs`](cli/src/commands.rs): the list of commands, each with its words, its sentence and its effect.
 - [`cli/src/answers.rs`](cli/src/answers.rs): `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
 - [`cli/tests/cli/census.rs`](cli/tests/cli/census.rs): the census.

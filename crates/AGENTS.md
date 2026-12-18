@@ -1,4 +1,4 @@
-The Rust workspace: every crate of the program, in the folder of its row.
+The Rust workspace: the program, its commands, the published language, and the tool that runs these checks.
 [`map.toml`](map.toml) lists the rows, the contexts and the layers, each with what it may import. This hub states their words, and when a part gains a hub or a rule card.
 
 ## Rules
@@ -11,10 +11,11 @@ The Rust workspace: every crate of the program, in the folder of its row.
 ## Map
 
 <!-- begin generated map -->
-- [`cli/`](cli/AGENTS.md): the commands: each line of words is answered with one envelope, and with the status to exit with.
-- [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program, and the schemas that other languages read it by.
+- [`cli/`](cli/AGENTS.md): the commands, and the typed client.
+- [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
+- [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.
 <!-- end generated map -->
-- [`hosts/`](hosts/firstorder/src/main.rs): the program `firstorder`. It hands its words to the commands, and exits with the status that they answer.
+- [`hosts/firstorder/`](hosts/firstorder/src/main.rs): the program `firstorder`, the one crate of a row that has no hub.
 
 The map's other rows have no code, and so no folder.
 
