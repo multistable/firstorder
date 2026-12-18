@@ -94,6 +94,14 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The guides that follow those of https://github.com/multistable/ordy at
+# 1c69b9071d718d1e6d1dba8bc470b82734d3640f.
+[[annotations]]
+path = ["docs/AGENTS.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # The code of conduct is the Contributor Covenant's text, with the way to report and
 # the moderators filled in, under its own licence and not the repository's.
 [[annotations]]
