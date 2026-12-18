@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::finding::{Failure, Finding};
+use crate::tool::inside;
 
 /// What git lists.
 pub(crate) struct Listed {
@@ -22,7 +23,9 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> 
         let fix = "run it in a checkout of the repository, with `git` on `PATH`";
         Failure::new("git", &format!("the files cannot be listed: {what}"), fix)
     };
-    let listed = Command::new("git")
+    let mut git = Command::new("git");
+    inside(&mut git, root);
+    let listed = git
         .args(["ls-files", "-z", "--cached", "--others"])
         .args(["--exclude-standard", "--deduplicate", "--"])
         .args(pathspecs)

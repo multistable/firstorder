@@ -2,6 +2,8 @@
 //! The built tool, run in repositories of the tests' own: what it says of a check, and how it ends.
 
 #[cfg(test)]
+mod change;
+#[cfg(test)]
 mod doctor;
 #[cfg(test)]
 mod explain;

@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # A test that runs on one platform alone is compiled there alone, by `#[cfg]`. One whose
-# condition holds nowhere, `any()`, is never compiled.
+# condition holds nowhere, `any()`, is never compiled, nor is a file or module that opens
+# with `#![cfg(any())]`.
 id: TEST-016
 language: rust
 severity: error
 message: The test is skipped, so it holds nothing while it still reads as held.
 note: Make it pass and take `ignore` away, or delete the test.
-rule: { kind: attribute_item, regex: '^#\[(ignore\s*(\]|=|\()|cfg_attr\((?s:.*)\bignore\b|cfg\(\s*any\(\s*\)\s*\)\])' }
+rule:
+  any:
+    - { kind: attribute_item, regex: '^#\[(ignore\s*(\]|=|\()|cfg_attr\((?s:.*)\bignore\b|cfg\(\s*any\(\s*\)\s*\)\])' }
+    # The same, at the head of a file or a module, which skips all that it holds.
+    - { kind: inner_attribute_item, regex: '^#!\[cfg\(\s*any\(\s*\)\s*\)\]' }

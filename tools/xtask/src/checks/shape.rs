@@ -10,15 +10,24 @@ use toml::{Table, Value};
 
 use crate::checks::{tree, workspace};
 use crate::finding::{Failure, Finding};
+use crate::registry;
 
-/// How many files of code a folder may hold.
-const MOST: usize = 15;
+/// The rule that says how many files of code a folder may hold.
+const FULL: &str = "STRUCT-006";
 
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
 
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+    let most = registry::rules().ok().and_then(|rules| {
+        let full = rules.into_iter().find(|(id, _)| id == FULL);
+        full.and_then(|(_, entry)| entry.most)
+    });
+    let Some(most) = most else {
+        let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
+        return Err(Failure::new("xtask", &what, "give it one"));
+    };
     let files = tree::files(root, &["*.rs"])?.files;
     let mut found: Vec<Finding> = Vec::new();
     // The planted faults are judged where the tests put them.
@@ -34,12 +43,12 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
         *held.entry(folder).or_default() += 1;
     }
-    let full = held.iter().filter(|(_, files)| **files > MOST);
+    let full = held.iter().filter(|(_, files)| **files > most);
     let full = full.map(|(folder, files)| Finding {
         path: (*folder).to_owned(),
         line: 1,
-        rule: "STRUCT-006".to_owned(),
-        message: format!("The folder holds {files} files of code, and may hold {MOST}."),
+        rule: FULL.to_owned(),
+        message: format!("The folder holds {files} files of code, and may hold {most}."),
         fix: "Part the folder into folders, each for one thing.".to_owned(),
     });
     let mut owed = Table::new();

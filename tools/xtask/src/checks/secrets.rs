@@ -8,21 +8,17 @@
 //! It also reads a token that is made for the run, in a file of each such form and name, each beside a mark that asks to be passed over. Where the scan does not name every one, it cannot be trusted, and is a failed tool. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::collections::BTreeMap;
-use std::fs::{self, DirBuilder, File};
+use std::fs::{self, File};
 use std::io::{self, Read as _};
-use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 use std::process::Command;
 
-use nix::errno::Errno;
-use nix::sys::signal::kill;
-use nix::unistd::Pid;
 use serde_json::Value;
 
 use crate::checks::tree::{self, Listed};
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
-use crate::tool;
+use crate::tool::{self, Scratch};
 
 /// The scanner.
 const SCANNER: &str = "betterleaks";
@@ -35,12 +31,6 @@ const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno
 
 /// What stands first in each copy.
 const FIRST: &[u8] = b"What follows is the file.\n";
-
-/// The folder that holds the copies of each run, from the root.
-const RUNS: &str = "target/xtask";
-
-/// How the folder of a run is named, before its process.
-const RUN: &str = "secrets-";
 
 /// What the scanner passes over where it is not copied, each by a name, and how such a file opens: those that it knows by their first bytes, an image, a text, and a text that is named as an archive.
 const FORMS: [(&str, &[u8]); 10] = [
@@ -60,23 +50,21 @@ const FORMS: [(&str, &[u8]); 10] = [
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let Listed { files, unnamed } = tree::files(root, &[])?;
     let uncopied = |error: io::Error| {
-        let fix = format!(
-            "make each file one that can be read, and `{RUNS}` a folder that can be written to"
-        );
+        let fix = "make each file one that can be read, and `target/xtask` a folder that can be written to";
         Failure::new(
             "xtask",
             &format!("the files cannot be copied: {error}"),
-            &fix,
+            fix,
         )
     };
     tool::end_with_this()?;
     // It holds no list of what to pass over.
-    let own = format!("{RUNS}/{RUN}{}", std::process::id());
-    let said = begin(root, &own)
-        .and_then(|()| copy(root, &own, &files))
+    let scratch = Scratch::new(root, "secrets").map_err(uncopied)?;
+    let own = scratch.own.clone();
+    let said = copy(root, &own, &files)
         .map_err(uncopied)
         .and_then(|()| scan(root, &own, &files));
-    let _ = fs::remove_dir_all(root.join(&own));
+    drop(scratch);
     let mut seen = [false; FORMS.len()];
     // What stands in a file and in its copy is one secret.
     let mut secrets = BTreeMap::new();
@@ -109,29 +97,6 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         return Err(Failure::new(SCANNER, &what, &fix));
     }
     Ok(unnamed.into_iter().chain(secrets.into_values()).collect())
-}
-
-/// Makes this run's folder, `own`, which nobody else can open, and takes away those of runs that were killed.
-fn begin(root: &Path, own: &str) -> io::Result<()> {
-    let runs = root.join(RUNS);
-    fs::create_dir_all(&runs)?;
-    for run in fs::read_dir(&runs)? {
-        let run = run?;
-        let name = run.file_name();
-        let process = name
-            .to_str()
-            .and_then(|name| name.strip_prefix(RUN)?.parse::<i32>().ok());
-        // A folder of this very number is of a process that had it before.
-        let is_over = |process| {
-            root.join(own) == run.path() || kill(Pid::from_raw(process), None) == Err(Errno::ESRCH)
-        };
-        if process.is_some_and(is_over) {
-            fs::remove_dir_all(run.path())?;
-        }
-    }
-    tool::held(root.join(own));
-    // It is made new, or this fails: nobody could have put one there for it.
-    DirBuilder::new().mode(0o700).create(root.join(own))
 }
 
 /// Copies each of `files` to `own`, and then a token in each of the forms: each is named by its place in that list.

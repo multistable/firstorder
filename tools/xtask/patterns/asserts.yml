@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# What asserts in a test's body: a macro whose name holds `assert`, `panic!` and
+# `unreachable!`, a helper named `assert`, `check` or by them, a port's `suite`, and a `?`.
+id: asserts
+language: rust
+rule:
+  any:
+    - kind: macro_invocation
+      has: { field: macro, regex: 'assert|(^|::)(panic|unreachable)$' }
+    - kind: call_expression
+      has: { field: function, regex: '(^|::|\.)(assert|check)(_\w*)?$|(^|::)suite::' }
+    - kind: try_expression

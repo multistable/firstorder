@@ -7,6 +7,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::finding::Failure;
+use crate::tool::inside;
 
 /// A crate of the workspace.
 pub(crate) struct Crate {
@@ -43,7 +44,9 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
         )
     };
     let words = ["metadata", "--format-version", "1", "--no-deps", "--locked"];
-    let said = Command::new("cargo").args(words).current_dir(root).output();
+    let mut cargo = Command::new("cargo");
+    inside(&mut cargo, root);
+    let said = cargo.args(words).current_dir(root).output();
     let said = said.map_err(|error| fails(&error.to_string()))?;
     if !said.status.success() {
         return Err(fails(String::from_utf8_lossy(&said.stderr).trim()));

@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a change may not do in silence: weaken a test, add to the known findings, or take from a published shape.
+
+use std::fs;
+use std::path::Path;
+
+use crate::tree::Tree;
+
+/// A file with two tests, as rustfmt lays them out.
+const TESTS: &str = "#[test]
+fn one_holds() {
+    assert_eq!(1, 1);
+    assert!(true);
+}
+
+mod inner {
+    #[test]
+    #[should_panic(expected = \"two\")]
+    fn two_panics() {
+        panic!(\"two\");
+    }
+}
+";
+
+/// A published schema.
+const SCHEMA: &str = r##"{
+  "type": "object",
+  "description": "What it is.",
+  "properties": {
+    "name": { "type": "string" },
+    "kind": { "$ref": "#/$defs/Kind" }
+  },
+  "required": ["name", "kind"],
+  "additionalProperties": false,
+  "$defs": {
+    "Kind": { "type": "string", "x-known-values": { "a": "One.", "b": "Two." } }
+  }
+}
+"##;
+
+/// Returns a repository whose `origin/main` holds these files, on a branch of its own.
+fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
+    let tree = Tree::new(name, "");
+    tree.write(".gitignore", "/global\n/target\n");
+    // The pinned tools, and what ast-grep reads beside its rules.
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for file in ["tools.toml", "patterns/asserts.yml"] {
+        tree.write(
+            &format!("tools/xtask/{file}"),
+            &fs::read_to_string(here.join(file)).unwrap(),
+        );
+    }
+    tree.write("sgconfig.yml", "utilDirs: [tools/xtask/patterns]\n");
+    tree.tools();
+    for (path, text) in files {
+        tree.write(path, text);
+    }
+    tree.run("git init --quiet --initial-branch work");
+    commit(&tree, "all");
+    tree.run("git update-ref refs/remotes/origin/main HEAD");
+    tree
+}
+
+/// Commits all that is there, with `message`.
+fn commit(tree: &Tree, message: &str) {
+    tree.write("target/message", message);
+    tree.run("git add --all -- :!target");
+    let said = tree.run("git commit --quiet --allow-empty --file target/message");
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+}
+
+/// A test that a change removes, skips its assertions or loosens is a finding until a commit says why, and one that only moves is none.
+///
+/// Scenario: on a branch, the file of two tests loses an assertion of the one and the mark that the other panics; then it is deleted; then it stands in another file. The deletion is then said in a trailer, first with no reason, and then with one for each test.
+///
+/// Expected behavior:
+/// - the first two name each test, and say what to write, and committing the change does not clear them;
+/// - the move is no finding;
+/// - a trailer with no reason clears nothing, and one with a reason clears its test.
+#[test]
+fn a_weakened_test_is_a_finding_until_a_commit_says_why() {
+    let tree = branch("weakened", &[("src/a.rs", TESTS)]);
+    let found = || {
+        let said = tree.xtask("tests");
+        let names = said.out.lines().map(|line| {
+            assert!(line.starts_with("[TEST-016] src/a.rs:"), "{line}");
+            line.split('`').nth(1).unwrap().to_owned()
+        });
+        (said.exit, names.collect::<Vec<_>>())
+    };
+    let both = vec!["one_holds".to_owned(), "two_panics".to_owned()];
+    assert_eq!(found(), (Some(0), Vec::new()));
+
+    let loose = TESTS.replace("    assert!(true);\n", "");
+    let loose = loose.replace("    #[should_panic(expected = \"two\")]\n", "");
+    tree.write("src/a.rs", &loose);
+    assert_eq!(found(), (Some(1), both.clone()));
+    commit(&tree, "loosen");
+    assert_eq!(found(), (Some(1), both.clone()));
+
+    tree.run("rm src/a.rs");
+    assert_eq!(found(), (Some(1), both.clone()));
+    tree.write("src/b.rs", TESTS);
+    assert_eq!(found(), (Some(0), Vec::new()));
+    tree.run("rm src/b.rs");
+
+    commit(&tree, "delete\n\nTest-Change: src/a.rs::one_holds\n");
+    assert_eq!(found(), (Some(1), both.clone()));
+    let one = "more\n\nTest-Change: src/a.rs::one_holds it held nothing\n";
+    commit(&tree, one);
+    assert_eq!(found(), (Some(1), vec!["two_panics".to_owned()]));
+    commit(&tree, &one.replace("one_holds", "two_panics"));
+    assert_eq!(found(), (Some(0), Vec::new()));
+}
+
+/// An assertion is counted from the code, an attribute that can skip a test or let it pass owes the trailer, and so does a planted fault that is taken away.
+///
+/// Scenario: on a branch, an assertion becomes a comment; then text in a string; then the file stands as it was, under a `cfg` on its test, with `#[should_panic]` added to it, and then under a `cfg` on its module; under an inner `cfg` at the head of the file, in two forms; and a planted fault is deleted.
+///
+/// Expected behavior:
+/// - each names the test, or the planted file, as a finding.
+#[test]
+fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
+    let planted = "tools/xtask/planted/rust/TEST-017/main.rs";
+    let tree = branch(
+        "hidden",
+        &[("src/a.rs", TESTS), (planted, "fn main() {}\n")],
+    );
+    let found = |text: &str| {
+        tree.write("src/a.rs", text);
+        let said = tree.xtask("tests");
+        let names = said
+            .out
+            .lines()
+            .map(|line| line.split('`').nth(1).unwrap_or(line).to_owned());
+        names.collect::<Vec<_>>()
+    };
+    let one = vec!["one_holds".to_owned()];
+    let both_names = || vec!["one_holds".to_owned(), "two_panics".to_owned()];
+    assert_eq!(
+        found(&TESTS.replace("    assert!(true);", "    // assert!(true);")),
+        one
+    );
+    assert_eq!(
+        found(&TESTS.replace("    assert!(true);", "    let _ = \"assert!(\";")),
+        one
+    );
+    let gated = "#[cfg(all(unix, not(unix)))]\n#[test]\nfn one_holds";
+    assert_eq!(found(&TESTS.replace("#[test]\nfn one_holds", gated)), one);
+    let panics = "#[test]\n#[should_panic]\nfn one_holds";
+    assert_eq!(found(&TESTS.replace("#[test]\nfn one_holds", panics)), one);
+    let two = vec!["two_panics".to_owned()];
+    assert_eq!(
+        found(&TESTS.replace("mod inner", "#[cfg(any())]\nmod inner")),
+        two
+    );
+    for head in ["#![cfg(target_os = \"none\")]\n", "#![cfg(any())]\n"] {
+        assert_eq!(found(&(head.to_owned() + TESTS)), both_names());
+    }
+    tree.run(&format!("rm {planted}"));
+    assert_eq!(found(TESTS), vec![planted.to_owned()]);
+}
+
+/// A published shape may gain, and may not lose.
+///
+/// Scenario: a schema is changed in one way at a time: a field, a known value and a sentence are added; then a field is taken away, one is given another type, one is no longer always there, a known value is taken away, other fields are let in; and then the file is deleted.
+///
+/// Expected behavior:
+/// - what is added is no finding;
+/// - each of the others is one or more, and they say what is lost.
+#[test]
+fn a_published_shape_only_grows() {
+    let path = "schemas/a.json";
+    let tree = branch("grown", &[(path, SCHEMA)]);
+    let more = SCHEMA
+        .replace("\"b\": \"Two.\"", "\"b\": \"Second.\", \"c\": \"Three.\"")
+        .replace(
+            "\"name\": {",
+            "\"more\": { \"type\": \"string\" }, \"name\": {",
+        );
+    assert_ne!(more, SCHEMA);
+    tree.write(path, &more);
+    let grown = tree.xtask("schemas");
+    assert_eq!((grown.exit, grown.out.as_str()), (Some(0), ""));
+
+    let losses = [
+        (
+            "  \"additionalProperties\": false,\n",
+            "",
+            "the shape no longer says `additionalProperties`",
+        ),
+        (
+            "    \"name\": { \"type\": \"string\" },\n",
+            "",
+            "the shape, `name` is gone",
+        ),
+        (
+            "\"name\": { \"type\": \"string\" }",
+            "\"name\": { \"type\": \"integer\" }",
+            "said `type` of `\"string\"`, and says `\"integer\"`",
+        ),
+        (
+            "[\"name\", \"kind\"]",
+            "[\"kind\"]",
+            "the shape may now lack \"name\"",
+        ),
+        (
+            ", \"b\": \"Two.\"",
+            "",
+            "the shape, `Kind` no longer knows the value `b`",
+        ),
+    ];
+    for (right, wrong, why) in losses {
+        assert!(SCHEMA.contains(right), "{right}");
+        tree.write(path, &SCHEMA.replace(right, wrong));
+
+        let said = tree.xtask("schemas");
+
+        assert_eq!(said.exit, Some(1), "{}", said.err);
+        assert!(said.out.starts_with("[OUT-003] schemas/a.json:1: "));
+        assert!(said.out.contains(why), "{}", said.out);
+    }
+    tree.run("rm schemas/a.json");
+    assert_eq!(tree.xtask("schemas").exit, Some(1));
+}
+
+/// A change that cannot be compared with where it started is judged by nothing.
+///
+/// Scenario: both commands run in a repository that has no `origin/main`.
+///
+/// Expected behavior:
+/// - each exits 2, with no finding, and says to fetch it.
+#[test]
+fn a_change_with_no_base_is_a_failed_tool() {
+    let tree = branch("no-base", &[("src/a.rs", TESTS)]);
+    tree.run("git update-ref -d refs/remotes/origin/main");
+    for command in ["tests", "schemas"] {
+        let said = tree.xtask(command);
+        assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+        assert!(said.err.contains("Run `git fetch origin`"), "{}", said.err);
+    }
+}
+
+/// A known finding is held back as long as the list names it, and the list only shrinks.
+///
+/// Scenario: a check names two files, and the list comes to know them one at a time: with no trailer, with a trailer, and then with one more than there are.
+///
+/// Expected behavior:
+/// - a finding that the list names is not said, and the other one is;
+/// - an entry that a change adds is a finding until a trailer says why;
+/// - an entry that counts more than there are is one, unless a check was left out.
+#[test]
+fn the_known_findings_only_shrink() {
+    let member = "[member.one]\nholds = \"\"\n[member.one.check.layout]\nrun = \"sh says.sh found.txt 1 1\"\nreport = \"files\"\nfix = \"mend it\"\n";
+    let slow = "[member.one.check.slow]\nrun = \"true\"\nkind = \"test\"\nreport = \"files\"\nfix = \"x\"\n";
+    let tree = branch(
+        "known",
+        &[
+            ("found.txt", "a.txt\nb.txt\n"),
+            ("a.txt", ""),
+            ("b.txt", ""),
+        ],
+    );
+    tree.write("members.toml", &(member.to_owned() + slow));
+    let entry = |path: &str, count: usize| {
+        format!(
+            "[[known]]\nrule = \"layout\"\npath = \"{path}\"\ncount = {count}\nreason = \"it is old\"\n"
+        )
+    };
+    let found = |line: &str| {
+        let said = tree.xtask(line);
+        let places = said
+            .out
+            .lines()
+            .map(|line| line.split(": ").next().unwrap().to_owned());
+        (said.exit, places.collect::<Vec<_>>())
+    };
+    let of = |places: &[&str]| {
+        places
+            .iter()
+            .map(|&place| place.to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    tree.write("known.toml", &entry("a.txt", 1));
+    let unsaid = of(&["[layout] b.txt:1", "[KNOWN-001] known.toml:1"]);
+    assert_eq!(found("verify"), (Some(1), unsaid));
+    commit(&tree, "know it\n\nKnown-Finding: layout a.txt it is old\n");
+    assert_eq!(found("verify"), (Some(1), of(&["[layout] b.txt:1"])));
+
+    tree.write("known.toml", &(entry("a.txt", 1) + &entry("b.txt", 1)));
+    commit(
+        &tree,
+        "the other\n\nKnown-Finding: layout b.txt it is old\n",
+    );
+    assert_eq!(found("verify"), (Some(0), Vec::new()));
+
+    tree.write("found.txt", "a.txt\n");
+    assert_eq!(
+        found("verify"),
+        (Some(1), of(&["[KNOWN-001] known.toml:1"]))
+    );
+    assert_eq!(found("verify --fast"), (Some(0), Vec::new()));
+}

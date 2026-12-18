@@ -11,7 +11,7 @@
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
 # member's checks in the order of this file. A member without one owes none yet:
-# `.github/workflows/release.yml` builds and checks the placeholders.
+# `.github/workflows/release.yml` builds and checks the placeholders of `packaging`.
 #
 # - `run` is the command. Its words are parted by spaces, and no shell reads them.
 #   The program `xtask` is the tool that reads this file, as it runs.
@@ -60,7 +60,20 @@ fix = "Change the code as `cargo xtask explain {code}` says."
 run = "xtask map --format json"
 report = "own"
 fix = "Import only what `crates/map.toml` allows."
+[member.crates.check.weakened]
+run = "xtask tests --format json"
+report = "own"
+fix = "Keep the test, or say why in a `Test-Change` trailer."
+[member.crates.check.schemas]
+run = "xtask schemas --format json"
+report = "own"
+fix = "Keep what was published, and add beside it."
+[member.crates.check.gen]
+run = "xtask gen --check --format json"
+report = "own"
+fix = "Run `cargo xtask gen`, and commit what it writes."
 
+# The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.dependencies]
 run = "cargo-deny --locked --format json check bans licenses sources"
 report = "cargo-deny"
@@ -89,3 +102,6 @@ fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "The placeholders that hold the packages' names until the first release."
+
+[member.docs]
+holds = "The public prose: the specification's pages and the records of decisions."
