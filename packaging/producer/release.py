@@ -19,12 +19,18 @@ WHEEL_HOOK = ROOT / "packaging" / "wheel" / "hatch_build.py"
 WHEEL_README = ROOT / "packaging" / "wheel" / "README.md"
 PROGRAM = "firstorder"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
-# The licence files that each wheel holds: the project's own.
-LICENCE_FILES = ("LICENSE", "NOTICE")
+# The notices of what the program links, as a wheel names them.
+NOTICES = "THIRD-PARTY-NOTICES"
+# The licence files that each wheel holds: the project's own, and the notices.
+LICENCE_FILES = ("LICENSE", "NOTICE", NOTICES)
 # A fixed time for every entry of a zip, so that a rebuild is the same file:
 # the earliest a zip can hold.
 EPOCH = (1980, 1, 1, 0, 0, 0)
 EPOCH_SECONDS = 315532800
+# The version of the core metadata that a wheel's `METADATA` is written in, and
+# the kind of text that its description is.
+CORE_METADATA = "2.4"
+README_TYPE = "text/markdown"
 
 
 # The forms the workspace's version takes, which every registry reads alike:
@@ -88,16 +94,26 @@ class Release:
                 return platform
         sys.exit(f"package.py: `{target}` is no target of `{RELEASE.relative_to(ROOT)}`.")
 
-    def metadata(self) -> str:
-        """The name and version that every wheel's `METADATA` carries, as
-        hatchling reads them from the project `wheel_project` writes."""
-        project = tomllib.loads(wheel_project(self, self.platforms[0]))["project"]
-        return f"Name: {project['name']}\nVersion: {project['version']}\n"
+    def fields(self) -> list[tuple[str, str]]:
+        """The fields that every wheel's `METADATA` carries, and no other: what
+        hatchling writes from the project of `wheel_project`, in its order.
+        The page of the wheel follows them, as the description."""
+        return [
+            ("Metadata-Version", CORE_METADATA),
+            ("Name", self.project),
+            ("Version", self.python_version),
+            ("Summary", self.description),
+            ("Project-URL", f"Repository, {self.repository}"),
+            ("License-Expression", self.licence),
+            *(("License-File", name) for name in LICENCE_FILES),
+            ("Description-Content-Type", README_TYPE),
+        ]
 
 
-def licence_files() -> list[tuple[str, bytes]]:
-    """The licence files' names and bytes."""
-    return [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES]
+def licence_files(notices: bytes) -> list[tuple[str, bytes]]:
+    """The licence files' names and bytes: the repository's own two, and the
+    notices `notices` of what the program links."""
+    return [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES[:2]] + [(NOTICES, notices)]
 
 
 def wheel_project(release: Release, platform: Platform) -> str:
@@ -117,7 +133,7 @@ def wheel_project(release: Release, platform: Platform) -> str:
             f"name = {q(release.project)}",
             f"version = {q(release.python_version)}",
             f"description = {q(release.description)}",
-            f"readme = {{ file = {q('README.md')}, content-type = {q('text/markdown')} }}",
+            f"readme = {{ file = {q('README.md')}, content-type = {q(README_TYPE)} }}",
             f"license = {q(release.licence)}",
             f"license-files = [{', '.join(q(name) for name in LICENCE_FILES)}]",
             "",
@@ -126,7 +142,7 @@ def wheel_project(release: Release, platform: Platform) -> str:
             "",
             "[tool.hatch.build.targets.wheel]",
             "bypass-selection = true",
-            f"core-metadata-version = {q('2.4')}",
+            f"core-metadata-version = {q(CORE_METADATA)}",
             "",
             "[tool.hatch.build.targets.wheel.hooks.custom]",
             f"path = {q(WHEEL_HOOK.name)}",

@@ -158,10 +158,13 @@ SPDX-License-Identifier = "Apache-2.0"
 # bbef0b72508d07689f05b2b8866ba6fe4e9acb51, which took it from
 # https://github.com/multistable/munus at eb1d956e0904efbd6d0225760ed756fecdb49b23. The
 # workflow that builds it follows the same commit of kinegraph's `ci.yml`, and the
-# `release.yml` of munus at 8f9426f662ce63c1f85c8189324ce6981027a901.
+# `release.yml` of munus at 8f9426f662ce63c1f85c8189324ce6981027a901. The notices of
+# what the program links, and how the workflow checks what it publishes, follow munus at
+# 21c629d7dfd0cb433554f2958fdadfdf7690979c.
 [[annotations]]
 path = [
     ".github/workflows/dev-build.yml",
+    "packaging/notices/**",
     "packaging/package.py",
     "packaging/producer/**",
     "packaging/release.toml",
