@@ -1,4 +1,5 @@
 The repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
+
 No part of the program: `xtask` is a crate of the Cargo workspace that stands outside the rows and in no member. The checks of the member `crates` run over the whole workspace, so they judge it too, and a change to it owes every check.
 
 ## Rules

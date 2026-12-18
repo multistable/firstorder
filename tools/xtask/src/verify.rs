@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs the members' checks, and says what they found.
 //!
-//! The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, and the sum.
+//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone. Only a whole run judges the list of known findings. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, and the sum.
 
 use std::ffi::OsStr;
 use std::io::{self, Write};
@@ -35,10 +35,9 @@ struct Ended {
 
 /// Runs the checks that are asked for, writes what they found, and returns the exit: 1 for any finding, else 2 for any tool that failed, else 0.
 pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
-    let chosen = members::root().and_then(|root| {
-        let members = members::chosen(&root, asked.member.as_deref())?;
-        Ok((root, members))
-    });
+    let chosen = members::root()
+        .and_then(|root| Ok((chosen(&root, asked)?, root)))
+        .map(|(members, root)| (root, members));
     let (root, mut members) = match chosen {
         Ok(chosen) => chosen,
         Err(refused) => return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED),
@@ -79,7 +78,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
             Err(failure) => failures.push(failure),
         }
     }
-    let whole = !asked.fast && asked.member.is_none() && failures.is_empty();
+    let whole = !asked.fast && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
     if let Err(failure) = known::settle(&root, &mut findings, run) {
         failures.push(failure);
@@ -117,6 +116,19 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         (true, false) => UNJUDGED,
         (true, true) => 0,
     })
+}
+
+/// Returns the groups of checks that `asked` names: one member's; the repository's; or every member's and the repository's.
+fn chosen(root: &Path, asked: &Verify) -> Result<Vec<(String, Member)>, String> {
+    let mut members = if asked.repository {
+        Vec::new()
+    } else {
+        members::chosen(root, asked.member.as_deref())?
+    };
+    if asked.member.is_none() {
+        members.extend(members::repository(root)?);
+    }
+    Ok(members)
 }
 
 /// Writes every finding as a JSON line, again at each run, so that what a rule catches can be counted.
@@ -189,6 +201,7 @@ fn stopped((member, name): (&str, &str), run: &str, (limit, last): (u64, &str)) 
 fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told) -> Finding {
     let (path, line) = match told.place {
         Some((path, line)) => (placed(root, &path), line.max(1)),
+        None if member == members::REPOSITORY => (".".to_owned(), 1),
         None => (member.to_owned(), 1),
     };
     let rule = told.rule.unwrap_or_else(|| match check.kind {

@@ -10,10 +10,11 @@ use crate::hook::Hook;
 pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
-cargo xtask verify [--fast] [--member <name>] [--format text|json|github]
-    runs the checks that `members.toml` lists, every member's or one's, and prints a line for each fault
+cargo xtask verify [--fast] [--member <name> | --repository] [--format text|json|github]
+    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings
     --fast     leaves out the checks that run tests
     --member   runs one member's checks
+    --repository  runs the checks that read the whole repository, which every change owes
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
     exit 0: no fault; 1: at least one; 2: none, and a tool failed or the words ask for nothing
 cargo xtask doctor [--install]
@@ -33,8 +34,8 @@ cargo xtask schemas [--format text|json|github]
     prints each way in which a schema of `schemas/` no longer says what it did at `origin/main`
     exit 0: none; 1: at least one; 2: git cannot say the change
 cargo xtask gen [--check [--format text|json|github]]
-    writes each generated file from its source
-    --check    writes nothing, and prints each file that its source would write otherwise
+    writes each generated file from its source, and each hub's first line and map
+    --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
     prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and `members=` the members whose checks it runs where it does not
@@ -51,6 +52,9 @@ cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
     --check    judges, and merges nothing
     exit 0: merged, or would be; 1: refused; 2: `gh` failed, or its answer cannot be read
+cargo xtask guides [--format text|json|github]
+    prints each way in which a hub, a skill, a pattern or a rule card breaks a rule of guides
+    exit 0: none; 1: at least one; 2: a guide or `tools/xtask/guides.toml` cannot be read
 cargo xtask secrets [--format text|json|github]
 cargo xtask secrets --pushed <remote> <commit>...
     prints each secret in the files that git lists, as they stand, without its text
@@ -75,6 +79,8 @@ pub(crate) enum Asked {
     Map(Form),
     /// The folders and the crates, held to the tree's shape.
     Shape(Form),
+    /// The guides, held to their rules.
+    Guides(Form),
     /// The change, held to the tests that were there.
     Tests(Form),
     /// The change, held to the published shapes.
@@ -119,6 +125,8 @@ pub(crate) struct Verify {
     pub(crate) fast: bool,
     /// The one member to check, or none for every one.
     pub(crate) member: Option<String>,
+    /// Whether to run the repository's checks alone.
+    pub(crate) repository: bool,
     /// The form of the findings.
     pub(crate) form: Form,
 }
@@ -132,6 +140,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("doctor") => return doctor(words).map(Asked::Doctor),
         Some("map") => return form("map", words).map(Asked::Map),
         Some("shape") => return form("shape", words).map(Asked::Shape),
+        Some("guides") => return form("guides", words).map(Asked::Guides),
         Some("tests") => return form("tests", words).map(Asked::Tests),
         Some("schemas") => return form("schemas", words).map(Asked::Schemas),
         Some("gen") => {
@@ -174,6 +183,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
     let mut asked = Verify {
         fast: false,
         member: None,
+        repository: false,
         form: Form::Text,
     };
     while let Some(word) = words.next() {
@@ -185,11 +195,15 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         match word {
             "--fast" => asked.fast = true,
             "--member" => asked.member = Some(value()?.to_owned()),
+            "--repository" => asked.repository = true,
             "--format" => {
                 asked.form = named(value()?)?;
             }
             other => return Err(format!("`verify` takes no `{other}`")),
         }
+    }
+    if asked.repository && asked.member.is_some() {
+        return Err("`verify` takes `--member` or `--repository`, not both".to_owned());
     }
     Ok(Asked::Verify(asked))
 }

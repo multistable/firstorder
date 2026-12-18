@@ -1,4 +1,5 @@
 The published language: every shape that leaves the program.
+
 The row `wire`, which is this one crate, the package `firstorder-wire`, with the schemas that other languages read the shapes by.
 
 ## Rules

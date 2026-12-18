@@ -104,7 +104,7 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
 /// Expected behavior:
 /// - the first owes `verify` of `docs`, of `site`, which reads it, and of `book`, which reads `site`;
 /// - each of `Cargo.toml`, `Cargo.lock` and `deny.toml` owes the advisories too, of `crates` alone;
-/// - `notes`, which owes no check, owes `verify` of no member: the scan of every file for secrets alone;
+/// - `notes`, which owes no check, owes `verify` of no member: the repository's checks alone, the scan of every file for secrets among them;
 /// - `docsx` is of no member, so it owes everything;
 /// - the move owes both the place it left and the place it went to.
 #[test]

@@ -14,6 +14,10 @@
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
 # checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels.
 #
+# `[repository]` holds the checks that read the whole repository, which are no
+# member's: every change owes them, and `cargo xtask verify` runs them once, beside
+# the members' checks, or alone with `--repository`.
+#
 # - `run` is the command. Its words are parted by spaces, and no shell reads them.
 #   The program `xtask` is the tool that reads this file, as it runs.
 # - `kind = "test"` marks a check that runs tests, which `--fast` leaves out.
@@ -80,12 +84,6 @@ run = "cargo-deny --locked --format json check bans licenses sources"
 report = "cargo-deny"
 fix = "Take another crate, or change the policy of `deny.toml`, with the reason beside it. `cargo xtask explain cargo-deny/{code}` says where it is explained."
 
-# The files of the whole repository.
-[member.crates.check.secrets]
-run = "xtask secrets --format json"
-report = "own"
-fix = "Revoke the secret."
-
 # The workflows, held to their hardening: every action pinned by its commit, and the rest
 # that `zizmor.yml` asks.
 [member.crates.check.workflows]
@@ -122,3 +120,14 @@ fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project
 
 [member.docs]
 holds = "The public prose: the specification's pages and the records of decisions."
+
+# The checks that read the whole repository. Every change owes them, whichever member it touches.
+[repository.check.secrets]
+run = "xtask secrets --format json"
+report = "own"
+fix = "Revoke the secret."
+
+[repository.check.guides]
+run = "xtask guides --format json"
+report = "own"
+fix = "Mend the guide as `cargo xtask explain {code}` says."

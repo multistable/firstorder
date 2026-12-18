@@ -1,4 +1,5 @@
 The crates of the program: the program itself, its commands and the published language.
+
 [`map.toml`](map.toml) lists the rows, the contexts and the layers, each with what it may import. This hub states their words, and when a part gains a hub or a rule card.
 
 ## Rules

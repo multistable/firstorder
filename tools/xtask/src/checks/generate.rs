@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The generated files: `gen` writes each from its source, and `gen --check` names each that its source would write otherwise.
+//! The generated files: `gen` writes each from its source, and each hub's first line and map; `gen --check` names each generated file that its source would write otherwise. A stale hub is named by `GUIDE-003` alone, in `cargo xtask guides`, so that one fault is one finding.
 
 use std::path::Path;
 use std::process::Command;
@@ -12,10 +12,13 @@ const GENERATORS: [&str; 1] = ["run --locked --quiet --package firstorder-wire -
 
 /// Writes every generated file, and returns what the generators said.
 pub(crate) fn write(root: &Path) -> Result<String, Failure> {
-    GENERATORS
+    // The hubs first: they need no build, and a hub that cannot be written is said before a generator runs.
+    let hubs = super::guides::write(root)?;
+    let written: String = GENERATORS
         .iter()
         .map(|words| run(root, words, &[]))
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(hubs + &written)
 }
 
 /// Returns a finding for each generated file that is stale.
