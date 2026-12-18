@@ -13,13 +13,7 @@ What packs the built program for each place that it is installed from. Nothing i
 
 The wheel `firstorder-cli` carries the program `firstorder` for one platform, and no Python module. Installed by `uv` or `pip`, it puts the command `firstorder` on the path, with nothing to build.
 
-| Platform | Rust target | Runs on |
-|---|---|---|
-| macOS, arm64 | `aarch64-apple-darwin` | macOS 11 or later |
-| Linux, arm64 | `aarch64-unknown-linux-musl` | Linux, with glibc or with musl |
-| Linux, x86-64 | `x86_64-unknown-linux-musl` | Linux, with glibc or with musl |
-
-Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
+A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
 A wheel holds the program, byte for byte, the metadata that hatchling writes, and the project's `LICENSE` and `NOTICE`. `package.py` refuses a wheel that holds anything else, one whose two builds differ by a byte, and a binary that its tags would promise to a machine it does not run on. A wheel does not yet carry the notices of the crates that the program links, and until it does no wheel is published.
 
