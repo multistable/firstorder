@@ -137,7 +137,7 @@ fix = "Read the value with a `match` that names every case and every field, as `
 held = ["Cargo.toml", "tools/xtask/rules/SUM-001.yml"]
 case = "tools/xtask/planted/rust/SUM-001"
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
-unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`."
+unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`. Nor a set of ours named through the name that a crate imports ours by, such as `wire::Code::Usage` in an `if let … else` or a `let … else`: that name is the manifest's, and the rule reads the code alone, so it takes it for another crate's."
 
 [TEST-002]
 rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate."
