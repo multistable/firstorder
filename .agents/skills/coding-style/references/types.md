@@ -78,7 +78,7 @@ Held by review.
 - Inside the program a set that may grow is still an enum, matched in full.
 - Its schema says no more than that the value is a text, and lists the known values, each with its sentence. `open`, in [`crates/wire/src/open.rs`](../../../../crates/wire/src/open.rs), writes it so, and `Code` in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs) takes it.
 - A reader that meets a value which it does not know keeps it as it came, in a type with a case for that, and passes it on. It never drops it, and never maps it to a default.
-- A published shape only grows. A field, a type or a value is never taken away or retyped, and a new field is never required of a writer that exists.
+- A published shape only grows. A field, a type or a value is never taken away or retyped, and a new field is never required of a writer that exists. `cargo xtask gen` writes the schema of what the program writes, so it leaves a field out of `required` where the field says when it is not written, by `#[serde(skip_serializing_if = "…")]`, as `layers` does in [`crates/wire/src/description.rs`](../../../../crates/wire/src/description.rs). A field with no attribute is written as required, and so is one with `#[serde(default)]`, which speaks of reading and only adds a `default` to the schema.
 
 Held by the test `the_schema_admits_what_a_newer_program_may_say`, for a refusal's code, a row, a context and a layer, and for a field that a reader does not know; by OUT-003, for what a change takes away from a schema of [`schemas/`](../../../../schemas/describe.json) or retypes there; and by review, for a new field that is required.
 
