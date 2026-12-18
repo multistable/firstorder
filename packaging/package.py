@@ -19,14 +19,16 @@ Run with `uv run --no-project packaging/package.py <command>`:
   whose own header does not say a program that T and the wheel's tags promise
   is refused before the build, and so are notices that do not name a crate
   that the program of T links, and notices that were written from another
-  lock, template or kept file than this checkout's. hatchling writes the
-  wheel, so this command runs with the interpreter of an environment
-  installed from `wheel/build.txt`.
+  lock, template or kept file than this checkout's, or when cargo listed
+  other crates for the program of T than it lists now: cargo is asked again,
+  with nothing fetched. hatchling writes the wheel, so this command runs
+  with the interpreter of an environment installed from `wheel/build.txt`.
 - `check-wheel --notices N FILE...` checks each wheel against the one list of
   what it may hold, by its name: its zip's layout, its tags against PyPI's own
   rule, its metadata against the project's, its licence files and the notices
   of N byte for byte, and the program in it against its platform. N is held
-  to this checkout, as for `platform`. A wheel is checked so when it is
+  to this checkout by the sums of what its notices were written from, as for
+  `platform`; cargo is not asked here. A wheel is checked so when it is
   written, and again where every platform's are brought together.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
@@ -87,7 +89,7 @@ def own(name: str) -> ModuleType:
 
 own("producer")
 from producer.cases.run import self_check
-from producer.notices import read_notices, write_notices
+from producer.notices import packing_notices, read_notices, write_notices
 from producer.pins import pin, pinned_tools
 from producer.release import Release
 from producer.wheels import check_wheels, wheel
@@ -153,7 +155,7 @@ def main() -> None:
         )
     else:
         found = release.platform(args.target)
-        notices = read_notices(args.notices, release)
+        notices = packing_notices(args.notices, release, found["target"])
         print(wheel(release, found, args.binary.read_bytes(), notices, args.out))
 
 

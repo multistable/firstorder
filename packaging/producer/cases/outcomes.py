@@ -5,9 +5,11 @@ That is what it refused with, whether a wheel is refused for one thing alone,
 and what a command printed.
 """
 
+import os
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from producer.release import ROOT
 
@@ -29,8 +31,11 @@ def only(found: list[str], words: str) -> bool:
     return len(found) == 1 and words in found[0]
 
 
-def command(*words: str) -> subprocess.CompletedProcess[str]:
-    """A run of `package.py` with `words`, as a person or a workflow runs it."""
+def command(*words: str, tools: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """A run of `package.py` with `words`, as a person or a workflow runs it.
+    With `tools`, the programs that the command finds are those of that
+    folder, and no other: the machine's own cargo is not asked."""
     script = ROOT / "packaging" / "package.py"
     line = [sys.executable, "-I", str(script), *words]
-    return subprocess.run(line, check=False, capture_output=True, text=True)
+    environment = {**os.environ, "PATH": str(tools)} if tools else None
+    return subprocess.run(line, check=False, capture_output=True, text=True, env=environment)

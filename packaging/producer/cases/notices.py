@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """The cases of the notices, of the crates that they must name, and of the files kept for them."""
 
+import contextlib
 import hashlib
-import subprocess
+import io
 import tempfile
 from pathlib import Path
 
 from producer.cases.outcomes import Cases, refusal
 from producer.cases.planted import stand_in_notices
+from producer.cases.stand_ins import stand_in_run
 from producer.files import write_bytes
 from producer.notices import (
     TEMPLATE,
@@ -21,8 +23,10 @@ from producer.notices import (
     named,
     policy,
     policy_gaps,
+    read_notices,
     toolchain,
     unfit,
+    unplaced,
     unread,
     write_notices,
 )
@@ -112,12 +116,10 @@ def kept_cases() -> Cases:
             unread(kept_records(), toolchain()) == [],
         ),
         (
-            "the template names each kept file once, on a line of its own",
-            all(
-                TEMPLATE.read_text(encoding="utf-8").splitlines().count(f"<<< {kept['file']} >>>")
-                == 1
-                for kept in kept_records()
-            ),
+            "the template names each kept file once, on a line of its own, and no file that "
+            "is not kept",
+            sorted(unplaced(TEMPLATE.read_bytes()))
+            == sorted(kept["file"] for kept in kept_records()),
         ),
         (
             "a kept file that was read for another compiler is named",
@@ -146,32 +148,6 @@ def kept_cases() -> Cases:
                 )
             )
     return results
-
-
-def stand_in_run(notices: Notices, fails: str = "", ran: list[str] | None = None) -> Run:
-    """What runs cargo and cargo-about in the cases, on a machine with no
-    network, whose lock may not change: `cargo fetch --locked` does nothing,
-    `cargo tree` lists the crates that `notices` give its target, and
-    `generate` writes the notices' text. Any other command fails, and so do
-    one that could reach the network and the one whose second word is
-    `fails`. Each command's second word is added to `ran`."""
-
-    def run(line: list[str]) -> subprocess.CompletedProcess[str]:
-        if ran is not None:
-            ran.append(line[1])
-        offline = "--frozen" in line or line[1:] == ["fetch", "--locked"]
-        ended = 0 if offline and line[1] != fails else 1
-        printed = ""
-        if ended == 0 and line[1] == "tree":
-            crates = notices.linked[line[line.index("--target") + 1]]
-            printed = "".join(f"{' v'.join(crate.split())}\n" for crate in sorted(crates))
-        elif ended == 0 and line[1] == "generate":
-            Path(line[line.index("--output-file") + 1]).write_bytes(notices.text)
-        elif line[1] != "fetch":
-            ended = 1
-        return subprocess.CompletedProcess(line, ended, printed, "it failed" if ended else "")
-
-    return run
 
 
 def made(release: Release, kept: dict[str, bytes], run: Run) -> Notices | str:
@@ -217,6 +193,19 @@ def making_cases(release: Release) -> Cases:
                 made(release, kept, stand_in_run(Notices(written.text + names, written.linked)))
             ),
         ),
+        (
+            "notices whose template names a file that no record keeps are refused, and the "
+            "line that names it is not left in them",
+            "holds the line `<<< another >>>`, and `packaging/notices/linked.toml` records no "
+            "kept file of that name"
+            in str(
+                made(
+                    release,
+                    kept,
+                    stand_in_run(Notices(written.text + b"<<< another >>>\n", written.linked)),
+                )
+            ),
+        ),
     ]
     for word, name in (
         ("fetch", "cargo fetch"),
@@ -230,18 +219,64 @@ def making_cases(release: Release) -> Cases:
                 f"`{name}` failed: it failed" in said,
             )
         )
+    return results
+
+
+def writing_cases(release: Release) -> Cases:
+    """The cases of the notices as the command writes them into a folder: by
+    the cargo-about that is pinned, here a stand-in pinned by its own sum,
+    and with each file that `linked.toml` records, as its record sums it."""
+    notices = stand_in_notices(release)
+    records = kept_records()
+    names = "".join(f"<<< {record['file']} >>>\n" for record in records)
+    written = Notices(notices.text + names.encode(), notices.linked)
+    program = b"another program"
+    pins = [
+        {
+            "name": "cargo-about",
+            "version": "1.0.0",
+            "program_sha256": hashlib.sha256(program).hexdigest(),
+        }
+    ]
     ran: list[str] = []
+    run = stand_in_run(written, ran=ran)
     with tempfile.TemporaryDirectory() as folder:
-        tools, out = Path(folder) / "tools", Path(folder) / "out"
-        write_bytes(tools / "cargo-about", b"another program", 0o755)
-        said = refusal(lambda: write_notices(release, out, tools, stand_in_run(written, ran=ran)))
-        results.append(
+        tools, out, other = (Path(folder) / name for name in ("tools", "out", "other"))
+        write_bytes(tools / "cargo-about", program, 0o755)
+        write_bytes(other / records[0]["file"], b"Another notice.\n")
+        unpinned = refusal(lambda: write_notices(release, out, tools=tools, run=run))
+        changed = refusal(
+            lambda: write_notices(release, out, tools=tools, run=run, pins=pins, kept=other)
+        )
+        results: Cases = [
             (
                 "a cargo-about of other bytes than the pinned is refused before it is run, "
                 "and no notices are written",
-                f"`{tools / 'cargo-about'}` is not the `cargo-about`" in said
+                f"`{tools / 'cargo-about'}` is not the `cargo-about`" in unpinned
                 and ran == []
                 and not out.exists(),
+            ),
+            (
+                "a kept file of other bytes than its record sums is refused before a command "
+                "is run, and no notices are written",
+                f"`{other / records[0]['file']}` is not the file that" in changed
+                and ran == []
+                and not out.exists(),
+            ),
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            said = refusal(lambda: write_notices(release, out, tools=tools, run=run, pins=pins))
+        kept = kept_files(records)
+        got = read_notices(out, release) if said == "" else notices
+        results.append(
+            (
+                "the notices are written into their folder by the pinned cargo-about, with "
+                "each file that `linked.toml` records whole in them, once",
+                len(kept) > 0
+                and got.linked == notices.linked
+                and got.text.startswith(notices.text)
+                and all(got.text.count(held) == 1 for held in kept.values())
+                and unplaced(got.text) == [],
             )
         )
     return results
