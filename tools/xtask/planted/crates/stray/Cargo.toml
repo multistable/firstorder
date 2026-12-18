@@ -1,0 +1,8 @@
+# The fault of MAP-002 and LINTS-001, shown at crates/stray/Cargo.toml:1: it stands in no row, and takes no lints.
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-stray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true

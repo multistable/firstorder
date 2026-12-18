@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The tree's shape: how full a folder is, and whose lints a crate takes.
+
+use crate::tree::Tree;
+
+/// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
+///
+/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
+///
+/// Expected behavior:
+/// - outside a repository the command exits 2, and names no fault;
+/// - then the two folders of 16 are findings, and the two crates that do not take the lints, and nothing else.
+#[test]
+fn the_shape_is_read_from_what_is_there() {
+    let tree = Tree::new("shape", "");
+    let code = |folder: &str, files: usize| {
+        (0..files).for_each(|n| tree.write(&format!("{folder}/{n}.rs"), ""));
+    };
+    code("even", 15);
+    code("full", 16);
+    code("gone", 16);
+    let crates = [
+        ("on", "[lints]\nworkspace = true\n"),
+        ("own", "[lints]\nrust.unsafe_code = \"allow\"\n"),
+        ("bare", ""),
+    ];
+    for (name, lints) in crates {
+        let package = format!("[package]\nname = \"{name}\"\nedition = \"2024\"\n{lints}");
+        tree.write(&format!("{name}/Cargo.toml"), &package);
+        tree.write(&format!("{name}/src/lib.rs"), "");
+    }
+    let root =
+        "[workspace]\nresolver = \"3\"\nmembers = [\"on\", \"own\", \"bare\"]\n[workspace.lints]\n";
+    tree.write("Cargo.toml", root);
+    let outside = tree.xtask("shape");
+    tree.run("git init --quiet");
+    tree.run("cargo generate-lockfile --offline");
+    tree.run("git add .");
+    assert_eq!(tree.run("git commit --quiet --message all").exit, Some(0));
+    tree.run("rm gone/0.rs");
+    code("new", 16);
+
+    let shape = tree.xtask("shape");
+
+    assert_eq!((outside.exit, outside.out.as_str()), (Some(2), ""));
+    let places = shape
+        .out
+        .lines()
+        .map(|line| line.split(": ").next().unwrap());
+    let places: Vec<&str> = places.collect();
+    let owed = [
+        "[STRUCT-006] full:1",
+        "[STRUCT-006] new:1",
+        "[LINTS-001] bare/Cargo.toml:1",
+        "[LINTS-001] own/Cargo.toml:1",
+    ];
+    assert_eq!(
+        (shape.exit, places),
+        (Some(1), owed.to_vec()),
+        "{}",
+        shape.err
+    );
+}

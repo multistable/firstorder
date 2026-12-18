@@ -11,20 +11,43 @@
 #   that ends with `/` stands for each that opens so.
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
 
+[LINTS-001]
+rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."
+because = "so that every lint of the workspace reaches every crate"
+fix = "Let `[lints]` hold `workspace = true`, and nothing else."
+held = ["tools/xtask/src/checks/shape.rs"]
+case = "tools/xtask/planted/crates/stray"
+
 [LINTS-002]
 rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
 because = "so that it says why it is there, and fails once it silences nothing"
 fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one item where the lint fires."
-held = ["Cargo.toml"]
-case = "tools/xtask/planted/rust/allow_attributes"
+held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml"]
+case = "tools/xtask/planted/rust/LINTS-002"
+unseen = "An `allow` that a macro writes, and a comment of ast-grep that a macro writes."
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
+
+[MAP-001]
+rule = "A crate imports only what `crates/map.toml` lets its row, its context and its layer import."
+because = "so that the imports run one way, and a part can be read from the bottom up"
+fix = "Take the import out, or move the crate, or what it needs, to where the map lets the import run."
+held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
+case = "tools/xtask/tests/xtask/map.rs::an_import_is_held_to_the_map"
+unseen = "A `[patch]` that a cargo setting outside the manifest holds."
+
+[MAP-002]
+rule = "A crate stands in a folder that `crates/map.toml` gives it, and its package is named for that folder."
+because = "so that its path says what it may do"
+fix = "Move the crate to the folder of its row, or of its context and layer, and name its package `firstorder-` and the words of that folder after the row."
+held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
+case = "tools/xtask/tests/xtask/map.rs::a_crate_stands_where_the_map_puts_it"
 
 [MAP-006]
 rule = "A driver enters by one door: the one crate that `wrappers` names on its line of `deny.toml`."
 because = "so that no second way to an outside system enters unseen"
 fix = "Reach the system through the crate that is its door, or name the new door in `wrappers` of its line in `deny.toml`."
 held = ["deny.toml"]
-case = "tools/xtask/planted/crate/driver"
+case = "tools/xtask/planted/crates/utils/planted"
 
 [NAME-005]
 rule = "A function takes no `bool` parameter: an enum names the choice."
@@ -53,7 +76,7 @@ case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
 rule = "No file of the checkout holds a secret, whatever its name or its first bytes."
 because = "because what is pushed once has been read"
 fix = "Revoke the secret first, since it may have been read, and then take it out of every commit of the branch."
-held = ["tools/xtask/src/secrets.rs", "tools/xtask/betterleaks.toml"]
+held = ["tools/xtask/src/checks/secrets.rs", "tools/xtask/betterleaks.toml"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
 shown = ["betterleaks/"]
 unseen = "A secret that one commit adds and a later one takes out, since the files are read as they stand in the checkout; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over."
@@ -62,16 +85,63 @@ unseen = "A secret that one commit adds and a later one takes out, since the fil
 rule = "A file's name is UTF-8 text."
 because = "so that each check can say which files it read"
 fix = "Give the file another name."
-held = ["tools/xtask/src/tree.rs"]
+held = ["tools/xtask/src/checks/tree.rs"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_name_that_is_no_text_is_a_finding"
 
+[STRUCT-001]
+rule = "A file of code holds at most 500 lines."
+because = "so that it is read in one sitting"
+fix = "Part the file into files, each for one thing."
+held = ["tools/xtask/rules/STRUCT-001.yml"]
+case = "tools/xtask/planted/rust/STRUCT-001"
+
+[STRUCT-006]
+rule = "A folder holds at most 15 files of code."
+because = "so that what it holds is seen at a glance"
+fix = "Part the folder into folders, each for one thing."
+held = ["tools/xtask/src/checks/shape.rs"]
+case = "tools/xtask/tests/xtask/shape.rs::the_shape_is_read_from_what_is_there"
+
 [SUM-001]
-rule = "A closed set of cases is matched in full, with no arm that takes whatever is left."
+rule = "A closed set of cases is matched in full, with no arm and no `..` that takes whatever is left."
 because = "so that a case added later stops the build wherever it is not handled"
 fix = "Name every case of the set in the `match`."
-held = ["Cargo.toml"]
-case = "tools/xtask/planted/rust/wildcard_enum_match_arm"
+held = ["Cargo.toml", "tools/xtask/rules/SUM-001.yml"]
+case = "tools/xtask/planted/rust/SUM-001"
+unseen = "A case of ours that a `use` names alone, and a form inside a macro but `matches!`."
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
+
+[TEST-002]
+rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate."
+because = "so that it ends the same way on every machine"
+fix = "Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository."
+held = ["tools/xtask/rules/TEST-002.yml", "tools/xtask/rules/TEST-002.beside.yml", "tools/xtask/patterns/names-the-machine.yml"]
+case = "tools/xtask/planted/rust/TEST-002"
+unseen = "What a helper outside the test reaches, a call by another name, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+
+[TEST-005]
+rule = "A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list."
+because = "so that a reader knows what a failure means without reading the code"
+fix = "Open the test with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list."
+held = ["tools/xtask/rules/TEST-005.yml"]
+case = "tools/xtask/planted/rust/TEST-005"
+unseen = "Whether the words are true, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+
+[TEST-016]
+rule = "No test is skipped."
+because = "because it holds nothing while it still reads as held"
+fix = "Make the test pass and take `ignore` away, or delete it."
+held = ["tools/xtask/rules/TEST-016.yml"]
+case = "tools/xtask/planted/rust/TEST-016"
+unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+
+[TEST-017]
+rule = "Every test asserts something in its own body."
+because = "because a test that cannot fail holds nothing"
+fix = "Assert the value that the code produces, in the test's own body."
+held = ["tools/xtask/rules/TEST-017.yml"]
+case = "tools/xtask/planted/rust/TEST-017"
+unseen = "It is a net for the empty test, and no prover: an assertion that never runs, or a helper that asserts nothing, is review's; so is the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-027]
 rule = "A test runs for less than 4 seconds."
@@ -90,11 +160,18 @@ fix = "Read the check's log under `target/xtask/` for what waits without end, an
 held = ["tools/xtask/src/tool.rs"]
 case = "tools/xtask/tests/xtask/main.rs::a_check_past_its_limit_is_stopped_with_all_that_it_started"
 
+[map]
+rule = "`crates/map.toml` has the form that its comments give it, and names only what it lists."
+because = "so that a word that is misspelt is not read as a rule"
+fix = "Correct the map."
+held = ["tools/xtask/src/checks/map.rs"]
+case = "tools/xtask/tests/xtask/map.rs::a_map_that_names_what_it_does_not_list_is_refused"
+
 [rustfmt]
 rule = "Every Rust file is laid out as rustfmt lays it out."
 because = "so that a change shows what changed, and nothing else"
 fix = "Run `cargo fmt --all`."
-held = ["members.toml"]
+held = ["rustfmt.toml", "members.toml"]
 case = "tools/xtask/planted/rust/rustfmt"
 
 [test]

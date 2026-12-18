@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# A test is a function under an attribute whose name ends with `test`. The text of
+# `Scenario:` may stand on its own line or the next, and `Expected behavior:` holds a list.
+id: TEST-005
+language: rust
+severity: error
+message: The test does not say its scenario in three parts.
+note: 'Open it with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list.'
+utils:
+  other: { not: { any: [{ kind: line_comment }, { kind: attribute_item }] } }
+rule:
+  kind: function_item
+  follows: { kind: attribute_item, regex: '^#\[(\w+::)*\w*test\b', stopBy: { matches: other } }
+  not:
+    follows:
+      stopBy: { matches: other }
+      regex: '^/// Expected behavior:\s*$'
+      precedes: { kind: line_comment, regex: '^/// - \S' }
+      follows:
+        stopBy: { matches: other }
+        regex: '^/// Scenario:(\s|$)'
+        follows: { kind: line_comment, regex: '^///' }

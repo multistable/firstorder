@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# How the code is laid out: rustfmt's own way. It is said here since rustfmt looks for
+# this file from each source file up, and then in the home folder of whoever runs it, and
+# takes the first that it finds.
+max_width = 100

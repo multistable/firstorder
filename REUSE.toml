@@ -85,7 +85,7 @@ SPDX-License-Identifier = "Apache-2.0"
 # https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, and by
 # way of kinegraph at 5ab447bd31afb14566779abdb615758c324d802e.
 [[annotations]]
-path = [".cargo/config.toml", ".config/nextest.toml", "tools/xtask/**"]
+path = [".cargo/config.toml", ".config/nextest.toml", "sgconfig.yml", "tools/xtask/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = [
     "The firstorder Authors",

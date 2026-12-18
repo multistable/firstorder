@@ -17,6 +17,12 @@ cargo xtask doctor [--install]
     says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins
     --install  puts them there first, and changes nothing outside this checkout
     exit 0: each is in place; 1: one is not; 2: an install failed
+cargo xtask map [--format text|json|github]
+    prints each crate and each import of the workspace that `crates/map.toml` refuses
+    exit 0: none; 1: at least one; 2: cargo or the map cannot be read
+cargo xtask shape [--format text|json|github]
+    prints each folder that holds more than 15 files of code, and each crate that does not take the workspace's lints
+    exit 0: none; 1: at least one; 2: cargo or git cannot be read
 cargo xtask secrets [--format text|json|github]
     prints each secret in the files that git lists, as they stand, without its text
     exit 0: none; 1: at least one; 2: the scan could not be trusted
@@ -32,6 +38,10 @@ pub(crate) enum Asked {
     Verify(Verify),
     /// What the checkout needs beside its files.
     Doctor(Doctor),
+    /// The workspace, held to the map.
+    Map(Form),
+    /// The folders and the crates, held to the tree's shape.
+    Shape(Form),
     /// The files, scanned for secrets.
     Secrets(Form),
     /// The rule to explain, as a finding names it, or none for the list.
@@ -64,6 +74,8 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         None | Some("--help") => return Ok(Asked::List),
         Some("verify") => {}
         Some("doctor") => return doctor(words).map(Asked::Doctor),
+        Some("map") => return form("map", words).map(Asked::Map),
+        Some("shape") => return form("shape", words).map(Asked::Shape),
         Some("secrets") => return form("secrets", words).map(Asked::Secrets),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # A planted crate that has a driver's name, so that no driver is fetched.
 [package]
+# The fault of MAP-002: its folder gives it another name.
 name = "sqlx"
 version.workspace = true
 edition.workspace = true

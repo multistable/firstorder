@@ -19,10 +19,10 @@ use nix::sys::signal::kill;
 use nix::unistd::Pid;
 use serde_json::Value;
 
+use crate::checks::tree::{self, Listed};
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::tool;
-use crate::tree::{self, Listed};
 
 /// The scanner.
 const SCANNER: &str = "betterleaks";

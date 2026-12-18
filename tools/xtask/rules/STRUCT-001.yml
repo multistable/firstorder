@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every line counts, but for the blank ones at either end.
+id: STRUCT-001
+language: rust
+severity: error
+message: The file holds more than 500 lines.
+note: Part it into files, each for one thing.
+rule:
+  kind: source_file
+  regex: '^([^\n]*\n){500}\s*\S'

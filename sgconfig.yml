@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# What ast-grep reads: the rules of ours that read code and that no other tool holds. A
+# rule's `note` is what to do. Words after a dot in an id part one rule into two files,
+# and a finding leaves them out.
+ruleDirs: [tools/xtask/rules]
+utilDirs: [tools/xtask/patterns]

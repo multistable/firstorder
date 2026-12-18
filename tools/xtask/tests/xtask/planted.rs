@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The planted faults: the real tools, with the repository's own settings and the commands of its `members.toml`, over files that each hold one fault.
 //!
-//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crate/` is a whole crate, for the rules that a program cannot break. No check of a member reads either, so no fault in them is one of the repository's.
+//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
 //!
-//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In the crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words.
+//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -11,7 +11,7 @@ use std::path::Path;
 use serde_json::Value;
 use toml::Table;
 
-use crate::tree::Tree;
+use crate::tree::{Said, Tree};
 
 /// Where the files of each rule are put: each is a program of its own, so that no fault hides another.
 const PROGRAMS: &str = "crates/wire/src/bin";
@@ -54,7 +54,7 @@ const UNPLANTED: [(&str, &str); 4] = [
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crate beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it.
+/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
 ///
 /// Expected behavior:
 /// - the run exits 1, and no tool fails;
@@ -79,31 +79,42 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         tree.write(&put, &text);
         let said = text.lines().position(|line| line.contains("The fault: "));
         let line = said.map_or(1, |above| above + 2);
-        planted.insert(format!("{put}:{line}: {rule}"));
+        if !text.contains("No fault: ") {
+            planted.insert(format!("{put}:{line}: {rule}"));
+        }
     }
-    for path in tree.listed(&format!("{PLANTED}/crate")) {
+    let mut folders = Vec::new();
+    for path in tree.listed(&format!("{PLANTED}/crates")) {
         let text = tree.read(&path);
-        let put = path.replace(&format!("{PLANTED}/crate"), "crates/planted");
-        tree.write(&put, &text);
+        let put = path.strip_prefix(&format!("{PLANTED}/")).unwrap();
+        tree.write(put, &text);
+        if let Some(folder) = put.strip_suffix("/Cargo.toml") {
+            folders.push(format!("\"{folder}\", "));
+        }
         for (above, line) in text.lines().enumerate() {
             if let Some((_, fault)) = line.split_once(" The fault of ") {
-                let (rule, _) = fault.split_once(": ").unwrap();
-                let here = format!("{put}:{}", above + 2);
-                let (rule, at) = rule
+                let (rules, _) = fault.split_once(": ").unwrap();
+                // Another comment may stand between the two.
+                let below = text
+                    .lines()
+                    .skip(above)
+                    .position(|line| !line.starts_with('#'));
+                let here = format!("{put}:{}", above + below.unwrap_or(1).max(1) + 1);
+                let (rules, at) = rules
                     .split_once(", shown at ")
-                    .unwrap_or((rule, here.as_str()));
-                planted.insert(format!("{at}: {rule}"));
+                    .unwrap_or((rules, here.as_str()));
+                let each = rules.split(" and ").map(|rule| format!("{at}: {rule}"));
+                planted.extend(each);
             }
         }
     }
     let manifest = tree.read("Cargo.toml");
-    let members = manifest.replace("members = [", "members = [\"crates/planted\", ");
+    let members = manifest.replace("members = [", &format!("members = [{}", folders.concat()));
     tree.write("Cargo.toml", &members);
     let locked = tree.run("cargo update --quiet --workspace --offline");
     assert_eq!(locked.exit, Some(0), "{}", locked.err);
 
-    let verify = format!("{tool} verify --fast --format json");
-    let said = tree.run_with(&verify, &OUTSIDE);
+    let said = told_otherwise(&tree, &tool);
 
     assert!(said.err.contains(" and no failed tool in "), "{}", said.err);
     let found = said.out.lines().map(|line| {
@@ -259,6 +270,28 @@ fn a_linker_reaches_a_check_and_flags_do_not() {
     assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
+/// Runs the checks that are no test, by the copy's own `tool`, where all else tells them something other than the repository does, and prints what they find as JSON.
+fn told_otherwise(tree: &Tree, tool: &str) -> Said {
+    let verify = format!("{tool} verify --fast --format json");
+    // A person's own settings lay code out in another way. Where cargo and Rust live is said, since they are looked for in the same folder.
+    tree.write("target/home/.rustfmt.toml", "max_width = 60\n");
+    let home = std::env::var("HOME").unwrap();
+    let lives = |name: &str, folder: &str| {
+        std::env::var(name).unwrap_or_else(|_| format!("{home}/{folder}"))
+    };
+    let (cargo, rustup) = (
+        lives("CARGO_HOME", ".cargo"),
+        lives("RUSTUP_HOME", ".rustup"),
+    );
+    let person = tree.run("pwd").out.trim().to_owned() + "/target/home";
+    let places = [
+        ("HOME", &*person),
+        ("CARGO_HOME", &cargo),
+        ("RUSTUP_HOME", &rustup),
+    ];
+    tree.run_with(&verify, &[&OUTSIDE[..], &places].concat())
+}
+
 /// Returns the text with each line that ends with `// <n> times` put there so often.
 fn repeated(text: &str) -> String {
     let lines = text.lines().map(|line| {
@@ -283,7 +316,8 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |path: &str| std::fs::read_to_string(here.join(path)).unwrap();
     let manifest: Table = toml::from_str(&read("../../Cargo.toml")).unwrap();
-    let whole = read("planted/crate/Cargo.toml") + &read("planted/crate/src/lib.rs");
+    let whole = read("planted/crates/utils/planted/Cargo.toml")
+        + &read("planted/crates/utils/planted/src/lib.rs");
     let lints = manifest["workspace"]["lints"].as_table().unwrap();
     let lints: Vec<&String> = lints
         .values()
@@ -292,7 +326,7 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     let reasoned = |lint: &str| UNPLANTED.iter().any(|(name, _)| *name == lint);
     let planted = |lint: &str| {
         here.join("planted/rust").join(lint).is_dir()
-            || whole.contains(&format!("The fault of {lint}: "))
+            || whole.contains(&format!("The fault of {lint}"))
     };
 
     let without: Vec<&&String> = lints

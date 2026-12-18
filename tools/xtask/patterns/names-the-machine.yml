@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# A call that reads or writes the machine: a file, the network, another process, the
+# environment, a standard stream or a folder of its own. It reads calls by their names,
+# and not what a call reaches: a helper outside the test passes it. A constant, as
+# `ExitCode::SUCCESS`, and a module that only shares a name, are none.
+id: names-the-machine
+language: rust
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        regex: '(^|::)(fs::(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)|(File|OpenOptions|Command|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|NamedTempFile|TempDir)::\w+|env::(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)|process::(exit|abort|id)|tempfile::\w+|stdin|stdout|stderr|tempdir|tempfile|read_dir)$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: field_expression
+        has: { field: field, regex: '^(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)$' }
+    # What a macro is given is text, and not calls, to the parser.
+    - kind: macro_invocation
+      regex: '(^|[^\w:]|::)(fs::(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)|(File|OpenOptions|Command|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|NamedTempFile|TempDir)::\w+|env::(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)|process::(exit|abort|id)|tempfile::\w+|stdin|stdout|stderr|tempdir|tempfile|read_dir)\s*\(|\.(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)\s*\(\)'
+      not: { regex: '^(std::)?env!' }
+    - kind: scoped_identifier
+      regex: '^(::)?tokio::(fs|net|process)::'
+      not: { inside: { kind: scoped_identifier } }
