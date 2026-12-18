@@ -14,7 +14,7 @@
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
 
 [CI-001]
-rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A run owes the checks of each member that its change touches and of each member that reads one; a change to a file that judges a change, or to a file of no member, owes everything, and so does a base's plan that names a member the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
+rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A run owes the repository's checks, whatever it changes, and the checks of each member that its change touches and of each member that reads one; a change to a file that judges a change, or to a file of no member, owes everything, and so does a base's plan that names a member the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
 because = "so that `ci-ok`, the one check that the repository requires, answers for the whole run, and a change cannot narrow what it is judged by"
 fix = "Open the job that the finding names: its log says what failed."
 held = ["tools/xtask/src/ci.rs", "tools/xtask/src/ci/plan.rs", "tools/xtask/src/ci/verdict.rs", ".github/workflows/ci.yml", "tools/xtask/door.toml"]
@@ -37,6 +37,45 @@ fix = "Apply the rules again from where they are declared, or change `.github/ru
 held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
+
+[GUIDE-001]
+rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
+because = "so that an agent sent somewhere finds it"
+fix = "Link the file where it is now, name a rule that `cargo xtask explain` answers for, and link a hub from the hub of the folder above it."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/mod.rs::a_dead_link_is_refused"
+unseen = "Whether what a link says of its target is true, an anchor after `#`, and a page outside the repository, which are review's; and a rule id in a Markdown file at the root that is no hub."
+
+[GUIDE-002]
+rule = "A hub stays within the lines and tokens of its class in `tools/xtask/guides.toml`, a hub that the change grew a margin under them, and the hubs from the root down to each within the chain's tokens."
+because = "so that what an agent reads before it works stays short"
+fix = "Cut the hub: say each thing once, where it is held, and link the rest."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/mod.rs::an_oversized_hub_is_refused"
+unseen = "A token is counted as four characters, which a model's own count is not. Where git cannot say the base, no hub is taken to have grown."
+
+[GUIDE-003]
+rule = "Each folder that `tools/xtask/guides.toml` names has a hub, and each hub is in its form: no title, the sections of the settings in their order, each once, `## Language` in each hub that the settings owe, no raw HTML, and its first line, a paragraph of its own, and its map, between its two marks, each once, in order, under `## Map`, as `cargo xtask gen` writes them. It alone names a stale hub; `gen --check` does not."
+because = "so that every hub is read the same way, and what it says of the tree is the tree"
+fix = "Put what the hub holds under the sections of a hub, and run `cargo xtask gen`: change what a generated line is taken from, never the line."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/mod.rs::a_hub_out_of_its_form_is_refused"
+unseen = "Whether the words under a section are true, and whether a claim that a rule or a file holds something holds, which are review's."
+
+[GUIDE-004]
+rule = "A skill's front matter names its folder and says what the skill is for; a skill's index, a reference, a pattern and a rule card are within their lines; each reference is linked from its index; none holds raw HTML."
+because = "so that an agent finds a skill by its name and is sent to each of its pages"
+fix = "Name the skill as its folder, add a one-line `description`, link each reference from the index, and cut what is too long into references."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/mod.rs::a_skill_out_of_its_form_is_refused"
+unseen = "The front matter is the metadata block that the parser reads at the head, and its lines are read as `key: value`, a value in one line, and not as YAML: a folded or quoted value of many lines is not read; whether a description says when to load the skill is review's."
+
+[GUIDE-009]
+rule = "No `CLAUDE.md` stands beside a hub."
+because = "so that an agent reads one guide for one folder"
+fix = "Take it out, and say what it holds in the hub."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/mod.rs::a_hub_out_of_its_form_is_refused"
 
 [LAND-001]
 rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it, clean: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled (Dependabot's description is its own), a record of its review naming its head (two where a file of a held path, by either of its names, changes), approved on its head by an owner or a member, in that reviewer's last review, where Dependabot changes a held path, the newest `ci-ok` of GitHub Actions passed on its head, not behind `main`, every thread resolved, and GitHub's own verdict that it merges; each list read whole; then squashed at that head, which the merge names, with its commits' trailers, each once, and with the signed-in account's no-reply address as its author's, so that landing publishes no address that the account keeps to itself."
@@ -216,7 +255,7 @@ case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_findin
 # the tool that it runs names none.
 
 [gen]
-rule = "A generated file is what its source writes now."
+rule = "A generated file is what its source writes now. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
 fix = "Change the source and not the file, run `cargo xtask gen`, and commit what it writes."
 held = ["tools/xtask/src/checks/generate.rs"]

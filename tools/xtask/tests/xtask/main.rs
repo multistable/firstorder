@@ -12,6 +12,8 @@ mod explain;
 #[cfg(test)]
 mod github;
 #[cfg(test)]
+mod guides;
+#[cfg(test)]
 mod hooks;
 #[cfg(test)]
 mod land;
@@ -21,6 +23,8 @@ mod map;
 mod planted;
 #[cfg(test)]
 mod reports;
+#[cfg(test)]
+mod repository;
 #[cfg(test)]
 mod secrets;
 #[cfg(test)]

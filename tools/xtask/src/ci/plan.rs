@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. Every pull request owes `verify`: where it owes no member's check, `members=` is empty and `whole=no`, and `verify` runs the repository's checks alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,7 +12,7 @@ use crate::{hook, members, tool};
 /// The jobs that a run may owe beside the plan and `ci-ok`, which every run owes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Job {
-    /// `verify`, and the scan of every file for secrets.
+    /// `verify`: whole, or the repository's checks, the scan of every file for secrets among them, and those of each member that the run owes.
     Verify,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,

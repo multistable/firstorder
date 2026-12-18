@@ -180,7 +180,7 @@ fn a_name_that_is_no_text_is_a_finding() {
 }
 
 /// Returns a new token of GitHub's form.
-fn token() -> String {
+pub(crate) fn token() -> String {
     use std::io::Read as _;
     let mut bytes = [0_u8; 36];
     fs::File::open("/dev/urandom")

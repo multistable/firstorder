@@ -23,7 +23,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS, Gen};
-use crate::checks::{generate, grown, map, secrets, shape, weakened};
+use crate::checks::{generate, grown, guides, map, secrets, shape, weakened};
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
@@ -62,6 +62,7 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
         Ok(Asked::Map(form)) => judged(map::check, form, out, err),
         Ok(Asked::Shape(form)) => judged(shape::check, form, out, err),
+        Ok(Asked::Guides(form)) => judged(guides::check, form, out, err),
         Ok(Asked::Tests(form)) => judged(weakened::check, form, out, err),
         Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
