@@ -2,6 +2,7 @@
 //! What the words after `cargo xtask` ask for.
 
 use crate::ci::Ci;
+use crate::ci::land;
 use crate::finding::Form;
 use crate::hook::Hook;
 
@@ -46,6 +47,10 @@ cargo xtask ci rules --live <file>
 cargo xtask ci verdict --due <jobs> --jobs <file>
     prints each job of the run that keeps it from green, from the run's list of jobs as GitHub's API gives it
     exit 0: green; 1: not green; 2: the list cannot be read
+cargo xtask land <number> [--check]
+    merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
+    --check    judges, and merges nothing
+    exit 0: merged, or would be; 1: refused; 2: `gh` failed, or its answer cannot be read
 cargo xtask secrets [--format text|json|github]
 cargo xtask secrets --pushed <remote> <commit>...
     prints each secret in the files that git lists, as they stand, without its text
@@ -84,6 +89,8 @@ pub(crate) enum Asked {
     Hook(Hook),
     /// What the workflow of CI asks.
     Ci(Ci),
+    /// A pull request to land.
+    Land(land::Asked),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -155,6 +162,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
             });
         }
         Some("ci") => return ci(words).map(Asked::Ci),
+        Some("land") => return landed(words).map(Asked::Land),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -224,6 +232,23 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
             jobs: needs("--jobs")?,
         }),
         _ => Err("`ci` takes `plan`, `rules` or `verdict`".to_owned()),
+    }
+}
+
+/// Returns what the words after `land` ask for.
+fn landed<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<land::Asked, String> {
+    let number = words.next().and_then(|word| word.parse().ok());
+    let number = number.ok_or("`land` takes the number of a pull request")?;
+    match words.next() {
+        None => Ok(land::Asked {
+            number,
+            check: false,
+        }),
+        Some("--check") => Ok(land::Asked {
+            number,
+            check: true,
+        }),
+        Some(other) => Err(format!("`land` takes no `{other}`")),
     }
 }
 
