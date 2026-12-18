@@ -303,3 +303,76 @@ fn a_reader_that_answers_too_few_lines_fails() {
     let said = tree.xtask("guides");
     assert_eq!(said.exit, Some(2), "{}{}", said.out, said.err);
 }
+
+/// An item's word is that of the outer item, whatever it nests.
+///
+/// Scenario: the root's hub owns `lane` and `ghost`; the hub of `docs` owns `lane` in an item with a plain item nested in it; then it lists a plain item with `**ghost**:` nested in it.
+///
+/// Expected behavior:
+/// - the first is `lane` owned twice, a finding of `WORD-003` at each owner, and no other;
+/// - the second is one finding of `WORD-003`, at the plain item, and `ghost` has one owner.
+#[test]
+fn a_nested_item_is_the_outer_items() {
+    let root = root("- **lane**: a lane.\n- **ghost**: a ghost.");
+    let lane = speaking("- **lane**: a lane.\n  - a plain note.", "");
+    assert_eq!(
+        planted(
+            "words-nested",
+            &[("AGENTS.md", &root), ("docs/AGENTS.md", &lane)]
+        ),
+        ["[WORD-003] AGENTS.md:13", "[WORD-003] docs/AGENTS.md:7"]
+    );
+    let ghost = speaking("- a plain item.\n  - **ghost**: a ghost.", "");
+    assert_eq!(
+        planted(
+            "words-ghost",
+            &[("AGENTS.md", &root), ("docs/AGENTS.md", &ghost)]
+        ),
+        ["[WORD-003] docs/AGENTS.md:7"]
+    );
+}
+
+/// Each judgement of the form is held: a part is named by its opening word alone, an owned word has its colon, an `Owns:` at the end of the text owes its list, and only the first `## Language` is read.
+///
+/// Scenario: in turn, the hub of `docs` holds, after `Owns`, a paragraph that names `Never says` inside it; one that opens with `Ownsership`; an item `**page** a page.`; `Owns:` as its last line; and a second `## Language`, whose paragraph opens no part.
+///
+/// Expected behavior:
+/// - each of the first four is one finding of `WORD-003` at its line;
+/// - the last is a finding of `GUIDE-003` for the section that stands twice, and none of `WORD-003`.
+#[test]
+fn each_judgement_of_the_form_is_held() {
+    let owns = "The prose.\n\n## Language\n\nOwns: no word.\n\n";
+    for (name, docs, place) in [
+        (
+            "words-inside",
+            format!("{owns}A note on what Never says holds.\n"),
+            "docs/AGENTS.md:7",
+        ),
+        (
+            "words-ownsership",
+            format!("{owns}Ownsership of words.\n"),
+            "docs/AGENTS.md:7",
+        ),
+        (
+            "words-colon",
+            speaking("- **page** a page.", ""),
+            "docs/AGENTS.md:7",
+        ),
+        (
+            "words-last",
+            "The prose.\n\n## Language\n\nOwns:\n".to_owned(),
+            "docs/AGENTS.md:5",
+        ),
+    ] {
+        assert_eq!(
+            planted(name, &[("docs/AGENTS.md", &docs)]),
+            [format!("[WORD-003] {place}")],
+            "{name}"
+        );
+    }
+    let twice = format!("{owns}## Language\n\nSome prose.\n");
+    assert_eq!(
+        planted("words-second", &[("docs/AGENTS.md", &twice)]),
+        ["[GUIDE-003] docs/AGENTS.md:7"]
+    );
+}

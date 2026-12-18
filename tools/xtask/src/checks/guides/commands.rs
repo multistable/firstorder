@@ -16,8 +16,8 @@ const RULE: &str = "GUIDE-008";
 /// The words after `cargo` that run the program's own reader of its words.
 const TAKES: &str = "run --locked --quiet --package firstorder-cli --example takes";
 
-/// Returns a finding for each quoted command that its program does not take.
-pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
+/// Returns a finding for each quoted command that its program does not take, and why the program's own lines were not judged where its reader failed.
+pub(super) fn check(root: &Path, tree: &Tree) -> (Vec<Finding>, Option<Failure>) {
     let mut found = Vec::new();
     let mut asked: Vec<(String, String, u32)> = Vec::new();
     for guide in &tree.guides {
@@ -45,19 +45,17 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
         }
     }
     if asked.is_empty() {
-        return Ok(found);
+        return (found, None);
     }
     let lines = asked
         .iter()
-        .map(|(_, words, _)| {
-            format!(
-                "{words}
-"
-            )
-        })
+        .map(|(_, words, _)| format!("{words}\n"))
         .collect::<Vec<_>>()
         .concat();
-    let answers = takes(root, &lines)?;
+    let answers = match takes(root, &lines) {
+        Ok(answers) => answers,
+        Err(failure) => return (found, Some(failure)),
+    };
     for ((path, words, line), answer) in asked.iter().zip(answers.lines()) {
         if let Some(why) = answer.strip_prefix("no ") {
             let what = format!("`firstorder {words}` is not taken by the program: {why}.");
@@ -70,7 +68,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
             ));
         }
     }
-    Ok(found)
+    (found, None)
 }
 
 /// Returns the command that `text` quotes, where it opens with `cargo xtask` or `firstorder` as whole words: up to a `#`, `;` or `&&`, or a `|` between spaces outside brackets, which a shell reads as the end of a command.
@@ -132,6 +130,11 @@ fn xtask(words: &str) -> Result<(), String> {
     if quoted.first().is_some_and(|word| word.starts_with('<')) {
         return Err("a placeholder stands where a command's name belongs".to_owned());
     }
+    if let Some(choice) = quoted.first().filter(|word| word.contains('|')) {
+        return Err(format!(
+            "`{choice}` is a choice where one command's name belongs"
+        ));
+    }
     let name = |tokens: &[String]| -> Vec<String> {
         tokens
             .iter()
@@ -179,6 +182,7 @@ fn tokens(line: &str) -> Vec<String> {
         .split_whitespace()
         .filter(|word| *word != "|")
         .map(|word| word.trim_end_matches("...").to_owned())
+        .filter(|word| !word.is_empty())
         .collect()
 }
 
@@ -187,7 +191,9 @@ fn takes(root: &Path, lines: &str) -> Result<String, Failure> {
     let fails = |why: &str| {
         Failure::new(
             "cargo",
-            &format!("the program's reader of its words failed: {why}"),
+            &format!(
+                "the program's reader of its words failed, so no `firstorder` line that a guide quotes was judged: {why}"
+            ),
             &format!("run `cargo {TAKES}`, and correct what it says"),
         )
     };
@@ -201,14 +207,18 @@ fn takes(root: &Path, lines: &str) -> Result<String, Failure> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| fails(&error.to_string()))?;
-    if let Some(mut input) = child.stdin.take() {
-        input
-            .write_all(lines.as_bytes())
-            .map_err(|error| fails(&error.to_string()))?;
-    }
-    let said = child
-        .wait_with_output()
-        .map_err(|error| fails(&error.to_string()))?;
+    // The lines are written beside the reading of the answers, so that neither pipe fills while the other waits.
+    let input = child.stdin.take();
+    let said = std::thread::scope(|scope| {
+        let writer = scope
+            .spawn(move || input.map_or(Ok(()), |mut input| input.write_all(lines.as_bytes())));
+        let said = child.wait_with_output();
+        let wrote = writer
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("the writer of the lines stopped")));
+        said.and_then(|said| wrote.map(|()| said))
+    })
+    .map_err(|error| fails(&error.to_string()))?;
     let answers = String::from_utf8_lossy(&said.stdout).into_owned();
     if !said.status.success() || answers.lines().count() != lines.lines().count() {
         return Err(fails(String::from_utf8_lossy(&said.stderr).trim()));

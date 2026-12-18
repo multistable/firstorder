@@ -16,6 +16,7 @@
 /REVIEW.md @raufer
 /REUSE.toml @raufer
 /clippy.toml @raufer
+/crates/cli/cli/examples/takes.rs @raufer
 /crates/map.toml @raufer
 /deny.toml @raufer
 /docs/spec/ @raufer

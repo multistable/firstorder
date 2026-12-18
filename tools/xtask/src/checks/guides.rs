@@ -230,14 +230,15 @@ fn finding(rule: &str, path: &str, line: u32, message: &str, fix: &str) -> Findi
     }
 }
 
-/// Returns a finding for each way in which a guide breaks a rule of guides.
-pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+/// Returns a finding for each way in which a guide breaks a rule of guides, and why the quoted lines of the program were not judged, where its reader failed: what was read without it is reported as it is.
+pub(crate) fn check(root: &Path) -> Result<(Vec<Finding>, Option<Failure>), Failure> {
     let tree = Tree::read(root)?;
     let mut found = links::check(root, &tree)?;
     found.extend(budget::check(root, &tree));
     found.extend(shape::check(root, &tree)?);
     found.extend(skills::check(&tree));
-    found.extend(commands::check(root, &tree)?);
+    let (quoted, failed) = commands::check(root, &tree);
+    found.extend(quoted);
     found.extend(words::check(root, &tree));
-    Ok(found)
+    Ok((found, failed))
 }

@@ -62,7 +62,7 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
         Ok(Asked::Map(form)) => judged(map::check, form, out, err),
         Ok(Asked::Shape(form)) => judged(shape::check, form, out, err),
-        Ok(Asked::Guides(form)) => judged(guides::check, form, out, err),
+        Ok(Asked::Guides(form)) => guided(form, out, err),
         Ok(Asked::Tests(form)) => judged(weakened::check, form, out, err),
         Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
@@ -99,6 +99,27 @@ fn judged(
         writeln!(out, "{}", finding.print(form)?)?;
     }
     Ok(u8::from(!found.is_empty()))
+}
+
+/// Runs the check of the guides, and writes its findings, and beside them why the program's quoted lines were not judged where its reader failed. The exit is 1 for any finding, else 2 for that failure, else 0.
+fn guided(form: Form, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    let root = members::root()
+        .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
+    let (found, failed) = match root.and_then(|root| guides::check(&root)) {
+        Ok(judged) => judged,
+        Err(failure) => return writeln!(err, "{}", failure.print(form)).map(|()| UNJUDGED),
+    };
+    for finding in &found {
+        writeln!(out, "{}", finding.print(form)?)?;
+    }
+    if let Some(failure) = &failed {
+        writeln!(err, "{}", failure.print(form))?;
+    }
+    Ok(match (found.is_empty(), failed.is_some()) {
+        (false, _) => 1,
+        (true, true) => UNJUDGED,
+        (true, false) => 0,
+    })
 }
 
 /// Writes every generated file, says which it wrote, and returns the exit.

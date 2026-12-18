@@ -137,7 +137,7 @@ impl Reader {
         match event {
             Event::Start(Tag::List(_)) => {
                 self.depth += 1;
-                if self.depth == 1 && self.waits.take().is_some() {
+                if self.waits.take().is_some() {
                     self.listing = true;
                 }
             }
@@ -145,7 +145,8 @@ impl Reader {
                 self.depth = self.depth.saturating_sub(1);
                 self.listing = self.listing && self.depth > 0;
             }
-            Event::Start(Tag::Item) => {
+            // An item's word is that of the outer item, whatever it nests.
+            Event::Start(Tag::Item) if self.depth == 1 => {
                 self.text = (String::new(), at);
                 self.opening = Opening::Waiting;
             }
@@ -155,12 +156,12 @@ impl Reader {
                 }
                 self.text = (String::new(), at);
             }
-            Event::Start(Tag::Strong) => {
+            Event::Start(Tag::Strong) if self.depth <= 1 => {
                 if self.opening == Opening::Waiting {
                     self.opening = Opening::Bold(String::new());
                 }
             }
-            Event::End(TagEnd::Strong) => {
+            Event::End(TagEnd::Strong) if self.depth <= 1 => {
                 if let Opening::Bold(word) = &mut self.opening {
                     self.opening = Opening::Closed(std::mem::take(word));
                     self.text.0.clear();
@@ -172,7 +173,8 @@ impl Reader {
                 self.pending.push((code.into_string(), at));
             }
             Event::End(TagEnd::Paragraph) if self.depth == 0 => self.statement(),
-            Event::End(TagEnd::Item) => self.item(),
+            Event::End(TagEnd::Item) if self.depth == 1 => self.item(),
+            Event::End(TagEnd::Item) => self.spans(),
             Event::Start(_)
             | Event::End(_)
             | Event::InlineMath(_)
@@ -189,18 +191,27 @@ impl Reader {
 
     /// Adds `words` to the block, and to an item's opening bold run where it is in one. The marks of code are dropped.
     fn words(&mut self, words: &str) {
+        self.text.0.push_str(words);
+        // The words of a nested item are the outer item's, after its opening.
+        if self.depth > 1 {
+            return;
+        }
         match &mut self.opening {
             Opening::Bold(word) => word.push_str(words),
             Opening::Waiting => self.opening = Opening::Plain,
             Opening::Closed(_) | Opening::Plain => {}
         }
-        self.text.0.push_str(words);
     }
 
     /// Ends a paragraph outside every list: the part of the section that it opens.
     fn statement(&mut self) {
         let (text, line) = (self.text.0.trim().to_owned(), self.text.1);
-        let Some(part) = PARTS.iter().position(|opens| text.starts_with(opens)) else {
+        // A part's name is a word of its own: a colon or a space follows it, or nothing.
+        let opens = |part: &&str| {
+            text.strip_prefix(*part)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', ' ']))
+        };
+        let Some(part) = PARTS.iter().position(opens) else {
             self.read.unread.push((UNKNOWN, line));
             self.spans();
             return;
@@ -228,7 +239,7 @@ impl Reader {
     /// Ends an item: in a list of owned words, the word that it owns.
     fn item(&mut self) {
         self.spans();
-        if self.depth != 1 || !self.listing {
+        if !self.listing {
             return;
         }
         let line = self.text.1;
