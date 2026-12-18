@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, to every member that owes a check, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A push to `main`, the schedule and a run by hand owe everything.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -16,17 +16,20 @@ pub(crate) enum Job {
     Verify,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,
+    /// The rules that GitHub applies to `main`, which change with no change here: on the schedule and by hand alone.
+    Rules,
 }
 
 impl Job {
     /// Every job, in the workflow's order.
-    const ALL: [Self; 2] = [Self::Verify, Self::Advisories];
+    const ALL: [Self; 3] = [Self::Verify, Self::Advisories, Self::Rules];
 
     /// The job's name in the workflow.
     fn name(self) -> &'static str {
         match self {
             Self::Verify => "verify",
             Self::Advisories => "advisories",
+            Self::Rules => "rules",
         }
     }
 }
@@ -125,7 +128,12 @@ pub(crate) fn owed(
         ("pull_request", None) => Err(refused(
             "a pull request's run names no base and no head, so its change cannot be read",
         )),
-        ("push" | "schedule" | "workflow_dispatch", _) => everything(root),
+        ("push", _) => everything(root),
+        ("schedule" | "workflow_dispatch", _) => {
+            let mut plan = everything(root)?;
+            plan.jobs.insert(Job::Rules);
+            Ok(plan)
+        }
         (other, _) => Err(refused(&format!(
             "the event `{other}` is none that the workflow answers"
         ))),
@@ -215,7 +223,7 @@ fn everything(root: &Path) -> Result<Plan, Failure> {
     // The file must still be read, so that a run of a tree that cannot be read fails here.
     checked(root)?;
     Ok(Plan {
-        jobs: Job::ALL.into_iter().collect(),
+        jobs: BTreeSet::from([Job::Verify, Job::Advisories]),
         scope: Scope::Whole,
     })
 }

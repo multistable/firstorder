@@ -98,10 +98,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     tree.write("known.toml", &format!("{known}\n[[known]]\nrule = \"NAME-005\"\npath = \"crates/none.rs\"\ncount = 1\nreason = \"a case\"\n"));
     begin(&tree);
     let mut planted = BTreeSet::new();
-    // The fault: the file was changed, and the type that it is written from was not.
-    let schema = tree.read("schemas/describe.json");
-    tree.write("schemas/describe.json", &(schema + "\n"));
-    planted.insert("schemas/describe.json:1: gen".to_owned());
+    planted.extend(outside(&tree));
     for path in tree.listed(&format!("{PLANTED}/rust")) {
         let place = path.strip_prefix(PLANTED).unwrap();
         let (rule, file) = place
@@ -387,4 +384,17 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     for (name, why) in UNPLANTED {
         assert!(lints.iter().any(|lint| *lint == name), "{name}: {why}");
     }
+}
+
+/// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, and an action taken by its tag, which the member's own check of the workflows refuses.
+fn outside(tree: &Tree) -> [String; 2] {
+    let schema = tree.read("schemas/describe.json");
+    tree.write("schemas/describe.json", &(schema + "\n"));
+    let workflow = "name: a\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n";
+    tree.write(".github/workflows/planted.yml", workflow);
+    [
+        "schemas/describe.json:1: gen",
+        ".github/workflows/planted.yml:8: unpinned-uses",
+    ]
+    .map(str::to_owned)
 }

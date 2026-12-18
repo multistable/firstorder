@@ -8,17 +8,18 @@ use std::fs;
 use crate::tree::Tree;
 
 /// Each report: its name, the form and the other keys of its check, and the stream that it was printed on.
-const REPORTS: [(&str, &str, u8); 5] = [
+const REPORTS: [(&str, &str, u8); 6] = [
     ("clippy", "cargo\"", 1),
     ("rustdoc", "cargo\"", 1),
     ("cargo-lint", "cargo\"", 2),
     ("cargo-test", "cargo\"\nkind = \"test\"", 1),
     ("files", "files\"", 1),
+    ("zizmor", "zizmor\"", 1),
 ];
 
 /// What each tool prints of a fault becomes one finding, and nothing else that it prints does.
 ///
-/// Scenario: each report is printed by a check that ends badly. Among the faults are a test that fails by an error that it returns, and for want of a panic; an example in the documentation; and a file that does not parse. Beside them stand warnings, sums, and lines that look like a fault's.
+/// Scenario: each report is printed by a check that ends badly. Among the faults are a test that fails by an error that it returns, and for want of a panic; an example in the documentation; a file that does not parse; and a finding of zizmor whose primary place is not its first. Beside them stand warnings, sums, and lines that look like a fault's.
 ///
 /// Expected behavior:
 /// - the run exits 1, with the findings that are written beside the report: each at the file and the line that the tool names, or at the member where it names none, and with the tool's own help as its fix where it gives any, and first the help that gives the code to write.

@@ -264,15 +264,20 @@ fn a_change_to_every_member_runs_whole() {
 /// Scenario: the plan is asked for a push, the schedule, a run by hand; then for a pull request with no commits, an event it does not know, commits named by what is no id, and a tree with no `door.toml`.
 ///
 /// Expected behavior:
-/// - the first three owe everything;
+/// - the first three owe everything, and the last two the rules of `main` too;
 /// - the others exit 2 and say why, the last naming the file.
 #[test]
 fn every_other_run_owes_everything() {
     let tree = repository("ci-events");
-    for event in ["push", "schedule", "workflow_dispatch"] {
+    for (event, rules) in [
+        ("push", ""),
+        ("schedule", " rules"),
+        ("workflow_dispatch", " rules"),
+    ] {
+        let owed = format!("due=verify advisories{rules}\nwhole=yes\nmembers=\n");
         assert_eq!(
             tree.xtask(&format!("ci plan --event {event}")).out,
-            EVERYTHING,
+            owed,
             "{event}"
         );
     }

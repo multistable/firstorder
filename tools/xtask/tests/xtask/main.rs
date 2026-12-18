@@ -10,6 +10,8 @@ mod doctor;
 #[cfg(test)]
 mod explain;
 #[cfg(test)]
+mod github;
+#[cfg(test)]
 mod hooks;
 #[cfg(test)]
 mod map;

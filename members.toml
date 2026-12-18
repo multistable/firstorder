@@ -85,6 +85,13 @@ run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
 
+# The workflows, held to their hardening: every action pinned by its commit, and the rest
+# that `zizmor.yml` asks.
+[member.crates.check.workflows]
+run = "zizmor --offline --strict-collection --config zizmor.yml --format json .github"
+report = "zizmor"
+fix = "Change the workflow as `cargo xtask explain {code}` says."
+
 [member.crates.check.test]
 run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
