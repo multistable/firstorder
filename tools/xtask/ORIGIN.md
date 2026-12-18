@@ -12,6 +12,6 @@ What differs, and why:
 
 - The rules are data, in `rules.toml`, and not code, so that a rule is added in one place and a person can read the list.
 - Every lint that the root `Cargo.toml` switches on has a planted fault, which a test holds. The programs among the faults show one lint each, and the planted crate shows what only a library or a manifest can do wrong.
-- The map is read by the form of this repository's `crates/map.toml`, which says for each row, context and layer what it may import. An import for the tests alone is not read.
-- A weakened test is read from the text that rustfmt lays out, and not from the syntax, and a test that moves to another file is the same test.
+- The map is read by the form of this repository's `crates/map.toml`, which says for each row, context and layer what it may import.
+- A weakened test is read from the syntax, by ast-grep, and a test that moves to another file is the same test.
 - The readers of Python's and TypeScript's tools are left out until the repository holds such code.
