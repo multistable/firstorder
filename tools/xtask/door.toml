@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# The files and the folders that judge a change, from the repository's root. A session
+# The files and the folders that judge a change, from the repository's root, which
+# `.github/CODEOWNERS` gives to the maintainer and a change to which owes all of CI. A session
 # that can ask nobody for leave is refused its edit tools on them (`tools/xtask/src/hook.rs`);
 # what its shell writes is not seen.
 held = [
@@ -13,10 +14,14 @@ held = [
     "GOVERNANCE.md",
     "LICENSE",
     "LICENSES",
+    "NOTICE",
+    "REVIEW.md",
     "REUSE.toml",
     "clippy.toml",
     "crates/map.toml",
     "deny.toml",
+    # The specification: what the program promises.
+    "docs/spec",
     "known.toml",
     "members.toml",
     "rust-toolchain.toml",
@@ -24,4 +29,5 @@ held = [
     "sgconfig.yml",
     "tools/hooks",
     "tools/xtask",
+    "zizmor.yml",
 ]

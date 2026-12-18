@@ -1,0 +1,1 @@
+[zizmor/unpinned-uses] crates/wire/src/lib.rs:1: Unpinned action reference: action is not pinned to a hash. — fix: Do as https://docs.zizmor.sh/audits/#unpinned-uses says.

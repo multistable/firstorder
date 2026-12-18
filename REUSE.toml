@@ -198,11 +198,19 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # first workflow's steps: the checkout and its pin, the toolchain, the build and run of the
 # program, `doctor --install`, its settings and the shape of `concurrency`; and the frame of
 # the tool that `tools/xtask/**` credits), https://github.com/multistable/munus at
-# 21c629d7dfd0cb433554f2958fdadfdf7690979c (the plan, `ci-ok` and its verdict), and
-# https://github.com/multistable/ordy at decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner
-# of the base, asked beside the change's).
+# 21c629d7dfd0cb433554f2958fdadfdf7690979c (the plan, `ci-ok` and its verdict, the rules of
+# `main`, zizmor's and Dependabot's settings), and https://github.com/multistable/ordy at
+# decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner of the base, asked beside the change's).
 [[annotations]]
-path = [".github/workflows/ci.yml", "tools/xtask/src/ci.rs", "tools/xtask/src/ci/**"]
+path = [
+    ".github/CODEOWNERS",
+    ".github/dependabot.yml",
+    ".github/rules.toml",
+    ".github/workflows/ci.yml",
+    "tools/xtask/src/ci.rs",
+    "tools/xtask/src/ci/**",
+    "zizmor.yml",
+]
 precedence = "aggregate"
 SPDX-FileCopyrightText = [
     "The firstorder Authors",
