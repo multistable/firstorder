@@ -12,6 +12,8 @@ mod explain;
 #[cfg(test)]
 mod github;
 #[cfg(test)]
+mod guides;
+#[cfg(test)]
 mod hooks;
 #[cfg(test)]
 mod land;
@@ -21,6 +23,8 @@ mod map;
 mod planted;
 #[cfg(test)]
 mod reports;
+#[cfg(test)]
+mod repository;
 #[cfg(test)]
 mod secrets;
 #[cfg(test)]
@@ -299,7 +303,7 @@ fn a_tool_that_is_told_to_end_ends_its_checks() {
 /// Expected behavior:
 /// - the first three exit 2, print nothing on standard output, and say which tool failed and what to do;
 /// - the second names the file that holds all that the tool printed, and the third takes no word for a file;
-/// - the last exits 1, since a finding outranks a failed tool, and still says which tool failed.
+/// - the last exits 2, since a run that a tool did not judge whole is judged by nobody, and prints the finding and says which tool failed.
 #[test]
 fn a_tool_that_could_not_judge_is_a_failed_tool() {
     let keys = "report = \"files\"\nfix = \"lay it out\"\n";
@@ -342,7 +346,16 @@ fn a_tool_that_could_not_judge_is_a_failed_tool() {
         "named no fault that can be read. Its last line: /no/such/file. ",
     );
     let both = broken.clone() + &check("other", "sh says.sh found.txt 1 1");
-    fails(&one(&both), 1, "tool `sh` failed: ");
+    tree.write("members.toml", &one(&both));
+    let said = tree.xtask("verify");
+    assert!(
+        said.exit == Some(2)
+            && said.out.lines().count() == 1
+            && said.err.contains("tool `sh` failed: ")
+            && said.err.contains("verify: 1 finding and 1 failed tool"),
+        "{}",
+        said.err
+    );
 }
 
 /// Findings are sorted, one that is said twice is printed once, and a person is shown the first 50.

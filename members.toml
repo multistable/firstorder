@@ -10,8 +10,13 @@
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
-# member's checks in the order of this file. A member without one owes none yet:
-# `.github/workflows/release.yml` builds and checks the placeholders of `packaging`.
+# member's checks in the order of this file. A member without one owes none yet. What
+# no check here builds, a workflow does: `.github/workflows/release.yml` builds and
+# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels.
+#
+# `[repository]` holds the checks that read the whole repository, which are no
+# member's: every change owes them, and `cargo xtask verify` runs them once, beside
+# the members' checks, or alone with `--repository`.
 #
 # - `run` is the command. Its words are parted by spaces, and no shell reads them.
 #   The program `xtask` is the tool that reads this file, as it runs.
@@ -26,7 +31,7 @@
 
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
-publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
+publishes = ["schemas", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -79,12 +84,6 @@ run = "cargo-deny --locked --format json check bans licenses sources"
 report = "cargo-deny"
 fix = "Take another crate, or change the policy of `deny.toml`, with the reason beside it. `cargo xtask explain cargo-deny/{code}` says where it is explained."
 
-# The files of the whole repository.
-[member.crates.check.secrets]
-run = "xtask secrets --format json"
-report = "own"
-fix = "Revoke the secret."
-
 # The workflows, held to their hardening: every action pinned by its commit, and the rest
 # that `zizmor.yml` asks.
 [member.crates.check.workflows]
@@ -121,3 +120,14 @@ fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project
 
 [member.docs]
 holds = "The public prose: the specification's pages and the records of decisions."
+
+# The checks that read the whole repository. Every change owes them, whichever member it touches.
+[repository.check.secrets]
+run = "xtask secrets --format json"
+report = "own"
+fix = "Revoke the secret."
+
+[repository.check.guides]
+run = "xtask guides --format json"
+report = "own"
+fix = "Mend the guide as `cargo xtask explain {code}` says."

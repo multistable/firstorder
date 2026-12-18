@@ -1,4 +1,5 @@
 The published language: every shape that leaves the program.
+
 The row `wire`, which is this one crate, the package `firstorder-wire`, with the schemas that other languages read the shapes by.
 
 ## Rules
@@ -7,7 +8,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - **A published shape only grows:** no field and no known value is taken away or retyped, so that an older reader still reads a newer answer. Held by OUT-003; [`a-change.md`](../../.agents/skills/writing-the-specification/references/a-change.md#a-published-shape) says how a shape changes.
 - **A set that may grow is an enum here and any text in its schema,** so that the code matches it in full and a reader takes a value that a newer program wrote: [`types.md`](../../.agents/skills/coding-style/references/types.md#a-set-that-may-grow-says-so). Held by the test `the_schema_admits_what_a_newer_program_may_say`, among the tests of the program, in `crates/hosts/`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else of the program. Held by MAP-001.
-- **The rows and the contexts that the program names are the map's, with the map's sentences,** so that the program never names a part that the map lacks. Held by the test `the_answer_and_the_map_agree`.
+- **The rows, the contexts and the layers that the program names are the map's, with the map's sentences,** so that the program never names a part that the map lacks. Held by the test `the_answer_and_the_map_agree`.
 - **A shape's name and each of its fields enter `## Language` below before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
@@ -15,7 +16,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 <!-- begin generated map -->
 <!-- end generated map -->
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): the shapes of an answer.
-- [`src/row.rs`](src/row.rs) and [`src/context.rs`](src/context.rs): the rows and the contexts, as the program names them.
+- [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the rows, the contexts and the layers, as the program names them.
 - [`src/open.rs`](src/open.rs): how a set that may grow is published.
 - [`src/generated.rs`](src/generated.rs): the files that are written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
 
@@ -29,9 +30,9 @@ Owns:
 - **code**: the one word of a refusal that a caller branches on, from a set that may grow. The exit status and whether to retry follow from it. `usage` is the one code today: the command line names no command, or gives one what it does not take.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
-- **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows` and its `contexts`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
+- **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows`, its `contexts` and its `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command, which the hub of [`cli/`](../cli/AGENTS.md) owns; row, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command, which the hub of [`cli/`](../cli/AGENTS.md) owns; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 

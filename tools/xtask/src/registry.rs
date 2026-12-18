@@ -32,6 +32,15 @@ pub(crate) struct Entry {
     pub(crate) unseen: Option<String>,
 }
 
+impl Entry {
+    /// Whether a finding named `code`, such as `clippy/unwrap_used`, is one of this rule's: a name that it lists, or one under a tool that it lists whole, as `zizmor/`.
+    pub(crate) fn shows(&self, code: &str) -> bool {
+        self.shown
+            .iter()
+            .any(|shown| shown == code || shown.ends_with('/') && code.starts_with(shown.as_str()))
+    }
+}
+
 /// Returns every rule by its id, in the list's order, each with its number written out, or why the list cannot be read.
 pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
     let table: Table = toml::from_str(RULES)?;

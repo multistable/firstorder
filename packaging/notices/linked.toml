@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a Linux program links besides the crates of `Cargo.lock`, and whose own
+# notice a wheel carries whole: musl, and LLVM's libunwind. Both come with the
+# standard library that rustup installs for the two Linux targets, as
+# `self-contained/libc.a` and `self-contained/libunwind.a`, and the program is
+# linked statically with each.
+#
+# Each `file` stands beside this one: its project's own, unchanged, from `source`.
+# `packaging/package.py notices` holds it to `sha256` and writes it whole into the
+# notices, where `notices.hbs` names it.
+#
+# `rust` is the compiler whose standard library the file was read for. The
+# producer's cases hold it to `rust-toolchain.toml`, so a compiler that moves fails
+# them until both are read again. `packaging/README.md` says how each is read.
+
+# musl, at the version that `libc.a` states of itself.
+[[kept]]
+file = "musl-COPYRIGHT"
+rust = "1.100.1"
+version = "1.2.5"
+source = "https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5"
+sha256 = "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+
+# libunwind, at the commit of LLVM that the compiler's own commit builds.
+[[kept]]
+file = "libunwind-LICENSE.TXT"
+rust = "1.100.1"
+commit = "0a5579eb649d3634a9c30ac873300cc2944fa070"
+source = "https://raw.githubusercontent.com/rust-lang/llvm-project/0a5579eb649d3634a9c30ac873300cc2944fa070/libunwind/LICENSE.TXT"
+sha256 = "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"

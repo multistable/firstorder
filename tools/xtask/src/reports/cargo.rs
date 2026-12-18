@@ -51,13 +51,44 @@ fn message(line: &str) -> Option<Told> {
     let helps = message["children"].as_array()?.iter().filter_map(help);
     let (changes, says): (Vec<_>, Vec<_>) = helps.partition(|(_, how)| *how == How::Change);
     let fix = changes.into_iter().chain(says).map(|(fix, _)| fix).next();
-    let told = Told::new(
-        Some(rule),
-        Some(at),
-        message["message"].as_str()?,
-        fix.as_deref(),
-    );
+    let said = message["message"].as_str()?;
+    let fix = reason(&rule, message)
+        .or(fix)
+        .or_else(|| compiler(&rule, said));
+    let told = Told::new(Some(rule), Some(at), said, fix.as_deref());
     (message["level"] == "error").then_some(told)
+}
+
+/// Returns, for a method, a type or a macro that the settings of clippy refuse, the reason that they give, which clippy says in a note of its own.
+fn reason(rule: &str, message: &Value) -> Option<String> {
+    if !rule.starts_with("clippy/disallowed_") {
+        return None;
+    }
+    let notes = message["children"].as_array()?.iter();
+    notes
+        .filter(|child| {
+            child["level"] == "note" && child["spans"].as_array().is_none_or(Vec::is_empty)
+        })
+        .filter_map(|child| child["message"].as_str())
+        .find(|says| {
+            !says.starts_with('`')
+                && !says.starts_with("for further information")
+                && !says.starts_with("requested on")
+        })
+        .map(str::to_owned)
+}
+
+/// Returns, for an error of the compiler's own that offers no help, what to do in its own words.
+fn compiler(rule: &str, said: &str) -> Option<String> {
+    let code = rule.strip_prefix("rustc/")?;
+    let more = if code.starts_with('E') && code.len() == 5 {
+        format!("; `rustc --explain {code}` says more")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "Change the code so that the compiler no longer says: {said}{more}"
+    ))
 }
 
 /// What a help gives.

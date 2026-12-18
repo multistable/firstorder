@@ -79,6 +79,13 @@
             "$ref": "#/$defs/Context"
           },
           "description": "The contexts that the program is designed in, from the top down. One is listed before it has code."
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layer"
+          },
+          "description": "The layers that each context's code is laid out in, from the top down. One is listed before it has code. Absent from the answer of an older program."
         }
       },
       "required": [
@@ -111,6 +118,18 @@
         "landing": "Whether a change may merge, and merging it.",
         "board": "What the work is, and what people decided about it.",
         "access": "Who is asking, and what they may do."
+      }
+    },
+    "Layer": {
+      "description": "A level inside a context, whose code imports only from the layers below it.",
+      "type": "string",
+      "x-known-values": {
+        "api": "What callers come in by. It adapts a transport, and never decides.",
+        "processes": "Long coordination that keeps state.",
+        "application": "The use cases: they apply what the domain decides, and talk to ports.",
+        "infrastructure": "The only way in for a driver or an outside system.",
+        "ports": "The traits that the layers above call and infrastructure implements.",
+        "domain": "The pure core: no clock, no network, no file and no randomness."
       }
     },
     "NextAction": {

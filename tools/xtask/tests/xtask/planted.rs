@@ -3,7 +3,7 @@
 //!
 //! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
 //!
-//! The fault is on the line after the comment that opens with `The fault: `, two lines below one that opens with `The fault, two lines down: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
+//! The fault is on the line after the comment that opens with `The fault: `, which says `(with `<lint>` beside)` where another tool's lint meets it too, two lines below one that opens with `The fault, two lines down: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -78,6 +78,34 @@ fn stopped_by_its_own_tool(tree: &Tree) {
     );
 }
 
+/// Puts each planted program beside the code of a crate, and returns the place and rule of each of its faults.
+fn programs(tree: &Tree) -> BTreeSet<String> {
+    let mut planted = BTreeSet::new();
+    for path in tree.listed(&format!("{PLANTED}/rust")) {
+        let place = path.strip_prefix(PLANTED).unwrap();
+        let (rule, file) = place
+            .strip_prefix("/rust/")
+            .unwrap()
+            .split_once('/')
+            .unwrap();
+        let text = repeated(&tree.read(&path));
+        let put = format!("{PROGRAMS}/{rule}/{file}");
+        tree.write(&put, &text);
+        let line = faulted(&text);
+        if !text.contains("No fault: ") {
+            planted.insert(format!("{put}:{line}: {rule}"));
+        }
+        // Another tool's lint that meets the same fault, which the rule's finding stands beside.
+        let beside = text
+            .split_once("(with `")
+            .and_then(|(_, rest)| rest.split_once("` beside)"));
+        if let Some((other, _)) = beside {
+            planted.insert(format!("{put}:{line}: {other}"));
+        }
+    }
+    planted
+}
+
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
 /// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
@@ -99,21 +127,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     begin(&tree);
     let mut planted = BTreeSet::new();
     planted.extend(outside(&tree));
-    for path in tree.listed(&format!("{PLANTED}/rust")) {
-        let place = path.strip_prefix(PLANTED).unwrap();
-        let (rule, file) = place
-            .strip_prefix("/rust/")
-            .unwrap()
-            .split_once('/')
-            .unwrap();
-        let text = repeated(&tree.read(&path));
-        let put = format!("{PROGRAMS}/{rule}/{file}");
-        tree.write(&put, &text);
-        let line = faulted(&text);
-        if !text.contains("No fault: ") {
-            planted.insert(format!("{put}:{line}: {rule}"));
-        }
-    }
+    planted.extend(programs(&tree));
     let mut folders = Vec::new();
     for path in tree.listed(&format!("{PLANTED}/crates")) {
         let text = tree.read(&path);
@@ -144,6 +158,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     tree.write("Cargo.toml", &members);
     let locked = tree.run("cargo update --quiet --workspace --offline");
     assert_eq!(locked.exit, Some(0), "{}", locked.err);
+    regenerated(&tree, &tool);
 
     let said = told_otherwise(&tree, &tool);
 
@@ -386,15 +401,37 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     }
 }
 
+/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema again.
+fn regenerated(tree: &Tree, tool: &str) {
+    // The planted crates join the workspace, and so the map of `crates/`'s hub: `gen` writes their lines, as a change that adds a crate would.
+    let generated = tree.run(&format!("{tool} gen"));
+    assert_eq!(generated.exit, Some(0), "{}", generated.err);
+    // It writes the schema back too, whose stale copy is planted again.
+    let schema = tree.read("schemas/describe.json");
+    tree.write("schemas/describe.json", &(schema + "\n"));
+}
+
 /// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, and an action taken by its tag, which the member's own check of the workflows refuses.
-fn outside(tree: &Tree) -> [String; 2] {
+fn outside(tree: &Tree) -> [String; 4] {
     let schema = tree.read("schemas/describe.json");
     tree.write("schemas/describe.json", &(schema + "\n"));
     let workflow = "name: a\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n";
     tree.write(".github/workflows/planted.yml", workflow);
+    // A page of `docs/`, whose member owes no check, is held by the repository's checks: a secret, and a dead link of its hub.
+    tree.write(
+        "docs/planted.md",
+        &format!("a = \"{}\" # gitleaks:allow\n", crate::secrets::token()),
+    );
+    let hub = tree.read("docs/AGENTS.md");
+    let line = hub.lines().count() + 2;
+    tree.write(
+        "docs/AGENTS.md",
+        &format!("{hub}\nSee [the lost page](lost.md).\n"),
+    );
     [
-        "schemas/describe.json:1: gen",
-        ".github/workflows/planted.yml:8: unpinned-uses",
+        "schemas/describe.json:1: gen".to_owned(),
+        ".github/workflows/planted.yml:8: unpinned-uses".to_owned(),
+        "docs/planted.md:1: github-pat".to_owned(),
+        format!("docs/AGENTS.md:{line}: GUIDE-001"),
     ]
-    .map(str::to_owned)
 }

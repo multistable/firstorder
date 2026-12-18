@@ -126,8 +126,8 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # The program built and run, the pinned tools, the scan of every file for
-  # secrets, then `verify`: whole, or the checks of each member that the run owes.
+  # The program built and run, the pinned tools, then `verify`: whole, or the
+  # repository's checks, the scan for secrets among them, and each member's that the run owes.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
@@ -149,11 +149,9 @@ jobs:
           target/release/firstorder describe
       - name: The pinned tools that the checks run
         run: cargo xtask doctor --install
-      - name: Every file, scanned for secrets
-        run: cargo xtask secrets --format github
       # A run that owes everything runs `verify` whole, once, as a person does, so
       # that the list of known findings is judged whole; another runs the checks of
-      # each member that it owes, which judge no entry of that list.
+      # the repository's and each member's that it owes, which judge no entry of that list.
       - name: Every check, or those of each member that the run owes
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}
@@ -163,7 +161,9 @@ jobs:
             cargo xtask verify --format github
             exit
           fi
+          # The repository's checks, which every change owes, once; then each member's.
           status=0
+          cargo xtask verify --repository --format github || status=1
           for member in $MEMBERS; do
             cargo xtask verify --member "$member" --format github || status=1
           done

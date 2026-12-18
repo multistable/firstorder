@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The repository's own tool, run by `cargo xtask <command>`.
+//! The repository's own tool, run by `cargo xtask` and the name of one of its commands; `cargo xtask` alone lists them.
 //!
 //! `cargo xtask verify` is the one command that judges a change. It runs the checks that `members.toml` lists, reads what each tool prints, and says every fault in one form: the rule, the place, what is wrong and what to do. `cargo xtask explain` says why a rule holds and what to do, and `cargo xtask doctor` puts the tools that the checks run in the checkout's own folder.
 
@@ -23,7 +23,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS, Gen};
-use crate::checks::{generate, grown, map, secrets, shape, weakened};
+use crate::checks::{generate, grown, guides, map, secrets, shape, weakened};
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
@@ -62,6 +62,7 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
         Ok(Asked::Map(form)) => judged(map::check, form, out, err),
         Ok(Asked::Shape(form)) => judged(shape::check, form, out, err),
+        Ok(Asked::Guides(form)) => guided(form, out, err),
         Ok(Asked::Tests(form)) => judged(weakened::check, form, out, err),
         Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
@@ -98,6 +99,27 @@ fn judged(
         writeln!(out, "{}", finding.print(form)?)?;
     }
     Ok(u8::from(!found.is_empty()))
+}
+
+/// Runs the check of the guides, and writes its findings, and beside them why the program's quoted lines were not judged where its reader failed. The exit is 2 for that failure, beside any finding, else 1 for any finding, else 0.
+fn guided(form: Form, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    let root = members::root()
+        .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
+    let (found, failed) = match root.and_then(|root| guides::check(&root)) {
+        Ok(judged) => judged,
+        Err(failure) => return writeln!(err, "{}", failure.print(form)).map(|()| UNJUDGED),
+    };
+    for finding in &found {
+        writeln!(out, "{}", finding.print(form)?)?;
+    }
+    if let Some(failure) = &failed {
+        writeln!(err, "{}", failure.print(form))?;
+    }
+    Ok(match (found.is_empty(), failed.is_some()) {
+        (_, true) => UNJUDGED,
+        (false, false) => 1,
+        (true, false) => 0,
+    })
 }
 
 /// Writes every generated file, says which it wrote, and returns the exit.

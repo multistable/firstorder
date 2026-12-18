@@ -78,6 +78,11 @@ fn what_cannot_be_judged_is_not_merged() {
             && said.contains("Head branch was modified"),
         "{said}"
     );
+    let (exit, said) = refuse("GraphQL: Bad credentials\n");
+    assert!(
+        exit == Some(2) && said.contains("not signed in") && !said.contains("GitHub refused"),
+        "{said}"
+    );
     let (exit, said) = refuse("To get started with GitHub CLI, please run:  gh auth login\n");
     assert!(
         exit == Some(2) && said.contains("gh auth login") && !said.contains("GitHub refused"),
@@ -87,10 +92,10 @@ fn what_cannot_be_judged_is_not_merged() {
 
 /// `land` judges from `main` as GitHub has it, and clean, and from nowhere else.
 ///
-/// Scenario: a pull request that would land is judged from `main` with a change in the checkout, from a `main` that is not where GitHub has it, and from a branch.
+/// Scenario: a pull request that would land is judged from `main` with a change in the checkout, from a `main` that is not where GitHub has it, detached at `main`'s commit, and from a branch.
 ///
 /// Expected behavior:
-/// - each exits 1, with the one refusal that `land` runs from `main`.
+/// - each exits 1, with the one refusal that `land` runs from `main`; detached at `main`'s commit, it judges.
 #[test]
 fn land_judges_from_main_alone() {
     let tree = repository("land-checkout");
@@ -98,7 +103,7 @@ fn land_judges_from_main_alone() {
     let (exit, said) = landed(&tree, &Pull::landing(), " --check");
     assert_eq!(exit, Some(1));
     assert!(
-        said.contains("with changes") && said.contains("Switch to `main`"),
+        said.contains("with changes") && said.contains("on the branch `main`, pulled"),
         "{said}"
     );
     tree.run("git checkout --quiet -- tools");
@@ -109,12 +114,15 @@ fn land_judges_from_main_alone() {
     );
     let (exit, said) = landed(&tree, &Pull::landing(), " --check");
     assert!(
-        exit == Some(1) && said.contains("Switch to `main`, pull it"),
+        exit == Some(1) && said.contains("git switch --detach FETCH_HEAD"),
         "{said}"
     );
     tree.write("target/gh/main", &main);
+    // Detached at `main`'s commit, as a second worktree stands, it judges.
+    tree.run("git switch --quiet --detach HEAD");
+    assert_eq!(landed(&tree, &Pull::landing(), " --check").0, Some(0));
     tree.run("git switch --quiet --create work");
     let (exit, said) = landed(&tree, &Pull::landing(), " --check");
     assert_eq!(exit, Some(1));
-    assert!(said.contains("Switch to `main`"), "{said}");
+    assert!(said.contains("is on `work`"), "{said}");
 }

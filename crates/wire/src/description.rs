@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::{Context, Row};
+use crate::{Context, Layer, Row};
 
 /// What the program says of itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -17,6 +17,9 @@ pub struct Description {
     pub rows: &'static [Row],
     /// The contexts that the program is designed in, from the top down. One is listed before it has code.
     pub contexts: &'static [Context],
+    /// The layers that each context's code is laid out in, from the top down. One is listed before it has code. Absent from the answer of an older program.
+    #[serde(skip_serializing_if = "<[Layer]>::is_empty")]
+    pub layers: &'static [Layer],
 }
 
 impl Description {
@@ -35,6 +38,7 @@ impl Description {
             version,
             rows: &Row::ALL,
             contexts: &Context::ALL,
+            layers: &Layer::ALL,
         }
     }
 }

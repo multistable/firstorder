@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rows and the contexts of the answer against the map of the workspace.
+//! The rows, the contexts and the layers of the answer against the map of the workspace.
 
 use firstorder_wire::{Description, generated};
 use serde_json::Value;
@@ -9,7 +9,11 @@ use toml::Table;
 const MAP: &str = include_str!("../../../map.toml");
 
 /// Each list that both sides state: its name in the answer and in the map, the name of its sections in the map, and the name of its type in the schema.
-const LISTS: [(&str, &str, &str); 2] = [("rows", "row", "Row"), ("contexts", "context", "Context")];
+const LISTS: [(&str, &str, &str); 3] = [
+    ("rows", "row", "Row"),
+    ("contexts", "context", "Context"),
+    ("layers", "layer", "Layer"),
+];
 
 /// A part as one side states it: its name, and what it is about.
 type Stated = (String, String);
@@ -59,23 +63,24 @@ fn differing(map: &str) -> Option<Vec<&'static str>> {
     Some(found)
 }
 
-/// The answer and the map name the same rows and contexts, in one order, and say the same of each.
+/// The answer and the map name the same rows, contexts and layers, in one order, and say the same of each.
 ///
 /// Scenario: the description is compared with `crates/map.toml`.
 ///
 /// Expected behavior:
 /// - nothing differs;
-/// - there are eight rows and four contexts.
+/// - there are eight rows, four contexts and six layers.
 #[test]
 fn the_answer_and_the_map_agree() {
     assert_eq!(differing(MAP).unwrap(), [""; 0]);
     assert_eq!(answered("rows", "Row").unwrap().len(), 8);
     assert_eq!(answered("contexts", "Context").unwrap().len(), 4);
+    assert_eq!(answered("layers", "Layer").unwrap().len(), 6);
 }
 
 /// A map that says anything else is found.
 ///
-/// Scenario: the map is planted with one fault at a time: a context taken out, a row put in, two contexts exchanged, and another sentence for a row.
+/// Scenario: the map is planted with one fault at a time: a context taken out, a row put in, two contexts exchanged, another sentence for a row, a layer taken out and another sentence for a layer.
 ///
 /// Expected behavior:
 /// - each is found in its own list, and in no other.
@@ -86,11 +91,15 @@ fn a_planted_map_differs() {
         + "\n[row.extras]\nsays = \"More.\"\n";
     let exchanged = planted(r#"["flow", "landing","#, r#"["landing", "flow","#);
     let reworded = planted("The commands, and the typed client.", "The commands.");
+    let layerless = planted(r#""ports", "domain"]"#, r#""ports"]"#);
+    let relayered = planted("Long coordination that keeps state.", "Coordination.");
 
     assert_eq!(differing(&missing).unwrap(), ["contexts"]);
     assert_eq!(differing(&added).unwrap(), ["rows"]);
     assert_eq!(differing(&exchanged).unwrap(), ["contexts"]);
     assert_eq!(differing(&reworded).unwrap(), ["rows"]);
+    assert_eq!(differing(&layerless).unwrap(), ["layers"]);
+    assert_eq!(differing(&relayered).unwrap(), ["layers"]);
 }
 
 /// Returns the map with the first `text` replaced by `with`: the lists stand at its head.

@@ -1,4 +1,5 @@
 The commands, and the typed client.
+
 The row `cli`, which holds one crate today: `cli/`, the commands, in the package `firstorder-cli`. This hub speaks for that crate too.
 
 ## Rules

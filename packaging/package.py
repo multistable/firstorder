@@ -6,15 +6,33 @@
 
 Run with `uv run --no-project packaging/package.py <command>`:
 
-- `platform --target T --binary B --out D` writes, from the binary B built
-  for T, the platform's wheel into D. A binary that T and the wheel's tags
-  would promise to a machine it does not run on is refused before the build.
+- `notices --out N` writes into the folder N the notices of every crate that
+  the program links, for each platform the crates that cargo lists for its
+  program, and the sums of the files that the notices were written from.
+  cargo-about writes the crates' notices: the one that
+  `tools/xtask/tools.toml` pins, where `cargo xtask doctor --install` puts it.
+  The notices are refused unless they name exactly the crates that cargo
+  lists. The notices of musl and of libunwind, which a Linux program links
+  besides, are the files kept in `notices/`, each whole where the template
+  names it; a line of the template that names a file which is not kept is
+  refused, and not left in the notices.
+- `platform --target T --binary B --notices N --out D` writes, from the binary
+  B built for T and the notices of N, the platform's wheel into D. A binary
+  whose own header does not say a program that T and the wheel's tags promise
+  is refused before the build, and so are notices that do not name a crate
+  that the program of T links, notices in which a line that names a kept
+  file is left, and notices that were written from another lock, template or
+  kept file than this checkout's, or when cargo listed other crates for the
+  program of T than it lists now: cargo is asked again, with nothing fetched.
   hatchling writes the wheel, so this command runs with the interpreter of an
   environment installed from `wheel/build.txt`.
-- `check-wheel FILE...` checks each wheel against the one list of what it may
-  hold, by its name, its tags against PyPI's own rule, and the program in it
-  against its platform; a wheel is checked so when it is written, and again
-  where every platform's are brought together.
+- `check-wheel --notices N FILE...` checks each wheel against the one list of
+  what it may hold, by its name: its zip's layout, its tags against PyPI's own
+  rule, its metadata against the project's, its licence files and the notices
+  of N byte for byte, and the program in it against its platform. N is held
+  to this checkout by the sums of what its notices were written from, as for
+  `platform`; cargo is not asked here. A wheel is checked so when it is
+  written, and again where every platform's are brought together.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix` prints, as JSON, the platforms as the matrix of a workflow's job:
@@ -23,6 +41,7 @@ Run with `uv run --no-project packaging/package.py <command>`:
   project on PyPI and the repository.
 - `runtime python` prints the exact Python that `release.toml` pins to build the
   wheel with.
+- `pin TOOL` prints the one version that `tools/xtask/tools.toml` pins a tool at.
 - `check` runs the producer's own cases, and prints a line for each. With
   `--format json` it prints only the cases that fail, each as a finding in
   the form of `cargo xtask verify`.
@@ -31,7 +50,8 @@ Every wheel takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
 `VERSION`, and its names from `release.toml`; nothing here states either. The
 standard library only, but for the wheels, which hatchling writes from the
-lock's environment through `wheel/hatch_build.py`. Each is built twice and
+lock's environment through `wheel/hatch_build.py`, and for the notices, which
+cargo and cargo-about write. Each wheel is built twice and
 refused unless both builds are the same bytes, so one machine packs the same
 binary into the same wheel each time. Nothing here says that two machines do:
 a wheel's compressed bytes follow the zlib that each machine's Python holds.
@@ -71,7 +91,9 @@ def own(name: str) -> ModuleType:
 
 
 own("producer")
-from producer.cases import self_check
+from producer.cases.run import self_check
+from producer.notices import packing_notices, read_notices, write_notices
+from producer.pins import pin, pinned_tools
 from producer.release import Release
 from producer.wheels import check_wheels, wheel
 
@@ -84,8 +106,13 @@ def main() -> None:
     platform = commands.add_parser("platform")
     platform.add_argument("--target", required=True)
     platform.add_argument("--binary", required=True, type=Path)
+    platform.add_argument("--notices", required=True, type=Path)
     platform.add_argument("--out", required=True, type=Path)
-    commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
+    check_wheel = commands.add_parser("check-wheel")
+    check_wheel.add_argument("--notices", required=True, type=Path)
+    check_wheel.add_argument("files", nargs="+", type=Path)
+    commands.add_parser("notices").add_argument("--out", required=True, type=Path)
+    commands.add_parser("pin").add_argument("tool")
     check = commands.add_parser("check")
     check.add_argument("--format", choices=["text", "json"], default="text")
     commands.add_parser("files")
@@ -96,7 +123,11 @@ def main() -> None:
 
     release = Release()
     if args.command == "check-wheel":
-        check_wheels(release, args.files)
+        check_wheels(release, read_notices(args.notices, release), args.files)
+    elif args.command == "notices":
+        write_notices(release, args.out)
+    elif args.command == "pin":
+        print(pin(pinned_tools(), args.tool))
     elif args.command == "check":
         self_check(release, findings=args.format == "json")
     elif args.command == "files":
@@ -127,7 +158,8 @@ def main() -> None:
         )
     else:
         found = release.platform(args.target)
-        print(wheel(release, found, args.binary.read_bytes(), args.out))
+        notices = packing_notices(args.notices, release, found["target"])
+        print(wheel(release, found, args.binary.read_bytes(), notices, args.out))
 
 
 if __name__ == "__main__":

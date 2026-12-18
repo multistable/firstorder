@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `members.toml` says: the members, and the checks that a change to each owes.
+//! What `members.toml` says: the members, and the checks that a change to each owes; and the repository's checks, which read the whole repository, and which every change owes, whichever member it touches.
 
 use std::path::{Path, PathBuf};
 
@@ -21,7 +21,22 @@ struct Members {
     /// Each member by its name, in the file's order.
     #[serde(deserialize_with = "ordered")]
     member: Vec<(String, Member)>,
+    /// The checks that read the whole repository.
+    #[serde(default)]
+    repository: Option<Repository>,
 }
+
+/// The checks that read the whole repository.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Repository {
+    /// Each check by its name, in the order in which they run.
+    #[serde(default, deserialize_with = "ordered")]
+    check: Vec<(String, Check)>,
+}
+
+/// The name under which the repository's checks run, as a group of their own that no `--member` names.
+pub(crate) const REPOSITORY: &str = "repository";
 
 /// One member.
 #[derive(Deserialize)]
@@ -114,7 +129,7 @@ pub(crate) fn stray() -> Option<Failure> {
 /// Returns the members that the file in `root` lists, or `one` of them alone.
 pub(crate) fn chosen(root: &Path, one: Option<&str>) -> Result<Vec<(String, Member)>, String> {
     let text = std::fs::read_to_string(root.join(FILE)).map_err(|error| error.to_string())?;
-    let Members { mut member } =
+    let Members { mut member, .. } =
         toml::from_str(&text).map_err(|error| format!("`{FILE}`: {error}"))?;
     if let Some(one) = one {
         let names = member
@@ -130,6 +145,21 @@ pub(crate) fn chosen(root: &Path, one: Option<&str>) -> Result<Vec<(String, Memb
         }
     }
     Ok(member)
+}
+
+/// Returns the repository's checks, as a group named [`REPOSITORY`], or none where the file lists none.
+pub(crate) fn repository(root: &Path) -> Result<Option<(String, Member)>, String> {
+    let text = std::fs::read_to_string(root.join(FILE)).map_err(|error| error.to_string())?;
+    let Members { repository, .. } =
+        toml::from_str(&text).map_err(|error| format!("`{FILE}`: {error}"))?;
+    let check = repository.map_or_else(Vec::new, |repository| repository.check);
+    let group = Member {
+        holds: String::new(),
+        publishes: Vec::new(),
+        reads: Vec::new(),
+        check,
+    };
+    Ok((!group.check.is_empty()).then(|| (REPOSITORY.to_owned(), group)))
 }
 
 /// Reads a table as the list of its entries, in the file's order.

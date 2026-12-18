@@ -164,14 +164,29 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The skills on the guides, on shipping a change and on triaging a review follow those of
+# https://github.com/multistable/ordy at 3aaaae4d250a190fa251362af967a31898a48ad7.
+[[annotations]]
+path = [
+    ".agents/skills/guides/**",
+    ".agents/skills/shipping/**",
+    ".agents/skills/triaging-review/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # What packs the program into its wheel: https://github.com/multistable/kinegraph at
 # bbef0b72508d07689f05b2b8866ba6fe4e9acb51, which took it from
 # https://github.com/multistable/munus at eb1d956e0904efbd6d0225760ed756fecdb49b23. The
 # workflow that builds it follows the same commit of kinegraph's `ci.yml`, and the
-# `release.yml` of munus at 8f9426f662ce63c1f85c8189324ce6981027a901.
+# `release.yml` of munus at 8f9426f662ce63c1f85c8189324ce6981027a901. The notices of
+# what the program links, and how the workflow checks what it publishes, follow munus at
+# 21c629d7dfd0cb433554f2958fdadfdf7690979c.
 [[annotations]]
 path = [
     ".github/workflows/dev-build.yml",
+    "packaging/notices/**",
     "packaging/package.py",
     "packaging/producer/**",
     "packaging/release.toml",
@@ -185,6 +200,24 @@ SPDX-FileCopyrightText = [
     "The munus Authors",
 ]
 SPDX-License-Identifier = "Apache-2.0"
+
+# What a Linux program links besides its crates: each file is its project's own notice,
+# unchanged, under that project's licence and not the repository's. A wheel's notices
+# carry each whole, and `packaging/notices/linked.toml` gives its source and its sum.
+# musl's `COPYRIGHT`, at musl 1.2.5.
+[[annotations]]
+path = "packaging/notices/musl-COPYRIGHT"
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2020 Rich Felker, et al."
+SPDX-License-Identifier = "MIT"
+
+# `libunwind/LICENSE.TXT` of https://github.com/rust-lang/llvm-project at
+# 0a5579eb649d3634a9c30ac873300cc2944fa070.
+[[annotations]]
+path = "packaging/notices/libunwind-LICENSE.TXT"
+precedence = "override"
+SPDX-FileCopyrightText = "The LLVM Project's contributors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
 # The code of conduct is the Contributor Covenant's text, with the way to report and
 # the moderators filled in, under its own licence and not the repository's.
