@@ -16,9 +16,9 @@ Owns:
 - **repository**: one repository that a change may touch, with what the policy says of it: its place in the order, the statuses it requires, how it merges and when it counts as landed.
 - **order**: the sequence in which the repositories of one change land.
 - **queue**: a merge queue that a repository merges through, which the program asks to take a pull, and may ask to let it go.
-- **status**: a result that the forge reports on a pull or on a commit: a run of its checks, a conflict, a review.
+- **status**: a result that the forge reports on a pull or on a commit: what the forge calls a check, a conflict, a review.
 
-Reads from below: from board, card, tag, check, stage and policy; from access, actor. Each keeps its owner's sense, and reaches landing in the published language.
+Reads from below: from board, card, tag, check, stage and policy; from access, actor and role (of a person). Each keeps its owner's sense, and reaches landing in the published language.
 
 Translates at: its infrastructure layer, where the forge's answer is read: what the forge calls a check becomes a status, and its states of a pull request become a pull's.
 

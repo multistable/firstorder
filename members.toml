@@ -11,7 +11,7 @@
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
 # member's checks in the order of this file. A member without one owes none yet:
-# `.github/workflows/release.yml` builds and checks the placeholders.
+# `.github/workflows/release.yml` builds and checks the placeholders of `packaging`.
 #
 # - `run` is the command. Its words are parted by spaces, and no shell reads them.
 #   The program `xtask` is the tool that reads this file, as it runs.

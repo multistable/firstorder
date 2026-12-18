@@ -16,15 +16,15 @@ Owns:
 - **line**: the cards that wait for a slot, in their order.
 - **budget**: what may be spent, by one card and by the whole install.
 - **reminder**: a wake at a set time: one that a session asked for, or one owed because a person or a session has been quiet past its time.
-- **driver**: what wakes flow for a card that is due.
+- **driver (of the engine)**: what wakes flow for a card that is due.
 - **extension**: a program outside the core that follows the feed and acts through the same commands as everyone: it files cards, adds what it knows and sets the checks that it owns.
 - **hold**: a tag's effect that stops turns, writes or landing on its card.
 
-Reads from below: from landing, pull, change and verdict; from board, card, tag, check, stage, move, ask, log, feed and policy; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
+Reads from below: from landing, pull, change and verdict; from board, card, tag, effect (of a tag), check, stage, move, ask, holder, log, feed and policy; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
 
 Translates at: its infrastructure layer, where a turn is run: what the runner reports of a job becomes a turn's state.
 
-Never says: lane, for the line or for anything else; ledger, for the log.
+Never says: lane, for the line or for anything else; ledger, for the log; driver alone, since the map has a driver of its own.
 
 ## Laws
 

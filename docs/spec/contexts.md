@@ -6,7 +6,7 @@ The map of the program's contexts: what a context is, which four there are, the 
 
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
-3. A word has one meaning inside a context. Where two contexts mean two things by one word, each owns its sense under a qualifier, or one of the two takes another word. Section 4 lists every such word.
+3. A word has one meaning inside a context. Where two contexts mean two things by one word, each owns its sense under a qualifier, or one of the two takes another word. The same holds between a context and the map of the workspace. Section 4 lists every such word.
 
 ## 2. The four
 
@@ -37,6 +37,7 @@ A core context is what the program is for. A generic one answers a question that
 | hold | a tag's effect that stops turns, writes or landing; what keeps a merged change from production | **hold** is flow's. The second is a **mark**, `prod-hold`, and landing's |
 | session | an agent's conversation; a person signed in to the pages | **session** is flow's. access says **sign-in** for the second |
 | kind | of a session, where it carries rules; of an event, a link, an ask or a comment, where it only names a field | **kind** alone means a session's, and is access's. A tag gives a card its **type**, which is board's |
+| driver | what wakes flow for a card that is due; a library that speaks to an outside system | flow owns **driver (of the engine)**. **driver (of an outside system)** is the map's |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a line of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 

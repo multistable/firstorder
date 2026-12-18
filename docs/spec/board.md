@@ -25,7 +25,7 @@ Owns:
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 
-Reads from below: from access, actor, token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, role (of a person), token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 
