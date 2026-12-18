@@ -28,7 +28,7 @@
 # would publish a commit whose tag stands already is refused before it builds
 # anything. So too the bundle is checked against each wheel before one is
 # attached, the pre-release is made as a draft, or found as the one draft of
-# this commit, every file is attached to it and read back against the sums, and
+# this commit, every file is attached to it and read back, byte for byte, and
 # it is published last. From the moment it is made or found it is spoken to by
 # its number, and never found anew by its tag. Then the run reads back that the
 # tag stands at its commit, that the release under the tag is the one that it
@@ -469,7 +469,7 @@ jobs:
 
           # The last look before what cannot be taken back. The release is
           # still that draft, and it holds these files and no other, each of
-          # the bytes that were summed.
+          # the bytes that this run made.
           held
           jq -r '.assets[] | "\(.id) \(.name)"' said/release.json > said/attached.txt
           if ! diff <(cd files && ls -1 | LC_ALL=C sort) <(cut -d' ' -f2- said/attached.txt | LC_ALL=C sort); then
