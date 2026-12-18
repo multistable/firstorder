@@ -45,7 +45,11 @@ fn main() -> ExitCode {
 /// Does what `words` ask for, and returns the exit.
 fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let asked = asked::read(words);
-    let stray = || members::stray().filter(|_| !matches!(asked, Ok(Asked::List) | Err(_)));
+    let judges = match asked {
+        Ok(Asked::List) | Err(_) => false,
+        Ok(_) => true,
+    };
+    let stray = || members::stray().filter(|_| judges);
     if let Some(stray) = stray() {
         return writeln!(err, "{}", stray.print(Form::Text)).map(|()| UNJUDGED);
     }

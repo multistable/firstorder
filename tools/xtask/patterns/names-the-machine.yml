@@ -1,25 +1,48 @@
 # SPDX-License-Identifier: Apache-2.0
-# A call that reads or writes the machine: a file, the network, another process, the
-# environment, a standard stream or a folder of its own. It reads calls by their names,
-# and not what a call reaches: a helper outside the test passes it. A constant, as
-# `ExitCode::SUCCESS`, and a module that only shares a name, are none.
+# A call that reads or writes the machine, by its name: of `fs`, `env`, `process` and
+# `tempfile`, a file's, a socket's or a command's own, a standard stream, or a path's,
+# where the receiver's own text makes the path. A method of that name on any other value,
+# a path held in a variable, a constant and a word in a string are none. In a macro the
+# words are read in order, since the parser sees no call there.
 id: names-the-machine
 language: rust
+utils:
+  opens: { kind: token_tree, regex: '^\(' }
 rule:
   any:
     - kind: call_expression
       has:
         field: function
-        regex: '(^|::)(fs::(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)|(File|OpenOptions|Command|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|NamedTempFile|TempDir)::\w+|env::(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)|process::(exit|abort|id)|tempfile::\w+|stdin|stdout|stderr|tempdir|tempfile|read_dir)$'
+        regex: '(^|::)((File)::(open|create\w*|options)|(OpenOptions)::(new)|(Command)::(new)|(TcpStream|UdpSocket|TcpListener|UnixStream|UnixListener|UnixDatagram)::(connect\w*|bind\w*|pair|unbound)|(NamedTempFile|TempDir)::(\w+)|(fs)::(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)|(env)::(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)|(process)::(exit|abort|id)|(tempfile)::(\w+)|stdin|stdout|stderr|tempdir|tempfile)$'
     - kind: call_expression
       has:
         field: function
         kind: field_expression
-        has: { field: field, regex: '^(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)$' }
-    # What a macro is given is text, and not calls, to the parser.
-    - kind: macro_invocation
-      regex: '(^|[^\w:]|::)(fs::(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)|(File|OpenOptions|Command|TcpStream|TcpListener|UdpSocket|UnixStream|UnixListener|UnixDatagram|NamedTempFile|TempDir)::\w+|env::(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)|process::(exit|abort|id)|tempfile::\w+|stdin|stdout|stderr|tempdir|tempfile|read_dir)\s*\(|\.(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)\s*\(\)'
-      not: { regex: '^(std::)?env!' }
+        all:
+          - has: { field: field, regex: '^(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)$' }
+          - has: { field: value, regex: '^(std::path::)?(Path::new|PathBuf::from)\(' }
     - kind: scoped_identifier
       regex: '^(::)?tokio::(fs|net|process)::'
       not: { inside: { kind: scoped_identifier } }
+    - kind: identifier
+      inside: { kind: macro_invocation, stopBy: end }
+      precedes: { matches: opens }
+      any:
+        - { regex: '^(open|create\w*|options)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(File)$' } } }
+        - { regex: '^(new)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(OpenOptions)$' } } }
+        - { regex: '^(new)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(Command)$' } } }
+        - { regex: '^(connect\w*|bind\w*|pair|unbound)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(TcpStream|UdpSocket|TcpListener|UnixStream|UnixListener|UnixDatagram)$' } } }
+        - { regex: '^(\w+)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(NamedTempFile|TempDir)$' } } }
+        - { regex: '^(read\w*|write|create_dir\w*|remove_\w+|copy|rename|metadata|symlink_metadata|canonicalize|hard_link|read_link|set_permissions|exists)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(fs)$' } } }
+        - { regex: '^(var|var_os|vars|vars_os|set_var|remove_var|current_dir|set_current_dir|args|args_os|temp_dir|home_dir|current_exe)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(env)$' } } }
+        - { regex: '^(exit|abort|id)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(process)$' } } }
+        - { regex: '^(\w+)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(tempfile)$' } } }
+        - { regex: '^(stdin|stdout|stderr|tempdir|tempfile)$', not: { follows: { regex: '^\.$' } } }
+    - kind: identifier
+      inside: { kind: macro_invocation, stopBy: end }
+      regex: '^(exists|try_exists|is_file|is_dir|is_symlink|read_dir|metadata|symlink_metadata|canonicalize|read_link)$'
+      follows:
+        regex: '^\.$'
+        follows:
+          matches: opens
+          follows: { kind: identifier, regex: '^(new|from)$', follows: { regex: '^::$', follows: { kind: identifier, regex: '^(Path|PathBuf)$' } } }

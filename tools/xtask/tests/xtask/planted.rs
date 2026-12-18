@@ -3,7 +3,7 @@
 //!
 //! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
 //!
-//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
+//! The fault is on the line after the comment that opens with `The fault: `, two lines below one that opens with `The fault, two lines down: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -78,7 +78,11 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         let put = format!("{PROGRAMS}/{rule}/{file}");
         tree.write(&put, &text);
         let said = text.lines().position(|line| line.contains("The fault: "));
+        let lower = text
+            .lines()
+            .position(|line| line.contains("The fault, two lines down: "));
         let line = said.map_or(1, |above| above + 2);
+        let line = lower.map_or(line, |above| above + 3);
         if !text.contains("No fault: ") {
             planted.insert(format!("{put}:{line}: {rule}"));
         }

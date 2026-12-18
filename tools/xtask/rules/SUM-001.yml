@@ -2,32 +2,40 @@
 # Clippy refuses the arm that takes the other cases. This refuses the other forms that take
 # them, as munus's rule does on its main at 00732d3c6c113f68dc16ac93bd1db34e275dbfc7:
 # `if let … else`, `let … else` and `matches!`, and a `..` that takes the fields of a case.
-# Each of a set of ours alone: one named by `crate::`, `self::`, `super::`, a crate of
-# ours, or bare, as `Set::Case`, but for the sets of `std`. A foreign set may ask for the
-# `..`. A case that a `use` names alone is not seen, nor one inside another macro.
+# Each of a set of ours: `Self`, one named by `crate::`, `self::`, `super::` or a crate of
+# ours, or by a bare name, which is taken as ours. Another crate's set is named by its full
+# path. The sets of `std`'s prelude are left alone, and a foreign set may ask for the `..`.
 id: SUM-001
 language: rust
 severity: error
 message: The form takes each case, or each field, that it does not name, and a new one with them.
-note: Read the value with a `match` that names every case and every field, or `_` in its place.
+note: 'Read the value with a `match` that names every case and every field, as `match said { Said::Asked { by, at } => …, Said::Told(by, at) => … }`. A set of another crate is named by its full path, as `std::io::ErrorKind::NotFound` or `serde_json::Value::Array`.'
 utils:
-  ours:
+  set:
     all:
-      - regex: '^&?\s*((crate|self|super|firstorder_\w+)::(\w+::)*)?[A-Z]\w*::[A-Z]\w*\b'
-      - not: { regex: '^&?\s*(Option|Result|Ordering|Cow|Bound|Entry|Poll|ControlFlow)::' }
+      - regex: '^(Self|[A-Z]\w*|(crate|self|super|firstorder_\w+)::(\w+::)*[A-Z]\w*)$'
+      - not: { regex: '^(Option|Result|Ordering|Cow|Bound|Entry|Poll|ControlFlow)$' }
+      - pattern: $SET
+  case:
+    any: [{ kind: scoped_identifier }, { kind: scoped_type_identifier }]
+    has: { field: path, matches: set }
 rule:
   any:
     - kind: remaining_field_pattern
-      inside: { has: { field: type, matches: ours } }
-    - kind: if_expression
-      all:
-        - has: { field: condition, kind: let_condition, has: { field: pattern, matches: ours } }
-        - has: { field: alternative, kind: else_clause }
+      inside: { has: { field: type, matches: case } }
     - kind: let_declaration
       all:
-        - has: { field: pattern, matches: ours }
+        - has: { field: pattern, stopBy: end, matches: case }
         - has: { field: alternative, kind: block }
-    - kind: macro_invocation
+    - kind: if_expression
       all:
-        - regex: '^matches!\(.*,\s*&?\s*((crate|self|super|firstorder_\w+)::(\w+::)*)?[A-Z]\w*::[A-Z]\w*'
-        - not: { regex: '^matches!\(.*,\s*&?\s*(Option|Result|Ordering|Cow|Bound|Entry|Poll|ControlFlow)::' }
+        - has: { field: condition, kind: let_condition, has: { field: pattern, stopBy: end, matches: case } }
+        - has: { field: alternative, kind: else_clause }
+    - kind: macro_invocation
+      regex: '^matches!'
+      has:
+        stopBy: end
+        kind: identifier
+        matches: set
+        precedes: { regex: '^::$' }
+        not: { follows: { regex: '^::$' } }

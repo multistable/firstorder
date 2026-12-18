@@ -292,14 +292,14 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
 
 /// What is outside the workspace is imported by no crate of it, and an import for the tests is held like any other.
 ///
-/// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports, for its tests alone and in a table of its own, what its row may not; and the root manifest patches a crate.
+/// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports what its row may not, for its tests in a table of its own and for its code; and the root manifest patches a crate.
 ///
 /// Expected behavior:
-/// - each is a finding at its line, and the fix of the second says what the row may import;
+/// - each is a finding at its first line, the second once, and its fix says what the row may import;
 /// - nothing else is.
 #[test]
 fn what_is_outside_or_for_the_tests_is_held_too() {
-    let wire = "[package]\nname = \"firstorder-wire\"\nedition = \"2024\"\n\n[dev-dependencies.firstorder-text]\npath = \"{root}/crates/utils/text\"\n";
+    let wire = "[package]\nname = \"firstorder-wire\"\nedition = \"2024\"\n\n[dev-dependencies.firstorder-text]\npath = \"{root}/crates/utils/text\"\n\n[dependencies]\nfirstorder-text = { path = \"{root}/crates/utils/text\" }\n";
     let crates = [
         ("crates/wire", wire.to_owned()),
         ("crates/utils/text", manifest("firstorder-text", &[])),
