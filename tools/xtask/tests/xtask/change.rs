@@ -115,7 +115,7 @@ fn a_weakened_test_is_a_finding_until_a_commit_says_why() {
 
 /// An assertion is counted from the code, an attribute that can skip a test or let it pass owes the trailer, and so does a planted fault that is taken away.
 ///
-/// Scenario: on a branch, an assertion becomes a comment; then text in a string; then the file stands as it was, under a `cfg` on its test, with `#[should_panic]` added to it, and then under a `cfg` on its module; and a planted fault is deleted.
+/// Scenario: on a branch, an assertion becomes a comment; then text in a string; then the file stands as it was, under a `cfg` on its test, with `#[should_panic]` added to it, and then under a `cfg` on its module; under an inner `cfg` at the head of the file, in two forms; and a planted fault is deleted.
 ///
 /// Expected behavior:
 /// - each names the test, or the planted file, as a finding.
@@ -136,6 +136,7 @@ fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
         names.collect::<Vec<_>>()
     };
     let one = vec!["one_holds".to_owned()];
+    let both_names = || vec!["one_holds".to_owned(), "two_panics".to_owned()];
     assert_eq!(
         found(&TESTS.replace("    assert!(true);", "    // assert!(true);")),
         one
@@ -153,6 +154,9 @@ fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
         found(&TESTS.replace("mod inner", "#[cfg(any())]\nmod inner")),
         two
     );
+    for head in ["#![cfg(target_os = \"none\")]\n", "#![cfg(any())]\n"] {
+        assert_eq!(found(&(head.to_owned() + TESTS)), both_names());
+    }
     tree.run(&format!("rm {planted}"));
     assert_eq!(found(TESTS), vec![planted.to_owned()]);
 }

@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
 use crate::pins;
-use crate::tool::Scratch;
+use crate::tool::{self, Scratch};
 
 /// The trailer that says why a test is weakened.
 const TRAILER: &str = "Test-Change";
@@ -32,10 +32,11 @@ utils:
     follows: { kind: attribute_item, regex: '^#\[(\w+::)*\w*test\b', stopBy: { matches: other } }
   other: { not: { any: [{ kind: line_comment }, { kind: attribute_item }] } }
   attribute: { kind: attribute_item, not: { regex: '^#\[doc\b' } }
+  inner: { kind: inner_attribute_item, not: { regex: '^#!\[(doc\b|cfg\(test\)\])' } }
 ";
 
-/// What ast-grep reads, each rule beside [`UTILS`]: each test, each assertion in a function, each attribute of a test but its doc, and each test in a module that holds an attribute but its doc and `#[cfg(test)]`.
-const RULES: [&str; 4] = [
+/// What ast-grep reads, each rule beside [`UTILS`]: each test, each assertion in a function, each attribute of a test but its doc, each test in a module that holds an attribute but its doc and `#[cfg(test)]`, and each in a file or module that opens with one.
+const RULES: [&str; 5] = [
     r"
 id: test
 rule: { matches: test, has: { field: name, pattern: $NAME } }
@@ -62,6 +63,17 @@ rule:
     kind: mod_item
     follows: { all: [{ matches: attribute }, { not: { regex: '^#\[cfg\(test\)\]$' } }], stopBy: { matches: other } }
 ",
+    r"
+id: inner
+rule:
+  matches: test
+  has: { field: name, pattern: $NAME }
+  inside:
+    stopBy: end
+    any:
+      - { kind: source_file, has: { matches: inner } }
+      - { kind: mod_item, has: { field: body, has: { matches: inner } } }
+",
 ];
 
 /// The tests of one name, on one side.
@@ -81,6 +93,7 @@ struct Tests {
 
 /// Returns a finding for each test that the change weakens and does not account for.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+    tool::end_with_this()?;
     let change = Change::of(root)?;
     let files = change.files(&TESTS)?;
     let mut sides = [Vec::new(), Vec::new()];
