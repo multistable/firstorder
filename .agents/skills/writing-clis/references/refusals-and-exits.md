@@ -1,0 +1,63 @@
+# Refusals, and the exit status
+
+What a command answers when it does not do what was asked, and the status that the program exits with. Open this before you refuse anything, word a refusal's message or its fix, add a code, or decide what a wrong command line gives.
+
+How a refusal is made as a value, and how its texts are worded, is [`failure.md`](../../coding-style/references/failure.md) of `coding-style`. This file is what the caller of a command reads of it.
+
+## A refusal is whole
+
+**A refusal tells its caller all that the caller needs to act: what kind of failure it was, what went wrong, whether trying again may help, what to do, and what to run next,** so that an agent that is refused goes on without a guess, and without a second call to learn more.
+
+| Part | What it is | Who reads it |
+|---|---|---|
+| `error.code` | the kind of failure, one of a set that `crates/wire`, the published language, lists | a program, which branches on it |
+| `error.reason` | the finer cause, where a code groups several | a program |
+| `error.details` | the facts of the failure, each under a key | a program, which never reads them out of the message |
+| `error.retryable` | whether the same command, run again unchanged, may succeed | a program |
+| `error.message` | what went wrong, in a sentence | a person, or an agent as a reader |
+| `fix` | what to do about it, as an instruction that never says the message again | a person, or an agent as a reader |
+| `next_actions` | the commands that lead on from the refusal | a program, which runs one |
+
+- **A caller branches on the code, and never on the message.** So what a caller must tell apart is a code or a reason of its own, and the words of a message may change.
+- **What varies goes in `details`.** A value that the caller gave, a number that was met, a name that was expected: each is a key, so that no caller reads it out of a sentence.
+- **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
+- **A field is set by a maker of `crates/wire`, and three have none today.** `Refusal::new` takes the code and the message, and sets neither `reason` nor `details`. `Envelope::answered` and `Envelope::refused` set no `args`. The change that first needs one of the three adds its maker to `crates/wire`, with its test.
+
+Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
+
+Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; and by the test `a_refusal_holds_its_error_and_its_fix`. The rules of the list are held by review.
+
+## The codes are the published language's
+
+**The codes are one set, in `crates/wire`, each with its sentence, the status that it exits with and whether it is worth trying again,** so that every command refuses by the same codes, and a caller learns the set once.
+
+A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
+
+[`schemas/describe.json`](../../../../schemas/describe.json) lists each code under `x-known-values`, with its sentence.
+
+Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; and by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know.
+
+## The exit status follows from the code alone
+
+**The program exits 0 where the command did what was asked, and otherwise with the status that the refusal's code gives. No command chooses a number,** so that a caller branches on the status without parsing, and the status and the line never say two things.
+
+- The exit status says the class of the failure, and the code says which failure: several codes may give one exit status.
+- `ok` and the exit status agree: `ok` is true where the program exits 0, and nowhere else.
+- **A new code gets its exit status where it is added.** `Code::exit` names a number for each code in one `match`, which is whole, so the build stops until the new code has its own. Today the one code, `usage`, gives 2.
+- **One failure has no envelope:** where the output itself cannot be written, the program exits 1, and Rust's own report of the error goes to standard error. A reader of the output that went away is no such failure: the program exits with the status of the answer.
+
+Exemplar: `Envelope::exit`, in [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs), asks the code. `run` returns that status, and the program's `main` exits with it.
+
+Held by the types of `crates/wire`; by the census, for an `ok` and a status that disagree; and by the test `a_closed_output_ends_the_program_quietly`, for a reader that went away. An output that cannot be written is held by review.
+
+## A wrong command line is refused before anything runs
+
+**A line that names no command, or gives a command what it does not take, is refused with the code `usage` and the exit status 2, before any command runs,** so that a wrong line changes nothing, and its caller is told what to run in its place.
+
+- The program run with no word at all is answered the same way: with what to run.
+- Its next action is a command that runs as written, and exits 0.
+- `usage` is never worth trying again unchanged: the line itself is wrong.
+
+Exemplar: `answer` finds the words in the list of commands before it runs anything, and refuses what it does not find there.
+
+Held by the tests `another_line_is_refused_with_what_to_run`, for no word, a word that is no command and a word too many; and `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take.

@@ -1,0 +1,76 @@
+---
+name: writing-clis
+description: "How a command of the program is written for its first reader, an agent that runs it and parses what it prints: one envelope of JSON on one line, standard output as the answer alone, a refusal that is whole, the exit status from the refusal's code, what to run next, one list of commands that each declare their effect, a stream as lines, and the census that holds every command. Use when you add or change a command, its answer or a refusal that a caller reads, or when the census fails."
+---
+
+# Writing commands
+
+How a command of `firstorder` is written, so that every command answers in one way. This file is an index: what to do before you add or change a command, which reference to open, and each rule in one line with what holds it.
+
+The program's first reader is another program: an agent that runs a command in a subprocess, parses what it prints, and decides from that what to run next. A person at a terminal is served by the same line.
+
+## Before you add or change a command
+
+1. **Run the program, and read what it answers:** a command, and a line that is no command. The second shows a refusal.
+2. **Say what the command answers, and each way in which it refuses,** before you write it, in words that their owner states: [`a-command.md`](references/a-command.md#adding-a-command). Its result is a type of `crates/wire`, the published language: [`the-answer.md`](references/the-answer.md).
+3. **List it,** with its words, a sentence that says what it does, and its effect: [`a-command.md`](references/a-command.md).
+4. **Refuse whole:** a code, a message, a fix, and a command to run next. Add no code where one of the published language says what happened: [`refusals-and-exits.md`](references/refusals-and-exits.md).
+5. **Print nothing, and choose no exit status.** The command returns its answer, the program's `main` writes it, and the code gives the status.
+6. **Write the tests of what the command alone does,** as [`writing-tests`](../writing-tests/SKILL.md) says. The census, a test that reads the list of commands, holds what every command owes.
+7. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
+
+```sh
+cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
+cargo run --quiet --package firstorder  # a refusal: the code `usage`, exit 2, and what to run
+cargo test --package firstorder-cli  # the crate's tests, the census of commands among them
+```
+
+## Which reference to open
+
+| You are about to | Open |
+|---|---|
+| shape what a command answers; give a result its type; offer a command to run next; print anything; write a command that follows something as it happens | [`the-answer.md`](references/the-answer.md) |
+| refuse; word a message or a fix; add a code; decide an exit status; handle a wrong command line | [`refusals-and-exits.md`](references/refusals-and-exits.md) |
+| add a command; change its words, its sentence or its effect; add a rule that every command owes; meet a failing census | [`a-command.md`](references/a-command.md) |
+| write a command that destroys, or that acts on an outside system | [`look-before-you-act.md`](../../patterns/look-before-you-act.md) |
+| change a published shape | [`types.md`](../coding-style/references/types.md) of `coding-style` |
+
+## The rules, each in one line
+
+[`the-answer.md`](references/the-answer.md):
+
+| Rule | Held by |
+|---|---|
+| Every command answers with one JSON object on one line of standard output, whether it did what was asked or not | the census; the tests `the_schema_refuses_a_planted_answer` and `the_schema_refuses_a_null` |
+| What a command answers is a type of `crates/wire`, and its schema is a file that the type writes | the check `gen`; OUT-003; review |
+| Nothing reaches standard output but the envelope | OUT-001; `disallowed_methods`; the test `describe_says_what_the_program_is` |
+| Every envelope holds the commands that can be run next, each a command of the list, and a refusal offers at least one | the census; the test `another_line_is_refused_with_what_to_run` |
+| A command that follows something as it happens prints one whole JSON object on each line, stops at a bound that its caller gives, and says how it ended | review |
+
+[`refusals-and-exits.md`](references/refusals-and-exits.md):
+
+| Rule | Held by |
+|---|---|
+| A refusal is whole: its code, its message, whether to retry, its fix and what to run next | the types of `crates/wire`; the census; the test `a_refusal_holds_its_error_and_its_fix` |
+| A caller branches on the code, never on the message, and what varies goes in `details` | review |
+| The codes are one set, in `crates/wire`, and a command adds none of its own | the types of `crates/wire`; OUT-003, for a code that is taken away |
+| The exit status follows from the refusal's code alone, and agrees with `ok` | the types of `crates/wire`; the census |
+| A wrong command line is refused with `usage` and the exit status 2, before any command runs | the tests `another_line_is_refused_with_what_to_run` and `each_command_answers_as_every_command_must` |
+
+[`a-command.md`](references/a-command.md):
+
+| Rule | Held by |
+|---|---|
+| Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
+| A command declares its effect: it reads, it writes, or it destroys | the type `Command`; review, for an effect that is true |
+| A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
+| A command never prints, never ends the process, and never tries again by itself | OUT-001; `exit`; review |
+
+## Pointers
+
+- [`crates/wire/src/`](../../../crates/wire/src/lib.rs): the envelope, the refusal and its codes, the next action
+- [`crates/cli/cli/src/commands.rs`](../../../crates/cli/cli/src/commands.rs): the list of commands
+- [`crates/cli/cli/tests/cli/census.rs`](../../../crates/cli/cli/tests/cli/census.rs): the census
+- [`schemas/describe.json`](../../../schemas/describe.json): the published shape of an answer, written from the types
+- [`decide-apart-from-apply.md`](../../patterns/decide-apart-from-apply.md): why a command returns and the program writes
+- [`failure.md`](../coding-style/references/failure.md) of `coding-style`: how a refusal is made, and how its texts are worded
