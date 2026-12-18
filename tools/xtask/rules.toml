@@ -77,6 +77,30 @@ fix = "Take it out, and say what it holds in the hub."
 held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
 case = "tools/xtask/tests/xtask/guides/mod.rs::a_hub_out_of_its_form_is_refused"
 
+[GUIDE-008]
+rule = "A command that a guide quotes is one that its program takes: a `cargo xtask …` line by the tool's own reader of words, a `firstorder …` line by the program's, through the example `takes` of `firstorder-cli`."
+because = "so that an agent that runs what a guide says runs a command that is there"
+fix = "Quote the command as its program lists it, with the words that it takes."
+held = ["tools/xtask/src/checks/guides/commands.rs", "crates/cli/cli/examples/takes.rs"]
+case = "tools/xtask/tests/xtask/guides/words.rs::a_quoted_command_is_one_that_its_program_takes"
+unseen = "A command quoted in prose, outside a code span or block; one that a guide names by another program, such as `cargo run`; a command's name alone, where its help gives a value after it, which names the command; one behind an assignment or another command, such as `FOO=1 cargo xtask …` or `cd x && cargo xtask …`; a line continued with `\\`; in a line in the form of the help, with a word in `<>` or a part in `[]`, the values and the words after the command's name that are no flag; and, for `firstorder`, flags and values, until its reader of words takes them. It runs in `--fast` too: the reader is built warm in about a second."
+
+[WORD-002]
+rule = "A code name under a `## Language`, one identifier with a capital or a `_`, is one that the sources hold that its statement names: the hub's own part under `Owns`, any part under `Reads from` or `Translates at`, and none under `Never says`."
+because = "so that a hub's words are the code's"
+fix = "Name the item as the code spells it; or, where the word names no code, write it without the code span."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/words.rs::a_code_name_is_the_codes"
+unseen = "Sources are read as lines of text, so a name that only an inline test module, a string or a comment after code holds is held; a plain word in small letters, a path and a name with `::` are not judged. Tests are no sources, so a test named under `## Language` is a finding."
+
+[WORD-003]
+rule = "A word that one `## Language` owns, in a hub or a page of `docs/`, is owned by no other, a context's page of `docs/spec/` and the hub of its folder being one owner; and each section is in the one form that is read: the parts `Owns`, `Reads from`, `Translates at` and `Never says`, in that order, each a paragraph that opens with its words, and the words owned in a list after `Owns:`; a qualifier in brackets is part of the word."
+because = "so that one concept has one word and one home"
+fix = "Keep the word with one owner: a part that means the same reads it from its owner, and one that means something else takes another word, or the word with a qualifier in brackets."
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+case = "tools/xtask/tests/xtask/guides/words.rs::a_word_has_one_owner"
+unseen = "Whether two words mean one thing, which is review's; a plural is another word. A list in the form of an `Owns` list under another paragraph is not read."
+
 [LAND-001]
 rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it, clean: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled (Dependabot's description is its own), a record of its review naming its head (two where a file of a held path, by either of its names, changes), approved on its head by an owner or a member, in that reviewer's last review, where Dependabot changes a held path, the newest `ci-ok` of GitHub Actions passed on its head, not behind `main`, every thread resolved, and GitHub's own verdict that it merges; each list read whole; then squashed at that head, which the merge names, with its commits' trailers, each once, and with the signed-in account's no-reply address as its author's, so that landing publishes no address that the account keeps to itself."
 because = "so that what reaches `main` is the commit that was read and judged, and nothing else"

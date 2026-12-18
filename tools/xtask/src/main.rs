@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The repository's own tool, run by `cargo xtask <command>`.
+//! The repository's own tool, run by `cargo xtask` and the name of one of its commands; `cargo xtask` alone lists them.
 //!
 //! `cargo xtask verify` is the one command that judges a change. It runs the checks that `members.toml` lists, reads what each tool prints, and says every fault in one form: the rule, the place, what is wrong and what to do. `cargo xtask explain` says why a rule holds and what to do, and `cargo xtask doctor` puts the tools that the checks run in the checkout's own folder.
 

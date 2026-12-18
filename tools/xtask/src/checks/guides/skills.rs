@@ -17,7 +17,7 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
             Kind::Reference => ("a reference", budget.reference),
             Kind::Pattern => ("a pattern", budget.pattern),
             Kind::Card => ("a rule card", budget.card),
-            Kind::Hub | Kind::Top => continue,
+            Kind::Hub | Kind::Top | Kind::Page => continue,
         };
         let read = markdown::read(&guide.text);
         let has = guide.text.lines().count();
