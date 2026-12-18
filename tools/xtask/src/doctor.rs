@@ -10,9 +10,9 @@ use std::process::Command;
 use crate::UNJUDGED;
 use crate::asked::Doctor;
 use crate::finding::{Failure, Finding, Form, sentence};
-use crate::members;
 use crate::pins::{self, FILE, FOLDER, INSTALL, Tool};
 use crate::tool::at_once;
+use crate::{members, tool};
 
 /// Installs what is asked for, writes what is not as it should be, and returns the exit: 2 for an install that failed, 1 for any finding, else 0.
 pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
@@ -66,6 +66,17 @@ pub(crate) fn lacking(root: &Path) -> Vec<Finding> {
         let what = format!("git does not run `{HOOK}` before a push");
         found.push(finding(HOOK, "HOOK-001", &what, INSTALL));
     }
+    for path in hookless(root) {
+        let what = format!(
+            "the worktree `{path}` of the clone has no `{HOOK}`, so a push from it runs no hook"
+        );
+        found.push(finding(
+            HOOK,
+            "HOOK-001",
+            &what,
+            "merge `main` there, or remove the worktree",
+        ));
+    }
     found
 }
 
@@ -97,30 +108,31 @@ fn hooked(root: &Path) -> Result<(), Failure> {
         );
     };
     let hooks = Path::new(&folder).join("hooks");
-    if hooks.join("pre-push").exists() && !hooks.join("pre-push.local").exists() {
-        let what = format!("`{}/pre-push` would no longer run", hooks.display());
+    let own = hooks.join("pre-push.local").exists();
+    let listed = fs::read_dir(&hooks).into_iter().flatten().flatten();
+    let mut others: Vec<String> = listed
+        .map(|file| file.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            !name.ends_with(".sample") && name != "pre-push.local" && !(own && name == "pre-push")
+        })
+        .collect();
+    others.sort();
+    if !others.is_empty() {
+        let what = format!(
+            "git would no longer run `{}` of `{}`",
+            others.join("`, `"),
+            hooks.display()
+        );
+        let fix = "this repository's hooks run one private hook, `pre-push.local`: put what it must run there, take the others away, and install again";
+        return refused(&what, fix);
+    }
+    if let Some(path) = hookless(root).first() {
+        let what =
+            format!("the worktree `{path}` has no `{HOOK}`, so a push from it would run no hook");
         return refused(
             &what,
-            "rename it to `pre-push.local`, which ours runs first, and install again",
+            "merge `main` there, or remove the worktree, and install again",
         );
-    }
-    let listed = git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
-    for tree in listed.split("\n\n") {
-        let gone = tree
-            .lines()
-            .any(|line| line == "bare" || line.starts_with("prunable"));
-        let Some(path) = tree.lines().find_map(|line| line.strip_prefix("worktree ")) else {
-            continue;
-        };
-        if !gone && !Path::new(path).join(HOOK).is_file() {
-            let what = format!(
-                "the worktree `{path}` has no `{HOOK}`, so a push from it would run no hook"
-            );
-            return refused(
-                &what,
-                "merge `main` there, or remove the worktree, and install again",
-            );
-        }
     }
     match git(root, &["config", "core.hooksPath", HOOKS]) {
         Some(_) => Ok(()),
@@ -131,15 +143,26 @@ fn hooked(root: &Path) -> Result<(), Failure> {
     }
 }
 
+/// Returns each worktree of the clone that has no `HOOK`.
+fn hookless(root: &Path) -> Vec<String> {
+    let listed = git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let trees = listed.split("\n\n").filter(|tree| {
+        !tree
+            .lines()
+            .any(|line| line == "bare" || line.starts_with("prunable"))
+    });
+    let paths =
+        trees.filter_map(|tree| tree.lines().find_map(|line| line.strip_prefix("worktree ")));
+    paths
+        .filter(|path| !Path::new(path).join(HOOK).is_file())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Returns what git says at `root`, or nothing where it fails.
 fn git(root: &Path, words: &[&str]) -> Option<String> {
-    let said = Command::new("git")
-        .args(words)
-        .current_dir(root)
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    said.status.success().then_some(text)
+    let said = tool::git(root, words).ok()?;
+    Some(String::from_utf8_lossy(&said).trim().to_owned())
 }
 
 /// The folder of git's hooks, from the root of each worktree.

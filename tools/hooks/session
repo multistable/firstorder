@@ -10,8 +10,9 @@
 # `cargo xtask hook` decides. Cargo could wait on another build, so the program is built
 # ahead, behind the session's start, from the commit that is checked out, and is kept in
 # the user's cache by the hash of its sources: one build serves every checkout of them.
-# Until it is there, a shell line that may push, merge, approve or skip a hook is refused,
-# and so is an edit of a session that asks nobody for leave. Every other call goes ahead.
+# Until it is there, a command that may push, merge, approve, skip a hook or move them is
+# refused, and so is an edit of a session that asks nobody for leave. Every other call goes
+# ahead, the line that builds the program among them.
 set -u
 
 event=${1:-}
@@ -42,17 +43,26 @@ by_hand='Run `tools/hooks/session build`, and wait for it to end.'
 case $event in
 start)
   ( build ) < /dev/null > /dev/null 2>&1 &
-  echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Read `CONTRIBUTING.md` before you change a file. The program of this session'"'"'s hooks is being built: until it is there, a shell line that names a push, a merge, a review or a hook is refused."}}'
+  echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Read `CONTRIBUTING.md` before you change a file. The program of this session'"'"'s hooks is being built: until it is there, a command that names a push, a merge, an approval, a skipped hook or the hooks of git is refused."}}'
   ;;
 stop)
   echo '{"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":"No check ran at this stop, since the hooks'"'"' program is not built. '"$by_hand"' Then run `cargo xtask verify --fast`."}}'
   ;;
 *)
-  given=$(tr '[:upper:]' '[:lower:]')
-  case $event:$given in
-  shell:*push* | shell:*merge* | shell:*review* | shell:*verify* | shell:*hook* | shell:*commit*-n* | \
-    edit:*'"dontask"'* | edit:*'"bypasspermissions"'*)
+  given=$(cat)
+  # The command alone: the rest of the input names the hook, and its folders.
+  # What follows `"command":"`, to the field after it.
+  command=$(printf '%s' "$given" | sed -n 's/.*"command" *: *"//p' | sed 's/" *, *"[a-z_]*" *:.*//; s/" *}.*//' | tr '[:upper:]' '[:lower:]')
+  mode=$(printf '%s' "$given" | sed -n 's/.*"permission_mode" *: *"\([a-zA-Z]*\)".*/\1/p')
+  case $event:$command in
+  shell:*"git "*push* | shell:*merge* | shell:*approve* | shell:*no-verify* | shell:*hookspath*)
     echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard that judges this is not built yet. '"$by_hand"' Then make the call again."}}'
+    ;;
+  edit:*)
+    case $mode in default | acceptEdits | plan) ;; *)
+      echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard of the files that judge a change is not built yet, and this session asks nobody. '"$by_hand"' Then make the call again."}}'
+      ;;
+    esac
     ;;
   esac
   ;;

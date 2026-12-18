@@ -65,16 +65,9 @@ pub(crate) fn pushed(
     remote: &str,
     commits: &[String],
 ) -> Result<Vec<Finding>, Failure> {
-    let git = |words: &[&str]| -> Result<Vec<u8>, Failure> {
+    let git = |words: &[&str]| {
         let fails = |why: String| Failure::new("git", &why, "see that the commits are there");
-        let ended = Command::new("git").args(words).current_dir(root).output();
-        let ended = ended.map_err(|error| fails(error.to_string()))?;
-        let why = String::from_utf8_lossy(&ended.stderr).into_owned();
-        ended
-            .status
-            .success()
-            .then_some(ended.stdout)
-            .ok_or_else(|| fails(why))
+        tool::git(root, words).map_err(fails)
     };
     let not = format!("--remotes={remote}");
     let mut words = vec![

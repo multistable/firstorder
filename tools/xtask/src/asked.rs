@@ -100,8 +100,6 @@ pub(crate) struct Verify {
     pub(crate) member: Option<String>,
     /// The form of the findings.
     pub(crate) form: Form,
-    /// How many seconds the checks of a member may take together, or as many as each takes.
-    pub(crate) within: Option<u64>,
 }
 
 /// Returns what `words` ask for, or the word that is not understood.
@@ -154,7 +152,6 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         fast: false,
         member: None,
         form: Form::Text,
-        within: None,
     };
     while let Some(word) = words.next() {
         let mut value = || {

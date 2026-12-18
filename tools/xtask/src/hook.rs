@@ -8,23 +8,22 @@ mod words;
 
 use std::io::{self, Read as _, Write};
 use std::path::Path;
-use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::asked::Verify;
 use crate::finding::Form;
-use crate::{doctor, members, verify};
+use crate::tool::{self, Ran};
+use crate::{doctor, members};
 
 /// The file that lists the files that judge a change, from the root.
 const DOOR: &str = "tools/xtask/door.toml";
 
-/// How many seconds the checks of a stop may take together. The harness ends the hook at 120.
+/// How many seconds the checks of a stop may take, its build among them. The harness ends the hook at 120.
 const STOP: u64 = 100;
 
-/// The modes of a session in which nobody is shown a prompt.
-const UNATTENDED: [&str; 2] = ["dontAsk", "bypassPermissions"];
+/// The modes of a session that show a person a prompt. Any other, or none, asks nobody.
+const ATTENDED: [&str; 3] = ["default", "acceptEdits", "plan"];
 
 /// What a hook is called about.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,7 +72,7 @@ pub(crate) fn run(hook: Hook, out: &mut impl Write) -> io::Result<u8> {
     let answer = match (hook, given) {
         (Hook::Start, _) => Some(told("SessionStart", &started())),
         (Hook::Stop, Ok(given)) if given.stop_hook_active => None,
-        (Hook::Stop, _) => stopped()?,
+        (Hook::Stop, _) => stopped(),
         (Hook::Shell, Ok(given)) => match given.tool_input.get("command").and_then(Value::as_str) {
             Some(line) => shell::judge(line, Path::new(&given.cwd)).map(|why| refused(&why)),
             None => Some(refused("The call holds no `command`. Make it again.")),
@@ -104,9 +103,8 @@ fn told(event: &str, text: &str) -> Value {
 /// Returns what an agent is told as its session starts: where it is, what it owes, and what its checkout lacks.
 fn started() -> String {
     let git = |words: &[&str]| {
-        let said = Command::new("git").args(words).output().ok();
-        let said = said.filter(|said| said.status.success());
-        said.map(|said| String::from_utf8_lossy(&said.stdout).trim().to_owned())
+        let said = tool::git(Path::new("."), words).ok()?;
+        Some(String::from_utf8_lossy(&said).trim().to_owned())
     };
     let root = git(&["rev-parse", "--show-toplevel"]).unwrap_or_default();
     let mut text = match git(&["symbolic-ref", "--short", "HEAD"]).as_deref() {
@@ -123,17 +121,27 @@ fn started() -> String {
     text
 }
 
-/// Runs the checks that need no test, and returns what the agent is told of them: nothing where they found nothing.
-fn stopped() -> io::Result<Option<Value>> {
-    let asked = Verify {
-        fast: true,
-        member: None,
-        form: Form::Text,
-        within: Some(STOP),
+/// Runs the checks that need no test with the checkout's own tool, as cargo builds it, and returns what the agent is told of them: nothing where they found nothing.
+fn stopped() -> Option<Value> {
+    let Ok(root) = members::root() else {
+        return None;
     };
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = verify::run(&asked, &mut out, &mut err)?;
-    let [out, err] = [out, err].map(|text| String::from_utf8_lossy(&text).into_owned());
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let ran = tool::run(
+        (&root, &path, &root),
+        "stop",
+        "cargo xtask verify --fast",
+        Some(STOP),
+    );
+    let (out, why) = match ran {
+        Ok(Ran::Content) => return None,
+        Ok(Ran::Printed(printed)) => (printed.stdout, printed.stderr),
+        Ok(Ran::Stopped(limit, last)) => (
+            String::new(),
+            format!("it ran for {limit} seconds, and was ended: {last}"),
+        ),
+        Err(failure) => (String::new(), failure.print(Form::Text)),
+    };
     // A check that was cut off judged nothing, and names no fault of the change.
     let (cut, found): (Vec<&str>, Vec<&str>) =
         out.lines().partition(|line| line.starts_with("[limit] "));
@@ -142,22 +150,21 @@ fn stopped() -> io::Result<Option<Value>> {
         let reason = format!(
             "`cargo xtask verify --fast` found this. Mend it, and end the turn again:\n{found}"
         );
-        return Ok(Some(json!({ "decision": "block", "reason": reason })));
+        return Some(json!({ "decision": "block", "reason": reason }));
     }
-    if exit == 0 {
-        return Ok(None);
-    }
-    let failed = err.lines().filter(|line| line.starts_with("tool `"));
+    let failed = why
+        .lines()
+        .filter(|line| line.starts_with("tool `") || !line.starts_with("note: "));
     let why = cut.into_iter().chain(failed).collect::<Vec<_>>().join("\n");
     let text = format!(
         "Not every check ran at this stop. Run `cargo xtask verify --fast`, and see that it exits 0:\n{why}"
     );
-    Ok(Some(told("Stop", &text)))
+    Some(told("Stop", &text))
 }
 
 /// Returns why a write is refused: it is to a file that judges a change, and the session can ask nobody.
 fn edited(given: &Given) -> Option<String> {
-    if !UNATTENDED.contains(&given.permission_mode.as_str()) {
+    if ATTENDED.contains(&given.permission_mode.as_str()) {
         return None;
     }
     let mut named = ["file_path", "notebook_path"].iter();

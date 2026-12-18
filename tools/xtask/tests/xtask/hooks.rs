@@ -62,18 +62,18 @@ fn refusal(answer: &str) -> String {
 }
 
 /// What the guard refuses on every branch: a part of the reason, and the lines.
-const SLIPS: [(&str, &str); 7] = [
+const SLIPS: [(&str, &str); 6] = [
     (
         "pushes to `main`",
-        "git push origin main\ngit push origin work:main\ngit -C . push origin HEAD:refs/heads/main\necho a && git push --all\nbash -c 'git push origin main'\necho \"$(git push origin main)\"\nX=1 timeout 5 git push origin main 2>&1 | tail\ngit push origin --delete main",
+        "git push origin main\ngit push origin work:main\ngit -C . push origin HEAD:refs/heads/main\necho a && git push --all\ngit push --branches\ngit push origin 'refs/heads/*'\nbash -c 'git push origin main'\necho \"$(git push origin main)\"\nX=1 timeout 5 git push origin main 2>&1 | tail\ngit push origin --delete main",
     ),
     (
         "takes away commits",
-        "git push --force\ngit push -uf origin work\ngit push --force-with-lease=work origin work\ngit push origin +work\ngit push --forc",
+        "git push --force\ngit push -uf origin work\ngit push --force-with-lease=work origin work\ngit push origin +work\ngit push --forc\ngit push --mirror far\ndiff <(a) <(b); git push --force\ngit push origin work >&- ; git push -f",
     ),
     (
         "merges no pull request",
-        "gh pr merge 3 --squash\ngh -R o/r pr merge 3\ngh api -X PUT repos/o/r/pulls/3/merge\ngh api graphql -f query='mutation { enqueuePullRequest }'",
+        "gh pr merge 3 --squash\ngh -R o/r pr merge 3\ngh api -X PUT repos/o/r/pulls/3/merge\ngh api graphql -f query='mutation { enqueuePullRequest }'\ngh api graphql -f query='mutation { mergePullRequest }'\ngh api graphql -f query='mutation { enablePullRequestAutoMerge }'",
     ),
     (
         "approves no review",
@@ -81,20 +81,16 @@ const SLIPS: [(&str, &str); 7] = [
     ),
     (
         "skips git's hooks",
-        "git push --no-verify\ngit commit -nm a\ngit commit --no-veri -m a\ngit merge --no-verify work\ngit am -n a.patch",
+        "git push --no-verify\ngit commit -nm a\ngit commit --no-veri -m a\ngit merge --no-verify work\ngit am -n a.patch\ngit commit -s -n -m x\ngit commit -sn -m x",
     ),
     (
         "points git away",
-        "git config core.hooksPath /dev/null\ngit config --unset core.hookspath\ngit -c core.hooksPath=a push origin work\nGIT_CONFIG_KEY_0=core.hooksPath git push origin work",
-    ),
-    (
-        "runs every test",
-        "cargo test\ncargo +1.100.1 test --workspace --locked\ncargo nextest run --target-dir a\ncargo t -- --test-threads=1\ntime cargo test",
+        "git config core.hooksPath /dev/null\ngit config --unset core.hookspath\ngit -c core.hooksPath=a push origin work\nGIT_CONFIG_KEY_0=core.hooksPath git push origin work\ngit -ccore.hooksPath=a push origin work",
     ),
 ];
 
 /// What only looks like one of them.
-const FINE: [&str; 21] = [
+const FINE: [&str; 24] = [
     "git push",
     "git push -u origin work",
     "git push origin work 2>&1",
@@ -108,9 +104,12 @@ const FINE: [&str; 21] = [
     "gh pr view 3",
     "gh pr review 3 --comment -b 'merge and approve'",
     "gh api repos/o/r/pulls/3/reviews",
-    "cargo test -p xtask",
-    "cargo nextest run the_guard",
-    "cargo test --lib",
+    "cargo test",
+    "cargo nextest run --workspace",
+    "git commit -uno -m a",
+    "git commit -s -m a",
+    "gh api repos/o/r/pulls/3/reviews --jq '.[] | select(.state == \"APPROVED\")'",
+    "tools/hooks/session build",
     "cargo build --workspace",
     "cargo xtask verify",
     "echo git push origin main",
@@ -118,9 +117,9 @@ const FINE: [&str; 21] = [
     "# git push origin main",
 ];
 
-/// The guard refuses each of its seven slips however it is written, and lets the work go on.
+/// The guard refuses each of its six slips however it is written, and lets the work go on.
 ///
-/// Scenario: on `main`, the guard is given pushes that name no branch; then, on a branch, lines that push to `main`, force a push, merge, approve, skip a hook, move the hooks or run every test; and then lines that only look like them, some of which hold the same words in a message or a here-document.
+/// Scenario: on `main`, the guard is given pushes that name no branch; then, on a branch, lines that push to `main`, force a push, merge, approve, skip a hook or move the hooks; and then lines that only look like them, some of which hold the same words in a message or a here-document.
 ///
 /// Expected behavior:
 /// - each of the first two kinds is refused for its own reason;
@@ -173,7 +172,7 @@ fn a_call_that_cannot_be_read_is_refused() {
 ///
 /// Expected behavior:
 /// - the first five are refused to the first session;
-/// - nothing is refused to the other.
+/// - nothing is refused to the other; a session of a mode that is not known, or of none, is refused as the first.
 #[test]
 fn the_files_that_judge_a_change_are_written_with_leave() {
     let tree = repository("edits", "work", "");
@@ -193,6 +192,10 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
             "{file}"
         );
         assert_eq!(says("default"), None, "{file}");
+        // A mode that is not known, or none, asks nobody.
+        for mode in ["", "someNewMode"] {
+            assert_eq!(says(mode).is_some(), held.contains(&file), "{file} {mode}");
+        }
     }
 }
 
@@ -242,10 +245,10 @@ fn a_stop_is_answered_with_what_the_checks_found() {
 
 /// Before its program is built, the sessions' hook refuses what it could have to refuse, and nothing else.
 ///
-/// Scenario: the hook is called with no program in the cache, for a push, for a listing, for an edit and for a stop; then the program is put where the hook looks for it, and the push is made again.
+/// Scenario: the hook is called with no program in the cache, in the harness's shape, for a push, a merge, an approval, a skipped hook and git's hooks moved, for a listing, the door's own command, the line that builds the program and a commit, for an edit and for a stop; then the program is put where the hook looks for it, and the push is made again.
 ///
 /// Expected behavior:
-/// - the push is refused with the command that builds the program, the listing and the edit go ahead, and the stop says that nothing was checked;
+/// - the first five are refused with the line that builds the program, the next four and the edit go ahead, and the stop says that nothing was checked;
 /// - the program then refuses the push for its own reason.
 #[test]
 fn a_hook_with_no_program_lets_no_push_through() {
@@ -253,14 +256,36 @@ fn a_hook_with_no_program_lets_no_push_through() {
     let root = tree.run("pwd").out.trim().to_owned();
     tree.run("rm -rf cache");
     let hook = |event: &str, line: &str| {
-        let given =
-            json!({ "cwd": root, "permission_mode": "default", "tool_input": { "command": line } });
+        // As the harness gives it: its other fields name the hook, and folders that hold `hooks`.
+        let given = json!({
+            "session_id": "a", "transcript_path": format!("{root}/hooks/a.jsonl"), "cwd": root,
+            "hook_event_name": "PreToolUse", "tool_name": "Bash", "permission_mode": "default",
+            "tool_input": { "command": line },
+        });
         let line = format!("env XDG_CACHE_HOME={root}/cache tools/hooks/session {event}");
         fed(&tree, &line, &given.to_string()).out
     };
     let push = "git push origin main";
     assert!(refusal(&hook("shell", push)).contains("`tools/hooks/session build`"));
-    assert_eq!(hook("shell", "ls"), "");
+    for line in [
+        "git commit --no-verify",
+        "gh pr merge 3",
+        "gh pr review --approve 3",
+        "git config core.hooksPath a",
+    ] {
+        assert!(
+            refusal(&hook("shell", line)).contains("`tools/hooks/session build`"),
+            "{line}"
+        );
+    }
+    for line in [
+        "ls",
+        "cargo xtask verify",
+        "tools/hooks/session build",
+        "git commit -m 'verify hooks'",
+    ] {
+        assert_eq!(hook("shell", line), "", "{line}");
+    }
     assert_eq!(hook("edit", push), "");
     let stop: Value = serde_json::from_str(&hook("stop", "")).unwrap();
     assert!(stop.to_string().contains("No check ran"));
@@ -340,11 +365,11 @@ fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
 
 /// `doctor` says that the hook is not set, and takes no other hook away to set it.
 ///
-/// Scenario: `doctor` judges a clone; it is told to install where the clone has a hook of its own, where git is pointed at another folder, and where a worktree of the clone has no `tools/hooks`; then with none of these.
+/// Scenario: `doctor` judges a clone; it is told to install where the clone has a hook of its own that is no `pre-push.local`, then two others, where git is pointed at another folder, and where a worktree of the clone has no `tools/hooks`, which `doctor` also names; then with none of these.
 ///
 /// Expected behavior:
 /// - the first exits 1 and names the rule;
-/// - each of the three exits 2, names what stands in the way, and changes nothing;
+/// - each of the four exits 2, names what stands in the way, and changes nothing;
 /// - the last exits 0, and `doctor` then finds nothing.
 #[test]
 fn doctor_takes_no_hook_away() {
@@ -369,6 +394,10 @@ fn doctor_takes_no_hook_away() {
     tree.write(".git/hooks/pre-push", "#!/bin/sh\n");
     stands("pre-push.local");
     tree.run("rm .git/hooks/pre-push");
+    tree.write(".git/hooks/pre-commit", "#!/bin/sh\n");
+    tree.write(".git/hooks/commit-msg", "#!/bin/sh\n");
+    stands("`commit-msg`, `pre-commit`");
+    tree.run("rm .git/hooks/pre-commit .git/hooks/commit-msg");
     tree.run("git config core.hooksPath elsewhere");
     stands("`elsewhere`");
     tree.run("git config --unset core.hooksPath");
@@ -377,6 +406,7 @@ fn doctor_takes_no_hook_away() {
     tree.run("git worktree add --quiet -b old target/older");
     tree.run("git revert --no-edit HEAD");
     stands("target/older");
+    assert!(tree.xtask("doctor").out.contains("target/older"));
     tree.run("git worktree remove target/older");
 
     assert_eq!(tree.xtask("doctor --install").exit, Some(0));

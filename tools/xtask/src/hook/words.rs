@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reads a shell line as text: its simple commands, each as its words with the quotes taken off. Nothing is run or expanded.
 //!
-//! What stands in `$(…)`, in backticks and in a subshell is read as commands of its own. A redirection and the file that it names are no words. What a here-document holds is read where a shell is fed it, and is text otherwise.
+//! What stands in `$(…)` and in a subshell is read as commands of its own. A redirection and the file that it names are no words. What backticks and a here-document hold is text.
 
 use std::iter::Peekable;
 use std::str::Chars;
@@ -93,13 +93,12 @@ impl Reader<'_> {
             '"' => {
                 while let Some(next) = self.text.next().filter(|&next| next != '"') {
                     match next {
-                        '`' | '$' | '\\' => self.part(next, word),
+                        '$' | '\\' => self.part(next, word),
                         _ => word.push(next),
                     }
                 }
             }
             '\\' => word.extend(self.text.next().filter(|&next| next != '\n')),
-            '`' => self.list(Some('`')),
             '$' if self.text.next_if_eq(&'(').is_some() => self.list(Some(')')),
             _ => word.push(read),
         }
@@ -136,19 +135,16 @@ impl Reader<'_> {
     /// Ends the command that is being read, if any.
     fn end_command(&mut self, open: &mut Open) {
         self.end_word(open);
+        // A redirection that names no file, as `>&-` or `<(…)`, ends here.
+        open.next = Next::Word;
         if !open.words.is_empty() {
             self.all.push(std::mem::take(&mut open.words));
         }
     }
 
-    /// Passes over the here-documents that start here, and reads the commands of one that a shell is fed.
+    /// Passes over the here-documents that start here: what they hold is text.
     fn documents(&mut self) {
-        let fed = self.all.last().is_some_and(|words| {
-            let mut names = words.iter().map(|word| name(word));
-            names.any(|name| SHELLS.contains(&name))
-        });
         for ends in std::mem::take(&mut self.due) {
-            let mut body = String::new();
             while self.text.peek().is_some() {
                 let line: String = self
                     .text
@@ -158,10 +154,6 @@ impl Reader<'_> {
                 if line.trim_start_matches('\t') == ends {
                     break;
                 }
-                body += &(line + "\n");
-            }
-            if fed {
-                self.all.extend(commands(&body));
             }
         }
     }

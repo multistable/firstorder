@@ -239,6 +239,18 @@ impl Drop for Scratch {
     }
 }
 
+/// Runs git at `at` with `words`, and returns what it printed, or what it said where it failed.
+pub(crate) fn git(at: &Path, words: &[&str]) -> Result<Vec<u8>, String> {
+    let said = Command::new("git").args(words).current_dir(at).output();
+    let said = said.map_err(|error| error.to_string())?;
+    let why = || String::from_utf8_lossy(&said.stderr).trim().to_owned();
+    if said.status.success() {
+        Ok(said.stdout.clone())
+    } else {
+        Err(why())
+    }
+}
+
 /// Takes `folder` away where this program is told to end.
 fn held(folder: PathBuf) {
     let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);

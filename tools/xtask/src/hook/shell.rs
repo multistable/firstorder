@@ -4,7 +4,6 @@
 //! It reads the line and not what a script that it starts does.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::hook::words::{self, SHELLS, name};
 
@@ -64,42 +63,6 @@ const FORCES: [&str; 4] = [
     "--mirror",
 ];
 
-/// The options of cargo that take the next word, and choose no test.
-const CARGO: [&str; 15] = [
-    "--build-jobs",
-    "--color",
-    "--config",
-    "--exclude",
-    "--features",
-    "--jobs",
-    "--manifest-path",
-    "--message-format",
-    "--profile",
-    "--retries",
-    "--target",
-    "--target-dir",
-    "--test-threads",
-    "-F",
-    "-j",
-];
-
-/// The options of cargo that choose tests.
-const CHOOSES: [&str; 13] = [
-    "--bench",
-    "--bin",
-    "--bins",
-    "--doc",
-    "--example",
-    "--examples",
-    "--filterset",
-    "--lib",
-    "--no-run",
-    "--package",
-    "--test",
-    "-E",
-    "-p",
-];
-
 /// Why a push to `main` is refused.
 const TO_MAIN: &str = "This pushes to `main`, which takes a change by pull request alone. Push a branch, and open a pull request.";
 
@@ -117,9 +80,6 @@ const SKIPS: &str = "This skips git's hooks, which judge what is pushed. Run it 
 
 /// Why git's hooks stay where they are.
 const MOVES: &str = "This points git away from the repository's hooks, or sets where they are by hand. `cargo xtask doctor --install` sets them.";
-
-/// Why a whole run of the tests is refused.
-const WHOLE: &str = "This runs every test of the workspace. Choose some, as `--package <crate>` or a test's name does, or run `cargo xtask verify`, which runs them beside every other check.";
 
 /// Returns why `line` is not run from the folder `at`, or nothing where it may be.
 pub(super) fn judge(line: &str, at: &Path) -> Option<String> {
@@ -140,7 +100,7 @@ pub(super) fn judge(line: &str, at: &Path) -> Option<String> {
         // What stood before may take words of its own, such as the seconds of `timeout`.
         let known = |word: &str| {
             let name = name(word);
-            ["cargo", "cd", "eval", "gh", "git"].contains(&name) || SHELLS.contains(&name)
+            ["cd", "gh", "git"].contains(&name) || SHELLS.contains(&name)
         };
         let is_plain = command.first().is_some_and(|first| name(first) == program);
         if !is_plain && !known(program) {
@@ -153,10 +113,8 @@ pub(super) fn judge(line: &str, at: &Path) -> Option<String> {
                 at.push(rest.first()?);
                 None
             }
-            "eval" => judge(&rest.join(" "), &at),
             "git" => git(&rest, &at).map(str::to_owned),
             "gh" => gh(&rest).map(str::to_owned),
-            "cargo" => cargo(&rest).map(str::to_owned),
             shell if SHELLS.contains(&shell) => {
                 let given = |word: &&str| {
                     word.starts_with('-') && !word.starts_with("--") && word.contains('c')
@@ -219,7 +177,16 @@ fn git(rest: &[&str], at: &Path) -> Option<&'static str> {
     if !["am", "commit", "merge", "pull", "push", "rebase"].contains(&command) {
         return None;
     }
-    let Options { long, short, named } = options(&rest);
+    // The letters whose value follows them, in the word or as the next.
+    let takes = match command {
+        "am" => "Cp",
+        "commit" => "mFCct",
+        "push" => "o",
+        _ => "smXFC",
+    };
+    // `commit -uno` and `-Skey` hold their value in the word alone.
+    let holds = if command == "commit" { "uS" } else { "S" };
+    let Options { long, short, named } = options(&rest, takes, holds);
     if long
         .iter()
         .any(|word| word.len() > "--no-".len() && is(word, &["--no-verify"]))
@@ -238,13 +205,8 @@ fn git(rest: &[&str], at: &Path) -> Option<&'static str> {
         return Some(FORCED);
     }
     let branch = || {
-        let mut git = Command::new("git");
-        let said = git
-            .args(["symbolic-ref", "--short", "HEAD"])
-            .current_dir(&at)
-            .output()
-            .ok()?;
-        Some(String::from_utf8_lossy(&said.stdout).trim() == "main")
+        let said = crate::tool::git(&at, &["symbolic-ref", "--short", "HEAD"]).ok()?;
+        Some(String::from_utf8_lossy(&said).trim() == "main")
     };
     let main = |to: &&str| {
         let to = to.rsplit(':').next().unwrap_or(to);
@@ -272,7 +234,7 @@ struct Options<'a> {
 }
 
 /// Returns the words of a command of git or `gh`, told apart.
-fn options<'a>(rest: &[&'a str]) -> Options<'a> {
+fn options<'a>(rest: &[&'a str], takes: &str, holds: &str) -> Options<'a> {
     let (mut long, mut short, mut named) = (Vec::new(), String::new(), Vec::new());
     let mut words = rest.iter().copied();
     while let Some(word) = words.next() {
@@ -285,11 +247,14 @@ fn options<'a>(rest: &[&'a str]) -> Options<'a> {
             }
         } else if let Some(letters) = word.strip_prefix('-').filter(|letters| !letters.is_empty()) {
             // After one of these the rest of the word is its value, or the next word is.
-            let value = letters.find(['m', 'F', 'C', 'c', 't', 'o', 'X', 's', 'b', 'R']);
+            let value = letters.find(|letter| takes.contains(letter) || holds.contains(letter));
             short += letters
                 .get(..value.unwrap_or(letters.len()))
                 .unwrap_or_default();
-            if value.is_some_and(|value| value + 1 == letters.len()) {
+            let follows = value
+                .and_then(|value| letters.get(value..))
+                .is_some_and(|rest| rest.len() == 1 && takes.contains(rest));
+            if follows {
                 words.next();
             }
         } else {
@@ -301,7 +266,7 @@ fn options<'a>(rest: &[&'a str]) -> Options<'a> {
 
 /// Returns why a command of GitHub's `gh` is refused, from the words after `gh`.
 fn gh(rest: &[&str]) -> Option<&'static str> {
-    let Options { long, short, named } = options(rest);
+    let Options { long, short, named } = options(rest, "bRtqXfFHp", "");
     let holds = |text: &str| rest.iter().any(|word| word.contains(text));
     match named.as_slice() {
         ["pr", "merge", ..] => Some(MERGES),
@@ -317,7 +282,7 @@ fn gh(rest: &[&str]) -> Option<&'static str> {
             let is_merge = |word: &&str| word.contains("/pulls/") && word.ends_with("/merge");
             if rest.iter().any(is_merge) || merges.iter().any(|name| holds(name)) {
                 Some(MERGES)
-            } else if holds("APPROVE") {
+            } else if holds("APPROVE") && writes(rest) {
                 Some(APPROVES)
             } else {
                 None
@@ -327,26 +292,14 @@ fn gh(rest: &[&str]) -> Option<&'static str> {
     }
 }
 
-/// Returns why a command of cargo's is refused, from the words after `cargo`: it runs tests, and no word chooses some.
-fn cargo(rest: &[&str]) -> Option<&'static str> {
-    let mut words = rest.iter().copied().filter(|word| !word.starts_with('+'));
-    let mut next = || {
-        loop {
-            let word = words.next()?;
-            if CARGO.contains(&word) {
-                words.next();
-            } else if CHOOSES.contains(&word.split_once('=').map_or(word, |(option, _)| option))
-                || word.starts_with("-p")
-                || !word.starts_with('-')
-            {
-                return Some(word);
-            }
-        }
-    };
-    let runs = match next()? {
-        "t" | "test" => true,
-        "nextest" => ["r", "run"].contains(&next()?),
-        _ => false,
-    };
-    (runs && next().is_none()).then_some(WHOLE)
+/// Whether a call of `gh api` sends what it holds, and so writes: it names a method that writes, or a field.
+fn writes(rest: &[&str]) -> bool {
+    let method = rest.windows(2).any(
+        |pair| matches!(pair, ["-X" | "--method", method] if !method.eq_ignore_ascii_case("GET")),
+    );
+    let fields = ["-f", "-F", "--field", "--raw-field", "--input"];
+    method
+        || rest
+            .iter()
+            .any(|word| fields.iter().any(|field| word.starts_with(field)))
 }

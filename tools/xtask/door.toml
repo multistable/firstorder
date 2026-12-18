@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The files and the folders that judge a change, from the repository's root. A session
-# that can ask nobody for leave does not write them (`tools/xtask/src/hook.rs`).
+# that can ask nobody for leave is refused its edit tools on them (`tools/xtask/src/hook.rs`);
+# what its shell writes is not seen.
 held = [
     ".cargo",
     # A session's hooks and leave are read from these; its cards and skills judge nothing.
