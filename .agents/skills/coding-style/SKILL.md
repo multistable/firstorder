@@ -13,8 +13,9 @@ A rule states its principle once, in words that hold for any language, and its m
 
 1. **Place the code first,** with [`architecture`](../architecture/SKILL.md).
 2. **Open the reference of each family that the change touches,** from the table below, and the exemplar that the rule names. Match the exemplar.
-3. **Run `cargo fmt --all`, and then `cargo xtask verify --fast`.** A finding is one line, `[rule] path:line: what is wrong — fix: what to do`. `cargo xtask explain <rule>` says why the rule holds.
-4. **Mend a finding by changing the code.** A suppression is for the one place that must do what a lint refuses, and it says why.
+3. **Write the test with the code,** as [`writing-tests`](../writing-tests/SKILL.md) says: a change of behaviour owes a test that was seen to fail.
+4. **Run `cargo fmt --all`, and then `cargo xtask verify --fast`.** A finding is one line, `[rule] path:line: what is wrong — fix: what to do`. `cargo xtask explain <rule>` says why the rule holds.
+5. **Mend a finding by changing the code.** A suppression is for the one place that must do what a lint refuses, and it says why.
 
 ## Which reference to open
 
@@ -96,3 +97,4 @@ The families that are one rule each:
 - [`clippy.toml`](../../../clippy.toml): the thresholds, and the calls that are refused
 - [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, what holds it and what it does not see
 - [`architecture`](../architecture/SKILL.md), where the code goes
+- [`writing-tests`](../writing-tests/SKILL.md), how the code is tested
