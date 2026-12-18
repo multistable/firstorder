@@ -125,6 +125,53 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     );
 }
 
+/// A checkout is judged by its own files, where it is told to build in the folder of another.
+///
+/// Scenario: of two checkouts of one library, the second has a test that does not compile, and is the older one, so that cargo would take what it built of the first for it. The first is checked; then the second is, told by `CARGO_TARGET_DIR` to build in the first one's folder.
+///
+/// Expected behavior:
+/// - the first exits 0;
+/// - the second exits 1, with the error at its line.
+#[test]
+fn a_checkout_is_not_judged_by_what_another_built() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let members = std::fs::read_to_string(here.join("members.toml")).unwrap();
+    let members: Table = toml::from_str(&members).unwrap();
+    let run = members["member"]["crates"]["check"]["clippy"]["run"]
+        .as_str()
+        .unwrap();
+    let check = format!(
+        "[member.one]\nholds = \"\"\n[member.one.check.clippy]\nrun = {run:?}\nreport = \"cargo\"\nfix = \"x\"\n"
+    );
+    let checkout = |name: &str, test: &str| {
+        let tree = Tree::new(name, &check);
+        let package = "[package]\nname = \"one\"\nedition = \"2024\"\n[workspace]\n";
+        tree.write("Cargo.toml", package);
+        tree.write("src/lib.rs", "");
+        tree.write("tests/one.rs", test);
+        let locked = tree.run("cargo generate-lockfile --offline");
+        assert_eq!(locked.exit, Some(0), "{}", locked.err);
+        tree
+    };
+    let wrong = checkout(
+        "shared-wrong",
+        "#[test]\nfn one() {\n    let _: u8 = true;\n}\n",
+    );
+    let right = checkout("shared-right", "#[test]\nfn one() {}\n");
+    let shared = right.run("pwd").out.trim().to_owned() + "/target";
+    let judged = |tree: &Tree| {
+        let line = format!("{} verify", env!("CARGO_BIN_EXE_xtask"));
+        tree.run_with(&line, &[("CARGO_TARGET_DIR", &shared)])
+    };
+
+    let (first, second) = (judged(&right), judged(&wrong));
+
+    assert_eq!(first.exit, Some(0), "{}", first.err);
+    assert_eq!(second.exit, Some(1), "{}", second.err);
+    let place = "[rustc/E0308] tests/one.rs:3: ";
+    assert!(second.out.starts_with(place), "{}", second.out);
+}
+
 /// Returns the text with each line that ends with `// <n> times` put there so often.
 fn repeated(text: &str) -> String {
     let lines = text.lines().map(|line| {
