@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Whose each file is, and under which licence. A file that can carry a comment
+# carries its own SPDX licence line; one that cannot is licensed here. `NOTICE`
+# names the projects that some of the files come from. The last block that matches
+# a file is the one that counts.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The firstorder Authors"
+
+[[annotations]]
+path = ["**/*.md", "**/NOTICE", "**/package.json", "Cargo.lock", "schemas/*.json"]
+SPDX-FileCopyrightText = "The firstorder Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# From kinegraph, changed here.
+[[annotations]]
+path = [
+    ".gitattributes",
+    ".github/workflows/release.yml",
+    "CONTRIBUTING.md",
+    "Cargo.toml",
+    "GOVERNANCE.md",
+    "REUSE.toml",
+    "SECURITY.md",
+    "clippy.toml",
+    "crates/wire/examples/schemas.rs",
+    "crates/wire/src/generated.rs",
+    "crates/wire/tests/wire/files.rs",
+    "crates/wire/tests/wire/map.rs",
+    "members.toml",
+    "packaging/names/build.sh",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# From munus, changed here.
+[[annotations]]
+path = ["crates/map.toml", "deny.toml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The munus Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The code of conduct is the Contributor Covenant's text, with the address for
+# reports filled in, under its own licence and not the repository's.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = "The Contributor Covenant's authors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
