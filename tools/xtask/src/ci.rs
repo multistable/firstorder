@@ -5,6 +5,7 @@
 //! - `ci rules` holds the rules that GitHub applies to `main`, as its API gives them, to `.github/rules.toml` ([`rules`]).
 //! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
 
+pub(crate) mod land;
 mod plan;
 mod rules;
 mod verdict;

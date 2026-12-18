@@ -38,6 +38,14 @@ held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/ci.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
+[LAND-001]
+rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled, a record of its review naming its head (two for a held path), approved by the maintainer where Dependabot changes a held path, `ci-ok` passed on its head, not behind `main`, every thread resolved; then squashed at that head, with its commits' trailers."
+because = "so that what reaches `main` is the commit that was read and judged, and nothing else"
+fix = "Do what the refusal says, and run `land` again."
+held = ["tools/xtask/src/ci/land.rs", "tools/xtask/src/ci/land/github.rs", ".github/pull_request_template.md"]
+case = "tools/xtask/tests/xtask/land.rs::a_reviewed_change_lands_and_an_unreviewed_one_is_refused"
+unseen = "Who wrote a record, and that the read it speaks for was done, or that whoever accepted and whoever lands the change wrote none of it: every agent posts from one account, so the record shows only that the head did not move since it was posted. Two records of a held path are counted, not told apart. That GitHub asks nothing more of the maintainer's own pull request is GitHub's."
+
 [HOOK-001]
 rule = "Git runs `tools/hooks/pre-push` before each push of a clone, from every worktree of it. A session started here is refused the slips its shell guard knows, and its edit tools on the files that judge a change where it can ask nobody; its turn ends with the checks that need no test, run by the checkout's own tool as cargo builds it."
 because = "so that a fault is found before it is pushed"

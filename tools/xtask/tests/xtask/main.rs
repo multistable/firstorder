@@ -12,6 +12,8 @@ mod explain;
 #[cfg(test)]
 mod hooks;
 #[cfg(test)]
+mod land;
+#[cfg(test)]
 mod map;
 #[cfg(test)]
 mod planted;
