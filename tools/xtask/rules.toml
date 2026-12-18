@@ -13,6 +13,14 @@
 #   A tool's own settings must repeat it, and a test holds them to it.
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
 
+[CI-001]
+rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A run owes the checks of each member that its change touches and of each member that reads one; a change to a file that judges a change, or to a file of no member, owes everything, and so does a base's plan that names a member the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
+because = "so that `ci-ok`, the one check that the repository requires, answers for the whole run, and a change cannot narrow what it is judged by"
+fix = "Open the job that the finding names: its log says what failed."
+held = ["tools/xtask/src/ci.rs", "tools/xtask/src/ci/plan.rs", "tools/xtask/src/ci/verdict.rs", ".github/workflows/ci.yml", "tools/xtask/door.toml"]
+case = "tools/xtask/tests/xtask/ci.rs::a_run_is_green_only_where_every_owed_job_succeeded"
+unseen = "That the union with the base's plan holds only for a change that touches none of the tool, `.github/workflows/ci.yml`, and what builds and runs the tool (`.cargo`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`): a change to any of them plans, runs and judges itself, and nothing in its own run can stop it. Review alone holds such a change, as `GOVERNANCE.md` asks of it. A job that the workflow runs and that names itself as another; a run whose list of jobs GitHub gives short, which reads as a job that is missing; and a base whose planner itself was narrowed, by a change that landed before."
+
 [HOOK-001]
 rule = "Git runs `tools/hooks/pre-push` before each push of a clone, from every worktree of it. A session started here is refused the slips its shell guard knows, and its edit tools on the files that judge a change where it can ask nobody; its turn ends with the checks that need no test, run by the checkout's own tool as cargo builds it."
 because = "so that a fault is found before it is pushed"
@@ -27,7 +35,7 @@ because = "so that what is let stand is chosen, and is not forgotten"
 fix = "Mend the finding and take its entry out, or end a commit's message with `Known-Finding: <rule> <path> <reason>`."
 held = ["tools/xtask/src/known.rs", "known.toml"]
 case = "tools/xtask/tests/xtask/change.rs::the_known_findings_only_shrink"
-unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
+unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix."
 
 [LINTS-001]
 rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."

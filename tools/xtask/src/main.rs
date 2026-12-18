@@ -5,6 +5,7 @@
 
 mod asked;
 mod checks;
+mod ci;
 mod doctor;
 mod explain;
 mod finding;
@@ -71,6 +72,7 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
             judged(check, Form::Text, out, err)
         }
         Ok(Asked::Hook(hook)) => hook::run(hook, out),
+        Ok(Asked::Ci(ci)) => ci::run(&ci, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {
             writeln!(err, "xtask: {refused}. The commands:\n{COMMANDS}").map(|()| UNJUDGED)

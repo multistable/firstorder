@@ -167,6 +167,14 @@ fn stopped() -> Option<Value> {
     Some(told("Stop", &text))
 }
 
+/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root.
+pub(crate) fn held(root: &Path) -> Result<Vec<String>, String> {
+    let text =
+        std::fs::read_to_string(root.join(DOOR)).map_err(|error| format!("`{DOOR}`: {error}"))?;
+    let door = toml::from_str::<Door>(&text).map_err(|error| format!("`{DOOR}`: {error}"))?;
+    Ok(door.held)
+}
+
 /// Returns why a write is refused: it is to a file that judges a change, and the session can ask nobody.
 fn edited(given: &Given) -> Option<String> {
     if ATTENDED.contains(&given.permission_mode.as_str()) {
@@ -184,14 +192,11 @@ fn edited(given: &Given) -> Option<String> {
             ));
         }
     };
-    let text = std::fs::read_to_string(root.join(DOOR)).map_err(|error| error.to_string());
-    let door =
-        text.and_then(|text| toml::from_str::<Door>(&text).map_err(|error| error.to_string()));
-    let held = match door {
-        Ok(door) => door.held,
+    let held = match held(&root) {
+        Ok(held) => held,
         Err(why) => {
             return Some(format!(
-                "The guard cannot read `{DOOR}`: {why}. Ask a person to mend it."
+                "The guard cannot read {why}. Ask a person to mend it."
             ));
         }
     };
