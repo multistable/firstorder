@@ -3,7 +3,8 @@
 # (`GET /repos/{owner}/{repo}/rules/branches/main`). Each night `cargo xtask ci rules`
 # holds the live rules to this file: each that it names is there with these parameters,
 # no more and no other, and none is there that it does not name. A test holds the file to
-# the rules as GitHub gave them on 18 December 2026 (`tools/xtask/tests/xtask/main-rules.json`). They are applied from where the
+# the rules as GitHub gave them on 18 December 2026, the fifth once it was applied
+# (`tools/xtask/tests/xtask/main-rules.json`). They are applied from where the
 # repository is declared, never by hand here; this file says what they must be.
 
 # `main` is never deleted.
@@ -36,3 +37,13 @@ required_reviewers = []
 [rule.parameters.dismissal_restriction]
 enabled = false
 allowed_actors = []
+
+# A change lands only when `ci-ok` passed, from GitHub Actions alone, on a branch that
+# holds `main`.
+[[rule]]
+type = "required_status_checks"
+
+[rule.parameters]
+strict_required_status_checks_policy = true
+do_not_enforce_on_create = false
+required_status_checks = [{ context = "ci-ok", integration_id = 15368 }]

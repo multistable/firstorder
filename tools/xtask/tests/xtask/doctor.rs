@@ -222,3 +222,31 @@ fn an_address_is_of_its_version() {
             .contains("1.2.3.tar.gz` is not of the version 1.2.4")
     );
 }
+
+/// The rows of one tool share one version.
+///
+/// Scenario: a second row of the tool, for another machine, pins another version.
+///
+/// Expected behavior:
+/// - the run exits 2, and names the tool and both versions.
+#[test]
+fn a_tool_has_one_version() {
+    let tree = pinned("pinned-split");
+    let row = tree.read("tools/xtask/tools.toml");
+    let other = row.replace("1.2.3", "1.2.4").replace(
+        &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "plan9-mips",
+    );
+    tree.write("tools/xtask/tools.toml", &format!("{row}\n{other}"));
+
+    let refused = tree.xtask("doctor");
+
+    assert_eq!(refused.exit, Some(2));
+    assert!(
+        refused
+            .err
+            .contains("`pinned` has rows of the versions 1.2.3 and 1.2.4"),
+        "{}",
+        refused.err
+    );
+}
