@@ -14,8 +14,9 @@ use crate::finding::{Failure, Finding, Form, sentence};
 use crate::known::{self, Run};
 use crate::members::{self, Check, Kind, Member};
 use crate::pins;
+use crate::reports::Report;
 use crate::reports::Told;
-use crate::tool::{self, Ran};
+use crate::tool::{self, Printed, Ran};
 
 /// How many findings are printed in words.
 const SHOWN: usize = 50;
@@ -29,11 +30,11 @@ struct Ended {
     name: String,
     /// How many seconds it took.
     took: f64,
-    /// What it found, or why it could not judge.
-    judged: Result<Vec<Finding>, Failure>,
+    /// What it found, and why it could not judge all, where it could not: a command can do both.
+    judged: (Vec<Finding>, Option<Failure>),
 }
 
-/// Runs the checks that are asked for, writes what they found, and returns the exit: 1 for any finding, else 2 for any tool that failed, else 0.
+/// Runs the checks that are asked for, writes what they found, and returns the exit: 2 for any tool that failed, else 1 for any finding, else 0.
 pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let chosen = members::root()
         .and_then(|root| Ok((chosen(&root, asked)?, root)))
@@ -63,20 +64,21 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     });
     let (mut findings, mut failures, commands) = (Vec::new(), Vec::new(), ended.len());
     for Ended { name, took, judged } in ended {
-        let came_to = match &judged {
-            Ok(found) => count(found.len(), "finding"),
-            Err(_) => "a failed tool".to_owned(),
+        let (found, failed) = judged;
+        let came_to = match (found.len(), &failed) {
+            (0, Some(_)) => "a failed tool".to_owned(),
+            (many, Some(_)) => format!("{} and a failed tool", count(many, "finding")),
+            (many, None) => count(many, "finding"),
         };
         // A tool can name one fault, and stop at another that no reader knows.
-        let more = match &judged {
-            Ok(found) if !found.is_empty() => format!("; `{}` may hold more", tool::log(&name)),
-            _ => String::new(),
+        let more = if found.is_empty() {
+            String::new()
+        } else {
+            format!("; `{}` may hold more", tool::log(&name))
         };
         writeln!(err, "note: {name}: {came_to}, {took:.1} s{more}")?;
-        match judged {
-            Ok(found) => findings.extend(found),
-            Err(failure) => failures.push(failure),
-        }
+        findings.extend(found);
+        failures.extend(failed);
     }
     let whole = !asked.fast && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
@@ -111,9 +113,10 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         err,
         "verify: {found} and {failed} in {commands}, the {kinds} of {of}, {took:.1} s"
     )?;
+    // A tool that failed leaves its checks unjudged, whatever the others found.
     Ok(match (findings.is_empty(), failures.is_empty()) {
-        (false, _) => 1,
-        (true, false) => UNJUDGED,
+        (_, false) => UNJUDGED,
+        (false, true) => 1,
         (true, true) => 0,
     })
 }
@@ -159,26 +162,41 @@ fn commands(
     for (own, check) in owed(of, asked) {
         let name = format!("{member}/{own}");
         let (judged, took) = timed(|| {
-            let printed = match tool::run(place, &name, &check.run, check.limit)? {
-                Ran::Content => return Ok(Vec::new()),
-                Ran::Printed(printed) => printed,
-                Ran::Stopped(limit, last) => {
-                    return Ok(vec![stopped((member, own), &check.run, (limit, &last))]);
+            let printed = match tool::run(place, &name, &check.run, check.limit) {
+                Err(failure) => return (Vec::new(), Some(failure)),
+                Ok(Ran::Content) => return (Vec::new(), None),
+                Ok(Ran::Printed(printed)) => printed,
+                Ok(Ran::Stopped(limit, last)) => {
+                    let found = stopped((member, own), &check.run, (limit, &last));
+                    return (vec![found], None);
                 }
             };
             let told = check.report.read(place.0, &printed).into_iter();
             let found: Vec<Finding> = told
                 .map(|told| finding(place.0, (member, own), check, told))
                 .collect();
-            if found.is_empty() {
-                Err(printed.unread)
-            } else {
-                Ok(found)
-            }
+            let failed = unjudged(check, &printed, &found);
+            (found, failed)
         });
         all.push(Ended { name, took, judged });
     }
     all
+}
+
+/// Returns why a command that printed could not judge all: where it found nothing (`found`), that it named no fault that can be read; and where this tool's own command ends in 2, which says that a tool failed beside its findings, the failure that it printed.
+fn unjudged(check: &Check, printed: &Printed, found: &[Finding]) -> Option<Failure> {
+    let ours = match check.report {
+        Report::Own => true,
+        Report::AstGrep | Report::Cargo | Report::CargoDeny | Report::Files | Report::Zizmor => {
+            false
+        }
+    };
+    let own = ours && printed.code == Some(i32::from(UNJUDGED));
+    if !own {
+        return found.is_empty().then(|| printed.unread.clone());
+    }
+    let said = printed.stderr.lines().rev().find_map(Failure::said);
+    Some(said.unwrap_or_else(|| printed.unread.clone()))
 }
 
 /// Returns the finding of a check that ran for its `limit` and was stopped, with the `last` lines that it printed.

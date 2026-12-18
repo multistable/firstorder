@@ -64,7 +64,7 @@ fn a_quoted_line_is_read_whole_and_refused_in_its_own_words() {
 /// Expected behavior:
 /// - `firstorder` alone is no quoted command, and the twenty thousand lines are judged and pass, with no wait on a full pipe;
 /// - a reader that ends with a failure fails the run with exit 2;
-/// - with the dead link, the run exits 1 and prints its finding, and says on standard error that the program's lines were not judged.
+/// - with the dead link, the run exits 2, since a tool failed, and still prints its finding, and says on standard error that the program's lines were not judged.
 #[test]
 fn the_program_is_asked_beside_its_answers() {
     let answers = "#!/bin/sh\nwhile read -r words; do echo yes; done\n";
@@ -101,7 +101,7 @@ fn the_program_is_asked_beside_its_answers() {
     tree.run("chmod +x cargo");
     let said = tree.xtask("guides");
     assert!(
-        said.exit == Some(1)
+        said.exit == Some(2)
             && said.out.starts_with("[GUIDE-001] docs/AGENTS.md:9")
             && said
                 .err
@@ -111,4 +111,60 @@ fn the_program_is_asked_beside_its_answers() {
         said.out,
         said.err
     );
+}
+
+/// What `guides` could not judge is a failed tool to `verify` too, beside its findings, and a run with one settles no known finding.
+///
+/// Scenario: the repository's one check is `guides`; the hub of `docs` links a file that is not there and quotes `firstorder describe`; `known.toml` lists a finding that no fault meets. A whole run is made with a reader of the program that answers, then with one that does not compile, then `--repository` with the broken one.
+///
+/// Expected behavior:
+/// - with the reader that answers, the whole run prints the dead link and that the known entry meets no fault, and exits 1;
+/// - with the broken one, each run prints the dead link, says that the reader failed in cargo's words, counts one failed tool, judges no known entry, and exits 2.
+#[test]
+fn a_reader_that_fails_fails_the_run_of_verify() {
+    let check = "[repository.check.guides]\nrun = \"xtask guides --format json\"\nreport = \"own\"\nfix = \"Mend the guide.\"\n";
+    let known = "[[known]]\nrule = \"GUIDE-001\"\npath = \"docs/old.md\"\ncount = 1\nreason = \"it is old\"\n";
+    let docs = format!("{DOCS}\n`firstorder describe`\n\nSee [it](gone.md).\n");
+    let answers = "#!/bin/sh\nwhile read -r words; do echo yes; done\n";
+    let broken = "#!/bin/sh\necho 'error: no example `takes`' >&2\nexit 101\n";
+    let tree = guides(
+        "quoted-verify",
+        &[
+            ("docs/AGENTS.md", &docs),
+            ("cargo", answers),
+            ("known.toml", known),
+        ],
+    );
+    tree.write(
+        "members.toml",
+        &format!("[member.docs]\nholds = \"The prose.\"\n{check}"),
+    );
+    tree.run("chmod +x cargo");
+    tree.run("git add --all");
+    // The list of known findings is read against `main`, which is here this commit.
+    tree.run("git -c user.name=a -c user.email=a@b commit --quiet --message one");
+    tree.run("git update-ref refs/remotes/origin/main HEAD");
+    let said = tree.xtask("verify");
+    assert!(
+        said.exit == Some(1)
+            && said.out.contains("[GUIDE-001] docs/AGENTS.md:")
+            && said.out.contains("[KNOWN-001] known.toml:1"),
+        "{}{}",
+        said.out,
+        said.err
+    );
+    tree.write("cargo", broken);
+    for run in ["verify", "verify --repository"] {
+        let said = tree.xtask(run);
+        assert!(
+            said.exit == Some(2)
+                && said.out.lines().count() == 1
+                && said.out.contains("[GUIDE-001] docs/AGENTS.md:")
+                && said.err.contains("no example `takes`")
+                && said.err.contains("1 finding and 1 failed tool"),
+            "{run}: {}{}",
+            said.out,
+            said.err
+        );
+    }
 }

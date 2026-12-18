@@ -337,7 +337,7 @@ fn a_nested_item_is_the_outer_items() {
 /// Scenario: in turn, the hub of `docs` holds, after `Owns`, a paragraph that names `Never says` inside it; one that opens with `Ownsership`; an item `**page** a page.`; `Owns:` as its last line; and a second `## Language`, whose paragraph opens no part.
 ///
 /// Expected behavior:
-/// - each of the first four is one finding of `WORD-003` at its line;
+/// - each of the first four is one finding of `WORD-003` at its line, and `Ownsership`'s says that it opens no part;
 /// - the last is a finding of `GUIDE-003` for the section that stands twice, and none of `WORD-003`.
 #[test]
 fn each_judgement_of_the_form_is_held() {
@@ -374,5 +374,14 @@ fn each_judgement_of_the_form_is_held() {
     assert_eq!(
         planted("words-second", &[("docs/AGENTS.md", &twice)]),
         ["[GUIDE-003] docs/AGENTS.md:7"]
+    );
+    // "Ownsership" is read as no part, and not as `Owns` in another form.
+    let ownsership = format!("{owns}Ownsership of words.\n");
+    let said = guides("words-ownsership-said", &[("docs/AGENTS.md", &ownsership)]).xtask("guides");
+    assert!(
+        said.out
+            .contains("This paragraph opens no part of a `## Language`"),
+        "{}",
+        said.out
     );
 }

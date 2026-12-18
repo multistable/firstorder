@@ -101,7 +101,7 @@ fn judged(
     Ok(u8::from(!found.is_empty()))
 }
 
-/// Runs the check of the guides, and writes its findings, and beside them why the program's quoted lines were not judged where its reader failed. The exit is 1 for any finding, else 2 for that failure, else 0.
+/// Runs the check of the guides, and writes its findings, and beside them why the program's quoted lines were not judged where its reader failed. The exit is 2 for that failure, beside any finding, else 1 for any finding, else 0.
 fn guided(form: Form, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let root = members::root()
         .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
@@ -116,8 +116,8 @@ fn guided(form: Form, out: &mut impl Write, err: &mut impl Write) -> io::Result<
         writeln!(err, "{}", failure.print(form))?;
     }
     Ok(match (found.is_empty(), failed.is_some()) {
-        (false, _) => 1,
-        (true, true) => UNJUDGED,
+        (_, true) => UNJUDGED,
+        (false, false) => 1,
         (true, false) => 0,
     })
 }
