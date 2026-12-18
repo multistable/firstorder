@@ -3,7 +3,7 @@
 
 use crate::tree::Tree;
 
-/// Five members: `docs` reads nothing, `site` reads `docs`, `book` reads `site`, `crates` stands alone, and `notes` owes no check.
+/// Six members: `docs` reads nothing, `site` reads `docs`, `book` reads `site`, `crates` and `lib` stand alone, and `notes` owes no check.
 const MEMBERS: &str = r#"
 [member.crates]
 holds = "The code."
@@ -31,6 +31,12 @@ reads = ["site"]
 run = "true"
 report = "files"
 fix = "a"
+[member.lib]
+holds = "A library that nothing reads."
+[member.lib.check.a]
+run = "true"
+report = "files"
+fix = "a"
 [member.notes]
 holds = "Notes."
 "#;
@@ -53,6 +59,7 @@ fn repository(name: &str) -> Tree {
         "docs/a.md",
         "site/a.html",
         "book/a.md",
+        "lib/a.rs",
         "notes/a.md",
     ] {
         tree.write(file, "a\n");
@@ -186,11 +193,11 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
 
 /// A pull request cannot narrow its own plan: what the base's planner owes stands, and a base that gives no plan owes everything. These are the planted faults of the plan read from main's side.
 ///
-/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has.
+/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then no `whole=`, and a strange one; then every member; and last, a change to the tool against a base that names one member.
 ///
 /// Expected behavior:
 /// - the first run owes what either names;
-/// - the others owe everything.
+/// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member gone beside a living one is enough, and a base that owes every member is everything; a change that owes everything stays so, whatever the base names.
 #[test]
 fn a_change_cannot_narrow_its_own_plan() {
     let said = planned(
@@ -207,9 +214,49 @@ fn a_change_cannot_narrow_its_own_plan() {
         ("ci-none", "error: no such command\n"),
         ("ci-strange", "due=verify deploy\nwhole=no\nmembers=\n"),
         ("ci-gone", "due=verify\nwhole=no\nmembers=gone\n"),
+        (
+            "ci-gone-beside",
+            "due=verify\nwhole=no\nmembers=crates gone\n",
+        ),
+        ("ci-no-whole", "due=verify\nmembers=crates\n"),
+        (
+            "ci-strange-whole",
+            "due=verify\nwhole=maybe\nmembers=crates\n",
+        ),
+        (
+            "ci-every-member",
+            "due=verify advisories\nwhole=no\nmembers=crates lib\n",
+        ),
     ] {
         assert_eq!(planned(name, "docs/a.md", Some(base)), EVERYTHING, "{name}");
     }
+    let narrowing = "due=verify\nwhole=no\nmembers=crates\n";
+    let held = planned(
+        "ci-held-narrowed",
+        "tools/xtask/src/plan.rs",
+        Some(narrowing),
+    );
+    assert_eq!(held, EVERYTHING);
+}
+
+/// A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged.
+///
+/// Scenario: a pull request changes a file of `crates`, one of `docs` and one of `lib`, which with their readers are every member that owes a check.
+///
+/// Expected behavior:
+/// - it owes `verify` whole, and names no member.
+#[test]
+fn a_change_to_every_member_runs_whole() {
+    let said = planned_by(
+        "ci-every",
+        |tree| {
+            tree.write("crates/a.rs", "b\n");
+            tree.write("docs/a.md", "b\n");
+            tree.write("lib/a.rs", "b\n");
+        },
+        None,
+    );
+    assert_eq!(said, "due=verify\nwhole=yes\nmembers=\n");
 }
 
 /// A run on `main`, on the schedule or by hand owes everything, and what cannot be planned is refused.
@@ -246,6 +293,14 @@ fn every_other_run_owes_everything() {
         ),
         (
             format!("ci plan --event pull_request --between --output=x {head}"),
+            "two commits by their ids".to_owned(),
+        ),
+        (
+            format!("ci plan --event pull_request --between {head} --output=x"),
+            "two commits by their ids".to_owned(),
+        ),
+        (
+            "ci plan --event pull_request --between a b".to_owned(),
             "two commits by their ids".to_owned(),
         ),
     ] {

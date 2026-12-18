@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -88,7 +88,7 @@ impl Plan {
             }
             (Scope::Members(mut ours), Scope::Members(theirs)) => {
                 ours.extend(theirs);
-                Scope::Members(ours)
+                owing(ours, &checked)
             }
             (Scope::Whole, _) | (_, Scope::Whole) => Scope::Whole,
         };
@@ -194,8 +194,17 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     owed.retain(|name| checked.contains(name));
     Ok(Plan {
         jobs,
-        scope: Scope::Members(owed),
+        scope: owing(owed, &checked),
     })
+}
+
+/// Returns what `verify` runs for the members `owed`: whole where they are every member that owes a check, so that the list of known findings is judged.
+fn owing(owed: BTreeSet<String>, checked: &BTreeSet<String>) -> Scope {
+    if owed.is_superset(checked) {
+        Scope::Whole
+    } else {
+        Scope::Members(owed)
+    }
 }
 
 /// Returns the names of the members that owe a check.
