@@ -80,3 +80,14 @@ fn by_a_question() -> Result<(), std::num::ParseIntError> {
     "1".parse::<u8>()?;
     Ok(())
 }
+
+/// It holds.
+///
+/// Scenario: it is run.
+///
+/// Expected behavior:
+/// - it holds.
+#[test]
+fn by_a_check_alone() {
+    check(&Memory::new());
+}

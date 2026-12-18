@@ -24,8 +24,8 @@ because = "so that it says why it is there, and fails once it silences nothing"
 fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one item where the lint fires."
 held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml"]
 case = "tools/xtask/planted/rust/LINTS-002"
-unseen = "An `allow` that a macro writes, and a comment of ast-grep that a macro writes."
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
+unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
 
 [MAP-001]
 rule = "A crate imports only what `crates/map.toml` lets its row, its context and its layer import."
@@ -105,11 +105,11 @@ case = "tools/xtask/tests/xtask/shape.rs::the_shape_is_read_from_what_is_there"
 [SUM-001]
 rule = "A closed set of cases is matched in full, with no arm and no `..` that takes whatever is left."
 because = "so that a case added later stops the build wherever it is not handled"
-fix = "Name every case of the set in the `match`."
+fix = "Read the value with a `match` that names every case and every field, as `match said { Said::Asked { by, at } => …, Said::Told(by, at) => … }`. A set of another crate is named by its full path, as `std::io::ErrorKind::NotFound` or `serde_json::Value::Array`."
 held = ["Cargo.toml", "tools/xtask/rules/SUM-001.yml"]
 case = "tools/xtask/planted/rust/SUM-001"
-unseen = "A case of ours that a `use` names alone, and a form inside a macro but `matches!`."
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
+unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`."
 
 [TEST-002]
 rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate."
@@ -117,7 +117,7 @@ because = "so that it ends the same way on every machine"
 fix = "Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository."
 held = ["tools/xtask/rules/TEST-002.yml", "tools/xtask/rules/TEST-002.beside.yml", "tools/xtask/patterns/names-the-machine.yml"]
 case = "tools/xtask/planted/rust/TEST-002"
-unseen = "What a helper outside the test reaches, a call by another name, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+unseen = "A path held in a variable, a call by another name or by an alias, such as `use std::process::Command as Run`, one through a helper crate, such as `dirs::home_dir()`, what a helper outside the test reaches, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-005]
 rule = "A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list."
