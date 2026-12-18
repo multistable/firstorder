@@ -45,7 +45,7 @@ fn with(answer: &Value, place: &str, field: &str, value: &Value) -> Option<Value
 ///
 /// Expected behavior:
 /// - it exits 0 with one line, which the committed schema admits;
-/// - the line names the program, its version, the top row and the top context.
+/// - the line names the program, its version, the top row, the top context and the top layer.
 #[test]
 fn describe_says_what_the_program_is() {
     let output = run(&["describe"]).unwrap();
@@ -62,6 +62,7 @@ fn describe_says_what_the_program_is() {
     );
     assert_eq!(answer["result"]["rows"][0], json!("hosts"));
     assert_eq!(answer["result"]["contexts"][0], json!("flow"));
+    assert_eq!(answer["result"]["layers"][0], json!("api"));
 }
 
 /// A line that is no command is refused, and the refusal holds the command to run.
@@ -150,7 +151,7 @@ fn the_schema_refuses_a_null() {
 
 /// The schema admits what a newer program may say.
 ///
-/// Scenario: a refusal is given a code that this program does not know, `describe` a row and a context that it does not know, and each answer a field that it does not know.
+/// Scenario: a refusal is given a code that this program does not know, `describe` a row, a context and a layer that it does not know, and each answer a field that it does not know.
 ///
 /// Expected behavior:
 /// - the schema admits each.
@@ -163,6 +164,7 @@ fn the_schema_admits_what_a_newer_program_may_say() {
         with(&refusal, "/error", "code", &json!("not_thought_of_yet")).unwrap(),
         with(&answer, "/result", "rows", &json!(["attic"])).unwrap(),
         with(&answer, "/result", "contexts", &json!(["weather"])).unwrap(),
+        with(&answer, "/result", "layers", &json!(["cellar"])).unwrap(),
         with(&answer, "", "took", &json!(3)).unwrap(),
         with(&refusal, "", "took", &json!(3)).unwrap(),
     ] {

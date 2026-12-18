@@ -80,7 +80,7 @@ Held by review.
 - A reader that meets a value which it does not know keeps it as it came, in a type with a case for that, and passes it on. It never drops it, and never maps it to a default.
 - A published shape only grows. A field, a type or a value is never taken away or retyped, and a new field is never required of a writer that exists.
 
-Held by the test `the_schema_admits_what_a_newer_program_may_say`, for a refusal's code, a row and a context, and for a field that a reader does not know; by OUT-003, for what a change takes away from a schema of [`schemas/`](../../../../schemas/describe.json) or retypes there; and by review, for a new field that is required.
+Held by the test `the_schema_admits_what_a_newer_program_may_say`, for a refusal's code, a row, a context and a layer, and for a field that a reader does not know; by OUT-003, for what a change takes away from a schema of [`schemas/`](../../../../schemas/describe.json) or retypes there; and by review, for a new field that is required.
 
 ## Data from outside is read once, at the edge
 
