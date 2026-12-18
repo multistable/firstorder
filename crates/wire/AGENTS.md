@@ -26,7 +26,7 @@ Owns:
 - **refusal**: what an envelope holds as its `error` where the command did not do what was asked: its `code`, a `message`, `retryable`, and where they apply a `reason` and `details`.
 - **code**: the one word of a refusal that a caller branches on, from a set that may grow. The exit status and whether to retry follow from it. `usage` is the one code today: the command line names no command, or gives one what it does not take.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
-- **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A value is a **scalar**: one word of a command line, a whole number or a text.
+- **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows` and its `contexts`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
 Reads from other parts: command, which the hub of [`cli/`](../cli/AGENTS.md) owns; row, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
