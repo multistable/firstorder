@@ -138,12 +138,14 @@ def whole(method: int, packed: bytes, size: int) -> bool:
     and nothing more, so that a reader that stops where they end and one that
     stops where the entry does read the same: a stored entry's are as many as
     the entry is, and a deflated entry's are one stream, which ends with them
-    and unpacks to as many. `zlib.error` is raised by bytes that do not
+    and unpacks to as many. No more is unpacked than one byte past what the
+    entry is said to hold, which is enough to refuse it by: a few packed
+    bytes can say a great many. `zlib.error` is raised by bytes that do not
     unpack."""
     if method == zipfile.ZIP_STORED:
         return len(packed) == size
     unpacker = zlib.decompressobj(-zlib.MAX_WBITS)
-    unpacked = unpacker.decompress(packed)
+    unpacked = unpacker.decompress(packed, size + 1)
     return unpacker.eof and not unpacker.unused_data and len(unpacked) == size
 
 

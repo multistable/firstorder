@@ -2,6 +2,7 @@
 """The cases of a wheel's zip, held to the one layout that a wheel's writer writes."""
 
 import tempfile
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -12,6 +13,12 @@ from producer.cases.planted_zips import ill_laid, restated
 from producer.files import write_bytes, write_zip
 from producer.release import Release
 from producer.wheels import wheel_problems
+from producer.zips import read_zip
+
+# What an entry of the case below unpacks to, and the most that may be held
+# while it is refused.
+UNPACKED = 16 << 20
+HELD = 1 << 20
 
 
 def zip_cases(release: Release) -> Cases:
@@ -58,4 +65,17 @@ def zip_cases(release: Release) -> Cases:
             write_bytes(path, raw)
             found = wheel_problems(path, release, platform, notices)
             results.append((f"a wheel {what} is refused", only(found, words)))
+        large = write_zip(Path(folder) / "large.zip", [("large", bytes(UNPACKED), 0o644)])
+        said = restated(large.read_bytes(), 22, (10).to_bytes(4, "little"))
+    tracemalloc.start()
+    _, _, found = read_zip(said)
+    _, most = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    results.append(
+        (
+            "a zip whose entry says 10 bytes and unpacks to 16 MiB is refused, and no more of "
+            "it is unpacked than the entry says",
+            only(found, "are not the whole entry and nothing more") and most < HELD,
+        )
+    )
     return results
