@@ -6,20 +6,23 @@
 # registry receives anything. `packaging/README.md` says how to check a file and
 # how to take one.
 #
-# Started by hand alone, and on `main` alone: a run of any other ref is refused at
-# its first step. A build is of the commit that `main` stood at when the run
-# started. No other commit can be chosen, since the attestation names the commit
-# that the workflow itself ran at.
+# Started by hand alone. A run builds the commit that its ref stood at when it
+# started, and no other commit can be chosen.
 #
 # With `nothing` chosen it is a dry run. It runs the producer's own cases, builds
 # the program for each platform, packs each wheel, installs it and compares what
 # the installed command says with what the program says, and sums the wheels,
-# which it keeps as the run's own artifacts for a week. It makes no tag, no
-# release and no attestation, and no job of it holds a token that could.
+# which it keeps as the run's own artifacts for a day: they are carried from job
+# to job, and are not what a project takes. It makes no tag, no release and no
+# attestation, and no job of it holds a token that could. A dry run may start
+# from any ref: it builds that ref's head and publishes nothing, so a change to
+# the build is tried on every platform before it merges.
 #
 # With `pre-release` chosen it then attests the wheels, and publishes the
 # pre-release `dev-<commit>` with the wheels, `SHA256SUMS` and the attestation's
-# bundle. The repository's releases are immutable: a published one cannot be
+# bundle. A pre-release is of `main` alone: a run of any other ref is refused at
+# its first step, and the attestation names the commit that the workflow itself
+# ran at. The repository's releases are immutable: a published one cannot be
 # changed, and its tag cannot move. So a commit is built once, and a run that
 # would publish a commit whose tag stands already is refused before it builds
 # anything. So too the pre-release is made as a draft, every file is attached and
@@ -47,9 +50,11 @@ on:
 
 permissions: {}
 
-# One run at a time, and none cut off in the middle of an upload.
+# One pre-release at a time, and none cut off in the middle of an upload. A dry
+# run of another ref is in a group of its own, so it neither waits for a
+# pre-release nor takes the place of one that waits.
 concurrency:
-  group: dev-build
+  group: dev-build-${{ inputs.publish }}-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:
@@ -74,12 +79,13 @@ jobs:
       python: ${{ steps.plan.outputs.python }}
       tag: ${{ steps.plan.outputs.tag }}
     steps:
-      - name: Refuse any ref but main
+      - name: Refuse to publish from any ref but main
+        if: ${{ inputs.publish == 'pre-release' }}
         env:
           REF: ${{ github.ref }}
         run: |
           if [ "$REF" != refs/heads/main ]; then
-            echo "::error::A development build is of main alone, and this run is of $REF. Start it again with --ref main."
+            echo "::error::A pre-release is of main alone, and this run is of $REF. Start it again with --ref main, or with publish=nothing, which builds this ref and publishes nothing."
             exit 1
           fi
       # The program is linked from the crates of `Cargo.lock` and from Rust's
@@ -189,7 +195,7 @@ jobs:
           name: wheel-${{ matrix.target }}
           path: ${{ runner.temp }}/out/${{ matrix.wheel }}
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   sums:
     name: sums
@@ -228,7 +234,7 @@ jobs:
             done
             echo
             if [ "$PUBLISH" = nothing ]; then
-              echo "A dry run: the wheels and \`SHA256SUMS\` are this run's artifacts, and nothing is published."
+              echo "A dry run: the wheels and \`SHA256SUMS\` are this run's artifacts for a day, and nothing is published."
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -236,7 +242,7 @@ jobs:
           name: sums
           path: SHA256SUMS
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   # One attestation of the build's provenance, whose subjects are the wheels. It
   # is stored with the repository, and its bundle goes to the pre-release, for a
@@ -292,7 +298,7 @@ jobs:
           name: attestation
           path: bundle/provenance.sigstore.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   # The pre-release, last. A draft holds no tag and can be changed, so a run that
   # stopped half way is run again and finds its draft. Publishing makes the tag,

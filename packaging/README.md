@@ -15,7 +15,7 @@ The wheel `firstorder-cli` carries the program `firstorder` for one platform, an
 
 A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
-A wheel holds the program, byte for byte, the metadata that hatchling writes, and the project's `LICENSE` and `NOTICE`. `package.py` refuses a wheel that holds anything else, one whose two builds differ by a byte, and a binary that its tags would promise to a machine it does not run on. A wheel does not yet carry the notices of the crates that the program links, and until it does no wheel is published.
+A wheel holds the program, byte for byte, the metadata that hatchling writes, and the project's `LICENSE` and `NOTICE`. `package.py` refuses a wheel that holds anything else, one whose two builds differ by a byte, and a program that its tags would promise to a machine it does not run on: when it packs the wheel, and again when it checks one. A wheel does not yet carry the notices of the crates that the program links, and until it does no wheel is published.
 
 ## A development build
 
@@ -26,8 +26,8 @@ gh workflow run dev-build.yml --ref main -f publish=nothing       # a dry run
 gh workflow run dev-build.yml --ref main -f publish=pre-release   # the pre-release
 ```
 
-- **A build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at. A run of any other ref is refused.
-- **A dry run** runs the producer's cases, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a week. It makes no tag, no release and no attestation.
+- **A development build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at, and `pre-release` is refused on any other ref.
+- **A dry run** runs the producer's cases, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
 - **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything.
 - **Today `pre-release` is refused,** until a wheel carries the notices of what the program links.
 
@@ -42,13 +42,13 @@ The pre-release `dev-<commit>` holds five files:
 ### Checking a file
 
 ```sh
-sha256sum --check SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify <wheel> --repo multistable/firstorder \
   --signer-workflow multistable/firstorder/.github/workflows/dev-build.yml \
   --source-ref refs/heads/main --source-digest <commit>
 ```
 
-The second line refuses a file that this workflow did not build, on `main`, at that commit. With `--bundle provenance.sigstore.json` it reads the attestation from that file, and not from GitHub. `gh release verify dev-<commit> --repo multistable/firstorder` checks the attestation that GitHub makes of an immutable release.
+The first line checks each wheel that stands beside `SHA256SUMS`, one or all three, and prints `OK` for each; where it prints nothing, it checked nothing. The second refuses a file that this workflow did not build, on `main`, at that commit. With `--bundle provenance.sigstore.json` it reads the attestation from that file, and not from GitHub. `gh release verify dev-<commit> --repo multistable/firstorder` checks the attestation that GitHub makes of an immutable release.
 
 ### Taking one
 
