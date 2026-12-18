@@ -51,6 +51,6 @@ Every finding is answered: fixed, declined with its reason, or deferred. Whoever
 - **What it names:** its first line is `Accepted at` and the full id of the head commit, 40 lowercase hex characters, alone or in a code span, so that it speaks for that one commit. The rest of that line is free. A commit that is added after the read is read too, and a new comment names it. A change to prose alone is read and accepted in the same way.
 - **Who writes it:** an account that GitHub marks as an owner or as a member of the repository, in a comment that is never edited, so that it says what was accepted when it was written.
 - **A held path,** one that [`tools/xtask/door.toml`](tools/xtask/door.toml) lists: two such comments that name the same head, from two whole reads, so that no one reader loosens what judges every change.
-- **What it does not show:** which agent wrote it, that the read was done, that two such comments are two reads, and that neither whoever accepted nor whoever merges wrote any of the change. The last three are owed all the same, and review holds them.
+- **What it does not show:** which agent wrote it, that the read was done, that two such comments are two reads, and that whoever accepted wrote none of the change. The last three are owed all the same, and review holds them.
 
 The record of a review is a comment, and no approval: an agent approves no review. No agent merges a change that lacks it, or the second one of a held path.

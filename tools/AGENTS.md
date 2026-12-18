@@ -7,7 +7,7 @@ No part of the program: `xtask` is a crate of the workspace that stands outside 
 - **A rule of ours enters with a planted fault that it must refuse,** so that a rule which is loosened or dropped fails a test: [`planted-faults.md`](../.agents/skills/writing-tests/references/planted-faults.md). Held by the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `each_planted_fault_is_refused_by_its_own_rule_alone`.
 - **A tool that the checks run is held to one version and to the hash of its bytes, and the copy in use is that one,** which `cargo xtask doctor --install` puts in the checkout's own build folder, so that a laptop and CI run the same tools. Held by PIN-001.
 - **A tool that could not judge is no finding:** it is told apart, and a run with no finding exits 2 for it, so that a tool that broke never reads as code that is clean. Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`.
-- **The tool plans what a run of CI owes, and judges the run:** the checks of each member that the change touches, and of each member that reads one; and everything, for a change to a held path or to a file of no member, so that a change cannot narrow what it is judged by. `ci-ok`, the last job of `.github/workflows/ci.yml`, answers for the whole run. Held by CI-001.
+- **The tool plans what a run of CI owes, and judges the run:** the checks of each member that the change touches, and of each member that reads one; and everything, for a change to a held path or to a file of no member, so that a change cannot narrow what it is judged by. `ci-ok`, the last job of `.github/workflows/ci.yml`, answers for the whole run. Held by CI-001; CI-002 holds each workflow to its hardening, and CI-003 the rules that guard `main` to `.github/rules.toml`.
 - **Nothing of `crates/` imports a tool,** so that the program carries nothing of what judges it. Held by MAP-001.
 - **Git runs `hooks/pre-push` before each push, and a coding session that is started here answers to `hooks/session`,** so that a fault is found before it is pushed: [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what each does, and `cargo xtask explain HOOK-001` what neither sees. Held by HOOK-001, once `cargo xtask doctor --install` has set git's hook.
 
@@ -28,7 +28,7 @@ Owns:
 - **finding**: one fault as it is reported, with what to do about it. The tool prints each as one line; a review writes one as [`REVIEW.md`](../REVIEW.md) says.
 - **rule**: what must hold of the tree, with its reason and what holds it. A finding names the one that is broken: a rule of ours by its id, as `MAP-001`, which `xtask/rules.toml` states; another tool's by that tool's name for it, as clippy's lint `unwrap_used`; or a check's own name.
 - **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
-- **held path**: a file or a folder that `xtask/door.toml` lists, as one of those that judge a change.
+- **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the specification and the licences. `.github/CODEOWNERS` gives the same paths to the maintainer: the test `the_code_owners_are_the_held_paths`.
 
 Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
 

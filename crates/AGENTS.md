@@ -1,4 +1,4 @@
-The Rust workspace: the program, its commands, the published language, and the tool that runs these checks.
+The Rust workspace: the program, its commands and the published language, and `xtask`, the tool that judges a change.
 [`map.toml`](map.toml) lists the rows, the contexts and the layers, each with what it may import. This hub states their words, and when a part gains a hub or a rule card.
 
 ## Rules
@@ -13,9 +13,9 @@ The Rust workspace: the program, its commands, the published language, and the t
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the commands, and the typed client.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
+- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words to the commands, and exits with the status that they answer.
 - [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.
 <!-- end generated map -->
-- [`hosts/firstorder/`](hosts/firstorder/src/main.rs): the program `firstorder`, the one crate of a row that has no hub.
 
 The map's other rows have no code, and so no folder.
 
@@ -26,7 +26,7 @@ Owns:
 - **row**: a level of the workspace, which the map lists from the top down, and its folder of `crates/` once it has code. Its crates import only the rows that the map lists for it, and never one above it.
 - **layer**: a level inside a context, which the map lists from `api` down to `domain`, and its folder of that context once it has code.
 - **crate**: one Cargo package of the workspace, in the folder that names it.
-- **host**: a crate of the row `hosts`: a program that somebody runs. It puts the parts together, and decides nothing.
+- **host**: a crate of the row `hosts`: a program that somebody runs.
 - **driver (of an outside system)**: a library from outside the workspace that speaks to one. It enters by one door, the crate that its line of [`deny.toml`](../deny.toml) names: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
 
 Reads from the specification: context, one of the four parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one owner to the next. Its code stands in its folder of the row `contexts`.
