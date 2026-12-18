@@ -7,7 +7,7 @@ What packs the built program for each place that it is installed from. Nothing i
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. [`release.yml`](../.github/workflows/release.yml) builds and publishes them. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, and of each one's wheel tags. |
 | [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. |
-| [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links. |
+| [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 
 ## The wheel
@@ -16,13 +16,20 @@ The wheel `firstorder-cli` carries the program `firstorder` for one platform, an
 
 A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
-A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, and `THIRD-PARTY-NOTICES`: the notices of every crate that the program links, of Rust's standard library and, on Linux, of musl. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
+A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, and `THIRD-PARTY-NOTICES`: the notices of every crate that the program links and, for Linux, of musl and of LLVM's libunwind. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
 
 `package.py` holds a wheel to four more things, when it packs one and again when it checks one:
 
-- **Its zip says one thing to every reader.** The entries stand one after another from the file's first byte, each stored or deflated and said alike by its own header and by the directory, with no comment and no byte that neither names.
+- **Its zip is of the one layout that hatchling writes,** so that two installers do not read two wheels from one file.
+  - The entries stand one after another from the file's first byte, then the directory, then the closing record, with no comment and no byte that none of them names.
+  - Each entry is stored or deflated, and its packed bytes are the whole entry and nothing more.
+  - Its own header and its row of the directory say it alike, field for field, and its name byte for byte: UTF-8, with no NUL.
+  - No header and no row carries an extra field or a comment, and each row says an entry made on Unix, of the kind and mode that the list gives it.
+  - The directory is its entries' rows and nothing more, and the closing record counts them.
+
+  What is not held: the bits that follow a deflated stream's end inside its last byte. Changed, they unpack to the same entry.
 - **Its metadata is the project's fields, and no other.** So it names no dependency, and asks for no Python that the project does not.
-- **Its licence files are the repository's, byte for byte,** and its notices are those that it is checked against, which name every crate that the platform's program links.
+- **Its licence files are the repository's, byte for byte,** and its notices are those of the checkout that it is checked in, which name every crate that the platform's program links.
 - **Its program is read, never run.** Its header and what the header points at say a program for the platform's system and processor, with a place to start at in a part that is run, and every part that is loaded inside the file. On Linux it asks for no program interpreter, and so loads no C library of the machine; on macOS it needs no newer macOS than the wheel's tag promises. Nothing read there says that the program runs: the workflow installs each wheel on a runner of its platform, and runs it.
 
 ### The notices
@@ -30,6 +37,26 @@ A wheel holds the program, byte for byte, the metadata that hatchling writes, th
 `package.py notices` writes the notices once, for the three platforms. cargo-about writes them: the one that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins by version and by hash, which `cargo xtask doctor --install` puts in `target/tools`. It reads each crate's licence from the crate's own package, and nothing is fetched but the crates of `Cargo.lock`.
 
 A second reader of the same lock holds them: `cargo tree` lists the crates that each platform's program is built from, with the features that its build resolves, and the notices are refused unless they name exactly those. The command writes that list beside the notices, one file for each platform, and a wheel is packed with the folder and checked against it.
+
+The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, and of each kept file. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
+
+### What a Linux program links besides its crates
+
+A Linux program is linked statically with two things that no crate names. Both come with the standard library that rustup installs for a musl target, in `lib/rustlib/<target>/lib/self-contained/`: musl, as `libc.a`, and LLVM's libunwind, as `libunwind.a`. The notices carry each project's own file whole: musl's `COPYRIGHT` and libunwind's `LICENSE.TXT`. [`notices/linked.toml`](notices/linked.toml) records each file's source and sum, and `package.py notices` refuses a kept file of other bytes.
+
+The notices name Rust's standard library and its licence. The standard library is itself built from other crates, and the notices do not carry theirs: they say where the Rust project's own account is, `share/doc/rust/COPYRIGHT-library.html` of a toolchain of that version.
+
+Each record of `linked.toml` names the Rust version that its file was read for, and the producer's cases hold that version to [`rust-toolchain.toml`](../rust-toolchain.toml). When the compiler moves, the cases fail until both files are read again, in these steps:
+
+```sh
+rust=1.100.1   # the new `channel` of rust-toolchain.toml
+curl -fsSO "https://static.rust-lang.org/dist/channel-rust-$rust.toml"
+```
+
+1. **The standard libraries.** In that manifest, `[pkg.rust-std.target.x86_64-unknown-linux-musl]` and the same for `aarch64` each give an `xz_url` and its `xz_hash`. Fetch both archives, and hold each to its hash with `sha256sum`.
+2. **musl's version.** Unpack `self-contained/libc.a` from each archive, and read the version that it states of itself, in its member `version.lo`: `strings -a libc.a | grep -Ex '[0-9]+\.[0-9]+\.[0-9]+'` prints that one line. Both said `1.2.5` for Rust 1.100.1. musl's file is `https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v<version>`.
+3. **LLVM's commit.** `git_commit_hash` of `[pkg.rustc]` in the manifest is the compiler's commit. The commit of LLVM that it builds is the submodule `src/llvm-project` at that commit: `gh api "repos/rust-lang/rust/contents/src/llvm-project?ref=<the compiler's commit>" --jq .sha`. libunwind's file is `libunwind/LICENSE.TXT` of `rust-lang/llvm-project` at it.
+4. **The records.** Put each file in `notices/` unchanged, and write its `rust`, its version or commit, its `source` and its `sha256` in `linked.toml`.
 
 ## A development build
 
@@ -42,7 +69,7 @@ gh workflow run dev-build.yml --ref main -f publish=pre-release   # the pre-rele
 
 - **A development build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at, and `pre-release` is refused on any other ref.
 - **A dry run** runs the producer's cases, writes the notices, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
-- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made, and once it is published the run reads back that the tag stands at the commit and that the release is immutable.
+- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made. A draft that the run finds under its tag is published only if it is of the run's commit. Once the release is published, the run reads back that the tag stands at the commit and that the release is immutable.
 
 The pre-release `dev-<commit>` holds five files:
 
@@ -98,4 +125,4 @@ target/wheel-env/bin/python -I packaging/package.py platform --target aarch64-ap
   --binary target/aarch64-apple-darwin/release/firstorder --notices target/notices --out target/wheels
 ```
 
-The third command writes the notices, and each platform's crates, into `target/notices`: it is how the notices reach a wheel that is packed here. The last command prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of this checkout.
+The third command writes the notices, each platform's crates, and the sums of what they were written from, into `target/notices`: it is how the notices reach a wheel that is packed here. Run it again after `Cargo.lock` or a file of `notices/` changes: the commands that follow refuse notices written from another. The last command prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of this checkout.
