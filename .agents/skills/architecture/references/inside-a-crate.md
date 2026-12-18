@@ -4,9 +4,9 @@ How a crate is laid out, so that a path says what a file is for. Open this befor
 
 ## The root
 
-**From its second file on, a crate's root is its `//!` text, its `mod` lines and what it publishes, and nothing else,** so that the root is where a reader finds the way, and never where the work is done. A crate of one file is that file, as [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs) is. A program's `main.rs` holds its `main` as well, and what `main` alone calls.
+**From its second file on, a crate's root is its `//!` text, its `mod` lines and what it publishes, and nothing else,** so that the root is where a reader finds the way, and never where the work is done. A program's `main.rs` holds its `main` as well, and what `main` alone calls.
 
-Exemplar: [`crates/wire/src/lib.rs`](../../../../crates/wire/src/lib.rs) is its text, eight `mod` lines and seven `pub use`.
+Exemplar: [`crates/wire/src/lib.rs`](../../../../crates/wire/src/lib.rs) is its text, eight `mod` lines and seven `pub use`. [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs) is its text, two `mod` lines and two `pub use`.
 
 The same holds for a module that has parts: the file that names them holds its text and their `mod` lines. [`tools/xtask/src/checks.rs`](../../../../tools/xtask/src/checks.rs) is one sentence and the `mod` lines of [`tools/xtask/src/checks/`](../../../../tools/xtask/src/checks/map.rs).
 
@@ -36,9 +36,9 @@ Held by review.
 
 ## How large
 
-A file of code holds at most 500 lines, and a folder at most 15 files of code. A file near its size is parted by concept, into files that are each named for what they hold, and never into numbered parts. [`coding-style`](../../coding-style/SKILL.md) gives every size, a function's among them.
+A file of code and a folder each have a size that they do not pass: [`coding-style`](../../coding-style/SKILL.md) gives the numbers, a function's among them. A file near its size is parted by concept, into files that are each named for what they hold, and never into numbered parts.
 
-Held by STRUCT-001 and STRUCT-006.
+Held by STRUCT-001, for a file, and by STRUCT-006, for a folder. How a file is parted is held by review.
 
 ## Where the tests sit
 

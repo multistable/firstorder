@@ -6,13 +6,13 @@ How code fails here: what never panics, how a failure is typed, what a refusal h
 
 **Outside a test, nothing panics,** so that no input ends the program with a trace where an answer was owed.
 
-In Rust, outside a test:
+In Rust:
 
 - No `unwrap` and no `expect`: return the failure with `?`, or match it.
-- No `panic!`, `todo!`, `unimplemented!` or `unreachable!`. A case that cannot happen is a case that the type should not have: [`types.md`](types.md).
-- No index and no slice of a text by position: use `get`, a pattern, or an iterator.
+- No `panic!`, and no index: use `get`, a pattern, or an iterator.
+- No `todo!`, `unimplemented!` or `unreachable!`, and no slice of a text by position. A case that cannot happen is a case that the type should not have: [`types.md`](types.md).
 
-A test may `unwrap`, `expect`, panic and index, since its failure is the panic: [`clippy.toml`](../../../../clippy.toml) says so.
+A test may `unwrap`, `expect`, `panic!` and index, since its failure is the panic: [`clippy.toml`](../../../../clippy.toml) says so. What the third point refuses is refused in a test too.
 
 Held by `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `indexing_slicing` and `string_slice`.
 
@@ -22,7 +22,8 @@ Held by `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreach
 
 In Rust, in a crate of the program:
 
-- A function that can fail returns a `Result` whose error is an enum or a struct of its crate, with a case for each thing that a caller does otherwise. Never a text, and never `Box<dyn Error>`.
+- A function whose failures a caller tells apart returns a `Result` whose error is an enum or a struct of its crate, with a case for each thing that the caller does otherwise. Never a text.
+- Two places need no type of their own. A function that fails only where its writer does returns the writer's `std::io::Result`, as `run` does in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs). A `main` that only reports its failure may return a boxed error, as the generator of the schemas does in [`crates/wire/examples/schemas.rs`](../../../../crates/wire/examples/schemas.rs).
 - Whether a failure is worth trying again is said by its type, where the failure is made. No list elsewhere names failures by their words.
 - A library's error is read into the crate's own, in the adapter that calls the library. A library's type does not travel up.
 - A case is named for the condition, never for the function that met it.
@@ -45,7 +46,7 @@ So the exit status and whether to retry are each one fact, kept in one place: th
 
 A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type.
 
-Exemplar: `answer`, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs).
+Exemplar: `answer`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
 Held by the types of `crates/wire`, and by the tests `a_refusal_holds_its_error_and_its_fix` and `another_line_is_refused_with_what_to_run`.
 
@@ -59,7 +60,7 @@ Held by the types of `crates/wire`, and by the tests `a_refusal_holds_its_error_
 - A fix is something that the reader can do now: a command to run, a line to change. Where nothing can be done, the message says who can.
 - A message holds no secret, and no content of a file that may hold one.
 
-Exemplar: the two texts of the refusal in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs); each `fix` of [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml).
+Exemplar: the two texts of the refusal in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs); each `fix` of [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml).
 
 Held by review. For a finding of the tool, `sentence` in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs) makes each text full sentences on one line.
 
@@ -69,7 +70,7 @@ Held by review. For a finding of the tool, `sentence` in [`tools/xtask/src/findi
 
 Exemplar: in [`tools/xtask/src/finding.rs`](../../../../tools/xtask/src/finding.rs), `Finding` is a fault of the tree and `Failure` a tool that could not do its work. `cargo xtask verify` exits 1 where there is a finding, and 2 where there is none and a tool failed.
 
-The same holds for any check that the program makes: "could not tell" is a case of its own, never folded into yes or into no.
+The same holds for any judgement that the program makes: "could not tell" is a case of its own, never folded into yes or into no.
 
 Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`, for the tool. Elsewhere, by review.
 
@@ -77,7 +78,7 @@ Held by the test `a_tool_that_could_not_judge_is_a_failed_tool`, for the tool. E
 
 A function returns its status, and `main` returns it to the system. Nothing calls `exit`.
 
-Held by `exit`.
+Held by `exit`, outside a `main`. Inside one the lint passes a call, and review holds it.
 
 ## No `unsafe`
 

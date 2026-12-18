@@ -50,6 +50,6 @@ Held by MAP-001, for the imports; by review, for the rest.
 
 ## The rows that reach no context
 
-`connectors`, `pages` and `cli` import no context: the map lists `contexts` for none of the three. What they know of the program is the published language. So a web page can do nothing that the command line cannot, and a connector nothing that a program outside could not.
+`connectors`, `pages` and `cli` import no context: the map lists `contexts` for none of the three. What they know of the program is the published language. So a web page can do nothing that the command line cannot, and a connector nothing that a program outside could not. The host joins them: at run time a command reaches a context through that context's `api`, in the types of the published language.
 
 Held by MAP-001.

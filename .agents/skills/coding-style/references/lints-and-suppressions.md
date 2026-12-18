@@ -56,21 +56,31 @@ fn main() -> std::io::Result<ExitCode> {
 
 Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs).
 
-**A rule of ours that reads code is turned off for one rule on one line.** The fix of the finding gives the form: a comment that names the tool and the one rule, on its own line above the line of code that it lifts, under a comment whose words say why. In a file of Rust the tool's word for it stands in that form alone: a line that holds it in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out.
+**A rule of ours that reads code is turned off for one rule on one line.** ast-grep reads those rules, and a comment of its own lifts one: `// ast-grep-ignore: <RULE>`, on the line above the code, under a line comment whose words say why.
+
+```rust
+// It reads what this machine holds, which is what it is about.
+// ast-grep-ignore: TEST-002.beside
+assert!(std::env::var("NO_SUCH_VARIABLE").is_err());
+```
+
+In a file of Rust those words stand in that form alone: a line that holds them in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out.
+
+Exemplar: [`tools/xtask/planted/rust/LINTS-002/kept.rs`](../../../../tools/xtask/planted/rust/LINTS-002/kept.rs), the one file of that folder that holds no fault.
 
 Held by LINTS-002, with `allow_attributes`, `allow_attributes_without_reason` and `unfulfilled_lint_expectations`. It does not see a suppression that a macro writes.
 
 ## The sizes
 
-**A function holds at most 80 lines, a file of code 500, and a folder 15 files of code,** so that each is read in one sitting.
+**A function, a file of code and a folder each have a size that they do not pass,** so that each is read in one sitting. [The index](../SKILL.md#the-rules-each-in-one-line) gives the three numbers, once.
 
-| Of | At most | Counted | Held by |
-|---|---|---|---|
-| a function | 80 lines | without blank lines and comments | `too_many_lines`, whose threshold is in `clippy.toml` |
-| a file of code | 500 lines | every line, but for blank ones at either end | STRUCT-001 |
-| a folder | 15 files of code | the Rust files directly in it | STRUCT-006 |
+| Of | Counted | Held by |
+|---|---|---|
+| a function | its lines, without blank lines and comments | `too_many_lines`, whose threshold is in `clippy.toml` |
+| a file of code | every line, but for blank ones at either end | STRUCT-001 |
+| a folder | the Rust files directly in it | STRUCT-006 |
 
-Part by what the pieces are, never to pass: a function into the steps that have names, a file into files that are each named for one thing, a folder into folders of one concept each. [`inside-a-crate.md`](../../architecture/references/inside-a-crate.md) says how a crate is laid out.
+Part by what the pieces are, never to pass: a function into the parts that have names, a file into files that are each named for one thing, a folder into folders of one concept each. [`inside-a-crate.md`](../../architecture/references/inside-a-crate.md) says how a crate is laid out.
 
 ## A tool lays out every file
 

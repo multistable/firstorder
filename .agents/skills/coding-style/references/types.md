@@ -18,7 +18,7 @@ In Rust:
 
 Exemplar: `Code::exit` and `Envelope::exit`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs) and [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs). The faults that the rule refuses are in [`tools/xtask/planted/rust/SUM-001/`](../../../../tools/xtask/planted/rust/SUM-001/main.rs).
 
-Held by SUM-001. `cargo xtask explain SUM-001` says what it does not see.
+Held by SUM-001, which reads the code alone. In an `if let … else` and in a `let … else` it takes a set of ours for another crate's, where the code names the set through the name that a crate imports ours by, as `wire::Code::Usage`: there review holds the rule. `cargo xtask explain SUM-001` says all that it does not see.
 
 ## A choice between two is a set too
 
@@ -44,7 +44,7 @@ enum Message {
 }
 ```
 
-- A step of the machine is a function from the state and what happened to the next state, or to a refusal. It decides, and does nothing else: [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md).
+- One change of state is a function from the state and what happened to the next state, or to a refusal. It decides, and does nothing else: [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md).
 - Match the state first, and what happened inside each arm. A `match` on the pair `(state, event)` invites a `_` arm, and the lints do not look inside a pair.
 - A change of state builds the next value whole. No field is set from outside one by one.
 
@@ -80,7 +80,7 @@ Held by review.
 - A reader that meets a value which it does not know keeps it as it came, in a type with a case for that, and passes it on. It never drops it, and never maps it to a default.
 - A published shape only grows. A field, a type or a value is never taken away or retyped, and a new field is never required of a writer that exists.
 
-Held by the test `the_schema_admits_what_a_newer_program_may_say`, for a refusal's code, a row and a context, and for a field that a reader does not know. That a shape only grows is held by review.
+Held by the test `the_schema_admits_what_a_newer_program_may_say`, for a refusal's code, a row and a context, and for a field that a reader does not know; by OUT-003, for what a change takes away from a schema of [`schemas/`](../../../../schemas/describe.json) or retypes there; and by review, for a new field that is required.
 
 ## Data from outside is read once, at the edge
 
@@ -104,4 +104,4 @@ Held by review.
 
 **Two runs give the same bytes.** A hash container is never iterated: keep a `Vec` in a stated order, or a `BTreeMap` or a `BTreeSet`, and sort what is printed.
 
-Held by `iter_over_hash_type`.
+Held by `iter_over_hash_type`, for a `for` over a hash container. A chain of calls over one, as `.keys().copied().collect()` is, passes the lint, and is held by review.

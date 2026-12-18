@@ -10,7 +10,7 @@ A function that judges and writes in one breath can be tested only by catching w
 
 | Step | Where | What comes back |
 |---|---|---|
-| answer the words | `answer`, in [`crates/cli/cli/src/lib.rs`](../../crates/cli/cli/src/lib.rs) | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
+| answer the words | `answer`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs) | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
 | write the answer | `run`, in the same file, to the output that it is handed | the status to exit with, which the envelope gives |
 | open the output, and end the process | `main`, in [`crates/hosts/firstorder/src/main.rs`](../../crates/hosts/firstorder/src/main.rs) | the status |
 
@@ -35,7 +35,7 @@ Each check of [`tools/xtask/src/checks/`](../../tools/xtask/src/checks/map.rs) r
 ## The rules
 
 - **The value holds the whole decision.** Whoever applies it asks nothing more and chooses nothing: what to write, what to call and the status are all in it.
-- **One place applies each kind of effect.** One writer of the output, and one place that ends the process.
+- **Each thing that is applied has one place that applies it.** One writer of the output, and one place that ends the process.
 - **What did not happen is said in the value,** with its reason: a refusal, or a check that could not judge. It is never left out.
 - **The decision is tested as a value, and the applier at the edge.** Most tests call the function that decides. A few run the program.
 - **A stream goes no further down than the one place that prints.** A function that has something to say returns it.

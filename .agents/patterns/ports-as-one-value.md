@@ -8,7 +8,7 @@ A function that reads the time, a file or a service in place can be tested only 
 
 ## Where the outside is only data
 
-Most code needs no port. `run`, in [`crates/cli/cli/src/lib.rs`](../../crates/cli/cli/src/lib.rs), takes the words of the command line, the program's version and the output to write to. `main`, in [`crates/hosts/firstorder/src/main.rs`](../../crates/hosts/firstorder/src/main.rs), hands it the process's words, its own version and the standard output, and a test hands its own.
+Most code needs no port. `run`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs), takes the words of the command line, the program's version and the output to write to. `main`, in [`crates/hosts/firstorder/src/main.rs`](../../crates/hosts/firstorder/src/main.rs), hands it the process's words, its own version and the standard output, and a test hands its own.
 
 The time is data too. Code that needs it takes it as a value, and nothing sleeps: [`clippy.toml`](../../clippy.toml) lists the calls that are refused, each with what to do in its place.
 

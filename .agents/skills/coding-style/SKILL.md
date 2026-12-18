@@ -34,14 +34,14 @@ A rule states its principle once, in words that hold for any language, and its m
 
 | Rule | Held by |
 |---|---|
-| A closed set of cases is an enum that is matched in full, with no arm and no `..` that takes whatever is left | SUM-001 |
+| A closed set of cases is an enum that is matched in full, with no arm and no `..` that takes whatever is left | SUM-001; review, for what it does not see |
 | A choice between two is an enum too, never a `bool` parameter | NAME-005 |
 | A machine is one value: each state is a case that carries what holds in it | review |
 | An id is a type of its own, and so is a unit | review |
-| A set that may grow says so where it is published, and a published shape only grows | the test `the_schema_admits_what_a_newer_program_may_say`, for the sets that are published; review |
+| A set that may grow says so where it is published, and a published shape only grows | the test `the_schema_admits_what_a_newer_program_may_say`, for the sets that are published; OUT-003, for what is taken away or retyped; review, for a new required field |
 | Data from outside is read once, at the edge, into a type | review |
 | An older stored shape is lifted to today's where it is read | review |
-| No answer depends on order | `iter_over_hash_type` |
+| No answer depends on order | `iter_over_hash_type`, for a `for` over a hash container; review, for a chain of calls over one |
 
 [`failure.md`](references/failure.md):
 
@@ -53,7 +53,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | The exit status and whether to retry follow from the code alone | the types of `crates/wire` |
 | A message states a fact and a fix gives an instruction, each in full sentences | review |
 | A tool that failed is told apart from a finding | the test `a_tool_that_could_not_judge_is_a_failed_tool` |
-| Only `main` ends the process | `exit` |
+| Only `main` ends the process | `exit`, outside a `main`; review |
 | No `unsafe` | `unsafe_code`, which the workspace forbids |
 
 [`lints-and-suppressions.md`](references/lints-and-suppressions.md):
@@ -75,7 +75,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | Every public item is documented, and a private one too | `missing_docs`, for what a crate publishes; review |
 | A doc comment's first line is one sentence, in the third person and the present tense | review |
 | A function that can fail says when, under `# Errors`, and one that can panic under `# Panics` | `missing_errors_doc` and `missing_panics_doc`, for a public one |
-| A link in a doc comment resolves | `broken_intra_doc_links`, `private_intra_doc_links`, `bare_urls`, `redundant_explicit_links` |
+| A link in a doc comment resolves | `broken_intra_doc_links`, `private_intra_doc_links`, `bare_urls`, `redundant_explicit_links`; review, for a private item of a library |
 | An example in a doc comment runs | the check `examples` |
 | A comment says why, and never what | review |
 | Text that follows another project's names the project and the commit | review |
@@ -87,7 +87,7 @@ The families that are one rule each:
 | **Nothing prints but the program's one output,** so that what it prints can be parsed | a function returns what it has to say, and `main` alone writes it | [`crates/hosts/firstorder/src/main.rs`](../../../crates/hosts/firstorder/src/main.rs) | OUT-001; `disallowed_methods`, for the two standard streams |
 | **The clock is a value that the code is handed, and nothing sleeps,** so that a test ends the same way on every machine | take the time as a parameter; wait on an event | the list of [`clippy.toml`](../../../clippy.toml) | `disallowed_methods` |
 | **Policy and settings are values that a caller passes,** never a global and never a default that the code reads for itself | a parameter, from the host down | | review |
-| **A generated file is never edited by hand,** so that its source stays the one place to change | change the types of `crates/wire`, run `cargo run --package firstorder-wire --example schemas`, and commit what it writes | [`schemas/describe.json`](../../../schemas/describe.json) | the test `the_committed_schema_is_what_the_type_says` |
+| **A generated file is never edited by hand,** so that its source stays the one place to change | change the types of `crates/wire`, run `cargo xtask gen`, and commit what it writes | [`schemas/describe.json`](../../../schemas/describe.json) | the check `gen`, which runs `cargo xtask gen --check` |
 | **A clone of a shared pointer says so,** so that a cheap clone is told from a deep one | `Arc::clone(&x)`, never `x.clone()` | | `clone_on_ref_ptr` |
 
 ## Pointers

@@ -26,7 +26,7 @@ Held by `missing_crate_level_docs`, for a crate's root. For every other file, by
 - A field and a case of an enum each have their line.
 - A name of the code stands in backticks, and a link to an item is written as rustdoc's own: [`crates/wire/src/lib.rs`](../../../../crates/wire/src/lib.rs) links `generated` so.
 
-Exemplar: `run`, in [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs).
+Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
 Held by `missing_docs`, for what a crate publishes, and by `missing_errors_doc` and `missing_panics_doc`, for a public function. The rest is held by review.
 
@@ -35,7 +35,7 @@ Held by `missing_docs`, for what a crate publishes, and by `missing_errors_doc` 
 - A link in a doc comment leads to an item that exists, and that its reader can see. A web address is written between `<` and `>`.
 - An example under `# Examples` is a test: it is built and run, so it asserts what it shows.
 
-Held by `broken_intra_doc_links`, `private_intra_doc_links`, `bare_urls` and `redundant_explicit_links`, in the check `rustdoc`, and by the check `examples`.
+Held by `broken_intra_doc_links`, `private_intra_doc_links`, `bare_urls` and `redundant_explicit_links`, in the check `rustdoc`, and by the check `examples`. The check `rustdoc` reads the items that `cargo doc` writes a page for: a link on a private item of a library is held by review.
 
 ## A comment says why
 

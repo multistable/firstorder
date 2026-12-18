@@ -11,7 +11,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The firstorder Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/NOTICE", "**/package.json", ".claude/skills", "Cargo.lock", "schemas/*.json"]
+path = ["**/*.md", "**/NOTICE", "**/package.json", ".claude/patterns", ".claude/skills", "Cargo.lock", "schemas/*.json"]
 SPDX-FileCopyrightText = "The firstorder Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -103,9 +103,7 @@ path = [
     ".agents/skills/architecture/SKILL.md",
     ".agents/skills/architecture/references/inside-a-crate.md",
     ".agents/skills/architecture/references/placing.md",
-    ".agents/skills/coding-style/SKILL.md",
     ".agents/skills/coding-style/references/documentation.md",
-    ".agents/skills/coding-style/references/lints-and-suppressions.md",
     "docs/AGENTS.md",
 ]
 precedence = "aggregate"
@@ -129,7 +127,9 @@ SPDX-License-Identifier = "Apache-2.0"
 # bbef0b72508d07689f05b2b8866ba6fe4e9acb51 for the rules that hold in every language.
 [[annotations]]
 path = [
+    ".agents/skills/coding-style/SKILL.md",
     ".agents/skills/coding-style/references/failure.md",
+    ".agents/skills/coding-style/references/lints-and-suppressions.md",
     ".agents/skills/coding-style/references/types.md",
 ]
 precedence = "aggregate"

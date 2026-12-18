@@ -50,7 +50,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | Every crate takes the workspace's lints, and sets none of its own | LINTS-001 |
 | A crate from outside comes from crates.io, under a licence that `deny.toml` allows | the check `dependencies` |
 | A crate from outside is taken with the fewest features, and each feature's reason stands above it | review |
-| A finding of the map is answered in the code, never by a change to the map | review |
+| A finding of the map is never answered by a change to the map in the pull request that it would let through | review |
 
 [`across-contexts.md`](references/across-contexts.md):
 
@@ -71,7 +71,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | A file is named for the one thing that it holds, and none gathers a kind of code | review |
 | Nothing is `pub` that its crate does not publish | `unreachable_pub` |
 | The modules of a crate import one another in one direction | review |
-| A file holds at most 500 lines, and a folder 15 files of code | STRUCT-001, STRUCT-006 |
+| A file and a folder each stay inside their size, and a file near it is parted by concept | STRUCT-001, STRUCT-006; review, for how it is parted |
 
 ## Pointers
 

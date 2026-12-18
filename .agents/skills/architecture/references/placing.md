@@ -6,7 +6,7 @@ Where a behaviour goes, and what a row, a context, a layer or a crate shows befo
 
 **Before you choose a folder, list the concepts of the change, each with its owner and its word,** so that a concept is placed by what it knows, and never by what kind of code it is.
 
-1. Write each concept as a noun: a refusal, a command, a card, a turn.
+1. Write each concept as a noun: a card, a turn, a pull, a token.
 2. Find the owner that lists the word under Owns: a context's page of [`docs/spec/`](../../../../docs/spec/contexts.md), or the hub, the `AGENTS.md`, of a part that is no context. The owner is where the concept is decided.
 3. Use the word as its owner spells it, with its qualifier where it has one. A word that an owner lists under Never says is not used there.
 4. A concept that nobody owns gains its word with its owner in the same change. A word of a context enters its page first, as [`docs/AGENTS.md`](../../../../docs/AGENTS.md) says.
@@ -30,6 +30,11 @@ The row:
 7. Is it a shape that leaves the program? `wire`.
 8. Is it a helper that decides nothing and knows no part of the program? `utils`.
 
+Two of the questions are easily answered too soon:
+
+- **A connector is a place outside where people meet the work.** A system outside that one context needs for its own work is that context's `infrastructure`: landing reads the forge, the service that holds the repositories, there, as [`docs/spec/landing.md`](../../../../docs/spec/landing.md) says.
+- **A crate of `utils` that a layer of a context is to import enters that layer's list in the map first.** No layer lists the row whole: a layer's list names a single crate of it by its path, as the list of `infrastructure` does. The line is a change to the map, in a pull request of its own, ahead of the code.
+
 The repository's own tool is none of these: it stands in `tools/`, outside the rows.
 
 The context is the one whose page owns the concept's word. A behaviour that needs the words of two contexts stands in the upper of the two, and asks the lower one for what is the lower one's to decide: [`across-contexts.md`](across-contexts.md).
@@ -37,7 +42,7 @@ The context is the one whose page owns the concept's word. A behaviour that need
 The layer, inside the context:
 
 1. Does it take a caller's request off a transport, and hand back the answer? `api`.
-2. Is it long coordination that keeps state between its steps? `processes`.
+2. Is it long coordination that keeps state? `processes`.
 3. Does it speak to a driver or to an outside system? `infrastructure`.
 4. Is it a trait that the layers above call and `infrastructure` implements? `ports`.
 5. Does it decide, from values alone, with no clock, no network, no file and no randomness? `domain`.
@@ -57,15 +62,15 @@ Held by review. Once the crate exists, MAP-001 holds what it imports, which is w
 
 | Behaviour | Decided in | What else takes part |
 |---|---|---|
-| A line that is no command is refused, with what to run in its place. | [`crates/cli/cli/src/lib.rs`](../../../../crates/cli/cli/src/lib.rs): how a caller's words are read is the command line's | the code and the shape of a refusal are published, so they are in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs); [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) opens the output and exits |
+| A line that is no command is refused, with what to run in its place. | [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs): how a caller's words are read is the command line's | the code and the shape of a refusal are published, so they are in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs); [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) opens the output and exits |
 | `describe` names the contexts. | [`crates/wire/src/context.rs`](../../../../crates/wire/src/context.rs): the list leaves the program | the test `the_answer_and_the_map_agree` holds the list to the map |
 | A value of a set that may grow is read by an older reader. | [`crates/wire/src/open.rs`](../../../../crates/wire/src/open.rs): how a set is published is the published language's | |
 
 ## A command touches three places
 
-A new command is a type in `wire`, a leaf in `cli`, which is one command of its tree, and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
+A new command is a type in `wire`, a line of `COMMANDS` with its `Effect`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs), and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A context's first command also brings the layers that it needs: the count is of what a command adds once they stand. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
 
-Held by review.
+Held by the test `each_command_answers_as_every_command_must`, for a command that is listed; by review, for the count.
 
 ## What a place shows before it exists
 
@@ -78,7 +83,7 @@ Held by review.
 | a layer, in a context | code that the layer's sentence describes. A context has only the layers that it has code for |
 | a second crate in a layer | a second adapter, which is the code that implements a port for one outside system: a layer is one crate until then |
 | a crate elsewhere | a boundary that a module cannot hold: a second program, one outside place, one driver's door, one closed language |
-| a crate of `utils` | besides: two crates that use it, and no decision in it |
+| a crate of `utils` | besides: two crates that use it, and no decision in it. Where a layer of a context is to import it, its line in that layer's list of the map comes first, in a pull request of its own |
 
 A context is never made by splitting code. Two parts that mean the same by every word are one context, however large.
 

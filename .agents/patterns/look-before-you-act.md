@@ -1,6 +1,6 @@
 # Look before you act
 
-An act on the outside world first looks at what is there, in the same step, and is judged on that look. So an act that is asked twice is done once, and no decision is carried out on facts that have changed since it was made.
+An act on the outside world first looks at what is there, as it acts, and is judged on that look. So an act that is asked twice is done once, and no decision is carried out on facts that have changed since it was made.
 
 ## Without it
 
@@ -35,7 +35,7 @@ The repository's own tool keeps all three for the programs that its checks run.
 
 ## The rules
 
-- **The look and the act are one step.** No fact that the act relies on was read before the step began.
+- **The look and the act are done together.** No fact that the act relies on was read before the act began.
 - **The act names what was judged,** so that the outside refuses it when that has changed.
 - **An act is safe to repeat.** Its key, or its name, follows from what is being done, never from when.
 - **A notice says where to look, and never what is true.** What a webhook or a message announces is read from its source before anything is done about it.

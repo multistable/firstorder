@@ -23,14 +23,7 @@ A map that names what it does not list, or lets a row or a context import one ab
 
 **A crate stands in the folder that the map gives it, and its package is named for that folder,** so that a path says what a crate may do.
 
-| The crate is | Its folder | Its package |
-|---|---|---|
-| a crate of a row that holds crates | `crates/<row>/<crate>` | `firstorder-<crate>` |
-| a row that is one crate | `crates/<row>` | `firstorder-<row>` |
-| a layer of a context | `crates/contexts/<context>/<layer>` | `firstorder-<context>-<layer>` |
-| a second crate of a layer | `crates/contexts/<context>/<layer>/<crate>` | `firstorder-<context>-<layer>-<crate>` |
-| the program | `crates/hosts/firstorder` | `firstorder` |
-| a tool of the repository | `tools/<tool>` | `<tool>` |
+The first comment of the map says which folder a crate stands in, for each place. The package is `firstorder-` and the words of the folder below its row, joined by `-`; a row that is one crate carries the row's name, the program is `firstorder`, and a tool of `tools/` carries its folder's name. A finding of MAP-002 names the package that the folder asks for.
 
 Exemplar: [`crates/cli/cli/Cargo.toml`](../../../../crates/cli/cli/Cargo.toml) names `firstorder-cli`, and [`crates/wire/Cargo.toml`](../../../../crates/wire/Cargo.toml) names `firstorder-wire`.
 
@@ -61,13 +54,14 @@ Held by MAP-006, in the check `dependencies`.
 ## Adding a crate
 
 1. **See that it passes.** [`placing.md`](placing.md) says what a crate shows before it exists, and gives its place.
-2. **See that the map lists the place.** A row, a context or a layer that the map lacks is a change to the map, in a pull request of its own.
+2. **See that the map lists the place, and lets its importers import it.** A row, a context or a layer that the map lacks is a change to the map, in a pull request of its own. So is the line that lets a layer of a context import a crate of `utils`: a layer's list names such a crate by its path, as the list of `infrastructure` does, and no layer lists the row whole. That line lands ahead of the code.
 3. **Write the manifest** in the form of [`crates/cli/cli/Cargo.toml`](../../../../crates/cli/cli/Cargo.toml): the licence line, the `name` that the folder gives, a `description` in one sentence, every other key of `[package]` from the workspace, and `[lints]` with `workspace = true` and nothing else.
 4. **Write the root,** the crate's `lib.rs`: the licence line, then `//!` whose first sentence says what the crate is. [`inside-a-crate.md`](inside-a-crate.md) says what else a root holds.
 5. **List it** in `members` of the root [`Cargo.toml`](../../../../Cargo.toml). Where another crate will import it, give it a line under `[workspace.dependencies]`, by the word of its folder, as `cli` and `wire` have. An importer then writes `<word>.workspace = true`.
-6. **Run `cargo xtask verify --fast`.**
+6. **Build once,** with `cargo build`, and commit `Cargo.lock` with the change. The checks run cargo with `--locked`, and fail until the lock file names the crate.
+7. **Run `cargo xtask verify --fast`.**
 
-LINTS-001 holds the `[lints]` of step 3, and MAP-002 the name.
+LINTS-001 holds the `[lints]` of the manifest, and MAP-002 the name.
 
 ## A crate from outside the workspace
 
@@ -80,17 +74,13 @@ The check `dependencies` holds the source, the licence and the driver's door. Th
 
 ## Reading a finding
 
-`cargo xtask map` prints the findings of the map alone, and `cargo xtask explain MAP-001` says why the rule holds. A finding of MAP-001 says which import is refused, and by which list of the map.
+`cargo xtask map` prints the findings of the map alone, and `cargo xtask explain MAP-001` says why the rule holds. A finding of MAP-001 says which import is refused, and names the list of the map that refuses it. What to do follows from that list:
 
-| The finding says | What happened | Do |
-|---|---|---|
-| the row `…` may import `…` alone | a crate reached a row above it, or beside it | write what the crate needs inside it, or move what both need down to a row that both may import |
-| the layer `…` may import `…` alone | a layer reached one above it in its context, or a row that is not its to import | where `application` or `domain` needs what only an adapter can do, turn the import round with a port: [`ports-as-one-value.md`](../../../patterns/ports-as-one-value.md) |
-| the context `…` may reach `…` alone | a context reached one above it, or beside it | [`across-contexts.md`](across-contexts.md) |
-| of another context, the layer `…` may import `…` alone | a layer that is not `application` reached across, or `application` reached past the other's `application` | move the call into `application`, and ask the other context's `application` |
-| a tool is no part of the program | a crate of `crates/` imports a tool | take the import out |
-| it is no member of the workspace | the crate that is imported is not listed in `members` | list it, where it stands at a place of the map |
+- **A row's list.** A row imports the rows that its list names, and no other, whether they stand above it or below it: `cli` may not import a context. Write what the crate needs inside it, or move what both need to a row that both may import. What a list leaves out, the host joins.
+- **A layer's list.** Where `application` or `domain` needs what only an adapter can do, turn the import round with a port: [`ports-as-one-value.md`](../../../patterns/ports-as-one-value.md). A crate of `utils` that the list lacks enters it first, as the second point of *Adding a crate* says.
+- **A context's list, or a layer's `reaches`.** [`across-contexts.md`](across-contexts.md) says how one context asks another.
+- **A tool, or a crate that is no member of the workspace.** Take the import of a tool out. List the other crate in `members`, where it stands at a place of the map.
 
-A finding of MAP-002 says that the crate stands at no place of the map, or that its package is not named for its folder: move the crate, or name it as the table above gives.
+A finding of MAP-002 says that the crate stands at no place of the map, or names the package that its folder asks for: move the crate, or name it so.
 
-**A finding is answered in the code.** Never answer one by a change to the map, and never by moving a crate to a row or a layer whose sentence does not describe it.
+**A finding of the map is never answered by a change to the map in the pull request that it would let through,** and never by moving a crate to a row or a layer whose sentence does not describe it. Where the map is what is wrong, it changes first, in a pull request of its own, ahead of the code.
