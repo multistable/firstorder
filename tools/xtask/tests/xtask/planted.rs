@@ -80,7 +80,7 @@ fn stopped_by_its_own_tool(tree: &Tree) {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
 ///
 /// Expected behavior:
 /// - the run exits 1, and no tool fails;
@@ -93,6 +93,9 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let built = tree.run("cargo build --quiet --locked --package xtask");
     assert_eq!(built.exit, Some(0), "{}", built.err);
     let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
+    // The list of known findings that `main` holds names an entry that no planted fault meets, so it holds nothing back; a run of some checks judges no entry.
+    let known = tree.read("known.toml");
+    tree.write("known.toml", &format!("{known}\n[[known]]\nrule = \"NAME-005\"\npath = \"crates/none.rs\"\ncount = 1\nreason = \"a case\"\n"));
     begin(&tree);
     let mut planted = BTreeSet::new();
     // The fault: the file was changed, and the type that it is written from was not.
@@ -324,9 +327,11 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
     tree.run_with(&verify, &[&OUTSIDE[..], &places].concat())
 }
 
-/// Makes a commit with no file the one that the planted change starts from.
+/// Makes a commit that holds the list of known findings alone the one that the planted change starts from.
 fn begin(tree: &Tree) {
-    let planted_at = tree.run("git hash-object -t tree -w /dev/null");
+    // `main` holds the list of known findings as the copy does, so that the change adds no entry.
+    tree.run("git add known.toml");
+    let planted_at = tree.run("git write-tree");
     let base = format!("git commit-tree -m base {}", planted_at.out.trim());
     let base = tree.run(&base).out;
     tree.run(&format!("git update-ref HEAD {}", base.trim()));
