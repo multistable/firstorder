@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -51,6 +52,7 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += tag_cases(release)
     results += binary_cases(release)
     results += name_cases()
+    results += door_case(release)
     results += loading()
     for what, passed in results:
         if not findings:
@@ -412,6 +414,18 @@ def name_cases() -> Cases:
         )
     )
     return results
+
+
+def door_case(release: Release) -> Cases:
+    """The case of the line by which `cargo xtask verify` runs these cases, in
+    `members.toml`: it names the Python that `release.toml` pins, so that the
+    one is held to the other."""
+    members = tomllib.loads((ROOT / "members.toml").read_text(encoding="utf-8"))
+    checks = members["member"].get("packaging", {}).get("check", {})
+    words = checks.get("cases", {}).get("run", "").split()
+    asked = [words[at + 1] for at, word in enumerate(words[:-1]) if word == "--python"]
+    case = "`members.toml` runs these cases on the Python that `release.toml` pins"
+    return [(case, asked == [release.python])]
 
 
 def loading() -> Cases:

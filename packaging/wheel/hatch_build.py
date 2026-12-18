@@ -9,7 +9,6 @@ and the tag; hatchling writes `METADATA`, `WHEEL`, the licence files and
 `RECORD`. The wheel holds no Python, so it is not pure.
 """
 
-import stat
 from pathlib import Path
 
 from hatchling.builders.config import BuilderConfig
@@ -27,9 +26,6 @@ class ProgramHook(BuildHookInterface[BuilderConfig]):
             why = "hatch_build.py: only the wheel is built, never a source distribution."
             raise RuntimeError(why)
         program = Path(self.root) / self.config["program"]
-        if not program.stat().st_mode & stat.S_IXUSR:
-            why = f"hatch_build.py: `{program.name}` is not executable, and would be installed so."
-            raise RuntimeError(why)
         build_data["pure_python"] = False
         build_data["tag"] = self.config["tag"]
         build_data["shared_scripts"] = {str(program): program.name}

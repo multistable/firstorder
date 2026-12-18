@@ -71,6 +71,8 @@ dev = [
 uv run --no-project packaging/package.py check   # the producer's own cases; a line for each
 ```
 
+`cargo xtask verify` runs the same cases, with the `uv` that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins and on the Python that [`release.toml`](release.toml) names. The first run on a machine fetches that Python through `uv`, once.
+
 To pack the wheel of a Mac on Apple silicon, as the workflow does:
 
 ```sh
