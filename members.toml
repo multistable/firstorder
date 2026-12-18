@@ -26,7 +26,7 @@
 
 [member.crates]
 holds = "The Rust workspace: the program, its commands, the published language, and the tool that runs these checks."
-publishes = ["schemas"]
+publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -101,7 +101,8 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "The placeholders that hold the packages' names until the first release."
+holds = "What packs the built program into the wheel that carries it, and the placeholders that hold the packages' names until the first release."
+reads = ["crates"]
 
 [member.docs]
 holds = "The public prose: the specification's pages and the records of decisions."
