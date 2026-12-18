@@ -86,7 +86,7 @@ def own(name: str) -> ModuleType:
 
 
 own("producer")
-from producer.cases import self_check
+from producer.cases.run import self_check
 from producer.notices import read_notices, write_notices
 from producer.pins import pin, pinned_tools
 from producer.release import Release

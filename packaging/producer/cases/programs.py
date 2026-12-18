@@ -19,9 +19,15 @@ from producer.binaries import (
     stand_in_binary,
     unmet,
 )
+from producer.cases.outcomes import Cases, only
+from producer.cases.planted import (
+    laid_out,
+    of_system,
+    other_processor,
+    recorded,
+    stand_in_notices,
+)
 from producer.files import write_zip
-from producer.outcomes import Cases, only
-from producer.planted import laid_out, of_system, other_processor, recorded, stand_in_notices
 from producer.release import Platform, Release
 from producer.wheels import wheel_problems
 

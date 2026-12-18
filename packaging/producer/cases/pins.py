@@ -5,8 +5,8 @@ import hashlib
 import tempfile
 from pathlib import Path
 
+from producer.cases.outcomes import Cases, command, refusal
 from producer.files import write_bytes
-from producer.outcomes import Cases, command, refusal
 from producer.pins import Row, pin, pinned_program, pinned_tools
 
 
