@@ -38,7 +38,7 @@ A wheel holds the program, byte for byte, the metadata that hatchling writes, th
 
 A second reader of the same lock holds them: `cargo tree` lists the crates that each platform's program is built from, with the features that its build resolves, and the notices are refused unless they name exactly those. The command writes that list beside the notices, one file for each platform, and a wheel is packed with the folder and checked against it.
 
-The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, and of each kept file. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
+The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, of `linked.toml`, and of each kept file. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
 
 ### What a Linux program links besides its crates
 
