@@ -210,8 +210,17 @@ fn takes(root: &Path, lines: &str) -> Result<String, Failure> {
     // The lines are written beside the reading of the answers, so that neither pipe fills while the other waits.
     let input = child.stdin.take();
     let said = std::thread::scope(|scope| {
-        let writer = scope
-            .spawn(move || input.map_or(Ok(()), |mut input| input.write_all(lines.as_bytes())));
+        // A reader that ends early closes its pipe: what failed is then said by its exit, its words and the count of its answers, never by the pipe.
+        let writer = scope.spawn(move || {
+            let wrote = input.map_or(Ok(()), |mut input| input.write_all(lines.as_bytes()));
+            wrote.or_else(|error| {
+                if error.kind() == std::io::ErrorKind::BrokenPipe {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            })
+        });
         let said = child.wait_with_output();
         let wrote = writer
             .join()

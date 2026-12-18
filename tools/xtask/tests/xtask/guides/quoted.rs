@@ -168,3 +168,28 @@ fn a_reader_that_fails_fails_the_run_of_verify() {
         );
     }
 }
+
+/// A reader that ends without reading its lines is reported by what it said and how it ended, never by the pipe that it closed.
+///
+/// Scenario: a stand-in for cargo says why it stops and exits at once, reading nothing; the hub of `docs` quotes more `firstorder` lines than a pipe holds, so that the writer of the lines meets the closed pipe on every machine.
+///
+/// Expected behavior:
+/// - the run exits 2, and its failure holds the stand-in's own words, and no broken pipe.
+#[test]
+fn a_reader_that_stops_at_once_is_reported_by_its_own_words() {
+    let many = format!(
+        "Many.\n\n```sh\n{}```\n",
+        "firstorder describe\n".repeat(60_000)
+    );
+    let stops = "#!/bin/sh\necho 'error: no example `takes`' >&2\nexit 101\n";
+    let tree = guides("quoted-stops", &[("docs/many.md", &many), ("cargo", stops)]);
+    tree.run("chmod +x cargo");
+    let said = tree.xtask("guides");
+    assert!(
+        said.exit == Some(2)
+            && said.err.contains("no example `takes`")
+            && !said.err.contains("Broken pipe"),
+        "{}",
+        said.err
+    );
+}
