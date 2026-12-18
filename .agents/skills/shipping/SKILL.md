@@ -18,10 +18,9 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 2. **Commit all that the change holds, and nothing else.**
    - Stage each file by its name. Nothing private goes into the tree: no secret, no scratch file, no build output, no path of your machine, nothing of another repository.
    - The message ends with the trailers of your row in [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#who-answers-for-a-contribution), and with `Test-Change` or `Known-Finding` where the change owes one: [`changing-a-test.md`](../writing-tests/references/changing-a-test.md).
-   - A hook that fails is mended, and the commit made again: no option skips one.
    - Read the message back with `git log -1 --format=%B`. Every line of it is public.
 3. **Take in `main`.** `git fetch origin`, then `git merge origin/main` where `origin/main` holds a commit that the branch does not. A pushed branch is never rebased, and a push is never forced. Run `cargo xtask verify` again on the merged tree.
-4. **Push the branch,** by its name. Git's hook runs `cargo xtask verify` first, as the card [`landing.md`](../../../.claude/rules/landing.md) says.
+4. **Push the branch,** by its name. Git's hook runs `cargo xtask verify` first, as the card [`landing.md`](../../../.claude/rules/landing.md) says. Where it refuses the push, mend what it found, commit, and push again: no option skips it.
 
    ```sh
    git push origin HEAD:<branch>  # the branch of the change, never `main`
@@ -64,7 +63,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
    ```
 
    `--check` judges in three stages, and stops at the first that refuses: run it again after each thing that you mend. [The section on refusals](#when-land-refuses) says where each leads.
-10. **See it on `main`.** `land` prints the commit that it made. `git fetch origin`, and `git log -1 origin/main` shows it: its first line is the title, with the pull request's number.
+10. **See it on `main`.** `land` prints the head that it merged at, and the commit that the merge made. `git fetch origin`, and `git log -1 origin/main` shows that commit: its first line is the title, with the pull request's number.
 11. **Report,** as [the last section but one](#the-report) says.
 
 ## When `ci-ok` is red
@@ -82,6 +81,7 @@ Each refusal is one line that opens with `[LAND-001]` and ends with its fix: do 
 |---|---|
 | the checkout is not `main` as GitHub has it, or holds changes | step 9 |
 | an account that is no owner and no member opened it | the report: it waits for the maintainer |
+| it is a draft, or is not open against `main` | step 5 |
 | a section of the template is empty | step 5 |
 | its head has fewer records than it owes | step 6 |
 | `ci-ok` did not pass on the head, or has not ended | step 8 |

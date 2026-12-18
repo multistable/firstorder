@@ -51,7 +51,7 @@ Held by GUIDE-001, for a rule id that is no rule of `rules.toml`. Whether what i
 | the first line | the part's own line, where a source states one: `cargo xtask gen` writes it, and the root hub says from what. Change the source, never the line |
 | the second line | by hand: where the part stands, and what the first line leaves out |
 | `## Rules` | a list, each item one rule in the form above |
-| `## Map` | between its two marks, the lines that `cargo xtask gen` writes, one for each place below that states its own line; a line written by hand stands outside the marks |
+| `## Map` | between its two comments, the lines that `cargo xtask gen` writes, one for each place below that states its own line; a line written by hand stands outside them |
 | `## Language` | the words of the part, as the next section says |
 | `## Commands` | one code block of a shell: what is run in this part, each command with a comment that says what it does |
 | `## Pointers` | a list of links to what to read next, each with what it is |
@@ -78,9 +78,9 @@ Held by WORD-003 and WORD-002, and by the fifth question of [`REVIEW.md`](../../
 |---|---|
 | a date, a piece of history, or a promise of what is to be built | review: the root hub says it of a hub, and every other guide is written the same way |
 | a rule copied from the guide that owns it | review |
-| a name, a path or a title of anything that is not in this repository | GUIDE-001, for a link that leads nowhere or outside; review, for a name in prose |
+| a link or a path to anything that is not in this repository | GUIDE-001, for a link that leads nowhere or outside; review, for a path in a code span |
 | a command that its program does not take | GUIDE-008, for a `cargo xtask` or a `firstorder` line in a code span or a code block |
-| raw HTML | GUIDE-003 in a hub, but for the two marks of its map; GUIDE-004 in every other guide |
+| raw HTML | GUIDE-003 in a hub, but for the two comments of its map; GUIDE-004 in every other guide |
 | a `CLAUDE.md` beside a hub | GUIDE-009 |
 
 A guide says what holds now. When a thing happened belongs to its commit's message, and what is still owed to an issue.
@@ -91,7 +91,7 @@ A guide says what holds now. When a thing happened belongs to its commit's messa
 
 | The change | It owes | Held by |
 |---|---|---|
-| deletes, moves or renames a file or a folder | each guide that links it or names it | GUIDE-001, for a link; the first question of [`REVIEW.md`](../../../REVIEW.md), for a path in a code span and for what a hub says of the file |
+| deletes, moves or renames a file or a folder | each guide that links it or names it | GUIDE-001, for a link; the first question of [`REVIEW.md`](../../../REVIEW.md), for what a hub above the file states; review, for a path in a code span |
 | renames a public name: a crate, a type, a command, a word of a message | each guide that names it, and the `## Language` that owns the word | WORD-002, for a code name under `## Language`; GUIDE-008, for a command; review, for the rest |
 | changes what holds a rule: a rule of the tool, a test, a lint | the rule's "Held by", in its hub and in each skill that gives the rule in one line | GUIDE-001, for an id that is no rule; review, for a test's name |
 | changes a command or one of its options | the `## Commands` of the hub that states it, and each guide that quotes it | GUIDE-008 |
@@ -104,7 +104,7 @@ A guide says what holds now. When a thing happened belongs to its commit's messa
 
 1. **A rule moves, word for word, to the hub of the part that owns every file it governs.** Find the rule of the full hub that governs the files of one part below it, and no file outside that part. Where that part has no hub, it gains one only as `crates/AGENTS.md` says that a part does, and never because the hub above is full. The hub above then links it: by its map, where the part states its own line, or by a line written by hand.
 2. **A rule that a skill or the code's own documentation states in full becomes one line that points at that home.**
-3. **Where neither is so, the work stops there, and you report it:** which hub, which rule, and why no part below owns it and no other home states it. A number of `guides.toml` is never raised to fit a rule: the file is of a held path, as the hub of `tools/` says.
+3. **Where neither is so, the work stops there, and you report it:** which hub, which rule, and why no part below owns it and no other home states it. A number of `guides.toml` is never raised to fit a rule: the file is under `tools/xtask`, a held path, so a change to it waits for two reads.
 
 Never let a hub's size decide where code lives: code is placed as [`architecture`](../architecture/SKILL.md) says, and its hub follows it.
 
