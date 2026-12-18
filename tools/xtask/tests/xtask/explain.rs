@@ -44,7 +44,7 @@ fn a_rule_is_explained_by_what_the_list_says() {
             " It does not see: A secret that one commit adds and a later one takes out, "
         )
     );
-    let unseen = " It does not see: A case of ours that a `use` names alone, and a form inside a macro but `matches!`. — fix: ";
+    let unseen = " It does not see: A case of ours that a `use` names alone, a set of ours whose name a `use` brings in from elsewhere too, and a form inside a macro but `matches!`. — fix: ";
     assert!(said("SUM-001").1.contains(unseen));
     let (exit, listed) = said("");
     assert_eq!(exit, Some(0));
