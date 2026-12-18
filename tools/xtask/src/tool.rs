@@ -83,6 +83,8 @@ pub(crate) struct Printed {
     pub(crate) stderr: String,
     /// The failure that it is, unless what it printed names a fault.
     pub(crate) unread: Failure,
+    /// Its exit code, where it exited rather than being ended by a signal.
+    pub(crate) code: Option<i32>,
 }
 
 /// Returns the file that holds all that the command `name` printed, from the root.
@@ -174,6 +176,7 @@ pub(crate) fn run(
         stdout,
         stderr,
         unread,
+        code: status.code(),
     }))
 }
 

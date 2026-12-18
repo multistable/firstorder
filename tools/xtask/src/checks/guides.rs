@@ -12,11 +12,13 @@
 //! The idea and the ids are those of the guides' stage of <https://github.com/multistable/ordy> at decee970da9a4dbe318b07f5bfa0e2aabfc1d071, by The ordy Authors.
 
 mod budget;
+mod commands;
 mod hubs;
 mod links;
 mod markdown;
 mod shape;
 mod skills;
+mod words;
 
 use std::path::Path;
 
@@ -98,6 +100,8 @@ enum Kind {
     Card,
     /// Another Markdown file at the root, whose links are held alone.
     Top,
+    /// A page of `docs/`, whose links and words are held.
+    Page,
 }
 
 /// One guide.
@@ -188,6 +192,7 @@ fn kind(path: &str) -> Option<Kind> {
         [".agents", "patterns", name] if is_markdown(name) => Some(Kind::Pattern),
         [".claude", "rules", name] if is_markdown(name) => Some(Kind::Card),
         [name] if is_markdown(name) => Some(Kind::Top),
+        ["docs", .., name] if is_markdown(name) => Some(Kind::Page),
         _ => None,
     }
 }
@@ -225,12 +230,15 @@ fn finding(rule: &str, path: &str, line: u32, message: &str, fix: &str) -> Findi
     }
 }
 
-/// Returns a finding for each way in which a guide breaks a rule of guides.
-pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+/// Returns a finding for each way in which a guide breaks a rule of guides, and why the quoted lines of the program were not judged, where its reader failed: what was read without it is reported as it is.
+pub(crate) fn check(root: &Path) -> Result<(Vec<Finding>, Option<Failure>), Failure> {
     let tree = Tree::read(root)?;
     let mut found = links::check(root, &tree)?;
     found.extend(budget::check(root, &tree));
     found.extend(shape::check(root, &tree)?);
     found.extend(skills::check(&tree));
-    Ok(found)
+    let (quoted, failed) = commands::check(root, &tree);
+    found.extend(quoted);
+    found.extend(words::check(root, &tree));
+    Ok((found, failed))
 }

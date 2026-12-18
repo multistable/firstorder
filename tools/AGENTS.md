@@ -16,7 +16,7 @@ No part of the program: `xtask` is a crate of the Cargo workspace that stands ou
 ## Map
 
 <!-- begin generated map -->
-- [`xtask/`](xtask/): the repository's own tool, run by `cargo xtask <command>`.
+- [`xtask/`](xtask/): the repository's own tool, run by `cargo xtask` and the name of one of its commands; `cargo xtask` alone lists them.
 <!-- end generated map -->
 - [`xtask/ORIGIN.md`](xtask/ORIGIN.md): where the tool comes from.
 - [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults.
