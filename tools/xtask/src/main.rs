@@ -16,6 +16,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS};
+use crate::finding::Form;
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
 const UNJUDGED: u8 = 2;
@@ -38,7 +39,12 @@ fn main() -> ExitCode {
 
 /// Does what `words` ask for, and returns the exit.
 fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
-    match asked::read(words) {
+    let asked = asked::read(words);
+    let stray = || members::stray().filter(|_| !matches!(asked, Ok(Asked::List) | Err(_)));
+    if let Some(stray) = stray() {
+        return writeln!(err, "{}", stray.print(Form::Text)).map(|()| UNJUDGED);
+    }
+    match asked {
         Ok(Asked::List) => writeln!(out, "{COMMANDS}").map(|()| 0),
         Ok(Asked::Verify(asked)) => verify::run(&asked, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),

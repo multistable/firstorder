@@ -28,7 +28,7 @@ const LOGS: &str = "target/xtask";
 /// How the variables open that tell cargo, rustup, Rust, its lints or its tests what to do.
 const TOLD: [&str; 4] = ["CARGO", "CLIPPY", "NEXTEST", "RUST"];
 
-/// How those of them open that say where things are, how they are fetched or how many run at once, and so change no verdict.
+/// How those of them open that say where things are, how they are fetched or how many run at once, and so change no verdict. The linker of a target is one more.
 const KEPT: [&str; 8] = [
     "CARGO_BUILD_JOBS",
     "CARGO_HOME",
@@ -176,7 +176,9 @@ fn inside(tool: &mut Command, root: &Path) {
     let opens = |name: &str, all: &[&str]| all.iter().any(|opening| name.starts_with(opening));
     for (name, _) in std::env::vars_os() {
         let name = name.to_string_lossy();
-        if opens(&name, &TOLD) && !opens(&name, &KEPT) || ELSEWHERE.contains(&&*name) {
+        let links = name.starts_with("CARGO_TARGET_") && name.ends_with("_LINKER");
+        let kept = links || opens(&name, &KEPT);
+        if opens(&name, &TOLD) && !kept || ELSEWHERE.contains(&&*name) {
             tool.env_remove(&*name);
         }
     }

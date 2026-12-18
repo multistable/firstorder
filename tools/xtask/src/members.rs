@@ -9,6 +9,8 @@ use toml::Table;
 
 use crate::reports::Report;
 
+use crate::finding::Failure;
+
 /// The file's name.
 const FILE: &str = "members.toml";
 
@@ -77,6 +79,25 @@ pub(crate) fn root() -> Result<PathBuf, String> {
     let root = above.find(|folder| folder.join(FILE).is_file());
     let root = root.ok_or_else(|| format!("no folder from `{}` up holds `{FILE}`", here.display()));
     root.map(Path::to_owned)
+}
+
+/// Returns the failure of a tool that was built from another checkout than the one that it would judge, whose rules may be others. A repository that holds no such tool is judged by any.
+pub(crate) fn stray() -> Option<Failure> {
+    let here = root().ok()?.join("tools/xtask");
+    if !here.join("Cargo.toml").is_file() {
+        return None;
+    }
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let [own, from] = [&*here, built].map(|folder| folder.canonicalize().ok());
+    if own.is_some() && own == from {
+        return None;
+    }
+    let what = format!(
+        "this tool was built from `{}`, and would judge another checkout by the rules of that one",
+        built.display()
+    );
+    let fix = "unset `CARGO_TARGET_DIR`, or what else has two checkouts build in one folder, and run `cargo xtask` again";
+    Some(Failure::new("xtask", &what, fix))
 }
 
 /// Returns the members that the file in `root` lists, or `one` of them alone.

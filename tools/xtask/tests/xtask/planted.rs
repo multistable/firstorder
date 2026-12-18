@@ -62,6 +62,10 @@ const UNPLANTED: [(&str, &str); 4] = [
 #[test]
 fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let tree = Tree::copy("planted");
+    // A tool judges the checkout that it was built from, and no other.
+    let built = tree.run("cargo build --quiet --locked --package xtask");
+    assert_eq!(built.exit, Some(0), "{}", built.err);
+    let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
     let mut planted = BTreeSet::new();
     for path in tree.listed(&format!("{PLANTED}/rust")) {
         let place = path.strip_prefix(PLANTED).unwrap();
@@ -94,10 +98,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let locked = tree.run("cargo update --quiet --workspace --offline");
     assert_eq!(locked.exit, Some(0), "{}", locked.err);
 
-    let verify = format!(
-        "{} verify --fast --format json",
-        env!("CARGO_BIN_EXE_xtask")
-    );
+    let verify = format!("{tool} verify --fast --format json");
     let said = tree.run_with(&verify, &OUTSIDE);
 
     assert!(said.err.contains(" and no failed tool in "), "{}", said.err);
@@ -113,7 +114,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         one["rule"].as_str().unwrap().to_owned()
     });
     for rule in rules.collect::<BTreeSet<String>>() {
-        let explained = tree.xtask(&format!("explain {rule}"));
+        let explained = tree.run(&format!("{tool} explain {rule}"));
         assert_eq!(explained.exit, Some(0), "{}", explained.err);
     }
     let passed: Vec<&String> = planted.difference(&found).collect();
@@ -170,6 +171,52 @@ fn a_checkout_is_not_judged_by_what_another_built() {
     assert_eq!(second.exit, Some(1), "{}", second.err);
     let place = "[rustc/E0308] tests/one.rs:3: ";
     assert!(second.out.starts_with(place), "{}", second.out);
+}
+
+/// A tool that was built from another checkout judges nothing.
+///
+/// Scenario: this repository's tool runs in a checkout that holds a tool of its own, as it does where both build in one folder.
+///
+/// Expected behavior:
+/// - `verify` and `explain` exit 2, and say where the tool is from and what to unset.
+#[test]
+fn a_tool_of_another_checkout_judges_nothing() {
+    let tree = Tree::new("stray", "");
+    tree.write("tools/xtask/Cargo.toml", "");
+    for line in ["verify", "explain NAME-005"] {
+        let said = tree.xtask(line);
+        assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+        let from = format!("built from `{}`", env!("CARGO_MANIFEST_DIR"));
+        assert!(said.err.contains(&from), "{}", said.err);
+        assert!(
+            said.err.contains("Unset `CARGO_TARGET_DIR`"),
+            "{}",
+            said.err
+        );
+    }
+}
+
+/// A person's linker reaches a check, and a person's flags do not.
+///
+/// Scenario: a check that is content only where it sees the one and not the other runs where both are set.
+///
+/// Expected behavior:
+/// - it is content.
+#[test]
+fn a_linker_reaches_a_check_and_flags_do_not() {
+    let check = "[member.one]\nholds = \"\"\n[member.one.check.sees]\nrun = \"sh sees.sh\"\nreport = \"files\"\nfix = \"x\"\n";
+    let tree = Tree::new("linker", check);
+    let sees = "[ \"$CARGO_TARGET_A_LINKER\" = own ] && [ -z \"${CARGO_TARGET_A_RUSTFLAGS-}\" ]\n";
+    tree.write("sees.sh", sees);
+    let line = format!("{} verify", env!("CARGO_BIN_EXE_xtask"));
+    let set = [
+        ("CARGO_TARGET_A_LINKER", "own"),
+        ("CARGO_TARGET_A_RUSTFLAGS", "other"),
+    ];
+
+    let said = tree.run_with(&line, &set);
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
 /// Returns the text with each line that ends with `// <n> times` put there so often.
