@@ -7,11 +7,12 @@
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
 # request the planner of the base is asked about the same change, from the
 # base's own tree, before the change's code is built, and the run owes what
-# either names, and everything where the base gives no plan. That holds for a
-# change that touches neither the tool nor this workflow: a change to either
-# plans, runs and judges itself, and nothing in its own run can stop it, so it
-# is held by review alone (two whole reads, and a code owner's approval for
-# anyone but the maintainer).
+# either names, and everything where the base gives no plan. That holds only
+# for a change that touches none of the tool, this workflow, and what builds
+# and runs the tool (`.cargo`, `Cargo.toml`, `Cargo.lock`,
+# `rust-toolchain.toml`): a change to any of them plans, runs and judges
+# itself, and nothing in its own run can stop it. Review alone holds such a
+# change, as `GOVERNANCE.md` asks of it.
 # `ci-ok` reads the run's own list of jobs from GitHub's API and is green only
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
