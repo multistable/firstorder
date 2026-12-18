@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# From https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb,
+# by The munus Authors, without the forms under `cfg_attr`.
+id: TEST-017
+language: rust
+severity: error
+message: The test asserts nothing, so it passes whatever the code does.
+note: Assert the value that the code produces with `assert_eq!`, `assert_ne!` or `assert!`, in the test's own body.
+utils:
+  other: { not: { any: [{ kind: line_comment }, { kind: attribute_item }] } }
+rule:
+  kind: function_item
+  follows: { kind: attribute_item, regex: '^#\[([a-z_]+::)*test\b', stopBy: { matches: other } }
+  not:
+    any:
+      - has:
+          field: body
+          stopBy: end
+          kind: macro_invocation
+          has: { field: macro, regex: '^([a-z_]+::)*(debug_)?assert(_eq|_ne|_matches)?$' }
+      - follows: { kind: attribute_item, regex: '^#\[should_panic\b', stopBy: { matches: other } }

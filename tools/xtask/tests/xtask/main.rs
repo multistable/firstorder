@@ -6,11 +6,15 @@ mod doctor;
 #[cfg(test)]
 mod explain;
 #[cfg(test)]
+mod map;
+#[cfg(test)]
 mod planted;
 #[cfg(test)]
 mod reports;
 #[cfg(test)]
 mod secrets;
+#[cfg(test)]
+mod shape;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

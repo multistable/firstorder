@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# A name of the file system, the network, another process or the environment, whole or
+# brought in bare. The macro `env!` reads the build's environment, and is none.
+id: names-the-machine
+language: rust
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: '^(::)?((std|tokio)::)?(fs|net|process|env)::'
+      not: { inside: { any: [{ kind: scoped_identifier }, { kind: macro_invocation }] } }
+    - kind: use_declaration
+      regex: '\b(std|tokio)::(\{[^}]*\b)?(fs|net|process|env)\b'
+    - kind: macro_invocation
+      regex: '(^|[^:\w])((std|tokio)::)?(fs|net|process|env)::'
+      not: { regex: '^(std::)?env!' }

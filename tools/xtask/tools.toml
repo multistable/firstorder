@@ -14,6 +14,26 @@
 # found, and withdrawn, in its first days. A younger one is taken where it mends an
 # advisory in the version before it, and the line above it says which.
 
+# Of 16 November 2026. Its releases on GitHub are zip archives, which not every `tar`
+# reads: these are npm's, and the program in them is the same, byte for byte.
+[[tool]]
+name = "ast-grep"
+version = "0.51.3"
+machine = "macos-aarch64"
+url = "https://registry.npmjs.org/@ast-grep/cli-darwin-arm64/-/cli-darwin-arm64-0.51.3.tgz"
+sha256 = "4b4d578ef3c6ee53b30813b92511a9ab033f50a011d4a715517c364299558fcf"
+program = "package/ast-grep"
+program_sha256 = "692f48460b123f3abb00e86f85dcbf72ce963d91bd66e8e0372a2f6bf7089c60"
+
+[[tool]]
+name = "ast-grep"
+version = "0.51.3"
+machine = "linux-x86_64"
+url = "https://registry.npmjs.org/@ast-grep/cli-linux-x64-gnu/-/cli-linux-x64-gnu-0.51.3.tgz"
+sha256 = "0a09b936b32c7fa2eef27f90c07dc404eac154f62e7772b126408ce0a4278b7b"
+program = "package/ast-grep"
+program_sha256 = "9abc33cdb0e75c909bead3cefb94deccb1e4d71751392ff5f5bff7d1d09d6861"
+
 # Of 3 December 2026.
 [[tool]]
 name = "cargo-deny"

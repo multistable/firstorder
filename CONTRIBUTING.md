@@ -23,7 +23,7 @@ cargo xtask explain <rule>       # why a rule holds, and what to do
 
 `schemas/` is written from the types of `crates/wire`, and never by hand. After a change to one, run `cargo run --package firstorder-wire --example schemas` and commit what it writes: a test fails until you do.
 
-A crate's folder is its place, and [`crates/map.toml`](crates/map.toml) says what it may import.
+A crate's folder is its place, and [`crates/map.toml`](crates/map.toml) says what it may import. `cargo xtask verify` holds each crate to it.
 
 Every file states its licence: an SPDX line at its head or, for a form that carries no comment, a line of `REUSE.toml`. A file that follows another project's text is listed in `REUSE.toml`, with the project and the commit.
 

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A test that runs on one platform alone is compiled there alone, by `#[cfg]`.
+id: TEST-016
+language: rust
+severity: error
+message: The test is skipped, so it holds nothing while it still reads as held.
+note: Make it pass and take `ignore` away, or delete the test.
+rule: { kind: attribute_item, regex: '^#\[(ignore\s*(\]|=|\()|cfg_attr\(.*\bignore\b)' }

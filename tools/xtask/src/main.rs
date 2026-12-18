@@ -4,6 +4,7 @@
 //! `cargo xtask verify` is the one command that judges a change. It runs the checks that `members.toml` lists, reads what each tool prints, and says every fault in one form: the rule, the place, what is wrong and what to do. `cargo xtask explain` says why a rule holds and what to do, and `cargo xtask doctor` puts the tools that the checks run in the checkout's own folder.
 
 mod asked;
+mod checks;
 mod doctor;
 mod explain;
 mod finding;
@@ -11,9 +12,7 @@ mod members;
 mod pins;
 mod registry;
 mod reports;
-mod secrets;
 mod tool;
-mod tree;
 mod verify;
 
 use std::io::{self, Write};
@@ -21,6 +20,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS};
+use crate::checks::{map, secrets, shape};
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
@@ -53,6 +53,8 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::List) => writeln!(out, "{COMMANDS}").map(|()| 0),
         Ok(Asked::Verify(asked)) => verify::run(&asked, out, err),
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
+        Ok(Asked::Map(form)) => judged(map::check, form, out, err),
+        Ok(Asked::Shape(form)) => judged(shape::check, form, out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {

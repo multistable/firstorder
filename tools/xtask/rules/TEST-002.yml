@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# It reads names, and not what a call reaches: a helper that does the reading passes it. A
+# host and an `infrastructure` crate are what reaches the machine, so their tests may. The
+# rule's other half, `TEST-002.beside`, reads the tests that stand inside `src/`.
+#
+# The names are from https://github.com/multistable/munus at
+# e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+id: TEST-002
+language: rust
+severity: error
+message: The test names the file system, the network, a process or the environment, so its result depends on the machine.
+note: Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository.
+files: ["crates/**/tests/**"]
+ignores: ["crates/hosts/**", "crates/contexts/*/infrastructure/**"]
+rule: { matches: names-the-machine }

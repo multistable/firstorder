@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reads what each tool prints of a fault: the one place that knows the tools' own forms. A line that is of no fault is passed over.
 
+mod ast_grep;
 mod cargo;
 mod deny;
 
@@ -16,6 +17,8 @@ use crate::tool::Printed;
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Report {
+    /// Ast-grep's JSON, a match on each line.
+    AstGrep,
     /// Cargo's: the compilers' messages as JSON, cargo's own lints, and the tests that fail, as cargo and nextest say them.
     Cargo,
     /// Cargo-deny's JSON.
@@ -44,6 +47,7 @@ impl Report {
         let stdout = printed.stdout.as_str();
         match self {
             Self::Cargo => cargo::read(stdout, &printed.stderr),
+            Self::AstGrep => ast_grep::read(stdout),
             Self::CargoDeny => deny::read(&printed.stderr),
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
             Self::Own => stdout.lines().filter_map(own).collect(),

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Clippy refuses an `allow` on an item, and does not see one that holds for a whole file.
+id: LINTS-002
+language: rust
+severity: error
+message: The suppression holds for all that is in the file.
+note: 'Put `#[expect(<lint>, reason = "<reason>")]` on the one item.'
+rule:
+  any:
+    - kind: inner_attribute_item
+      has: { kind: identifier, regex: '^(allow|expect)$', stopBy: end }
+    - { kind: line_comment, regex: ast-grep-ignore }
+    - { kind: block_comment, regex: ast-grep-ignore }

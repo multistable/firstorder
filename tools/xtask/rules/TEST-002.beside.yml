@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# `TEST-002` in a test that stands inside `src/`.
+id: TEST-002.beside
+language: rust
+severity: error
+message: The test names the file system, the network, a process or the environment, so its result depends on the machine.
+note: Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository.
+files: ["crates/**/src/**"]
+ignores: ["crates/hosts/**", "crates/contexts/*/infrastructure/**"]
+utils:
+  marked:
+    follows:
+      kind: attribute_item
+      regex: '^#\[(cfg\(.*\btest\b|([a-z_]+::)*test\b)'
+      stopBy: { not: { any: [{ kind: attribute_item }, { kind: line_comment }] } }
+rule:
+  matches: names-the-machine
+  any: [{ matches: marked }, { inside: { stopBy: end, matches: marked } }]
