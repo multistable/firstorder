@@ -27,10 +27,11 @@
 # changed, and its tag cannot move. So a commit is built once, and a run that
 # would publish a commit whose tag stands already is refused before it builds
 # anything. So too the bundle is checked against each wheel before one is
-# attached, the pre-release is made as a draft, every file is attached and read
-# back against the sums, and it is published last. Then the run reads back that
-# the tag stands at its commit and that the release is immutable, and fails
-# where either is not so. Its tag stands outside `v*`, the tags of a release.
+# attached, the pre-release is made as a draft, or found as one of this commit,
+# every file is attached and read back against the sums, and it is published
+# last. Then the run reads back that the tag stands at its commit and that the
+# release is immutable, and fails where either is not so. Its tag stands
+# outside `v*`, the tags of a release.
 #
 # A tool's version has one home. uv is taken at the version that
 # `tools/xtask/tools.toml` pins, and cargo-about, which writes the notices, is
@@ -341,9 +342,11 @@ jobs:
           retention-days: 1
 
   # The pre-release, last. A draft holds no tag and can be changed, so a run that
-  # stopped half way is run again and finds its draft. Publishing makes the tag,
-  # and from then on neither the tag nor a file can change: the last step reads
-  # both back, and fails where the repository does not hold them so.
+  # stopped half way is run again and finds its draft; a draft of another commit
+  # under this commit's tag is refused before a file is attached. Publishing
+  # makes the tag, and from then on neither the tag nor a file can change: the
+  # last step reads both back, and fails where the repository does not hold
+  # them so.
   publish:
     name: publish
     if: ${{ inputs.publish == 'pre-release' && github.ref == 'refs/heads/main' }}
@@ -393,6 +396,13 @@ jobs:
           fi
           if [ "$draft" = none ]; then
             gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$TAG" --notes "A development build of the commit $SHA: the wheels that carry the program, their sums, and the attestation of their build. Nothing is released, and it is not ready for use. packaging/README.md says how to check a file and how to take one."
+          fi
+          # A draft makes its tag when it is published, at the commit that the
+          # draft names. One that was found, and not made here, is read first.
+          of=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
+          if [ "$of" != "$SHA" ]; then
+            echo "::error::The draft of $TAG is of $of, which is not this run's commit $SHA, and publishing it would make the tag there for good. Nothing is published. Delete the draft, and start the run again."
+            exit 1
           fi
           gh release upload "$TAG" --clobber files/*
           gh release download "$TAG" --dir back
