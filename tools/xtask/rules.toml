@@ -7,7 +7,8 @@
 # - `held` are the files that hold it, the first one first.
 # - `case` is a planted fault that it must refuse: a folder of `tools/xtask/planted/`,
 #   or a test as `<file>::<test>`.
-# - `shown` are the names that its findings carry where another tool's lint holds it.
+# - `shown` are the names that its findings carry where another tool's lint holds it: one
+#   that ends with `/` stands for each that opens so.
 
 [LINTS-002]
 rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
@@ -46,6 +47,23 @@ because = "so that a laptop and CI run the same tools"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
 case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
+
+[SECRET-001]
+rule = "No file of the checkout holds a secret, whatever its name or its first bytes."
+because = "because what is pushed once has been read"
+fix = "Revoke the secret first, since it may have been read, and then take it out of every commit of the branch."
+held = ["tools/xtask/src/secrets.rs", "tools/xtask/betterleaks.toml"]
+case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
+shown = ["betterleaks/"]
+# The scan reads the files as they stand in the checkout, committed or not, and no
+# older commit: one that a commit adds and a later one takes out is not seen here.
+
+[STRUCT-007]
+rule = "A file's name is UTF-8 text."
+because = "so that each check can say which files it read"
+fix = "Give the file another name."
+held = ["tools/xtask/src/tree.rs"]
+case = "tools/xtask/tests/xtask/secrets.rs::a_name_that_is_no_text_is_a_finding"
 
 [SUM-001]
 rule = "A closed set of cases is matched in full, with no arm that takes whatever is left."

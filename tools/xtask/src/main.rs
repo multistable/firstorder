@@ -54,7 +54,7 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::List) => writeln!(out, "{COMMANDS}").map(|()| 0),
         Ok(Asked::Verify(asked)) => verify::run(&asked, out, err),
         Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
-        Ok(Asked::Secrets) => judged(secrets::check, out, err),
+        Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {
             writeln!(err, "xtask: {refused}. The commands:\n{COMMANDS}").map(|()| UNJUDGED)
@@ -62,9 +62,10 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
     }
 }
 
-/// Runs `check` from the repository's root, prints each of its findings, and returns the exit: 2 for a tool that failed, 1 for any finding, else 0.
+/// Runs `check` from the repository's root, prints each of its findings in `form`, and returns the exit: 2 for a tool that failed, 1 for any finding, else 0.
 fn judged(
     check: impl FnOnce(&Path) -> Result<Vec<Finding>, Failure>,
+    form: Form,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<u8> {
@@ -72,10 +73,10 @@ fn judged(
         .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
     let found = match root.and_then(|root| check(&root)) {
         Ok(found) => found,
-        Err(failure) => return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED),
+        Err(failure) => return writeln!(err, "{}", failure.print(form)).map(|()| UNJUDGED),
     };
     for finding in &found {
-        writeln!(out, "{}", finding.print(Form::Text)?)?;
+        writeln!(out, "{}", finding.print(form)?)?;
     }
     Ok(u8::from(!found.is_empty()))
 }

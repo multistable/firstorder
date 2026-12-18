@@ -17,27 +17,35 @@ fn pinned(name: &str) -> Tree {
     tree.write("pinned", &says("1.2.3"));
     tree.run("chmod +x pinned");
     tree.run("tar -czf pinned-1.2.3.tar.gz pinned");
+    let program = sum(&tree, "pinned");
     tree.write("pinned", &says("1.2.4"));
     tree.write("1.2.3", "");
     tree.write("1.2.4", "");
-    let sum = if cfg!(target_os = "macos") {
-        "shasum -a 256 pinned-1.2.3.tar.gz"
-    } else {
-        "sha256sum pinned-1.2.3.tar.gz"
-    };
-    let sum = tree.run(sum).out;
     pin(
         &tree,
         "file://{root}/pinned-1.2.3.tar.gz",
-        sum.split_whitespace().next().unwrap(),
+        [&sum(&tree, "pinned-1.2.3.tar.gz"), &program],
     );
     tree
 }
 
-/// Pins the tool to the archive at `url`.
-fn pin(tree: &Tree, url: &str, sha256: &str) {
+/// Returns the SHA-256 of a file.
+fn sum(tree: &Tree, file: &str) -> String {
+    let sums = if cfg!(target_os = "macos") {
+        "shasum -a 256"
+    } else {
+        "sha256sum"
+    };
+    let said = tree.run(&format!("{sums} {file}")).out;
+    said.split_whitespace().next().unwrap().to_owned()
+}
+
+/// Pins the tool to the archive at `url`, by the SHA-256 of the archive and of the program in it.
+fn pin(tree: &Tree, url: &str, [sha256, program]: [&str; 2]) {
     let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    let keys = format!("machine = \"{machine}\"\nurl = \"{url}\"\nsha256 = \"{sha256}\"");
+    let keys = format!(
+        "machine = \"{machine}\"\nurl = \"{url}\"\nsha256 = \"{sha256}\"\nprogram_sha256 = \"{program}\""
+    );
     let tool =
         format!("[[tool]]\nname = \"pinned\"\nversion = \"1.2.3\"\nprogram = \"pinned\"\n{keys}\n");
     tree.write("tools/xtask/tools.toml", &tool);
@@ -93,6 +101,55 @@ fn the_checks_run_the_pinned_tool() {
     );
 }
 
+/// A program that is no longer the pinned one is not run, and is put back.
+///
+/// Scenario: the installed program is replaced by one that is content with everything; the checkout is checked and judged; then it is installed again.
+///
+/// Expected behavior:
+/// - the check does not run, and `doctor` names the tool;
+/// - the install puts the pinned program back, and the check runs it.
+#[test]
+fn a_program_that_was_replaced_is_not_run() {
+    let tree = pinned("pinned-replaced");
+    assert_eq!(tree.xtask("doctor --install").exit, Some(0));
+    let folder = tree.run("ls target/tools").out;
+    let folder = folder.lines().find(|name| *name != "bin").unwrap();
+    tree.write(
+        &format!("target/tools/{folder}/pinned"),
+        "#!/bin/sh\nexit 0\n",
+    );
+
+    let [checked, judged] = ["verify", "doctor"].map(|line| tree.xtask(line).exit);
+    let again = tree.xtask("doctor --install");
+
+    assert_eq!((checked, judged), (Some(2), Some(1)));
+    assert_eq!(again.exit, Some(0), "{}", again.err);
+    assert!(tree.xtask("verify").out.contains("] 1.2.3:1: "));
+}
+
+/// A machine that no tool is pinned for is told so.
+///
+/// Scenario: every row is of another kind of machine.
+///
+/// Expected behavior:
+/// - `verify` and `doctor` exit 2, and say which machines the checks run on.
+#[test]
+fn another_machine_is_told_which_ones_the_checks_run_on() {
+    let tree = pinned("pinned-elsewhere");
+    let row = tree.read("tools/xtask/tools.toml");
+    let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    tree.write(
+        "tools/xtask/tools.toml",
+        &row.replace(&machine, "plan9-mips"),
+    );
+    for line in ["verify", "doctor"] {
+        let said = tree.xtask(line);
+        assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+        let why = format!("The checks run on `plan9-mips` alone, and this machine is `{machine}`.");
+        assert!(said.err.contains(&why), "{}", said.err);
+    }
+}
+
 /// An archive that is not whole, or not the pinned one, is not unpacked, and the next install is not in its way.
 ///
 /// Scenario: an install whose archive has another SHA-256; one whose server ends in the middle; one whose address holds nothing; then the right one.
@@ -130,7 +187,7 @@ fn an_archive_that_is_not_the_pinned_one_is_not_unpacked() {
         ),
     ];
     for (url, why) in refusals {
-        pin(&tree, url, &sum);
+        pin(&tree, url, [&sum, &sum]);
         let said = tree.xtask("doctor --install");
 
         assert_eq!((said.exit, said.out), (Some(2), String::new()));

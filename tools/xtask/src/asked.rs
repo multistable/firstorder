@@ -17,8 +17,8 @@ cargo xtask doctor [--install]
     says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins
     --install  puts them there first, and changes nothing outside this checkout
     exit 0: each is in place; 1: one is not; 2: an install failed
-cargo xtask secrets
-    prints each secret in the files that git lists, without its text
+cargo xtask secrets [--format text|json|github]
+    prints each secret in the files that git lists, as they stand, without its text
     exit 0: none; 1: at least one; 2: the scan could not be trusted
 cargo xtask explain [<rule>]
     prints what a rule holds, why, and what to do, for a rule as a finding names it; with no rule, lists those of `tools/xtask/rules.toml`
@@ -33,7 +33,7 @@ pub(crate) enum Asked {
     /// What the checkout needs beside its files.
     Doctor(Doctor),
     /// The files, scanned for secrets.
-    Secrets,
+    Secrets(Form),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -64,11 +64,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         None | Some("--help") => return Ok(Asked::List),
         Some("verify") => {}
         Some("doctor") => return doctor(words).map(Asked::Doctor),
-        Some("secrets") => {
-            return words.next().map_or(Ok(Asked::Secrets), |word| {
-                Err(format!("`secrets` takes no `{word}`"))
-            });
-        }
+        Some("secrets") => return form("secrets", words).map(Asked::Secrets),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -92,12 +88,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
             "--fast" => asked.fast = true,
             "--member" => asked.member = Some(value()?.to_owned()),
             "--format" => {
-                asked.form = match value()? {
-                    "text" => Form::Text,
-                    "json" => Form::Json,
-                    "github" => Form::Github,
-                    other => return Err(format!("`--format` takes no `{other}`")),
-                }
+                asked.form = named(value()?)?;
             }
             other => return Err(format!("`verify` takes no `{other}`")),
         }
@@ -113,5 +104,27 @@ fn doctor<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Doctor, String
         (Some("--install"), Some(other)) | (Some(other), _) => {
             Err(format!("`doctor` takes no `{other}`"))
         }
+    }
+}
+
+/// Returns the form that the words after `command` ask for, which takes no others.
+fn form<'a>(command: &str, mut words: impl Iterator<Item = &'a str>) -> Result<Form, String> {
+    match (words.next(), words.next(), words.next()) {
+        (None, _, _) => Ok(Form::Text),
+        (Some("--format"), Some(name), None) => named(name),
+        (Some("--format"), None, _) => Err("`--format` takes a value".to_owned()),
+        (Some("--format"), Some(_), Some(other)) | (Some(other), _, _) => {
+            Err(format!("`{command}` takes no `{other}`"))
+        }
+    }
+}
+
+/// Returns the form of this name.
+fn named(name: &str) -> Result<Form, String> {
+    match name {
+        "text" => Ok(Form::Text),
+        "json" => Ok(Form::Json),
+        "github" => Ok(Form::Github),
+        other => Err(format!("`--format` takes no `{other}`")),
     }
 }

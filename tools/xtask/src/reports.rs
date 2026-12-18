@@ -9,6 +9,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::finding::Finding;
 use crate::tool::Printed;
 
 /// The form of what a check prints.
@@ -93,12 +94,14 @@ fn file(root: &Path, line: &str) -> Option<Told> {
     is_file.then(|| Told::new(None, Some((line, 1)), message, None))
 }
 
-/// Reads a finding that a command of this tool printed in words.
+/// Reads a finding that a command of this tool printed as JSON.
 fn own(line: &str) -> Option<Told> {
-    let (rule, said) = line.strip_prefix('[')?.split_once("] ")?;
-    let (at, said) = said.split_once(": ")?;
-    let (path, line) = at.rsplit_once(':')?;
-    let (message, fix) = said.split_once(" — fix: ")?;
-    let at = Some((path, line.parse().ok()?));
-    Some(Told::new(Some(rule.to_owned()), at, message, Some(fix)))
+    let said: Finding = serde_json::from_str(line).ok()?;
+    let at = Some((said.path.as_str(), said.line));
+    Some(Told::new(
+        Some(said.rule),
+        at,
+        &said.message,
+        Some(&said.fix),
+    ))
 }

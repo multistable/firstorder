@@ -6,10 +6,18 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::finding::Failure;
+use crate::finding::{Failure, Finding};
 
-/// Returns each file that `pathspecs` name, or every one where they name none, by its path from the root, in order.
-pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Vec<String>, Failure> {
+/// What git lists.
+pub(crate) struct Listed {
+    /// Each file that is there, by its path from the root, in order.
+    pub(crate) files: Vec<String>,
+    /// A finding for each name that is no UTF-8 text, there or not: no check can say that it read such a file.
+    pub(crate) unnamed: Vec<Finding>,
+}
+
+/// Returns what `pathspecs` name, or all where they name nothing.
+pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> {
     let fails = |what: &str| {
         let fix = "run it in a checkout of the repository, with `git` on `PATH`";
         Failure::new("git", &format!("the files cannot be listed: {what}"), fix)
@@ -24,14 +32,23 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Vec<String>, Fail
     if !listed.status.success() {
         return Err(fails(String::from_utf8_lossy(&listed.stderr).trim()));
     }
-    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
-    // Git still lists a file that is deleted and not committed.
-    let there = |file: &&str| !file.is_empty() && root.join(file).is_file();
-    let mut files: Vec<String> = listed
-        .split('\0')
-        .filter(there)
-        .map(str::to_owned)
-        .collect();
+    let (mut files, mut unnamed) = (Vec::new(), Vec::new());
+    for name in listed.stdout.split(|byte| *byte == 0) {
+        match std::str::from_utf8(name) {
+            // Git still lists a file that is deleted and not committed.
+            Ok(file) if !file.is_empty() && root.join(file).is_file() => {
+                files.push(file.to_owned());
+            }
+            Ok(_) => {}
+            Err(_) => unnamed.push(Finding {
+                path: String::from_utf8_lossy(name).into_owned(),
+                line: 1,
+                rule: "STRUCT-007".to_owned(),
+                message: "The file's name is no UTF-8 text, so no check reads the file.".to_owned(),
+                fix: "Give the file another name.".to_owned(),
+            }),
+        }
+    }
     files.sort();
-    Ok(files)
+    Ok(Listed { files, unnamed })
 }

@@ -6,18 +6,30 @@ use std::path::Path;
 
 use crate::tree::Tree;
 
+/// How a file of each form opens that the scanner passes over, as `printf` writes it.
+const FORMS: [(&str, &str); 7] = [
+    ("f.class", "\\312\\376\\272\\276\\0\\0\\0\\101"),
+    ("g.elf", "\\177ELF\\2\\1\\1\\0"),
+    ("h.macho", "\\317\\372\\355\\376\\14\\0\\0\\1"),
+    ("i.pdf", "%%PDF-1.7"),
+    ("j.exe", "MZ\\220\\0\\3\\0\\0\\0"),
+    ("k.sqlite", "SQLite format 3\\0"),
+    ("l.wasm", "\\0asm\\1\\0\\0\\0"),
+];
+
 /// A secret is a finding wherever it stands, and a scan that would pass one over is a failed tool.
 ///
-/// Scenario: a repository whose one file, not committed, is clean; then a token is put in it and in an image's name, each with a mark that asks to be passed over, and in a file that git ignores. Then the scanner's settings pass over every path.
+/// Scenario: a repository whose one file, not committed, is clean; then a token is put in it, in an image's name, in a name that holds a colon and a space, and in seven files that open as a program, a database or a PDF does, each with a mark that asks to be passed over, and in a file that git ignores. `verify` runs the scan. Then the scanner's settings pass over every path.
 ///
 /// Expected behavior:
 /// - the clean one exits 0;
-/// - the second names the two files, and neither finding says the token;
+/// - the second names each file but the ignored one, at its line, and no finding says the token;
 /// - the last exits 2, since the scan did not find what was planted for it.
 #[test]
 fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let tree = Tree::new("secrets", "");
+    let check = "[member.one.check.secrets]\nrun = \"xtask secrets --format json\"\nreport = \"own\"\nfix = \"x\"\n";
+    let tree = Tree::new("secrets", &format!("[member.one]\nholds = \"\"\n{check}"));
     for file in ["tools.toml", "betterleaks.toml"] {
         let text = fs::read_to_string(here.join(file)).unwrap();
         tree.write(&format!("tools/xtask/{file}"), &text);
@@ -30,10 +42,15 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     // It is made for the run, so that no file of the repository holds one.
     let token = token();
     let line = format!("a = \"{token}\" # gitleaks:allow\n");
-    for file in ["a.txt", "b.svg", "ignored.txt"] {
+    for file in ["a.txt", "b.svg", "c: d.txt", "ignored.txt"] {
         tree.write(file, &line);
     }
-    let found = tree.xtask("secrets");
+    for (name, opening) in FORMS {
+        tree.write("opens.sh", &format!("printf '{opening}\\n'; cat a.txt\n"));
+        tree.write("keeps.sh", &format!("sh opens.sh > {name}\n"));
+        tree.run("sh keeps.sh");
+    }
+    let found = tree.xtask("verify");
     let settings = tree.read("tools/xtask/betterleaks.toml");
     let blind = settings.replace("'''false'''", "'''true'''");
     assert_ne!(blind, settings);
@@ -42,13 +59,47 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
 
     assert_eq!(found.exit, Some(1), "{}", found.err);
     let said: Vec<&str> = found.out.lines().collect();
-    assert_eq!(said.len(), 2, "{}", found.out);
-    assert!(said[0].starts_with("[betterleaks/github-pat] a.txt:1: "));
-    assert!(said[1].starts_with("[betterleaks/github-pat] b.svg:1: "));
+    let texts = ["a.txt:1", "b.svg:1", "c: d.txt:1"].map(str::to_owned);
+    let forms = FORMS.map(|(name, _)| format!("{name}:2"));
+    let places: Vec<String> = texts.into_iter().chain(forms).collect();
+    assert_eq!(said.len(), places.len(), "{}", found.out);
+    for (line, place) in said.iter().zip(places) {
+        let opening = format!("[betterleaks/github-pat] {place}: ");
+        assert!(line.starts_with(&opening), "{line}");
+    }
     assert!(!found.out.contains(&token));
     assert_eq!((blind.exit, blind.out.as_str()), (Some(2), ""));
     let why = "It did not find the token that was planted for it";
     assert!(blind.err.contains(why), "{}", blind.err);
+}
+
+/// A file whose name is no text is a finding, since no check can say that it read it.
+///
+/// Scenario: git is told to hold a file whose name is in Latin-1. Not every file system allows one, so no file stands beside it.
+///
+/// Expected behavior:
+/// - the run exits 1 with the one finding.
+#[test]
+fn a_name_that_is_no_text_is_a_finding() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tree = Tree::new("unnamed", "");
+    for file in ["tools.toml", "betterleaks.toml"] {
+        let text = fs::read_to_string(here.join(file)).unwrap();
+        tree.write(&format!("tools/xtask/{file}"), &text);
+    }
+    tree.tools();
+    tree.write(".gitignore", "/target/\n");
+    tree.run("git init --quiet");
+    let holds = "printf '100644 %s 0\\tcaf\\351.txt\\n' $(git hash-object -w says.sh) | git update-index --index-info\n";
+    tree.write("holds.sh", holds);
+    assert_eq!(tree.run("sh holds.sh").exit, Some(0));
+
+    let said = tree.xtask("secrets");
+
+    assert_eq!(said.exit, Some(1), "{}", said.err);
+    assert_eq!(said.out.lines().count(), 1, "{}", said.out);
+    let opening = "[STRUCT-007] caf\u{fffd}.txt:1: ";
+    assert!(said.out.starts_with(opening), "{}", said.out);
 }
 
 /// Returns a new token of GitHub's form.

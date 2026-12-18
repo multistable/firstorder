@@ -27,7 +27,7 @@ fn it_waits() {
 
 /// A test that fails is a finding at the line where it failed, and one that waits is ended, and a finding too.
 ///
-/// Scenario: a library has one test that holds, one that fails, and one that sleeps for a minute. The check that runs them is the one of this repository, with its settings. Then the library does not compile.
+/// Scenario: a library has one test that holds, one that fails, and one that sleeps for a minute. The check that runs them is the one of this repository, with its settings, and one more that would hide the test that fails. Then the library does not compile.
 ///
 /// Expected behavior:
 /// - the run exits 1 with the two, and neither waits for a minute;
@@ -53,7 +53,10 @@ fn a_test_that_fails_or_waits_is_a_finding() {
     let (settings, _) = settings
         .split_once("[[profile.default.overrides]]")
         .unwrap();
-    tree.write(".config/nextest.toml", settings);
+    let hidden = "fail-fast = false\ndefault-filter = \"not test(it_fails)\"";
+    let hidden = settings.replace("fail-fast = false", hidden);
+    assert_ne!(hidden, settings);
+    tree.write(".config/nextest.toml", &hidden);
     let package = "[package]\nname = \"one\"\nedition = \"2024\"\n[workspace]\n";
     tree.write("Cargo.toml", package);
     tree.write("src/lib.rs", TESTS);

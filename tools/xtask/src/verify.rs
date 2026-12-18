@@ -48,15 +48,12 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
     }
-    let path = match pins::path(&root) {
+    let path = match tool::end_with_this().and_then(|()| pins::path(&root)) {
         Ok(path) => path,
         Err(failure) => return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED),
     };
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
-    if let Err(failure) = tool::end_with_this() {
-        return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED);
-    }
     let (ended, took) = timed(|| {
         let run = |(name, of): &(String, Member)| commands((&root, &path, &own), name, of, asked);
         tool::at_once(&members, run)

@@ -70,7 +70,10 @@ pub(crate) fn run(
         return Ok(0);
     };
     let named = |(id, entry): &&(String, Entry)| {
-        id == asked || entry.shown.iter().any(|shown| shown == asked)
+        id == asked
+            || entry.shown.iter().any(|shown| {
+                shown == asked || shown.ends_with('/') && asked.starts_with(shown.as_str())
+            })
     };
     let own = rules.iter().find(named);
     if let Some((id, entry)) = own {

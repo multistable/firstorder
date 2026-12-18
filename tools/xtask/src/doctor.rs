@@ -14,13 +14,6 @@ use crate::members;
 use crate::pins::{self, FILE, FOLDER, INSTALL, Tool};
 use crate::tool::at_once;
 
-/// The command that prints the SHA-256 of a file, which is not the same on macOS and on Linux.
-const SUM: [&str; 3] = if cfg!(target_os = "macos") {
-    ["shasum", "-a", "256"]
-} else {
-    ["sha256sum", "--binary", "--"]
-};
-
 /// Installs what is asked for, writes what is not as it should be, and returns the exit: 2 for an install that failed, 1 for any finding, else 0.
 pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let root = match members::root() {
@@ -77,7 +70,10 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
         own.join("files"),
         own.join("link"),
     );
-    let is_kept = || kept.join(&tool.program).is_file();
+    let is_kept = || {
+        let program = kept.join(&tool.program);
+        program.is_file() && pins::sum(&program).is_ok_and(|sum| sum == tool.program_sha256)
+    };
     let unwritten = |error: io::Error| {
         let fix = format!("delete `{FOLDER}`, and {INSTALL}");
         Failure::new(
@@ -91,6 +87,10 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
         made.map_err(unwritten)?;
         if !is_kept() {
             fetch(tool, &own.join("archive"), &files)?;
+            // What stands there is not the pinned program any longer.
+            if kept.exists() && !is_kept() {
+                fs::remove_dir_all(&kept).map_err(unwritten)?;
+            }
             let moved = fs::rename(&files, &kept);
             // Another run may have been first, with the same bytes.
             moved
@@ -115,6 +115,7 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         url,
         sha256,
         program,
+        program_sha256,
         ..
     } = tool;
     let again = format!("see that `{url}` can be read, and {INSTALL} again");
@@ -137,15 +138,12 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         "--output",
     ]);
     said(name, curl.arg(archive).arg(url), &again)?;
-    let [sum, words @ ..] = SUM;
-    let sum = said(
-        name,
-        Command::new(sum).args(words).arg(archive),
-        &format!("install `{sum}`"),
-    )?;
-    let sum = sum.split_whitespace().next().unwrap_or_default();
-    if sum != sha256 {
-        let what = format!("the SHA-256 of `{url}` is {sum}, and `{FILE}` pins {sha256}");
+    let sum = |file: &Path| {
+        pins::sum(file).map_err(|why| Failure::new(name, &why, "install what prints a SHA-256"))
+    };
+    let sum_of = sum(archive)?;
+    if sum_of != *sha256 {
+        let what = format!("the SHA-256 of `{url}` is {sum_of}, and `{FILE}` pins {sha256}");
         let fix = "use nothing from that address before you know what changed there";
         return Err(Failure::new(name, &what, fix));
     }
@@ -155,15 +153,14 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         tar.arg("-xzf").arg(archive).arg("-C").arg(files),
         &again,
     )?;
-    let is_there = files.join(program).is_file();
-    let absent = || {
-        Failure::new(
-            name,
-            &format!("its archive holds no `{program}`"),
-            &format!("correct `{FILE}`"),
-        )
+    let what = if !files.join(program).is_file() {
+        format!("its archive holds no `{program}`")
+    } else if sum(&files.join(program))? != *program_sha256 {
+        format!("the `{program}` of its archive is not the one that `program_sha256` pins")
+    } else {
+        return Ok(());
     };
-    is_there.then_some(()).ok_or_else(absent)
+    Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
 }
 
 /// Runs a command for the tool `name`, and returns what it printed, or its failure with the last line of its standard error.

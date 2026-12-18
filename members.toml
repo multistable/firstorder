@@ -51,12 +51,12 @@ fix = "Take another crate, or change the policy of `deny.toml`, with the reason 
 
 # The files of the whole repository.
 [member.crates.check.secrets]
-run = "xtask secrets"
+run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
 
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
