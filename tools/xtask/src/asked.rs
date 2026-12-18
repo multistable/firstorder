@@ -36,7 +36,7 @@ cargo xtask gen [--check [--format text|json|github]]
     --check    writes nothing, and prints each file that its source would write otherwise
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
-    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, and `members=` the members whose checks it runs
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and `members=` the members whose checks it runs where it does not
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
@@ -227,13 +227,15 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
     }
 }
 
-/// Returns the two commits after `--between`, each an id of hexadecimal digits alone, so that git never reads one as an option.
+/// Returns the two commits after `--between`, each a whole id of hexadecimal digits, so that git never reads one as an option.
 fn between(given: &[(&str, Vec<&str>)]) -> Result<Option<(String, String)>, String> {
     let Some((_, values)) = given.iter().find(|(word, _)| *word == "--between") else {
         return Ok(None);
     };
-    let id =
-        |value: &str| !value.is_empty() && value.chars().all(|letter| letter.is_ascii_hexdigit());
+    // A whole id, as GitHub gives it: 40 hexadecimal digits, or 64 in a repository of SHA-256.
+    let id = |value: &str| {
+        [40, 64].contains(&value.len()) && value.chars().all(|letter| letter.is_ascii_hexdigit())
+    };
     match values[..] {
         [base, head] if id(base) && id(head) => Ok(Some((base.to_owned(), head.to_owned()))),
         _ => Err("`--between` takes two commits by their ids".to_owned()),
