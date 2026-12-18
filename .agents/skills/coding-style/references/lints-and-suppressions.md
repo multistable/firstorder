@@ -56,7 +56,7 @@ fn main() -> std::io::Result<ExitCode> {
 
 Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs).
 
-**A rule of ours that reads code is turned off for one rule on one line.** The fix of the finding gives the form: a comment that names the tool and the one rule, on its own line above the line that it lifts, under a comment that says why. One that names no rule, that stands above a blank line, or that has no reason above it is a finding.
+**A rule of ours that reads code is turned off for one rule on one line.** The fix of the finding gives the form: a comment that names the tool and the one rule, on its own line above the line of code that it lifts, under a comment whose words say why. In a file of Rust the tool's word for it stands in that form alone: a line that holds it in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out.
 
 Held by LINTS-002, with `allow_attributes`, `allow_attributes_without_reason` and `unfulfilled_lint_expectations`. It does not see a suppression that a macro writes.
 

@@ -13,11 +13,12 @@ In Rust:
 - A `match` on an enum of ours has no `_` arm, and no arm that binds whatever is left.
 - A pattern of a case names each field, or `_` in its place: never `..`, which would take a new field unseen.
 - `if let … else`, `let … else` and `matches!` on an enum of ours are a `match` with a hidden "anything else": write the `match`.
-- A set of the standard library, such as `Option` or `Result`, is read as usual. A foreign enum that asks for `..` gets it.
+- The sets of the standard library that the rule lists, such as `Option` and `Result`, are read as usual. A foreign enum that asks for `..` gets it.
+- A set of another crate is named by its full path, as `std::io::ErrorKind::NotFound`, since a bare name is taken for one of ours.
 
 Exemplar: `Code::exit` and `Envelope::exit`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs) and [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs). The faults that the rule refuses are in [`tools/xtask/planted/rust/SUM-001/`](../../../../tools/xtask/planted/rust/SUM-001/main.rs).
 
-Held by SUM-001. `cargo xtask explain SUM-001` says what it does not see: a case that a `use` names alone, and a form inside a macro.
+Held by SUM-001. `cargo xtask explain SUM-001` says what it does not see.
 
 ## A choice between two is a set too
 
