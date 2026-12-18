@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A small repository of a test's own, in which the built tool runs. Its checks run `says.sh`, which prints a file and ends as it is told, so that no test needs the tools themselves.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Prints the file `$1` on the stream `$3`, and exits with `$2`.
+const SAYS: &str = "cat \"$1\" >&\"$3\"\nexit \"$2\"\n";
+
+/// A repository, by its root.
+pub(crate) struct Tree(PathBuf);
+
+/// What the tool said, and how it ended.
+pub(crate) struct Said {
+    /// Its exit, or none where a signal ended it.
+    pub(crate) exit: Option<i32>,
+    /// Its standard output.
+    pub(crate) out: String,
+    /// Its standard error.
+    pub(crate) err: String,
+}
+
+impl Tree {
+    /// Returns a new repository for the test `name`, with `members` in its `members.toml`.
+    pub(crate) fn new(name: &str, members: &str) -> Self {
+        let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
+        if tree.0.exists() {
+            fs::remove_dir_all(&tree.0).unwrap();
+        }
+        fs::create_dir_all(&tree.0).unwrap();
+        tree.write("members.toml", members);
+        tree.write("says.sh", SAYS);
+        tree
+    }
+
+    /// Returns a repository that holds each file of this one, as it stands. What git ignores stays there from an earlier run, which is what was built.
+    pub(crate) fn copy(name: &str) -> Self {
+        let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
+        fs::create_dir_all(&tree.0).unwrap();
+        tree.run("git init --quiet");
+        tree.run("git clean --quiet --force -d");
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let listed = Command::new("git")
+            .args(["ls-files", "--cached", "--others", "--exclude-standard"])
+            .current_dir(&here)
+            .output()
+            .unwrap();
+        let listed = String::from_utf8(listed.stdout).unwrap();
+        // Git still lists a file that is deleted and not committed.
+        for file in listed.lines().filter(|file| here.join(file).is_file()) {
+            let to = tree.0.join(file);
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(here.join(file), to).unwrap();
+        }
+        tree
+    }
+
+    /// Returns each file below `folder`, by its path from the root, in order.
+    pub(crate) fn listed(&self, folder: &str) -> Vec<String> {
+        let listed = self.run(&format!("git ls-files --others {folder}")).out;
+        listed.lines().map(str::to_owned).collect()
+    }
+
+    /// Writes a file, with the folders that it needs. In its text, `{root}` stands for the repository's root.
+    pub(crate) fn write(&self, name: &str, text: &str) {
+        let text = text.replace("{root}", self.0.to_str().unwrap());
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    /// Returns what a file holds.
+    pub(crate) fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.0.join(name)).unwrap()
+    }
+
+    /// Runs the tool here with the words of `line`.
+    pub(crate) fn xtask(&self, line: &str) -> Said {
+        self.run(&format!("{} {line}", env!("CARGO_BIN_EXE_xtask")))
+    }
+
+    /// Runs the words of `line` here. Programs that stand in the repository's root are found before any other, and git reads no settings but the repository's and those of the file `global`.
+    pub(crate) fn run(&self, line: &str) -> Said {
+        self.run_with(line, &[])
+    }
+
+    /// Runs the words of `line` here, with these variables too. Of those that this test was started with, none that tells cargo, Rust or git what to do is there.
+    pub(crate) fn run_with(&self, line: &str, with: &[(&str, &str)]) -> Said {
+        let told = |(name, _): &(OsString, OsString)| {
+            let name = name.to_string_lossy();
+            let is_place = ["CARGO_HOME", "RUSTUP_HOME"].contains(&&*name);
+            let opens = |opening: &&str| name.starts_with(opening);
+            !is_place && ["CARGO", "RUST", "GIT_"].iter().any(opens)
+        };
+        let mut words = line.split_whitespace();
+        let path = format!("{}:{}", self.0.display(), std::env::var("PATH").unwrap());
+        let ended = Command::new(words.next().unwrap())
+            .args(words)
+            .current_dir(&self.0)
+            .env_clear()
+            .envs(std::env::vars_os().filter(|of| !told(of)))
+            .env("PATH", path)
+            .env("GIT_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+            .env("GIT_CONFIG_GLOBAL", self.0.join("global"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .envs([
+                ("GIT_AUTHOR_NAME", "a"),
+                ("GIT_AUTHOR_EMAIL", "a@example.com"),
+            ])
+            .envs([
+                ("GIT_COMMITTER_NAME", "a"),
+                ("GIT_COMMITTER_EMAIL", "a@example.com"),
+            ])
+            .envs(with.iter().copied())
+            .output()
+            .unwrap();
+        let [out, err] = [ended.stdout, ended.stderr].map(|text| String::from_utf8(text).unwrap());
+        Said {
+            exit: ended.status.code(),
+            out,
+            err,
+        }
+    }
+}

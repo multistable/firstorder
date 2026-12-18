@@ -1,0 +1,10 @@
+error: could not compile `firstorder-wire` (lib test) due to 5 previous errors
+error: unused dependency `serde_json`
+  --> crates/wire/Cargo.toml:18:1
+   |
+18 | serde_json.workspace = true
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `deny` in `[lints]`
+help: consider removing the dependency on `serde_json`
+error: could not finalize `firstorder-wire` (manifest) due to 1 previous error

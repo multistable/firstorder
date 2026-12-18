@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The repository's own rules, as `rules.toml` beside this crate lists them. The list is built into the tool, so that each of its findings can be explained wherever it runs.
+//!
+//! What an entry holds is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+
+use serde::Deserialize;
+use toml::Table;
+
+/// The list's text.
+const RULES: &str = include_str!("../rules.toml");
+
+/// One rule.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Entry {
+    /// What holds, as a full sentence.
+    pub(crate) rule: String,
+    /// Why it holds, as a clause.
+    pub(crate) because: String,
+    /// What to do about a finding of it.
+    pub(crate) fix: String,
+    /// The files that hold it.
+    pub(crate) held: Vec<String>,
+    /// A planted fault that it must refuse.
+    pub(crate) case: String,
+    /// The names that its findings carry where another tool's lint holds it.
+    #[serde(default)]
+    pub(crate) shown: Vec<String>,
+}
+
+/// Returns every rule by its id, in the list's order, or why the list cannot be read.
+pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
+    let table: Table = toml::from_str(RULES)?;
+    let entries = table.into_iter();
+    entries
+        .map(|(id, entry)| Ok((id, entry.try_into()?)))
+        .collect()
+}

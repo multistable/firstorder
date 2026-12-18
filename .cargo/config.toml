@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# `cargo xtask <command>` builds and runs the repository's own tool, `tools/xtask`.
+# With `--locked`, a `Cargo.lock` that does not fit stops it with cargo's own error.
+[alias]
+xtask = "run --locked --quiet --package xtask --"

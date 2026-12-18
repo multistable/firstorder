@@ -5,7 +5,7 @@
 # not listed here.
 [workspace]
 resolver = "3"
-members = ["crates/cli/cli", "crates/hosts/firstorder", "crates/wire"]
+members = ["crates/cli/cli", "crates/hosts/firstorder", "crates/wire", "tools/xtask"]
 
 # Every crate inherits these. The version is the one version of the project.
 [workspace.package]

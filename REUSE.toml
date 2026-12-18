@@ -80,6 +80,20 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The munus Authors"]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The tool, as `tools/xtask/ORIGIN.md` says: https://github.com/multistable/kinegraph at
+# 8b7b565e77aff84f8a2979ea6ede027cc06967e8, and some of it
+# https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, and by
+# way of kinegraph at 5ab447bd31afb14566779abdb615758c324d802e.
+[[annotations]]
+path = [".cargo/config.toml", "tools/xtask/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+    "The firstorder Authors",
+    "The kinegraph Authors",
+    "The munus Authors",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
 # The code of conduct is the Contributor Covenant's text, with the way to report and
 # the moderators filled in, under its own licence and not the repository's.
 [[annotations]]

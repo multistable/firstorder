@@ -1,0 +1,4 @@
+{root}/crates/wire/src/lib.rs
+$ node generate.mjs --check
+[ELIFECYCLE] Command failed with exit code 1.
+typescript/firstorder/generate.ts

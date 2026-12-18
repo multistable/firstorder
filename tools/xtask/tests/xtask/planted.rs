@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The planted faults: the real tools, with the repository's own settings and the commands of its `members.toml`, over files that each hold one fault.
+//!
+//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crate/` is a whole crate, for the rules that a program cannot break. No check of a member reads either, so no fault in them is one of the repository's.
+//!
+//! The fault is on the line after the comment that opens with `The fault: `, and on the first line where no comment does. In the crate, such a comment opens with `The fault of <rule>: `. A line that ends with `// <n> times` is put there so often, without these words.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde_json::Value;
+use toml::Table;
+
+use crate::tree::Tree;
+
+/// Where the files of each rule are put: each is a program of its own, so that no fault hides another.
+const PROGRAMS: &str = "crates/wire/src/bin";
+
+/// The folder of the planted faults.
+const PLANTED: &str = "tools/xtask/planted";
+
+/// What a person may have told cargo, Rust or git for other work, each of which would change a verdict: a folder that checkouts share, flags that silence a lint, a compiler that is not there, another toolchain, other settings, another repository.
+const OUTSIDE: [(&str, &str); 9] = [
+    (
+        "CARGO_TARGET_DIR",
+        concat!(env!("CARGO_TARGET_TMPDIR"), "/.."),
+    ),
+    ("CARGO_BUILD_RUSTFLAGS", "--cap-lints=allow"),
+    ("CARGO_BUILD_TARGET", "no-such-target"),
+    ("CLIPPY_CONF_DIR", "/"),
+    ("GIT_DIR", "/no-such-repository"),
+    ("RUSTC_WRAPPER", "no-such-wrapper"),
+    ("RUSTDOCFLAGS", "--cap-lints=allow"),
+    ("RUSTFLAGS", "--cap-lints=allow"),
+    ("RUSTUP_TOOLCHAIN", "no-such-toolchain"),
+];
+
+/// The settings of the root manifest that no fault is planted for, and why.
+const UNPLANTED: [(&str, &str); 4] = [
+    ("all", "it is a group of lints: `needless_return` is of it"),
+    (
+        "bare_urls",
+        "clippy's `doc_markdown` refuses the same address at the same line",
+    ),
+    (
+        "pedantic",
+        "it is a group of lints: `semicolon_if_nothing_returned` is of it",
+    ),
+    (
+        "missing_crate_level_docs",
+        "`missing_docs` refuses the same crate at the same line",
+    ),
+];
+
+/// Each planted fault is refused at its line, by the rule that it is named for and by no other.
+///
+/// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crate beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it.
+///
+/// Expected behavior:
+/// - the run exits 1, and no tool fails;
+/// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here.
+#[test]
+fn each_planted_fault_is_refused_by_its_own_rule_alone() {
+    let tree = Tree::copy("planted");
+    // A tool judges the checkout that it was built from, and no other.
+    let built = tree.run("cargo build --quiet --locked --package xtask");
+    assert_eq!(built.exit, Some(0), "{}", built.err);
+    let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
+    let mut planted = BTreeSet::new();
+    for path in tree.listed(&format!("{PLANTED}/rust")) {
+        let place = path.strip_prefix(PLANTED).unwrap();
+        let (rule, file) = place
+            .strip_prefix("/rust/")
+            .unwrap()
+            .split_once('/')
+            .unwrap();
+        let text = repeated(&tree.read(&path));
+        let put = format!("{PROGRAMS}/{rule}/{file}");
+        tree.write(&put, &text);
+        let said = text.lines().position(|line| line.contains("The fault: "));
+        let line = said.map_or(1, |above| above + 2);
+        planted.insert(format!("{put}:{line}: {rule}"));
+    }
+    for path in tree.listed(&format!("{PLANTED}/crate")) {
+        let text = tree.read(&path);
+        let put = path.replace(&format!("{PLANTED}/crate"), "crates/planted");
+        tree.write(&put, &text);
+        for (above, line) in text.lines().enumerate() {
+            if let Some((_, fault)) = line.split_once(" The fault of ") {
+                let (rule, _) = fault.split_once(": ").unwrap();
+                planted.insert(format!("{put}:{}: {rule}", above + 2));
+            }
+        }
+    }
+    let manifest = tree.read("Cargo.toml");
+    let members = manifest.replace("members = [", "members = [\"crates/planted\", ");
+    tree.write("Cargo.toml", &members);
+    let locked = tree.run("cargo update --quiet --workspace --offline");
+    assert_eq!(locked.exit, Some(0), "{}", locked.err);
+
+    let verify = format!("{tool} verify --fast --format json");
+    let said = tree.run_with(&verify, &OUTSIDE);
+
+    assert!(said.err.contains(" and no failed tool in "), "{}", said.err);
+    let found = said.out.lines().map(|line| {
+        let one: Value = serde_json::from_str(line).unwrap();
+        let [path, rule] = ["path", "rule"].map(|key| one[key].as_str().unwrap());
+        let rule = rule.rsplit('/').next().unwrap();
+        format!("{path}:{}: {rule}", one["line"])
+    });
+    let found: BTreeSet<String> = found.collect();
+    let rules = said.out.lines().map(|line| {
+        let one: Value = serde_json::from_str(line).unwrap();
+        one["rule"].as_str().unwrap().to_owned()
+    });
+    for rule in rules.collect::<BTreeSet<String>>() {
+        let explained = tree.run(&format!("{tool} explain {rule}"));
+        assert_eq!(explained.exit, Some(0), "{}", explained.err);
+    }
+    let passed: Vec<&String> = planted.difference(&found).collect();
+    let other: Vec<&String> = found.difference(&planted).collect();
+    assert_eq!(
+        (said.exit, passed, other),
+        (Some(1), Vec::new(), Vec::new()),
+        "on the left are the exit, the planted faults that no check refuses now, and the findings that nothing planted"
+    );
+}
+
+/// A checkout is judged by its own files, where it is told to build in the folder of another.
+///
+/// Scenario: of two checkouts of one library, the second has a test that does not compile, and is the older one, so that cargo would take what it built of the first for it. The first is checked; then the second is, told by `CARGO_TARGET_DIR` to build in the first one's folder.
+///
+/// Expected behavior:
+/// - the first exits 0;
+/// - the second exits 1, with the error at its line.
+#[test]
+fn a_checkout_is_not_judged_by_what_another_built() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let members = std::fs::read_to_string(here.join("members.toml")).unwrap();
+    let members: Table = toml::from_str(&members).unwrap();
+    let run = members["member"]["crates"]["check"]["clippy"]["run"]
+        .as_str()
+        .unwrap();
+    let check = format!(
+        "[member.one]\nholds = \"\"\n[member.one.check.clippy]\nrun = {run:?}\nreport = \"cargo\"\nfix = \"x\"\n"
+    );
+    let checkout = |name: &str, test: &str| {
+        let tree = Tree::new(name, &check);
+        let package = "[package]\nname = \"one\"\nedition = \"2024\"\n[workspace]\n";
+        tree.write("Cargo.toml", package);
+        tree.write("src/lib.rs", "");
+        tree.write("tests/one.rs", test);
+        let locked = tree.run("cargo generate-lockfile --offline");
+        assert_eq!(locked.exit, Some(0), "{}", locked.err);
+        tree
+    };
+    let wrong = checkout(
+        "shared-wrong",
+        "#[test]\nfn one() {\n    let _: u8 = true;\n}\n",
+    );
+    let right = checkout("shared-right", "#[test]\nfn one() {}\n");
+    let shared = right.run("pwd").out.trim().to_owned() + "/target";
+    let judged = |tree: &Tree| {
+        let line = format!("{} verify", env!("CARGO_BIN_EXE_xtask"));
+        tree.run_with(&line, &[("CARGO_TARGET_DIR", &shared)])
+    };
+
+    let (first, second) = (judged(&right), judged(&wrong));
+
+    assert_eq!(first.exit, Some(0), "{}", first.err);
+    assert_eq!(second.exit, Some(1), "{}", second.err);
+    let place = "[rustc/E0308] tests/one.rs:3: ";
+    assert!(second.out.starts_with(place), "{}", second.out);
+}
+
+/// A tool that was built from another checkout judges nothing.
+///
+/// Scenario: this repository's tool runs in a checkout that holds a tool of its own, with `CARGO_TARGET_DIR` set, as where two checkouts build in one folder, and without it.
+///
+/// Expected behavior:
+/// - `verify` and `explain` exit 2, and say where the tool is from;
+/// - with the variable, they say to unset it, and without it, that the checkout was moved and what clears that.
+#[test]
+fn a_tool_of_another_checkout_judges_nothing() {
+    let tree = Tree::new("stray", "");
+    tree.write("tools/xtask/src/main.rs", "");
+    let xtask = env!("CARGO_BIN_EXE_xtask");
+    for (set, says) in [
+        (
+            &[("CARGO_TARGET_DIR", "elsewhere")][..],
+            "Unset `CARGO_TARGET_DIR`",
+        ),
+        (
+            &[],
+            "was moved, or renamed, since it was built. — fix: Run `cargo clean --package xtask`",
+        ),
+    ] {
+        for line in ["verify", "explain NAME-005"] {
+            let said = tree.run_with(&format!("{xtask} {line}"), set);
+            assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+            let from = format!("built from `{}`", env!("CARGO_MANIFEST_DIR"));
+            assert!(said.err.contains(&from), "{}", said.err);
+            assert!(said.err.contains(says), "{}", said.err);
+        }
+    }
+    let shared = tree.run_with(&format!("{xtask} verify"), &[]);
+    assert!(!shared.err.contains("CARGO_TARGET_DIR"), "{}", shared.err);
+}
+
+/// A checkout that is moved with what it built is judged again once the command that its refusal names has run.
+///
+/// Scenario: a copy of this repository builds its tool; it is moved to another folder, with its `target/`; its tool runs; the command that the refusal names runs; the tool is built and runs again.
+///
+/// Expected behavior:
+/// - the first run exits 2, and names the command;
+/// - the last exits 0.
+#[test]
+fn a_moved_checkout_is_judged_again_once_its_tool_is_built_again() {
+    let tree = Tree::copy("moved-from");
+    let built = tree.run("cargo build --quiet --locked --package xtask");
+    assert_eq!(built.exit, Some(0), "{}", built.err);
+    let moves = "cd .. && rm -rf moved-to && mv moved-from moved-to && cd moved-to || exit 9\ntarget/debug/xtask explain NAME-005 2>&1\necho \"exit $?\"\ncargo clean --quiet --package xtask && cargo xtask explain NAME-005 > /dev/null\necho \"exit $?\"\n";
+    tree.write("target/moves.sh", moves);
+
+    let said = tree.run("sh target/moves.sh").out;
+
+    let exits: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("exit "))
+        .collect();
+    assert_eq!(exits, ["exit 2", "exit 0"], "{said}");
+    assert!(said.contains("Run `cargo clean --package xtask`"), "{said}");
+}
+
+/// A person's linker reaches a check, and a person's flags do not.
+///
+/// Scenario: a check that is content only where it sees the one and not the other runs where both are set.
+///
+/// Expected behavior:
+/// - it is content.
+#[test]
+fn a_linker_reaches_a_check_and_flags_do_not() {
+    let check = "[member.one]\nholds = \"\"\n[member.one.check.sees]\nrun = \"sh sees.sh\"\nreport = \"files\"\nfix = \"x\"\n";
+    let tree = Tree::new("linker", check);
+    let sees = "[ \"$CARGO_TARGET_A_LINKER\" = own ] && [ -z \"${CARGO_TARGET_A_RUSTFLAGS-}\" ]\n";
+    tree.write("sees.sh", sees);
+    let line = format!("{} verify", env!("CARGO_BIN_EXE_xtask"));
+    let set = [
+        ("CARGO_TARGET_A_LINKER", "own"),
+        ("CARGO_TARGET_A_RUSTFLAGS", "other"),
+    ];
+
+    let said = tree.run_with(&line, &set);
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+}
+
+/// Returns the text with each line that ends with `// <n> times` put there so often.
+fn repeated(text: &str) -> String {
+    let lines = text.lines().map(|line| {
+        let words: Vec<&str> = line.rsplitn(4, ' ').collect();
+        let (code, times) = match words[..] {
+            ["times", times, "//", code] => (code.trim_end(), times.parse().unwrap()),
+            _ => (line, 1),
+        };
+        format!("{code}\n").repeat(times)
+    });
+    lines.collect()
+}
+
+/// Every lint that the root manifest switches on has a planted fault, or a reason why it has none.
+///
+/// Scenario: the tables of `[workspace.lints]` are read beside the names of the planted faults.
+///
+/// Expected behavior:
+/// - no lint is without a fault, and no reason is of a lint that is not switched on.
+#[test]
+fn every_lint_of_the_workspace_has_a_planted_fault() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| std::fs::read_to_string(here.join(path)).unwrap();
+    let manifest: Table = toml::from_str(&read("../../Cargo.toml")).unwrap();
+    let whole = read("planted/crate/Cargo.toml") + &read("planted/crate/src/lib.rs");
+    let lints = manifest["workspace"]["lints"].as_table().unwrap();
+    let lints: Vec<&String> = lints
+        .values()
+        .flat_map(|tool| tool.as_table().unwrap().keys())
+        .collect();
+    let reasoned = |lint: &str| UNPLANTED.iter().any(|(name, _)| *name == lint);
+    let planted = |lint: &str| {
+        here.join("planted/rust").join(lint).is_dir()
+            || whole.contains(&format!("The fault of {lint}: "))
+    };
+
+    let without: Vec<&&String> = lints
+        .iter()
+        .filter(|lint| planted(lint) == reasoned(lint))
+        .collect();
+
+    assert_eq!(without, Vec::<&&String>::new());
+    for (name, why) in UNPLANTED {
+        assert!(lints.iter().any(|lint| *lint == name), "{name}: {why}");
+    }
+}

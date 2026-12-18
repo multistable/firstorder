@@ -37,15 +37,9 @@ jobs:
         run: |
           cargo build --release --locked
           target/release/firstorder describe
-      - name: Layout
-        run: cargo fmt --all -- --check
-      - name: Lints
-        run: cargo clippy --locked --workspace --all-targets -- --deny warnings
-      - name: Tests
-        run: cargo test --locked --workspace
+      - name: Every check that members.toml lists
+        run: cargo xtask verify --format github
       - name: Licences, advisories, sources and drivers of the dependencies
         run: |
           cargo install cargo-deny --version 0.22.3 --locked
           cargo deny --locked check
-      - name: Documentation
-        run: cargo doc --locked --workspace --no-deps
