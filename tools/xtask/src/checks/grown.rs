@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published shapes, which only grow: a program that was written to read an answer reads the answer of a newer one.
 //!
-//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was. Each known value of an open set stays. What an answer can be besides may be narrowed, and never widened. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was. A new field may be required: these are shapes that this program writes, and a reader of an older one passes over it. A shape that it reads would need the other direction. Each known value of an open set stays. What an answer can be besides may be narrowed, and never widened. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::path::Path;
 
@@ -43,11 +43,14 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
 
 /// Adds to `broken` each way in which a value of `is` may be none that a reader of `was` knows, at the place `at`.
 fn compare(was: &Value, is: &Value, at: &str, broken: &mut Vec<String>) {
-    let (Value::Object(was), Value::Object(is)) = (was, is) else {
-        if was != is {
-            broken.push(format!("{at} was `{was}`, and is `{is}`"));
+    let (was, is) = match (was, is) {
+        (serde_json::Value::Object(was), serde_json::Value::Object(is)) => (was, is),
+        (was, is) => {
+            if was != is {
+                broken.push(format!("{at} was `{was}`, and is `{is}`"));
+            }
+            return;
         }
-        return;
     };
     for (key, old) in was {
         if NOTES.contains(&key.as_str()) {

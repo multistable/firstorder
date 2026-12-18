@@ -52,7 +52,11 @@ pub fn run(
 /// Returns the answer to `words`.
 fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
     let describe = format!("{PROGRAM} {}", DESCRIBE.words);
-    if words == [DESCRIBE.words] {
+    // A command is found in the list before it is run, so none runs that the list lacks.
+    let listed = COMMANDS
+        .iter()
+        .find(|command| words == command.words.split(' ').collect::<Vec<_>>().as_slice());
+    if listed == Some(&DESCRIBE) {
         return Envelope::answered(&describe, Description::of(version), Vec::new());
     }
     Envelope::refused(

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a change may not do in silence: weaken a test, add to the known findings, or take from a published shape.
 
+use std::fs;
+use std::path::Path;
+
 use crate::tree::Tree;
 
 /// A file with two tests, as rustfmt lays them out.
@@ -38,7 +41,17 @@ const SCHEMA: &str = r##"{
 /// Returns a repository whose `origin/main` holds these files, on a branch of its own.
 fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
     let tree = Tree::new(name, "");
-    tree.write(".gitignore", "/global\n");
+    tree.write(".gitignore", "/global\n/target\n");
+    // The pinned tools, and what ast-grep reads beside its rules.
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for file in ["tools.toml", "patterns/asserts.yml"] {
+        tree.write(
+            &format!("tools/xtask/{file}"),
+            &fs::read_to_string(here.join(file)).unwrap(),
+        );
+    }
+    tree.write("sgconfig.yml", "utilDirs: [tools/xtask/patterns]\n");
+    tree.tools();
     for (path, text) in files {
         tree.write(path, text);
     }
@@ -98,6 +111,48 @@ fn a_weakened_test_is_a_finding_until_a_commit_says_why() {
     assert_eq!(found(), (Some(1), vec!["two_panics".to_owned()]));
     commit(&tree, &one.replace("one_holds", "two_panics"));
     assert_eq!(found(), (Some(0), Vec::new()));
+}
+
+/// An assertion is counted from the code, a `cfg` that can skip a test owes the trailer, and so does a planted fault that is taken away.
+///
+/// Scenario: on a branch, an assertion becomes a comment; then text in a string; then the file stands as it was, under a `cfg` on its test, and then on its module; and a planted fault is deleted.
+///
+/// Expected behavior:
+/// - each names the test, or the planted file, as a finding.
+#[test]
+fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
+    let planted = "tools/xtask/planted/rust/TEST-017/main.rs";
+    let tree = branch(
+        "hidden",
+        &[("src/a.rs", TESTS), (planted, "fn main() {}\n")],
+    );
+    let found = |text: &str| {
+        tree.write("src/a.rs", text);
+        let said = tree.xtask("tests");
+        let names = said
+            .out
+            .lines()
+            .map(|line| line.split('`').nth(1).unwrap_or(line).to_owned());
+        names.collect::<Vec<_>>()
+    };
+    let one = vec!["one_holds".to_owned()];
+    assert_eq!(
+        found(&TESTS.replace("    assert!(true);", "    // assert!(true);")),
+        one
+    );
+    assert_eq!(
+        found(&TESTS.replace("    assert!(true);", "    let _ = \"assert!(\";")),
+        one
+    );
+    let gated = "#[cfg(all(unix, not(unix)))]\n#[test]\nfn one_holds";
+    assert_eq!(found(&TESTS.replace("#[test]\nfn one_holds", gated)), one);
+    let two = vec!["two_panics".to_owned()];
+    assert_eq!(
+        found(&TESTS.replace("mod inner", "#[cfg(any())]\nmod inner")),
+        two
+    );
+    tree.run(&format!("rm {planted}"));
+    assert_eq!(found(TESTS), vec![planted.to_owned()]);
 }
 
 /// A published shape may gain, and may not lose.

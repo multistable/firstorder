@@ -52,6 +52,14 @@ const UNPLANTED: [(&str, &str); 4] = [
     ),
 ];
 
+/// Returns the line of a planted file's fault: after its marker, two lines below the other marker, or the first.
+fn faulted(text: &str) -> usize {
+    let at = |marker: &str| text.lines().position(|line| line.contains(marker));
+    let line = at("The fault: ").map(|above| above + 2);
+    line.or(at("The fault, two lines down: ").map(|above| above + 3))
+        .unwrap_or(1)
+}
+
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
 /// Scenario: in a copy of this repository, as it stands, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
@@ -82,12 +90,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
         let text = repeated(&tree.read(&path));
         let put = format!("{PROGRAMS}/{rule}/{file}");
         tree.write(&put, &text);
-        let said = text.lines().position(|line| line.contains("The fault: "));
-        let lower = text
-            .lines()
-            .position(|line| line.contains("The fault, two lines down: "));
-        let line = said.map_or(1, |above| above + 2);
-        let line = lower.map_or(line, |above| above + 3);
+        let line = faulted(&text);
         if !text.contains("No fault: ") {
             planted.insert(format!("{put}:{line}: {rule}"));
         }

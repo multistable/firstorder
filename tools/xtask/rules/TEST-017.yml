@@ -14,15 +14,5 @@ rule:
   follows: { kind: attribute_item, regex: '^#\[(\w+::)*\w*test\b', stopBy: { matches: other } }
   not:
     any:
-      - has:
-          field: body
-          stopBy: end
-          kind: macro_invocation
-          has: { field: macro, regex: 'assert|(^|::)(panic|unreachable)$' }
-      - has:
-          field: body
-          stopBy: end
-          kind: call_expression
-          has: { field: function, regex: '(^|::|\.)(assert|check)(_\w*)?$|(^|::)suite::' }
-      - has: { field: body, stopBy: end, kind: try_expression }
+      - has: { field: body, stopBy: end, matches: asserts }
       - follows: { kind: attribute_item, regex: '^#\[should_panic\b', stopBy: { matches: other } }
