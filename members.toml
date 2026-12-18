@@ -26,7 +26,7 @@
 
 [member.crates]
 holds = "The Rust workspace: the program, its commands, the published language, and the tool that runs these checks."
-publishes = ["schemas"]
+publishes = ["schemas", "Cargo.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -101,7 +101,16 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "The placeholders that hold the packages' names until the first release."
+holds = "What packs the built program into the wheel that carries it, and the placeholders that hold the packages' names until the first release."
+reads = ["crates"]
+
+# The producer's own cases: each a fault planted in a good wheel, which it must refuse.
+[member.packaging.check.cases]
+run = "uv run --no-config --no-project --managed-python --python 3.14.10 packaging/package.py check --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project packaging/package.py check` runs them all."
 
 [member.docs]
 holds = "The public prose: the specification's pages and the records of decisions."
