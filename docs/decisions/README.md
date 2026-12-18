@@ -1,0 +1,53 @@
+# Records of decisions
+
+A record says why a thing is the way it is: what forced a decision, what was decided, what was weighed and refused, and what it costs. The hubs, the skills and the specification say what holds now. A record says why, once, as of the day it was decided.
+
+## When a decision gets a record
+
+A decision gets a record when a later reader will ask why, and no rule's own reason answers them:
+
+- a row, a context or a layer is added to `crates/map.toml`, taken out of it, or given another place in its order;
+- a published shape breaks, or a word of the specification changes its meaning or its owner;
+- an outside system gains a door, or a dependency is taken for which the policy of `deny.toml` had to change;
+- a rule that every file is held to is added, dropped or loosened;
+- a design that the code invites was weighed and refused, so that it is not proposed again.
+
+A rule's reason in one clause stays beside the rule, in its hub. A record is for the reason that needs its alternatives.
+
+## Its name and its form
+
+A record is one Markdown file of this folder, named for the day it was decided and for what it decides: `<year>-<month>-<day>-<slug>.md`, the date in digits and the slug a few words in small letters, joined by `-`.
+
+```markdown
+# <The decision, as one sentence in the present tense>
+
+Status: <proposed | accepted | replaced by the later record's file>
+
+## Context
+
+What forced a decision: the facts, each with where it can be checked in this repository.
+
+## Decision
+
+What is decided, in the present tense, exact enough that a change can be held to it.
+
+## Alternatives
+
+Each design that was weighed and refused, and why.
+
+## Consequences
+
+What it costs, what it makes harder, and what holds it: a rule's id, a test, or review.
+```
+
+- **The title is the decision itself,** so that a list of this folder reads as a list of what was decided.
+- **A record names what it reverses.** One that replaces or narrows an earlier record says which, under Context, and the earlier one's status names it in the same change.
+- **An accepted record changes in its status line alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
+- **A record cites only what is in this repository,** so that every citation resolves.
+- **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
+
+## Who accepts one
+
+A record is proposed in the pull request that makes the change it explains, or in a pull request of its own before that change. It is accepted when that pull request merges, and its status says so in the same pull request. [`GOVERNANCE.md`](../../GOVERNANCE.md) says who decides what.
+
+No check reads this folder: the form is held by review.

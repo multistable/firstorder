@@ -89,3 +89,6 @@ fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "The placeholders that hold the packages' names until the first release."
+
+[member.docs]
+holds = "The public prose: the specification's pages and the records of decisions."
