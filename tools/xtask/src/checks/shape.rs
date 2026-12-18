@@ -61,7 +61,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(found)
 }
 
-/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: for one rule, on its own line, below a line comment that says why, and above a line of code.
+/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code.
 ///
 /// Ast-grep honours the word in more forms than can be told from a line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
 fn quieted(file: &str, text: &str) -> Vec<Finding> {
@@ -79,9 +79,14 @@ fn quieted(file: &str, text: &str) -> Vec<Finding> {
         let above = at.checked_sub(1).and_then(|above| lines.get(above));
         let why = above.is_some_and(|above| {
             let above = above.trim_start();
-            above.starts_with("// ") && !above.contains(IGNORE)
+            let words = above
+                .strip_prefix("// ")
+                .is_some_and(|said| !said.trim().is_empty());
+            words && !above.contains(IGNORE)
         });
-        if rule.is_some_and(named) && next && why {
+        // LINTS-002 holds every other rule's way out, and so has none itself.
+        let named = rule.is_some_and(|rule| named(rule) && !rule.starts_with("LINTS-002"));
+        if named && next && why {
             continue;
         }
         found.push(Finding {

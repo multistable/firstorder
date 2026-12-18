@@ -25,7 +25,7 @@ fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one i
 held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml"]
 case = "tools/xtask/planted/rust/LINTS-002"
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
-unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes."
+unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
 
 [MAP-001]
 rule = "A crate imports only what `crates/map.toml` lets its row, its context and its layer import."
