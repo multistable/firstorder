@@ -1,0 +1,341 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Description",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked."
+    },
+    "Description": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The program's name."
+        },
+        "version": {
+          "type": "string",
+          "description": "The program's version."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "description": "The rows that the program's code is laid out in, from the top down. One is listed before it has code."
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Context"
+          },
+          "description": "The contexts that the program is designed in, from the top down. One is listed before it has code."
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "rows",
+        "contexts"
+      ],
+      "description": "What the program says of itself."
+    },
+    "Row": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "hosts",
+          "description": "The program: it puts the parts together, and decides nothing."
+        },
+        {
+          "type": "string",
+          "const": "connectors",
+          "description": "One outside place each, joined to the published language."
+        },
+        {
+          "type": "string",
+          "const": "pages",
+          "description": "The web pages: a person's way to the same commands."
+        },
+        {
+          "type": "string",
+          "const": "cli",
+          "description": "The commands, and the typed client."
+        },
+        {
+          "type": "string",
+          "const": "contexts",
+          "description": "The four contexts: the parts that decide, each with its own words."
+        },
+        {
+          "type": "string",
+          "const": "mechanisms",
+          "description": "Closed languages and their readers, which know no word of the program."
+        },
+        {
+          "type": "string",
+          "const": "wire",
+          "description": "The published language: every shape that leaves the program."
+        },
+        {
+          "type": "string",
+          "const": "utils",
+          "description": "Plumbing that carries no policy, each crate named for its one job."
+        }
+      ],
+      "description": "A folder of crates that import only from the rows below it."
+    },
+    "Context": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "flow",
+          "description": "What happens next to a piece of work."
+        },
+        {
+          "type": "string",
+          "const": "landing",
+          "description": "Whether a change may merge, and merging it."
+        },
+        {
+          "type": "string",
+          "const": "board",
+          "description": "What the work is, and what people decided about it."
+        },
+        {
+          "type": "string",
+          "const": "access",
+          "description": "Who is asking, and what they may do."
+        }
+      ],
+      "description": "A part of the program that decides, with its own words and its own code."
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scalar"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scalar"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked."
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "message": {
+          "type": "string",
+          "description": "What went wrong, in a sentence."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the same command, run again unchanged, may succeed."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The finer cause, where `code` groups several."
+        },
+        "details": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true,
+          "description": "The facts of the failure, so that a caller need not read them out of the message."
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "description": "One failure. Whether to retry follows from its code, and is never said apart from it."
+    },
+    "Code": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "usage",
+          "description": "The command line names no command, or gives one what it does not take."
+        }
+      ],
+      "description": "What kind of failure it was. A caller branches on it, and never on the message."
+    }
+  }
+}
