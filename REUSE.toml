@@ -164,6 +164,18 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The skills on the guides, on shipping a change and on triaging a review follow those of
+# https://github.com/multistable/ordy at 3aaaae4d250a190fa251362af967a31898a48ad7.
+[[annotations]]
+path = [
+    ".agents/skills/guides/**",
+    ".agents/skills/shipping/**",
+    ".agents/skills/triaging-review/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The ordy Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # What packs the program into its wheel: https://github.com/multistable/kinegraph at
 # bbef0b72508d07689f05b2b8866ba6fe4e9acb51, which took it from
 # https://github.com/multistable/munus at eb1d956e0904efbd6d0225760ed756fecdb49b23. The
