@@ -165,7 +165,16 @@ def unfit_for_macos(target: str) -> Unfit:
         (
             "a Mach-O program that says 4294967295 load commands, the first of no size",
             mach_o(cpu, [struct.pack("<II", 1, 0)], count=0xFFFFFFFF),
-            "holds a load command that says it is 0 bytes",
+            "holds a load command whose stated size is 0, and",
+        ),
+        *(
+            (
+                f"a Mach-O program whose first load command states a size of {size}, less "
+                "than its own two fields take",
+                mach_o(cpu, [struct.pack("<II", 1, size), whole, oldest, main]),
+                f"holds a load command whose stated size is {size}, and",
+            )
+            for size in (1, 7)
         ),
         (
             "a Mach-O program that names no place to start at",

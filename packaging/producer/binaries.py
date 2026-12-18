@@ -54,8 +54,8 @@ def load_commands(binary: bytes, count: int) -> Iterator[tuple[int, int]]:
         command, size = struct.unpack_from("<II", binary, offset)
         if size < 8:
             raise ValueError(
-                f"the program holds a load command that says it is {size} bytes, "
-                "and one is 8 or more: its own first two fields"
+                f"the program holds a load command whose stated size is {size}, "
+                "and one is 8 bytes or more: its own first two fields"
             )
         yield command, offset
         offset += size
