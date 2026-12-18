@@ -153,7 +153,7 @@ because = "so that nothing stops being held in silence"
 fix = "Keep the test and change the code, or end a commit's message with `Test-Change: <path>::<test> <reason>`."
 held = ["tools/xtask/rules/TEST-016.yml", "tools/xtask/src/checks/weakened.rs"]
 case = "tools/xtask/planted/rust/TEST-016"
-unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder; and a test that asserts as often and asks for less, or an assertion that a helper or a macro of another name makes. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. It is a net, and no guard: a body that ends before its assertions by a branch, and an assertion made weaker in place, are review's."
+unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder; and a test that asserts as often and asks for less, or an assertion that a helper or a macro of another name makes. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. It is a net, and no guard: a body that ends before its assertions by a branch, and an assertion made weaker in place, are review's. So is an attribute that a module or a file gains where it held one already, since only whether it holds one is compared."
 
 [TEST-017]
 rule = "Every test asserts something: in its body, in a helper named `assert_*` or `check_*`, in a port's `suite`, or by a `?` or a panic."
