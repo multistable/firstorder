@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Deserialize;
+
+use crate::finding::Failure;
+use crate::tool::at_once;
+
+/// The file, from the repository's root.
+pub(crate) const FILE: &str = "tools/xtask/tools.toml";
+
+/// The folder that holds the tools, from the repository's root: each archive's files in a folder named by its SHA-256, and in `bin` a link to each program. So another branch may pin another release.
+pub(crate) const FOLDER: &str = "target/tools";
+
+/// The command that puts every tool in its place.
+pub(crate) const INSTALL: &str = "run `cargo xtask doctor --install`";
+
+/// The command that prints the SHA-256 of a file, which is not the same on macOS and on Linux.
+const SUM: [&str; 3] = if cfg!(target_os = "macos") {
+    ["shasum", "-a", "256"]
+} else {
+    ["sha256sum", "--binary", "--"]
+};
+
+/// The whole file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tools {
+    /// Its rows.
+    #[serde(default)]
+    tool: Vec<Tool>,
+}
+
+/// A tool for one kind of machine.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Tool {
+    /// Its name, which is its program's too.
+    pub(crate) name: String,
+    /// The release.
+    pub(crate) version: String,
+    /// The kind of machine, such as `linux-x86_64`.
+    machine: String,
+    /// Where its archive is.
+    pub(crate) url: String,
+    /// The SHA-256 of the archive's bytes.
+    pub(crate) sha256: String,
+    /// The program in the archive.
+    pub(crate) program: String,
+    /// The SHA-256 of that program's bytes.
+    pub(crate) program_sha256: String,
+}
+
+impl Tool {
+    /// Returns what the link in `bin` points at.
+    pub(crate) fn target(&self) -> PathBuf {
+        Path::new("..").join(&self.sha256).join(&self.program)
+    }
+
+    /// Returns what is wrong where the checkout does not hold the tool as it is pinned, byte for byte.
+    pub(crate) fn absence(&self, root: &Path) -> Option<String> {
+        let link = bin(root).join(&self.name);
+        let held = link.read_link().is_ok_and(|at| at == self.target()) && link.is_file();
+        let held = match sum(&link) {
+            _ if !held => false,
+            Ok(sum) => sum == self.program_sha256,
+            Err(why) => return Some(why),
+        };
+        let Self { name, version, .. } = self;
+        (!held).then(|| format!("`{FOLDER}` does not hold `{name}` {version}, which `{FILE}` pins"))
+    }
+}
+
+/// Returns the SHA-256 of a file, or why it cannot be read.
+pub(crate) fn sum(file: &Path) -> Result<String, String> {
+    let [program, words @ ..] = SUM;
+    let fails = |why: &str| format!("`{program}` cannot read `{}`: {why}", file.display());
+    let said = Command::new(program).args(words).arg(file).output();
+    let said = said.map_err(|error| fails(&error.to_string()))?;
+    let text = String::from_utf8_lossy(&said.stdout);
+    let sum = text
+        .split_whitespace()
+        .next()
+        .filter(|_| said.status.success());
+    sum.map(str::to_owned)
+        .ok_or_else(|| fails(String::from_utf8_lossy(&said.stderr).trim()))
+}
+
+/// Returns the folder that holds a link to each program.
+pub(crate) fn bin(root: &Path) -> PathBuf {
+    root.join(FOLDER).join("bin")
+}
+
+/// Returns the tools for this machine.
+pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
+    let fails =
+        |what: &str| Failure::new("xtask", &format!("`{FILE}`: {what}"), "correct the file");
+    let text =
+        std::fs::read_to_string(root.join(FILE)).map_err(|error| fails(&error.to_string()))?;
+    let Tools { tool: all } = toml::from_str(&text).map_err(|error| fails(&error.to_string()))?;
+    if let Some(Tool { url, version, .. }) =
+        all.iter().find(|tool| !tool.url.contains(&tool.version))
+    {
+        return Err(fails(&format!("`{url}` is not of the version {version}")));
+    }
+    let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let (here, others): (Vec<Tool>, Vec<Tool>) =
+        all.into_iter().partition(|tool| tool.machine == machine);
+    let lacks = |other: &&Tool| !here.iter().any(|tool| tool.name == other.name);
+    let mut machines: Vec<&str> = others.iter().map(|other| other.machine.as_str()).collect();
+    machines.sort_unstable();
+    machines.dedup();
+    if here.is_empty() && !machines.is_empty() {
+        let what = format!(
+            "the checks run on `{}` alone, and this machine is `{machine}`",
+            machines.join("` and `")
+        );
+        let fix = "run them on such a machine, or open a pull request, whose checks run on one";
+        return Err(Failure::new("xtask", &what, fix));
+    }
+    match others.iter().find(lacks) {
+        Some(Tool { name, .. }) => Err(fails(&format!("`{name}` has no row for {machine}"))),
+        None => Ok(here),
+    }
+}
+
+/// Returns the `PATH` that the checks run with, where the pinned tools stand before any other, or the failure of the first that is not there.
+pub(crate) fn path(root: &Path) -> Result<OsString, Failure> {
+    let judge = |tool: &Tool| {
+        let absent = |absence: String| Err(Failure::new(&tool.name, &absence, INSTALL));
+        tool.absence(root).map_or(Ok(()), absent)
+    };
+    at_once(&tools(root)?, judge)
+        .into_iter()
+        .collect::<Result<(), _>>()?;
+    let others = std::env::var_os("PATH").unwrap_or_default();
+    let all = std::iter::once(bin(root)).chain(std::env::split_paths(&others));
+    std::env::join_paths(all).map_err(|error| {
+        let fix = "move the checkout to a folder that `PATH` can name";
+        Failure::new("xtask", &error.to_string(), fix)
+    })
+}

@@ -2,22 +2,28 @@
 //! Reads what each tool prints of a fault: the one place that knows the tools' own forms. A line that is of no fault is passed over.
 
 mod cargo;
+mod deny;
 
 use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::finding::Finding;
 use crate::tool::Printed;
 
 /// The form of what a check prints.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Report {
-    /// Cargo's: the compilers' messages as JSON, cargo's own lints, and the tests that fail.
+    /// Cargo's: the compilers' messages as JSON, cargo's own lints, and the tests that fail, as cargo and nextest say them.
     Cargo,
+    /// Cargo-deny's JSON.
+    CargoDeny,
     /// A line for each file that its tool would write otherwise: its path, whole or from the root. The file is there, or the line is none.
     Files,
+    /// This tool's own: a finding on each line, as JSON.
+    Own,
 }
 
 /// What a tool says of one fault.
@@ -38,7 +44,9 @@ impl Report {
         let stdout = printed.stdout.as_str();
         match self {
             Self::Cargo => cargo::read(stdout, &printed.stderr),
+            Self::CargoDeny => deny::read(&printed.stderr),
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
+            Self::Own => stdout.lines().filter_map(own).collect(),
         }
     }
 }
@@ -84,4 +92,16 @@ fn file(root: &Path, line: &str) -> Option<Told> {
     let message = "the file is not laid out as its tool lays it out";
     let is_file = !line.is_empty() && root.join(line).is_file();
     is_file.then(|| Told::new(None, Some((line, 1)), message, None))
+}
+
+/// Reads a finding that a command of this tool printed as JSON.
+fn own(line: &str) -> Option<Told> {
+    let said: Finding = serde_json::from_str(line).ok()?;
+    let at = Some((said.path.as_str(), said.line));
+    Some(Told::new(
+        Some(said.rule),
+        at,
+        &said.message,
+        Some(&said.fix),
+    ))
 }

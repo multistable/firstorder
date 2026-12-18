@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The repository's own tool, run by `cargo xtask <command>`.
 //!
-//! `cargo xtask verify` is the one command that judges a change. It runs the checks that `members.toml` lists, reads what each tool prints, and says every fault in one form: the rule, the place, what is wrong and what to do. `cargo xtask explain` says why a rule holds and what to do.
+//! `cargo xtask verify` is the one command that judges a change. It runs the checks that `members.toml` lists, reads what each tool prints, and says every fault in one form: the rule, the place, what is wrong and what to do. `cargo xtask explain` says why a rule holds and what to do, and `cargo xtask doctor` puts the tools that the checks run in the checkout's own folder.
 
 mod asked;
+mod doctor;
 mod explain;
 mod finding;
 mod members;
+mod pins;
 mod registry;
 mod reports;
+mod secrets;
 mod tool;
+mod tree;
 mod verify;
 
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS};
-use crate::finding::Form;
+use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
 const UNJUDGED: u8 = 2;
@@ -47,9 +52,30 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
     match asked {
         Ok(Asked::List) => writeln!(out, "{COMMANDS}").map(|()| 0),
         Ok(Asked::Verify(asked)) => verify::run(&asked, out, err),
+        Ok(Asked::Doctor(asked)) => doctor::run(asked, out, err),
+        Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
         Ok(Asked::Explain(rule)) => explain::run(rule.as_deref(), out, err),
         Err(refused) => {
             writeln!(err, "xtask: {refused}. The commands:\n{COMMANDS}").map(|()| UNJUDGED)
         }
     }
+}
+
+/// Runs `check` from the repository's root, prints each of its findings in `form`, and returns the exit: 2 for a tool that failed, 1 for any finding, else 0.
+fn judged(
+    check: impl FnOnce(&Path) -> Result<Vec<Finding>, Failure>,
+    form: Form,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<u8> {
+    let root = members::root()
+        .map_err(|why| Failure::new("xtask", &why, "run it in a checkout of the repository"));
+    let found = match root.and_then(|root| check(&root)) {
+        Ok(found) => found,
+        Err(failure) => return writeln!(err, "{}", failure.print(form)).map(|()| UNJUDGED),
+    };
+    for finding in &found {
+        writeln!(out, "{}", finding.print(form)?)?;
+    }
+    Ok(u8::from(!found.is_empty()))
 }

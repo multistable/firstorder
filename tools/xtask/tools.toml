@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# The tools that the checks run and that no lock file holds, a row for each tool and
+# each kind of machine. `cargo xtask doctor --install` puts them in `target/tools`,
+# which is this checkout's own, and changes no other copy on the machine. `cargo xtask
+# verify` and CI run them from there. Rust is not here: rustup installs what
+# `rust-toolchain.toml` names.
+#
+# - `url` is where the release's archive is, and it holds the `version`.
+# - `sha256` is of the archive's bytes. An archive of other bytes is not unpacked.
+# - `program` is the tool in the archive.
+# - `program_sha256` is of that program's bytes, which are read before each use.
+#
+# A release is at least 14 days old when it is taken here, since a bad one is most often
+# found, and withdrawn, in its first days. A younger one is taken where it mends an
+# advisory in the version before it, and the line above it says which.
+
+# Of 3 December 2026.
+[[tool]]
+name = "cargo-deny"
+version = "0.22.3"
+machine = "macos-aarch64"
+url = "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz"
+sha256 = "be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9"
+program = "cargo-deny-0.22.3-aarch64-apple-darwin/cargo-deny"
+program_sha256 = "fe2248c3380ef40b67839a65905134ca592d50d20976635fdd58f9629b191594"
+
+[[tool]]
+name = "cargo-deny"
+version = "0.22.3"
+machine = "linux-x86_64"
+url = "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz"
+sha256 = "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+program = "cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny"
+program_sha256 = "5e7b8eeebfd444dad8e949ca7ba2148091fd56e5a7e6464dc59c76a2225f81ad"
+
+# Of 13 November 2026.
+[[tool]]
+name = "cargo-nextest"
+version = "0.9.152"
+machine = "macos-aarch64"
+url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-universal-apple-darwin.tar.gz"
+sha256 = "2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76"
+program = "cargo-nextest"
+program_sha256 = "d570be1e78c20e13b1bcd697e07b032c1e1f79781388193239f63c6779731423"
+
+[[tool]]
+name = "cargo-nextest"
+version = "0.9.152"
+machine = "linux-x86_64"
+url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-unknown-linux-gnu.tar.gz"
+sha256 = "d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
+program = "cargo-nextest"
+program_sha256 = "eae075c1f810a15aa3ffa31d774d2a9e3dbbbab3d0a1b8c3abad4f2cdb64c2b3"
+
+# Of 4 November 2026.
+[[tool]]
+name = "betterleaks"
+version = "1.10.0"
+machine = "macos-aarch64"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.0/betterleaks_1.10.0_darwin_arm64.tar.gz"
+sha256 = "91eaea97709d3308c7712574a56260539c65fbd0672711537aa68d566ea630b3"
+program = "betterleaks"
+program_sha256 = "2b65a96778271c636ec161d0afd6cf270c41fbfdc37854ffbad774f02fd20834"
+
+[[tool]]
+name = "betterleaks"
+version = "1.10.0"
+machine = "linux-x86_64"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.0/betterleaks_1.10.0_linux_x64.tar.gz"
+sha256 = "9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
+program = "betterleaks"
+program_sha256 = "d9deb306c80b489512bbca87c39bf4b5f529ce1ab43cd8e0aa444c603085db7e"

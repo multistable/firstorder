@@ -10,10 +10,18 @@ use crate::finding::{Failure, Finding, Form, sentence};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 7] = [
+const TOOLS: [(&str, &str); 9] = [
+    (
+        "betterleaks/",
+        "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
+    ),
     (
         "cargo/",
         "https://doc.rust-lang.org/cargo/reference/lints.html#{rule}",
+    ),
+    (
+        "cargo-deny/",
+        "https://embarkstudios.github.io/cargo-deny/checks/index.html, and `deny.toml` holds the policy",
     ),
     (
         "clippy/",
@@ -62,7 +70,10 @@ pub(crate) fn run(
         return Ok(0);
     };
     let named = |(id, entry): &&(String, Entry)| {
-        id == asked || entry.shown.iter().any(|shown| shown == asked)
+        id == asked
+            || entry.shown.iter().any(|shown| {
+                shown == asked || shown.ends_with('/') && asked.starts_with(shown.as_str())
+            })
     };
     let own = rules.iter().find(named);
     if let Some((id, entry)) = own {
@@ -93,13 +104,15 @@ fn said(id: &str, entry: &Entry) -> Finding {
         none if none.is_empty() => none,
         names => format!(" Its findings carry the name of the lint that holds it: `{names}`."),
     };
+    let unseen = entry.unseen.as_ref();
+    let unseen = unseen.map_or_else(String::new, |what| format!(" It does not see: {what}"));
     let (rule, because) = (entry.rule.trim_end_matches('.'), &entry.because);
     Finding {
         path: entry.held.first().cloned().unwrap_or_default(),
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} A fault that it refuses: `{}`.",
+            "{}{shown} A fault that it refuses: `{}`.{unseen}",
             sentence(&format!("{rule}, {because}")),
             entry.case
         ),

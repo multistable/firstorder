@@ -31,11 +31,12 @@ impl Tree {
         }
         fs::create_dir_all(&tree.0).unwrap();
         tree.write("members.toml", members);
+        tree.write("tools/xtask/tools.toml", "");
         tree.write("says.sh", SAYS);
         tree
     }
 
-    /// Returns a repository that holds each file of this one, as it stands. What git ignores stays there from an earlier run, which is what was built.
+    /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. What git ignores stays there from an earlier run, which is what was built.
     pub(crate) fn copy(name: &str) -> Self {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
         fs::create_dir_all(&tree.0).unwrap();
@@ -54,7 +55,18 @@ impl Tree {
             fs::create_dir_all(to.parent().unwrap()).unwrap();
             fs::copy(here.join(file), to).unwrap();
         }
+        tree.tools();
         tree
+    }
+
+    /// Links this repository's pinned tools there.
+    pub(crate) fn tools(&self) {
+        let tools = self.0.join("target/tools");
+        if !tools.is_symlink() {
+            let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tools");
+            fs::create_dir_all(self.0.join("target")).unwrap();
+            std::os::unix::fs::symlink(here, tools).unwrap();
+        }
     }
 
     /// Returns each file below `folder`, by its path from the root, in order.

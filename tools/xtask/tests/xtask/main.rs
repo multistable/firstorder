@@ -2,11 +2,17 @@
 //! The built tool, run in repositories of the tests' own: what it says of a check, and how it ends.
 
 #[cfg(test)]
+mod doctor;
+#[cfg(test)]
 mod explain;
 #[cfg(test)]
 mod planted;
 #[cfg(test)]
 mod reports;
+#[cfg(test)]
+mod secrets;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 mod tree;
 

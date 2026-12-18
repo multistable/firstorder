@@ -55,6 +55,9 @@ const PLAIN: [&str; 3] = ["RUSTC_WRAPPER", "RUSTDOCFLAGS", "RUSTFLAGS"];
 /// The process groups of the checks that run now.
 static GROUPS: Mutex<Vec<Pid>> = Mutex::new(Vec::new());
 
+/// The folders that this run made, which go with it.
+static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 /// How a command that started came to its end.
 pub(crate) enum Ran {
     /// It was content, which its exit alone says.
@@ -104,6 +107,8 @@ pub(crate) fn run(
         .current_dir(root)
         .env("PATH", path)
         .envs([("NO_COLOR", "1"), ("CARGO_TERM_COLOR", "never")])
+        // Nextest prints JSON only where it is asked for by this name too.
+        .env("NEXTEST_EXPERIMENTAL_LIBTEST_JSON", "1")
         .env("COLUMNS", "1000")
         .env_remove("FORCE_COLOR")
         .stdin(Stdio::null());
@@ -186,6 +191,12 @@ fn inside(tool: &mut Command, root: &Path) {
         .env("CARGO_TARGET_DIR", root.join("target"));
 }
 
+/// Takes `folder` away where this program is told to end.
+pub(crate) fn held(folder: PathBuf) {
+    let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+    folders.push(folder);
+}
+
 /// Ends every check that runs, with all that it started, once this program is told to end, and then ends as it was told to.
 ///
 /// Returns the failure of a system that lets no signal be waited for.
@@ -200,10 +211,40 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
             // Held to the end, so that no other check starts.
             let groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
             at_once(&groups, |&group| end(group));
+            let folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+            for folder in folders.iter() {
+                // What is written there meanwhile can stop it, a few times.
+                let mut tries = 0..100;
+                while folder.exists() && fs::remove_dir_all(folder).is_err() {
+                    if tries.next().is_none() {
+                        left(folder);
+                    }
+                    std::thread::yield_now();
+                }
+            }
             let _ = signal_hook::low_level::emulate_default_handler(signal);
         }
     });
     Ok(())
+}
+
+/// Says that `folder` could not be taken away, and ends with the exit of a run that could not judge.
+#[expect(
+    clippy::print_stderr,
+    clippy::exit,
+    reason = "a run that is told to end, and cannot, says so on its own"
+)]
+fn left(folder: &Path) -> ! {
+    let fix = format!("take it away by hand: `rm -rf {}`", folder.display());
+    let what = format!(
+        "it was told to end, and cannot take away `{}`",
+        folder.display()
+    );
+    eprintln!(
+        "{}",
+        Failure::new("xtask", &what, &fix).print(crate::finding::Form::Text)
+    );
+    std::process::exit(2);
 }
 
 /// Ends the process group: it is asked to end, so that a program in it can end what it started in groups of their own, and is ended where it has not within 2 seconds.

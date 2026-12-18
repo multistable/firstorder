@@ -3,10 +3,10 @@
 //!
 //! Both are from <https://github.com/multistable/munus> at 5ab447bd31afb14566779abdb615758c324d802e, by The munus Authors, and so are the three forms that a finding is printed in.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// One thing wrong with the tree: where it is, what it is, and what to do.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Finding {
     /// The file, from the repository's root, with `/` between its parts; a member's folder where the tool names no file.
     pub(crate) path: String,

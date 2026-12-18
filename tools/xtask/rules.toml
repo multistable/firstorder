@@ -7,7 +7,9 @@
 # - `held` are the files that hold it, the first one first.
 # - `case` is a planted fault that it must refuse: a folder of `tools/xtask/planted/`,
 #   or a test as `<file>::<test>`.
-# - `shown` are the names that its findings carry where another tool's lint holds it.
+# - `shown` are the names that its findings carry where another tool's lint holds it: one
+#   that ends with `/` stands for each that opens so.
+# - `unseen` is what breaks the rule and is not found, as a full sentence.
 
 [LINTS-002]
 rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
@@ -16,6 +18,13 @@ fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one i
 held = ["Cargo.toml"]
 case = "tools/xtask/planted/rust/allow_attributes"
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
+
+[MAP-006]
+rule = "A driver enters by one door: the one crate that `wrappers` names on its line of `deny.toml`."
+because = "so that no second way to an outside system enters unseen"
+fix = "Reach the system through the crate that is its door, or name the new door in `wrappers` of its line in `deny.toml`."
+held = ["deny.toml"]
+case = "tools/xtask/planted/crate/driver"
 
 [NAME-005]
 rule = "A function takes no `bool` parameter: an enum names the choice."
@@ -33,6 +42,29 @@ held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/print_stdout"
 shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
 
+[PIN-001]
+rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, and the copy in use is the pinned one."
+because = "so that a laptop and CI run the same tools"
+fix = "Run `cargo xtask doctor --install`."
+held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
+case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
+
+[SECRET-001]
+rule = "No file of the checkout holds a secret, whatever its name or its first bytes."
+because = "because what is pushed once has been read"
+fix = "Revoke the secret first, since it may have been read, and then take it out of every commit of the branch."
+held = ["tools/xtask/src/secrets.rs", "tools/xtask/betterleaks.toml"]
+case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
+shown = ["betterleaks/"]
+unseen = "A secret that one commit adds and a later one takes out, since the files are read as they stand in the checkout; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over."
+
+[STRUCT-007]
+rule = "A file's name is UTF-8 text."
+because = "so that each check can say which files it read"
+fix = "Give the file another name."
+held = ["tools/xtask/src/tree.rs"]
+case = "tools/xtask/tests/xtask/secrets.rs::a_name_that_is_no_text_is_a_finding"
+
 [SUM-001]
 rule = "A closed set of cases is matched in full, with no arm that takes whatever is left."
 because = "so that a case added later stops the build wherever it is not handled"
@@ -40,6 +72,13 @@ fix = "Name every case of the set in the `match`."
 held = ["Cargo.toml"]
 case = "tools/xtask/planted/rust/wildcard_enum_match_arm"
 shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_variants"]
+
+[TEST-027]
+rule = "A test runs for less than 4 seconds."
+because = "so that a slow test is found when it lands"
+fix = "Wait on no real time: pass the clock in as a parameter, and do once the work that the test repeats."
+held = [".config/nextest.toml"]
+case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_finding"
 
 # What follows is no rule of the house: each is what a check's finding is called where
 # the tool that it runs names none.

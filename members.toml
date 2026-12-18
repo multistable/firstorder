@@ -43,12 +43,32 @@ run = "cargo doc --locked --workspace --no-deps --message-format json --keep-goi
 report = "cargo"
 fix = "Run `cargo doc --workspace --no-deps`, and change the documentation as it says of `{code}`."
 
+# The advisories need the network and change without a commit, so CI asks for them.
+[member.crates.check.dependencies]
+run = "cargo-deny --locked --format json check bans licenses sources"
+report = "cargo-deny"
+fix = "Take another crate, or change the policy of `deny.toml`, with the reason beside it. `cargo xtask explain cargo-deny/{code}` says where it is explained."
+
+# The files of the whole repository.
+[member.crates.check.secrets]
+run = "xtask secrets --format json"
+report = "own"
+fix = "Revoke the secret."
+
 [member.crates.check.test]
-run = "cargo test --locked --workspace --no-fail-fast --message-format json"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
-fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `cargo test --workspace` shows the whole report."
+fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `cargo nextest run --workspace` shows the whole report."
+
+# Nextest runs no example of the documentation.
+[member.crates.check.examples]
+run = "cargo test --locked --workspace --doc --no-fail-fast"
+kind = "test"
+limit = 300
+report = "cargo"
+fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "The placeholders that hold the packages' names until the first release."
