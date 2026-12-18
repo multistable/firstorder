@@ -13,16 +13,19 @@ Run with `uv run --no-project packaging/package.py <command>`:
   `tools/xtask/tools.toml` pins, where `cargo xtask doctor --install` puts it.
   The notices are refused unless they name exactly the crates that cargo
   lists. The notices of musl and of libunwind, which a Linux program links
-  besides, are the files kept in `notices/`, each whole.
+  besides, are the files kept in `notices/`, each whole where the template
+  names it; a line of the template that names a file which is not kept is
+  refused, and not left in the notices.
 - `platform --target T --binary B --notices N --out D` writes, from the binary
   B built for T and the notices of N, the platform's wheel into D. A binary
   whose own header does not say a program that T and the wheel's tags promise
   is refused before the build, and so are notices that do not name a crate
-  that the program of T links, and notices that were written from another
-  lock, template or kept file than this checkout's, or when cargo listed
-  other crates for the program of T than it lists now: cargo is asked again,
-  with nothing fetched. hatchling writes the wheel, so this command runs
-  with the interpreter of an environment installed from `wheel/build.txt`.
+  that the program of T links, notices in which a line that names a kept
+  file is left, and notices that were written from another lock, template or
+  kept file than this checkout's, or when cargo listed other crates for the
+  program of T than it lists now: cargo is asked again, with nothing fetched.
+  hatchling writes the wheel, so this command runs with the interpreter of an
+  environment installed from `wheel/build.txt`.
 - `check-wheel --notices N FILE...` checks each wheel against the one list of
   what it may hold, by its name: its zip's layout, its tags against PyPI's own
   rule, its metadata against the project's, its licence files and the notices

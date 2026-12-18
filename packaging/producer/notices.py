@@ -9,7 +9,13 @@ code, and the notices are refused unless they name exactly what cargo lists.
 A Linux program links two things more, which no crate names: musl and LLVM's
 libunwind, from the standard library of its target. The notice of each is its
 project's own file, kept beside the template unchanged, and written whole into
-the notices where the template names it.
+the notices where the template names it. The template names every kept file
+once and no other, and no line that names one is left in the notices.
+
+The folder that holds the notices says the sums of what they were written
+from, and is held to this checkout by them. Where a wheel is packed, cargo is
+asked for its target's crates again: a manifest can change what is linked and
+move none of those sums.
 """
 
 import hashlib

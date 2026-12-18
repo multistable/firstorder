@@ -6,7 +6,7 @@ What packs the built program for each place that it is installed from. Nothing i
 |---|---|
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. [`release.yml`](../.github/workflows/release.yml) builds and publishes them. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, and of each one's wheel tags. |
-| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. |
+| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. Its own cases are in [`producer/cases/`](producer/cases/). |
 | [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 
@@ -22,7 +22,7 @@ A wheel holds the program, byte for byte, the metadata that hatchling writes, th
 
 - **Its zip is of the one layout that hatchling writes,** so that two installers do not read two wheels from one file.
   - The entries stand one after another from the file's first byte, then the directory, then the closing record, with no comment and no byte that none of them names.
-  - Each entry is stored or deflated, and its packed bytes are the whole entry and nothing more.
+  - Each entry is stored or deflated, and its packed bytes are the whole entry and nothing more. No more of an entry is unpacked than one byte past what its row states, so a few bytes that unpack to a great many are refused before they are held.
   - Its own header and its row of the directory say it alike, field for field, and its name byte for byte: UTF-8, with no NUL.
   - No header and no row carries an extra field or a comment, and each row says an entry made on Unix, of the kind and mode that the list gives it.
   - The directory is its entries' rows and nothing more, and the closing record counts them.
@@ -40,9 +40,13 @@ A second reader of the same lock holds them: `cargo tree` lists the crates that 
 
 The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, of `linked.toml`, and of each kept file. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
 
+A manifest can change what a program links and leave the lock as it was: a crate that was needed by the tests alone becomes one that the program is built from. No sum of the folder moves then. So `platform`, which packs the wheel of one target, asks cargo again for the crates of that target's program, with nothing fetched, and refuses a folder whose list for the target is another. `check-wheel` does not ask cargo, and holds a folder by its sums alone: a folder written before such a change is refused where a wheel is packed with it, and not where one is only checked against it.
+
 ### What a Linux program links besides its crates
 
 A Linux program is linked statically with two things that no crate names. Both come with the standard library that rustup installs for a musl target, in `lib/rustlib/<target>/lib/self-contained/`: musl, as `libc.a`, and LLVM's libunwind, as `libunwind.a`. The notices carry each project's own file whole: musl's `COPYRIGHT` and libunwind's `LICENSE.TXT`. [`notices/linked.toml`](notices/linked.toml) records each file's source and sum, and `package.py notices` refuses a kept file of other bytes.
+
+The template names each kept file on a line of its own, `<<< <file> >>>`, and the file stands in the notices in that line's place. `notices` refuses to write unless the template names every recorded file once, and no file that is not recorded. `platform` and `check-wheel` refuse notices in which such a line is left.
 
 The notices name Rust's standard library and its licence. The standard library is itself built from other crates, and the notices do not carry theirs: they say where the Rust project's own account is, `share/doc/rust/COPYRIGHT-library.html` of a toolchain of that version.
 
@@ -69,7 +73,10 @@ gh workflow run dev-build.yml --ref main -f publish=pre-release   # the pre-rele
 
 - **A development build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at, and `pre-release` is refused on any other ref.
 - **A dry run** runs the producer's cases, writes the notices, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
-- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made. A draft that the run finds under its tag is published only if it is of the run's commit. Once the release is published, the run reads back that the tag stands at the commit and that the release is immutable.
+- **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made.
+  - **One release under the tag.** The run reads the list of the repository's releases, drafts among them. With none under its tag it makes a draft. With more than one it stops, and names each. A call to GitHub that fails stops the run: nothing but GitHub's own answer says that there is none.
+  - **The draft that it holds.** One draft that the run finds is used only if it is a draft, marked a pre-release, of the run's commit, and holds no file that the run does not make. Any other is refused, and the run says to delete it and start again. From there the run speaks to that release by its number, and never finds it anew by its tag.
+  - **Published last.** Every file is attached anew, and read back against the bytes that were summed. The draft is looked at once more, and then published. The run then reads back that the tag stands at the commit, that the release under the tag is the one that it published, and that it is an immutable pre-release.
 
 The pre-release `dev-<commit>` holds five files:
 
@@ -125,4 +132,4 @@ target/wheel-env/bin/python -I packaging/package.py platform --target aarch64-ap
   --binary target/aarch64-apple-darwin/release/firstorder --notices target/notices --out target/wheels
 ```
 
-The third command writes the notices, each platform's crates, and the sums of what they were written from, into `target/notices`: it is how the notices reach a wheel that is packed here. Run it again after `Cargo.lock` or a file of `notices/` changes: the commands that follow refuse notices written from another. The last command prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of this checkout.
+The third command writes the notices, each platform's crates, and the sums of what they were written from, into `target/notices`: it is how the notices reach a wheel that is packed here. Run it again after `Cargo.lock` or a file of `notices/` changes, and after a manifest changes what the program links: the last command refuses notices written from another, and asks cargo for the target's crates again, so it runs where `cargo` does. It prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of that folder, which it holds to this checkout by their sums.
