@@ -226,7 +226,7 @@ fn a_published_shape_only_grows() {
 
 /// A published type requires no field that it did not, and a new type requires what it likes.
 ///
-/// Scenario: a schema whose type requires `name` and `kind` gains, in turn: a field `note`, optional; a new type of `$defs` that requires its own field; the field `note`, required; and a field required by its type `Kind` of `$defs`, which had no `required`. Then a schema whose `note` is optional makes it required.
+/// Scenario: each change starts again from its own `main`. A schema whose type requires `name` and `kind` gains, each alone: a field `note`, optional; a new type of `$defs` that requires its own field; and the field `note`, required. A schema whose `note` is optional makes it required. A schema whose object type `Text` of `$defs` has no `required` gains one.
 ///
 /// Expected behavior:
 /// - the optional field and the new type are no finding;
@@ -237,7 +237,6 @@ fn a_published_type_requires_no_more() {
     let tree = branch("required", &[(path, SCHEMA)]);
     let note = "\"note\": { \"type\": \"string\" }, \"name\": {";
     let added = SCHEMA.replace("\"name\": {", note);
-    let kind = "\"type\": \"string\", \"x-known-values\"";
     let new_type =
         "\"$defs\": {\n    \"Note\": { \"type\": \"object\", \"required\": [\"text\"] },";
     let accepted = [added.clone(), SCHEMA.replace("\"$defs\": {", new_type)];
@@ -281,13 +280,16 @@ fn a_published_type_requires_no_more() {
         &added.replace(both, with_note),
         "the shape now requires `note`",
     );
-    // A type that had no `required`, and gains one.
-    let kind_requires = SCHEMA.replace(kind, &format!("\"required\": [\"x\"], {kind}"));
+    // An object type that had no `required`, and gains one.
+    let open = "\"Text\": { \"type\": \"object\", \"properties\": { \"text\": { \"type\": \"string\" } } },";
+    let shut = "\"Text\": { \"type\": \"object\", \"properties\": { \"text\": { \"type\": \"string\" } }, \"required\": [\"text\"] },";
+    let defs = "\"$defs\": {\n    ";
+    let base = SCHEMA.replace(defs, &format!("{defs}{open}\n    "));
     requires(
-        SCHEMA,
+        &base,
         "required-gained",
-        &kind_requires,
-        "the shape, `Kind` now requires `x`",
+        &base.replace(open, shut),
+        "the shape, `Text` now requires `text`",
     );
 }
 

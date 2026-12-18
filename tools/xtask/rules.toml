@@ -185,7 +185,7 @@ rule = "A published shape only grows: no field and no known value is taken away,
 because = "so that a program written for an older answer reads a newer one, and a program one release older still writes what a newer one accepts"
 fix = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required."
 held = ["tools/xtask/src/checks/grown.rs"]
-case = "tools/xtask/tests/xtask/change.rs::a_published_type_requires_no_more"
+case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
 unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
 
 [PIN-001]
