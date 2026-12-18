@@ -1,6 +1,6 @@
 # Records of decisions
 
-A record says why a thing is the way it is: what forced a decision, what was decided, what was weighed and refused, and what it costs. The hubs, the skills and the specification say what holds now. A record says why, once, as of the day it was decided.
+A record says why a thing is the way it is: what forced a decision, what was decided, what was weighed and refused, and what it costs. The hubs, which are each folder's `AGENTS.md`, the skills and the specification say what holds now. A record says why, once, as of the day it was decided.
 
 ## When a decision gets a record
 
@@ -16,12 +16,12 @@ A rule's reason in one clause stays beside the rule, in its hub. A record is for
 
 ## Its name and its form
 
-A record is one Markdown file of this folder, named for the day it was decided and for what it decides: `<year>-<month>-<day>-<slug>.md`, the date in digits and the slug a few words in small letters, joined by `-`.
+A record is one Markdown file of this folder, named for the day it was proposed and for what it decides: `<year>-<month>-<day>-<slug>.md`, the date in digits and the slug a few words in small letters, joined by `-`. The day that it merges is not known when the file is named.
 
 ```markdown
 # <The decision, as one sentence in the present tense>
 
-Status: <proposed | accepted | replaced by the later record's file>
+Status: <accepted | replaced by the later record's file | narrowed by the later record's file>
 
 ## Context
 
@@ -42,12 +42,13 @@ What it costs, what it makes harder, and what holds it: a rule's id, a test, or 
 
 - **The title is the decision itself,** so that a list of this folder reads as a list of what was decided.
 - **A record names what it reverses.** One that replaces or narrows an earlier record says which, under Context, and the earlier one's status names it in the same change.
-- **An accepted record changes in its status line alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
+- **A status is one of three:** accepted, replaced by a later record, or narrowed by one. Each of the last two names that record's file. No record on `main` is only proposed.
+- **An accepted record changes in its status alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
 - **A record cites only what is in this repository,** so that every citation resolves.
 - **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
 
 ## Who accepts one
 
-A record is proposed in the pull request that makes the change it explains, or in a pull request of its own before that change. It is accepted when that pull request merges, and its status says so in the same pull request. [`GOVERNANCE.md`](../../GOVERNANCE.md) says who decides what.
+A record is proposed by its pull request: the one that makes the change it explains, or one of its own before that change. It is accepted when that pull request merges, so its status says accepted from its first commit. [`GOVERNANCE.md`](../../GOVERNANCE.md) says who decides what.
 
 No check reads this folder: the form is held by review.

@@ -1,13 +1,13 @@
 # landing
 
-Whether a change may merge, and merging it. landing is a core context, and the second in [the order](contexts.md#3-the-order): it may use board and access.
+Whether a change may merge, and merging it. landing is a core context, and the second of [the four](contexts.md#3-the-order) from the top: it may use board and access.
 
 ## Language
 
 Owns:
 
 - **pull**: one pull request of a card, as the forge holds it. The forge is the service that holds the repositories and their pull requests.
-- **change**: every pull of one card, over every repository that it touches, judged and landed as one.
+- **change**: every pull of one card, over every repository that it touches, judged as one, and landed in the order of its repositories.
 - **patch**: what one pull changes, apart from where it stands on its base. A pull that only caught up with its base carries the same patch.
 - **pin**: what ties a decision to the exact thing that was decided on: a merge to the head that was judged, a sign-off to the patches that were seen.
 - **sign-off**: an engineer's go for a whole change, as they saw it.

@@ -1,6 +1,6 @@
 # The contexts
 
-The map of the program's contexts: what a context is, which four there are, the order in which one may use another, and the words whose meaning changes from one to the next. Each context has a page of its own, which states its words.
+The page of the program's contexts: what a context is, which four there are, the order in which one may use another, and the words whose meaning changes from one to the next. Each context has a page of its own, which states its words.
 
 ## 1. What a context is
 
@@ -17,7 +17,7 @@ The map of the program's contexts: what a context is, which four there are, the 
 | board | core | What the work is, and what people decided about it. | [`board.md`](board.md) |
 | access | generic | Who is asking, and what they may do. | [`access.md`](access.md) |
 
-A core context is what the program is for. A generic one answers a question that any program of its kind has to answer.
+A core context is what the program is for. A generic one answers a question that any such program has to answer.
 
 ## 3. The order
 
@@ -35,11 +35,11 @@ A core context is what the program is for. A generic one answers a question that
 | effect | what a tag makes the program do; an act that the program owes the outside | board owns **effect (of a tag)**, and flow **effect (an act owed outside)** |
 | check | a condition of the program's own on a card or on its change; a result that the forge, the service that holds the repositories, reports on a pull | **check** is board's. landing says **status** for the forge's |
 | hold | a tag's effect that stops turns, writes or landing; what keeps a merged change from production | **hold** is flow's. The second is a **mark**, `prod-hold`, and landing's |
-| session | an agent's conversation; a person signed in to the pages | **session** is flow's. access says **sign-in** for the second |
+| session | an agent's conversation; a person signed in to the web pages | **session** is flow's. access says **sign-in** for the second |
 | kind | of a session, where it carries rules; of an event, a link, an ask or a comment, where it only names a field | **kind** alone means a session's, and is access's. A tag gives a card its **type**, which is board's |
-| driver | what wakes flow for a card that is due; a library that speaks to an outside system | flow owns **driver (of the engine)**. **driver (of an outside system)** is the map's |
+| driver | what wakes flow for a card that is due; a library that speaks to an outside system | flow owns **driver (of the engine)**, where the engine is flow at work: what takes a card from one step to the next. **driver (of an outside system)** is the map's |
 
-Two words are said by no context. **lane** reads as a group of cards to one reader and as a line of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
+Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 
 ## 5. What this page does not state
 
