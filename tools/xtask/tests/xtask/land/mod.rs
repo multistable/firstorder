@@ -12,7 +12,7 @@ const GH: &str = r#"#!/bin/sh
 d=target/gh
 echo "$*" >> $d/calls
 case "$*" in
-*mergePullRequest*) if test -e $d/refuse; then cat $d/refuse >&2; exit 1; fi; printf '%s\n' "$@" > $d/merged; echo m3rged ;;
+*mergePullRequest*) if test -e $d/refuse; then cat $d/refuse >&2; exit 1; fi; printf '%s\n' "$@" > $d/merged; if test -e $d/oid; then cat $d/oid; else echo m3rged; fi ;;
 "api user") cat $d/user ;;
 *"commits/main"*) cat $d/main ;;
 *"pulls/7/files"*) cat $d/files ;;
@@ -154,6 +154,16 @@ fn a_reviewed_change_lands_and_an_unreviewed_one_is_refused() {
     let (exit, said) = landed(&tree, &Pull::landing(), "");
     assert_eq!(exit, Some(0), "{said}");
     assert!(said.contains("as `m3rged`"), "{said}");
+    // GitHub may answer a merge that went through with no commit.
+    tree.write("target/gh/oid", "null\n");
+    let (exit, said) = landed(&tree, &Pull::landing(), "");
+    assert!(
+        exit == Some(0)
+            && said.contains("GitHub's answer names no commit")
+            && !said.contains("`null`"),
+        "{said}"
+    );
+    tree.run("rm target/gh/oid");
     let merged = tree.read("target/gh/merged");
     let message = "body=Test-Change: a reason\nCo-Authored-By: A <a@b>\n";
     for word in [
@@ -375,6 +385,10 @@ fn each_way_of_not_being_ready_is_refused() {
         (
             Pull::landing().with("compare", &json!({ "behind_by": 2 }).to_string()),
             "2 commits behind",
+        ),
+        (
+            Pull::landing().with("compare", &json!({ "behind_by": 1 }).to_string()),
+            "is 1 commit behind",
         ),
         (Pull::landing().with("threads", "1 1 1"), "1 review threads"),
     ];

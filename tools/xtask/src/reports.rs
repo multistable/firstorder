@@ -51,7 +51,7 @@ impl Report {
         match self {
             Self::Cargo => cargo::read(stdout, &printed.stderr),
             Self::AstGrep => ast_grep::read(stdout),
-            Self::CargoDeny => deny::read(&printed.stderr),
+            Self::CargoDeny => deny::read(root, &printed.stderr),
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
             Self::Own => stdout.lines().filter_map(own).collect(),
             Self::Zizmor => zizmor::read(stdout),

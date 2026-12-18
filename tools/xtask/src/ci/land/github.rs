@@ -88,14 +88,17 @@ pub(crate) fn gh(root: &Path, words: &[&str]) -> Result<String, Failure> {
     if !said.status.success() {
         let why = String::from_utf8_lossy(&said.stderr).trim().to_owned();
         // `gh api` ends GitHub's own words with the status, as `(HTTP 405)`; a `gh` that is signed out says so before it asks.
-        let refused =
-            why.contains("GraphQL: ") || why.contains("(HTTP ") && !why.contains("(HTTP 401)");
+        // Bad credentials are a sign-in, in GraphQL's words or in an HTTP status.
+        let signed_out = why.contains("gh auth login")
+            || why.contains("(HTTP 401)")
+            || why.contains("Bad credentials");
+        let refused = !signed_out && (why.contains("GraphQL: ") || why.contains("(HTTP "));
         let (what, fix) = if refused {
             (
                 format!("GitHub refused `gh {asked}`: {why}"),
                 "Do what GitHub's words ask, and run it again.",
             )
-        } else if why.contains("gh auth login") || why.contains("(HTTP 401)") {
+        } else if signed_out {
             (
                 format!("`gh` is not signed in to GitHub: {why}"),
                 "Sign in with `gh auth login`, and run it again.",
