@@ -59,7 +59,7 @@ stop)
     echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard that judges this is not built yet. '"$by_hand"' Then make the call again."}}'
     ;;
   edit:*)
-    case $mode in default | acceptEdits | plan) ;; *)
+    case $mode in default | plan | acceptEdits | auto) ;; *)
       echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The guard of the files that judge a change is not built yet, and this session asks nobody. '"$by_hand"' Then make the call again."}}'
       ;;
     esac

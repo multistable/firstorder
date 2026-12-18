@@ -19,7 +19,7 @@ because = "so that a fault is found before it is pushed"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/doctor.rs", "tools/hooks/pre-push", "tools/xtask/src/hook.rs"]
 case = "tools/xtask/tests/xtask/hooks.rs::doctor_takes_no_hook_away"
-unseen = "A shell command that writes a held file; a line that means to get round the guard, through a variable, `eval`, backticks, a here-document fed to a shell or a script in a file; what goes unjudged until the session's program is built, but a push, a merge, an approval, a skipped hook and git's hooks moved; the stop judges the working tree with its own tool, not with `HEAD`'s; and a worktree added after the install, until `doctor` names it."
+unseen = "A shell command that writes a held file; a line that means to get round the guard, through a variable, `eval`, backticks, a here-document fed to a shell or a script in a file; what goes unjudged until the session's program is built, but a push, a merge, an approval, a skipped hook and git's hooks moved; the stop judges the working tree with its own tool, not with `HEAD`'s, and where that tool's build and checks do not end within 100 seconds it is cut off, and the turn is told that not every check ran, and blocked by nothing; and a worktree added after the install, until `doctor` names it."
 
 [KNOWN-001]
 rule = "The list of known findings only shrinks: an entry is added only with a reason, and one that finds less than it says goes."

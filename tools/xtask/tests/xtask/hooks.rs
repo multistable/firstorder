@@ -168,11 +168,11 @@ fn a_call_that_cannot_be_read_is_refused() {
 
 /// A session that can ask nobody does not write the files that judge a change.
 ///
-/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, a file of a crate and a card of guidance are edited, by a session that asks nobody and by one that asks.
+/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, a file of a crate and a card of guidance are edited, by a session that asks nobody and by each of the four whose edits of those files go ahead.
 ///
 /// Expected behavior:
 /// - the first five are refused to the first session;
-/// - nothing is refused to the other; a session of a mode that is not known, or of none, is refused as the first.
+/// - nothing is refused to a session of `default`, `plan`, `acceptEdits` or `auto`; a session of a mode that is not known, or of none, is refused as the first.
 #[test]
 fn the_files_that_judge_a_change_are_written_with_leave() {
     let tree = repository("edits", "work", "");
@@ -191,7 +191,9 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
             held.contains(&file),
             "{file}"
         );
-        assert_eq!(says("default"), None, "{file}");
+        for mode in ["default", "plan", "acceptEdits", "auto"] {
+            assert_eq!(says(mode), None, "{file} {mode}");
+        }
         // A mode that is not known, or none, asks nobody.
         for mode in ["", "someNewMode"] {
             assert_eq!(says(mode).is_some(), held.contains(&file), "{file} {mode}");

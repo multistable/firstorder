@@ -22,8 +22,8 @@ const DOOR: &str = "tools/xtask/door.toml";
 /// How many seconds the checks of a stop may take, its build among them. The harness ends the hook at 120.
 const STOP: u64 = 100;
 
-/// The modes of a session that show a person a prompt. Any other, or none, asks nobody.
-const ATTENDED: [&str; 3] = ["default", "acceptEdits", "plan"];
+/// The modes in which an edit of a held file may go ahead: a person is asked in the first two, and in the last two the merge holds those files, since a change to them waits for its reads. Any other mode, or none, asks nobody.
+const ATTENDED: [&str; 4] = ["default", "plan", "acceptEdits", "auto"];
 
 /// What a hook is called about.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -2,10 +2,9 @@
 //! The change: what the checkout holds beside the commit where its branch left `main`, and the trailers that the branch's commits say.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::finding::Failure;
-use crate::tool::inside;
+use crate::tool;
 
 /// The branch that a change is made against.
 const MAIN: &str = "origin/main";
@@ -85,12 +84,6 @@ fn git(root: &Path, words: &[&str]) -> Result<String, Failure> {
             format!("run `git fetch origin`, so that `{MAIN}` and the commits since are here");
         Failure::new("git", &format!("`git {line}` failed: {what}"), &fix)
     };
-    let mut git = Command::new("git");
-    inside(&mut git, root);
-    let said = git.args(words).current_dir(root).output();
-    let said = said.map_err(|error| fails(&error.to_string()))?;
-    if !said.status.success() {
-        return Err(fails(String::from_utf8_lossy(&said.stderr).trim()));
-    }
-    Ok(String::from_utf8_lossy(&said.stdout).into_owned())
+    let said = tool::git(root, words).map_err(|why| fails(&why))?;
+    Ok(String::from_utf8_lossy(&said).into_owned())
 }
