@@ -81,10 +81,10 @@ pub(crate) fn root() -> Result<PathBuf, String> {
     root.map(Path::to_owned)
 }
 
-/// Returns the failure of a tool that was built from another checkout than the one that it would judge, whose rules may be others. A repository that holds no such tool is judged by any.
+/// Returns the failure of a tool that was built from another folder than the checkout that it would judge, whose rules may be others: one that shares `CARGO_TARGET_DIR`, or this one before it was moved, since cargo does not build again for a move. A repository that holds no such program is judged by any.
 pub(crate) fn stray() -> Option<Failure> {
     let here = root().ok()?.join("tools/xtask");
-    if !here.join("Cargo.toml").is_file() {
+    if !here.join("src/main.rs").is_file() {
         return None;
     }
     let built = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -92,11 +92,22 @@ pub(crate) fn stray() -> Option<Failure> {
     if own.is_some() && own == from {
         return None;
     }
+    let shared = std::env::var_os("CARGO_TARGET_DIR").filter(|set| !set.is_empty());
+    let (cause, fix) = if shared.is_some() {
+        (
+            "`CARGO_TARGET_DIR` is set, and another checkout may build there; or this one was moved",
+            "unset `CARGO_TARGET_DIR`, and run it again; if the checkout was moved, run `cargo clean --package xtask` first",
+        )
+    } else {
+        (
+            "this checkout was moved, or renamed, since it was built",
+            "run `cargo clean --package xtask`, and run it again",
+        )
+    };
     let what = format!(
-        "this tool was built from `{}`, and would judge another checkout by the rules of that one",
+        "this tool was built from `{}`, and judges no other folder: {cause}",
         built.display()
     );
-    let fix = "unset `CARGO_TARGET_DIR`, or what else has two checkouts build in one folder, and run `cargo xtask` again";
     Some(Failure::new("xtask", &what, fix))
 }
 

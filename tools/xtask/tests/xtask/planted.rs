@@ -175,25 +175,61 @@ fn a_checkout_is_not_judged_by_what_another_built() {
 
 /// A tool that was built from another checkout judges nothing.
 ///
-/// Scenario: this repository's tool runs in a checkout that holds a tool of its own, as it does where both build in one folder.
+/// Scenario: this repository's tool runs in a checkout that holds a tool of its own, with `CARGO_TARGET_DIR` set, as where two checkouts build in one folder, and without it.
 ///
 /// Expected behavior:
-/// - `verify` and `explain` exit 2, and say where the tool is from and what to unset.
+/// - `verify` and `explain` exit 2, and say where the tool is from;
+/// - with the variable, they say to unset it, and without it, that the checkout was moved and what clears that.
 #[test]
 fn a_tool_of_another_checkout_judges_nothing() {
     let tree = Tree::new("stray", "");
-    tree.write("tools/xtask/Cargo.toml", "");
-    for line in ["verify", "explain NAME-005"] {
-        let said = tree.xtask(line);
-        assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
-        let from = format!("built from `{}`", env!("CARGO_MANIFEST_DIR"));
-        assert!(said.err.contains(&from), "{}", said.err);
-        assert!(
-            said.err.contains("Unset `CARGO_TARGET_DIR`"),
-            "{}",
-            said.err
-        );
+    tree.write("tools/xtask/src/main.rs", "");
+    let xtask = env!("CARGO_BIN_EXE_xtask");
+    for (set, says) in [
+        (
+            &[("CARGO_TARGET_DIR", "elsewhere")][..],
+            "Unset `CARGO_TARGET_DIR`",
+        ),
+        (
+            &[],
+            "was moved, or renamed, since it was built. — fix: Run `cargo clean --package xtask`",
+        ),
+    ] {
+        for line in ["verify", "explain NAME-005"] {
+            let said = tree.run_with(&format!("{xtask} {line}"), set);
+            assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+            let from = format!("built from `{}`", env!("CARGO_MANIFEST_DIR"));
+            assert!(said.err.contains(&from), "{}", said.err);
+            assert!(said.err.contains(says), "{}", said.err);
+        }
     }
+    let shared = tree.run_with(&format!("{xtask} verify"), &[]);
+    assert!(!shared.err.contains("CARGO_TARGET_DIR"), "{}", shared.err);
+}
+
+/// A checkout that is moved with what it built is judged again once the command that its refusal names has run.
+///
+/// Scenario: a copy of this repository builds its tool; it is moved to another folder, with its `target/`; its tool runs; the command that the refusal names runs; the tool is built and runs again.
+///
+/// Expected behavior:
+/// - the first run exits 2, and names the command;
+/// - the last exits 0.
+#[test]
+fn a_moved_checkout_is_judged_again_once_its_tool_is_built_again() {
+    let tree = Tree::copy("moved-from");
+    let built = tree.run("cargo build --quiet --locked --package xtask");
+    assert_eq!(built.exit, Some(0), "{}", built.err);
+    let moves = "cd .. && rm -rf moved-to && mv moved-from moved-to && cd moved-to || exit 9\ntarget/debug/xtask explain NAME-005 2>&1\necho \"exit $?\"\ncargo clean --quiet --package xtask && cargo xtask explain NAME-005 > /dev/null\necho \"exit $?\"\n";
+    tree.write("target/moves.sh", moves);
+
+    let said = tree.run("sh target/moves.sh").out;
+
+    let exits: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("exit "))
+        .collect();
+    assert_eq!(exits, ["exit 2", "exit 0"], "{said}");
+    assert!(said.contains("Run `cargo clean --package xtask`"), "{said}");
 }
 
 /// A person's linker reaches a check, and a person's flags do not.
