@@ -31,6 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The change is judged against where it left `main`.
+          fetch-depth: 0
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
       - name: Build the program, and run it

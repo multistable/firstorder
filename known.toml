@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The findings that are known and not mended yet. `cargo xtask verify` holds back what is
+# listed here, and the list only shrinks. An entry that is added, or whose `count` is
+# raised, needs a commit that ends with `Known-Finding: <rule> <path> <reason>`. One that
+# names more than there is to find is a finding itself.
+#
+#     [[known]]
+#     rule = "STRUCT-001"
+#     path = "crates/…/src/….rs"
+#     count = 1
+#     reason = "why it stands, and what will mend it"

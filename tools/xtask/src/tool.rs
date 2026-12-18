@@ -177,7 +177,7 @@ pub(crate) fn run(
 }
 
 /// Takes from `tool` each variable by which its verdict could be another outside this repository, and gives cargo the checkout's own folder to build in: in one that checkouts share, cargo takes a file of this one for the file of another that it has judged.
-fn inside(tool: &mut Command, root: &Path) {
+pub(crate) fn inside(tool: &mut Command, root: &Path) {
     let opens = |name: &str, all: &[&str]| all.iter().any(|opening| name.starts_with(opening));
     for (name, _) in std::env::vars_os() {
         let name = name.to_string_lossy();

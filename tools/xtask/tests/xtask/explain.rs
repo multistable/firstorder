@@ -44,13 +44,43 @@ fn a_rule_is_explained_by_what_the_list_says() {
             " It does not see: A secret that one commit adds and a later one takes out, "
         )
     );
+    let unseen = " It does not see: A case of ours that a `use` names alone, and a form inside a macro but `matches!`. — fix: ";
+    assert!(said("SUM-001").1.contains(unseen));
     let (exit, listed) = said("");
     assert_eq!(exit, Some(0));
     assert!(listed.contains("\ncargo xtask explain NAME-005  # A function takes no "));
+    assert!(!listed.contains("{most}"), "{listed}");
     let refused = tree.xtask("explain no-rule");
     assert_eq!((refused.exit, refused.out.as_str()), (Some(2), ""));
     let why = "No rule of ours and no tool's is named `no-rule`. — fix: ";
     assert!(refused.err.contains(why), "{}", refused.err);
+}
+
+/// A number that a tool's settings must repeat is the one that the rule gives.
+///
+/// Scenario: `most` of the two rules that another tool holds is read beside that tool's settings.
+///
+/// Expected behavior:
+/// - the pattern and the message of ast-grep's rule say the first;
+/// - nextest ends a test after the second.
+#[test]
+fn a_tool_is_set_to_the_number_that_the_rule_gives() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+    let rules: Table = toml::from_str(&read("tools/xtask/rules.toml")).unwrap();
+    let most = |rule: &str| rules[rule]["most"].as_integer().unwrap();
+
+    let long = read("tools/xtask/rules/STRUCT-001.yml");
+    let lines = most("STRUCT-001");
+    assert!(long.contains(&format!(
+        "\nmessage: The file holds more than {lines} lines.\n"
+    )));
+    assert!(long.contains(&format!("){{{lines}}}\\s*\\S'\n")), "{long}");
+    let tests: Table = toml::from_str(&read(".config/nextest.toml")).unwrap();
+    let slow = &tests["profile"]["default"]["slow-timeout"];
+    let seconds = format!("{}s", most("TEST-027"));
+    assert_eq!(slow["period"].as_str(), Some(&*seconds));
+    assert_eq!(slow["terminate-after"].as_integer(), Some(1));
 }
 
 /// Every rule of the list points to what is there.

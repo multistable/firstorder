@@ -3,15 +3,18 @@
 //!
 //! There is one command today, `describe`. A line that is not a command is answered too: the refusal says what to run instead.
 
+mod commands;
+
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 
+pub use commands::{COMMANDS, Command, Effect};
+
+use commands::DESCRIBE;
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
-/// The one command, as a caller types it.
-const DESCRIBE: &str = "firstorder describe";
 
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
@@ -48,8 +51,9 @@ pub fn run(
 
 /// Returns the answer to `words`.
 fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
-    if words == ["describe"] {
-        return Envelope::answered(DESCRIBE, Description::of(version), Vec::new());
+    let describe = format!("{PROGRAM} {}", DESCRIBE.words);
+    if words == [DESCRIBE.words] {
+        return Envelope::answered(&describe, Description::of(version), Vec::new());
     }
     Envelope::refused(
         PROGRAM,
@@ -58,9 +62,6 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
             "This line names no command, or gives one more than it takes.",
         ),
         "Give `describe` and nothing after it: it is the only command there is today.",
-        vec![NextAction::literal(
-            DESCRIBE,
-            "Say what the program is, and the parts that it is made of.",
-        )],
+        vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }

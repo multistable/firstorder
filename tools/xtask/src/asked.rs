@@ -21,8 +21,18 @@ cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
     exit 0: none; 1: at least one; 2: cargo or the map cannot be read
 cargo xtask shape [--format text|json|github]
-    prints each folder that holds more than 15 files of code, and each crate that does not take the workspace's lints
+    prints each folder that holds too many files of code, and each crate that does not take the workspace's lints
     exit 0: none; 1: at least one; 2: cargo or git cannot be read
+cargo xtask tests [--format text|json|github]
+    prints each test that the change since `origin/main` removes or loosens, unless a commit of it says why
+    exit 0: none; 1: at least one; 2: git cannot say the change
+cargo xtask schemas [--format text|json|github]
+    prints each way in which a schema of `schemas/` no longer says what it did at `origin/main`
+    exit 0: none; 1: at least one; 2: git cannot say the change
+cargo xtask gen [--check [--format text|json|github]]
+    writes each generated file from its source
+    --check    writes nothing, and prints each file that its source would write otherwise
+    exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask secrets [--format text|json|github]
     prints each secret in the files that git lists, as they stand, without its text
     exit 0: none; 1: at least one; 2: the scan could not be trusted
@@ -42,6 +52,12 @@ pub(crate) enum Asked {
     Map(Form),
     /// The folders and the crates, held to the tree's shape.
     Shape(Form),
+    /// The change, held to the tests that were there.
+    Tests(Form),
+    /// The change, held to the published shapes.
+    Schemas(Form),
+    /// The generated files.
+    Gen(Gen),
     /// The files, scanned for secrets.
     Secrets(Form),
     /// The rule to explain, as a finding names it, or none for the list.
@@ -55,6 +71,15 @@ pub(crate) enum Doctor {
     Judge,
     /// Put it in place, and then say what is not.
     Install,
+}
+
+/// What to do about the generated files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Gen {
+    /// Write them.
+    Write,
+    /// Say which are stale, in this form.
+    Check(Form),
 }
 
 /// Which checks to run, and how to print what they find.
@@ -76,6 +101,15 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("doctor") => return doctor(words).map(Asked::Doctor),
         Some("map") => return form("map", words).map(Asked::Map),
         Some("shape") => return form("shape", words).map(Asked::Shape),
+        Some("tests") => return form("tests", words).map(Asked::Tests),
+        Some("schemas") => return form("schemas", words).map(Asked::Schemas),
+        Some("gen") => {
+            return match words.next() {
+                None => Ok(Asked::Gen(Gen::Write)),
+                Some("--check") => form("gen --check", words).map(Gen::Check).map(Asked::Gen),
+                Some(other) => Err(format!("`gen` takes no `{other}`")),
+            };
+        }
         Some("secrets") => return form("secrets", words).map(Asked::Secrets),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);

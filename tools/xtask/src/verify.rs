@@ -11,6 +11,7 @@ use std::time::Instant;
 use crate::UNJUDGED;
 use crate::asked::Verify;
 use crate::finding::{Failure, Finding, Form, sentence};
+use crate::known::{self, Run};
 use crate::members::{self, Check, Kind, Member};
 use crate::pins;
 use crate::reports::Told;
@@ -78,17 +79,16 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
             Err(failure) => failures.push(failure),
         }
     }
+    let whole = !asked.fast && asked.member.is_none() && failures.is_empty();
+    let run = if whole { Run::Whole } else { Run::Part };
+    if let Err(failure) = known::settle(&root, &mut findings, run) {
+        failures.push(failure);
+    }
     // Of the checks that meet one fault, the first in the file's order says what to do.
     findings.sort_by(|a, b| a.fault().cmp(&b.fault()));
     findings.dedup_by(|b, a| a.fault() == b.fault());
     let all = findings.len();
-    // Every finding as a JSON line, written again each run, so that what a rule catches can be counted.
-    let mut lines = String::new();
-    for finding in &findings {
-        lines += &(finding.print(Form::Json)? + "\n");
-    }
-    let written = std::fs::create_dir_all(root.join("target/xtask"));
-    if let Err(error) = written.and_then(|()| std::fs::write(root.join(FINDINGS), lines)) {
+    if let Err(error) = keep(&root, &findings) {
         writeln!(err, "note: `{FINDINGS}` cannot be written: {error}")?;
     }
     if asked.form == Form::Text {
@@ -117,6 +117,16 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         (true, false) => UNJUDGED,
         (true, true) => 0,
     })
+}
+
+/// Writes every finding as a JSON line, again at each run, so that what a rule catches can be counted.
+fn keep(root: &Path, findings: &[Finding]) -> io::Result<()> {
+    let mut lines = String::new();
+    for finding in findings {
+        lines += &(finding.print(Form::Json)? + "\n");
+    }
+    std::fs::create_dir_all(root.join("target/xtask"))?;
+    std::fs::write(root.join(FINDINGS), lines)
 }
 
 /// Returns the checks of a member that are asked for.

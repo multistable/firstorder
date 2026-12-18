@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# How the tests run. A test that runs for 4 seconds is ended, and is a finding of
+# How the tests run. A test that runs for as long as this is ended, and is a finding of
 # TEST-027: no test waits on real time.
 [profile.default]
 fail-fast = false

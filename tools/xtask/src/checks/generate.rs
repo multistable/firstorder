@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The generated files: `gen` writes each from its source, and `gen --check` names each that its source would write otherwise.
+
+use std::path::Path;
+use std::process::Command;
+
+use crate::finding::{Failure, Finding};
+use crate::tool::inside;
+
+/// The programs that write the files, each by its words after `cargo`. With `--check`, each prints `stale <path>: <what to do>` and writes nothing.
+const GENERATORS: [&str; 1] = ["run --locked --quiet --package firstorder-wire --example schemas"];
+
+/// Writes every generated file, and returns what the generators said.
+pub(crate) fn write(root: &Path) -> Result<String, Failure> {
+    GENERATORS
+        .iter()
+        .map(|words| run(root, words, &[]))
+        .collect()
+}
+
+/// Returns a finding for each generated file that is stale.
+pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+    let mut findings = Vec::new();
+    for words in GENERATORS {
+        let said = run(root, words, &["--", "--check"])?;
+        let stale = said
+            .lines()
+            .filter_map(|line| line.strip_prefix("stale ")?.split_once(": "));
+        findings.extend(stale.map(|(path, _)| Finding {
+            path: path.to_owned(),
+            line: 1,
+            rule: "gen".to_owned(),
+            message: "The file is not what its source writes now.".to_owned(),
+            fix: "Change the source and not the file, run `cargo xtask gen`, and commit what it writes.".to_owned(),
+        }));
+    }
+    Ok(findings)
+}
+
+/// Runs a generator, and returns what it printed. With `--check` it exits 1 where a file is stale, and says so.
+fn run(root: &Path, words: &str, more: &[&str]) -> Result<String, Failure> {
+    let fails = |why: &str| {
+        let fix = format!("run `cargo {words}`, and correct what it says");
+        Failure::new("cargo", &format!("a generator failed: {why}"), &fix)
+    };
+    let mut cargo = Command::new("cargo");
+    inside(&mut cargo, root);
+    let cargo = cargo.args(words.split(' ')).args(more).current_dir(root);
+    let said = cargo.output().map_err(|error| fails(&error.to_string()))?;
+    let printed = String::from_utf8_lossy(&said.stdout).into_owned();
+    if said.status.success() || printed.starts_with("stale ") {
+        Ok(printed)
+    } else {
+        Err(fails(String::from_utf8_lossy(&said.stderr).trim()))
+    }
+}

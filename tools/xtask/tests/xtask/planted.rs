@@ -66,7 +66,12 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let built = tree.run("cargo build --quiet --locked --package xtask");
     assert_eq!(built.exit, Some(0), "{}", built.err);
     let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
+    begin(&tree);
     let mut planted = BTreeSet::new();
+    // The fault: the file was changed, and the type that it is written from was not.
+    let schema = tree.read("schemas/describe.json");
+    tree.write("schemas/describe.json", &(schema + "\n"));
+    planted.insert("schemas/describe.json:1: gen".to_owned());
     for path in tree.listed(&format!("{PLANTED}/rust")) {
         let place = path.strip_prefix(PLANTED).unwrap();
         let (rule, file) = place
@@ -294,6 +299,18 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
         ("RUSTUP_HOME", &rustup),
     ];
     tree.run_with(&verify, &[&OUTSIDE[..], &places].concat())
+}
+
+/// Makes a commit with no file the one that the planted change starts from.
+fn begin(tree: &Tree) {
+    let planted_at = tree.run("git hash-object -t tree -w /dev/null");
+    let base = format!("git commit-tree -m base {}", planted_at.out.trim());
+    let base = tree.run(&base).out;
+    tree.run(&format!("git update-ref HEAD {}", base.trim()));
+    tree.run(&format!(
+        "git update-ref refs/remotes/origin/main {}",
+        base.trim()
+    ));
 }
 
 /// Returns the text with each line that ends with `// <n> times` put there so often.

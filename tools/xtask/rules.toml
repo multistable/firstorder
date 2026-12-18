@@ -9,7 +9,16 @@
 #   or a test as `<file>::<test>`.
 # - `shown` are the names that its findings carry where another tool's lint holds it: one
 #   that ends with `/` stands for each that opens so.
+# - `most` is the number that the rule allows, which `{most}` stands for in its sentences.
+#   A tool's own settings must repeat it, and a test holds them to it.
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
+
+[KNOWN-001]
+rule = "The list of known findings only shrinks: an entry is added only with a reason, and one that finds less than it says goes."
+because = "so that what is let stand is chosen, and is not forgotten"
+fix = "Mend the finding and take its entry out, or end a commit's message with `Known-Finding: <rule> <path> <reason>`."
+held = ["tools/xtask/src/known.rs", "known.toml"]
+case = "tools/xtask/tests/xtask/change.rs::the_known_findings_only_shrink"
 
 [LINTS-001]
 rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."
@@ -65,6 +74,13 @@ held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/print_stdout"
 shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
 
+[OUT-003]
+rule = "A published shape only grows: no field and no known value is taken away, and none changes its type."
+because = "so that a program written for an older answer reads a newer one"
+fix = "Keep what was published, and add beside it."
+held = ["tools/xtask/src/checks/grown.rs"]
+case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
+
 [PIN-001]
 rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, and the copy in use is the pinned one."
 because = "so that a laptop and CI run the same tools"
@@ -89,14 +105,16 @@ held = ["tools/xtask/src/checks/tree.rs"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_name_that_is_no_text_is_a_finding"
 
 [STRUCT-001]
-rule = "A file of code holds at most 500 lines."
+rule = "A file of code holds at most {most} lines."
+most = 500
 because = "so that it is read in one sitting"
 fix = "Part the file into files, each for one thing."
 held = ["tools/xtask/rules/STRUCT-001.yml"]
 case = "tools/xtask/planted/rust/STRUCT-001"
 
 [STRUCT-006]
-rule = "A folder holds at most 15 files of code."
+rule = "A folder holds at most {most} files of code."
+most = 15
 because = "so that what it holds is seen at a glance"
 fix = "Part the folder into folders, each for one thing."
 held = ["tools/xtask/src/checks/shape.rs"]
@@ -128,12 +146,12 @@ case = "tools/xtask/planted/rust/TEST-005"
 unseen = "Whether the words are true, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-016]
-rule = "No test is skipped."
-because = "because it holds nothing while it still reads as held"
-fix = "Make the test pass and take `ignore` away, or delete it."
-held = ["tools/xtask/rules/TEST-016.yml"]
+rule = "No test is skipped, and none is removed or asserts less unless a commit of the change says why."
+because = "so that nothing stops being held in silence"
+fix = "Keep the test and change the code, or end a commit's message with `Test-Change: <path>::<test> <reason>`."
+held = ["tools/xtask/rules/TEST-016.yml", "tools/xtask/src/checks/weakened.rs"]
 case = "tools/xtask/planted/rust/TEST-016"
-unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+unseen = "An `ignore` that a macro writes, a condition that holds nowhere but `any()`, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder; and a test that asserts as often and asks for less, or an assertion that a helper or a macro of another name makes."
 
 [TEST-017]
 rule = "Every test asserts something in its own body."
@@ -144,7 +162,8 @@ case = "tools/xtask/planted/rust/TEST-017"
 unseen = "It is a net for the empty test, and no prover: an assertion that never runs, or a helper that asserts nothing, is review's; so is the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-027]
-rule = "A test runs for less than 4 seconds."
+rule = "A test runs for less than {most} seconds."
+most = 4
 because = "so that a slow test is found when it lands"
 fix = "Wait on no real time: pass the clock in as a parameter, and do once the work that the test repeats."
 held = [".config/nextest.toml"]
@@ -152,6 +171,13 @@ case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_findin
 
 # What follows is no rule of the house: each is what a check's finding is called where
 # the tool that it runs names none.
+
+[gen]
+rule = "A generated file is what its source writes now."
+because = "so that a reader of the file is told what the code does"
+fix = "Change the source and not the file, run `cargo xtask gen`, and commit what it writes."
+held = ["tools/xtask/src/checks/generate.rs"]
+case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
 
 [limit]
 rule = "A check ends within the `limit` that `members.toml` gives it."

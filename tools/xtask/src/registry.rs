@@ -26,15 +26,23 @@ pub(crate) struct Entry {
     /// The names that its findings carry where another tool's lint holds it.
     #[serde(default)]
     pub(crate) shown: Vec<String>,
+    /// The number that it allows.
+    pub(crate) most: Option<usize>,
     /// What breaks it and is not found.
     pub(crate) unseen: Option<String>,
 }
 
-/// Returns every rule by its id, in the list's order, or why the list cannot be read.
+/// Returns every rule by its id, in the list's order, each with its number written out, or why the list cannot be read.
 pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
     let table: Table = toml::from_str(RULES)?;
     let entries = table.into_iter();
     entries
-        .map(|(id, entry)| Ok((id, entry.try_into()?)))
+        .map(|(id, entry)| {
+            let mut entry: Entry = entry.try_into()?;
+            if let Some(most) = entry.most {
+                entry.rule = entry.rule.replace("{most}", &most.to_string());
+            }
+            Ok((id, entry))
+        })
         .collect()
 }
