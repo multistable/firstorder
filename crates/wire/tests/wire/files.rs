@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The committed files against the types that they are written from.
 
-use firstorder_wire::board::Entry;
+use firstorder_wire::board::{Entry, GREATEST_EXACT};
 use firstorder_wire::{Generated, Sample, generated};
 use serde_json::{Value, json};
 
@@ -73,38 +73,59 @@ fn each_committed_contract_is_what_its_type_writes() {
     }
 }
 
-/// Returns where, at or below `node` at `path`, a whole number's schema lacks a least or a greatest value.
-fn unbounded(node: &Value, path: &str) -> Vec<String> {
-    let below: Vec<String> = match node {
+/// Returns each whole number's schema at or below `node` at `path`, with where it stands.
+fn whole_numbers<'a>(node: &'a Value, path: &str) -> Vec<(String, &'a Value)> {
+    let below: Vec<(String, &Value)> = match node {
         Value::Object(fields) => fields
             .iter()
-            .flat_map(|(name, field)| unbounded(field, &format!("{path}/{name}")))
+            .flat_map(|(name, field)| whole_numbers(field, &format!("{path}/{name}")))
             .collect(),
         Value::Array(items) => items
             .iter()
             .enumerate()
-            .flat_map(|(at, item)| unbounded(item, &format!("{path}/{at}")))
+            .flat_map(|(at, item)| whole_numbers(item, &format!("{path}/{at}")))
             .collect(),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
     };
-    let lacks = node["type"] == "integer"
-        && (node.get("minimum").is_none() || node.get("maximum").is_none());
-    lacks
-        .then(|| path.to_owned())
+    (node["type"] == "integer")
+        .then(|| (path.to_owned(), node))
         .into_iter()
         .chain(below)
         .collect()
 }
 
-/// Each whole number in a contract is bounded as its type reads it, but for the one that `describe` and `dev cases` published unbounded.
+/// Returns where, in `root`, a whole number's schema lacks a least or a greatest value.
+fn unbounded(root: &Value) -> Vec<String> {
+    whole_numbers(root, "")
+        .into_iter()
+        .filter(|(_, number)| number.get("minimum").is_none() || number.get("maximum").is_none())
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// Returns where, in `root`, a whole number's greatest value is past 2^53 − 1, which a reader that keeps numbers as doubles cannot hold exactly.
+fn past_exact(root: &Value) -> Vec<String> {
+    whole_numbers(root, "")
+        .into_iter()
+        .filter(|(_, number)| {
+            number["maximum"]
+                .as_u64()
+                .is_some_and(|most| most > GREATEST_EXACT)
+        })
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// Each whole number in a contract is bounded as its type reads it, never past 2^53 − 1, but for the one that `describe` and `dev cases` published unbounded.
 ///
-/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest; then a line's card revision is given at its greatest and past it.
+/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
-/// - in the events' and the commands' contracts, each whole number has a least and a greatest;
+/// - in the events' and the commands' contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
 /// - in `describe` and `dev cases`, only the scalar's number, published before the bounds, has neither;
-/// - the planted number is found;
-/// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296.
+/// - each planted number is found;
+/// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
+/// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
     let contracts = [DESCRIBE, DEV_CASES, EVENTS, COMMANDS].map(schema);
@@ -113,17 +134,18 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         .as_object_mut()
         .unwrap()
         .remove("maximum");
-    let line = |n: u64| {
+    let mut wide = schema(EVENTS);
+    wide["$defs"]["Seq"]["maximum"] = json!(u64::MAX);
+    let at = |field: &str, n: u64| {
         let mut line = serde_json::to_value(&Entry::samples()[0]).unwrap();
-        line["revision"] = json!(n);
+        line[field] = json!(n);
         line
     };
+    let line = |n: u64| at("revision", n);
+    let seq = |n: u64| at("seq", n);
 
     assert_eq!(
-        contracts
-            .iter()
-            .map(|root| unbounded(root, ""))
-            .collect::<Vec<_>>(),
+        contracts.iter().map(unbounded).collect::<Vec<_>>(),
         [
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
@@ -132,11 +154,20 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         ]
     );
     assert_eq!(
-        unbounded(&planted, ""),
+        contracts.iter().map(past_exact).collect::<Vec<_>>(),
+        [Vec::<String>::new(), Vec::new(), Vec::new(), Vec::new()]
+    );
+    assert_eq!(
+        unbounded(&planted),
         ["/$defs/accept/properties/brief_revision"]
     );
+    assert_eq!(past_exact(&wide), ["/$defs/Seq"]);
     assert!(admits(&contracts[2], &line(4_294_967_295)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_295)).is_ok());
     assert!(!admits(&contracts[2], &line(4_294_967_296)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_296)).is_err());
+    assert!(admits(&contracts[2], &seq(GREATEST_EXACT)));
+    assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT)).is_ok());
+    assert!(!admits(&contracts[2], &seq(GREATEST_EXACT + 1)));
+    assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT + 1)).is_err());
 }

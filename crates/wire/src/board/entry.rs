@@ -116,17 +116,23 @@ impl TryFrom<Line> for Entry {
     }
 }
 
-/// A line's number in the whole log, from 1. A line with a greater number was written later.
+/// The greatest whole number that every reader of JSON holds exactly, 2^53 − 1: a reader that keeps a number as a double, as JavaScript does, rounds one past it. Each whole number wider than 32 bits stops here, in its type and in its schema alike.
+pub const GREATEST_EXACT: u64 = (1 << 53) - 1;
+
+/// A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
-#[serde(transparent)]
-pub struct Seq(NonZeroU64);
+#[serde(try_from = "NonZeroU64")]
+pub struct Seq(#[schemars(range(max = 9_007_199_254_740_991_u64))] NonZeroU64);
 
 impl Seq {
-    /// Returns the line's number `n`, which is none where `n` is 0.
+    /// Returns the line's number `n`, which is none where `n` is 0 or past [`GREATEST_EXACT`].
     #[must_use]
     pub const fn new(n: u64) -> Option<Self> {
+        if n > GREATEST_EXACT {
+            return None;
+        }
         match NonZeroU64::new(n) {
             Some(n) => Some(Self(n)),
             None => None,
@@ -137,6 +143,17 @@ impl Seq {
     #[must_use]
     pub const fn get(self) -> NonZeroU64 {
         self.0
+    }
+}
+
+impl TryFrom<NonZeroU64> for Seq {
+    type Error = String;
+
+    /// Reads a line's number, which is at most [`GREATEST_EXACT`].
+    fn try_from(n: NonZeroU64) -> Result<Self, String> {
+        Self::new(n.get()).ok_or_else(|| {
+            format!("{n} is no line's number: a line's number is at most {GREATEST_EXACT}.")
+        })
     }
 }
 

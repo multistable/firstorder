@@ -3,7 +3,7 @@
 
 use std::num::{NonZeroU16, NonZeroU64};
 
-use firstorder_wire::board::{CardMoved, Entry, Event, Seq};
+use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq};
 use firstorder_wire::{Sample, Time};
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -406,15 +406,16 @@ fn each_kind_is_listed_with_its_v_which_no_entry_publishes() {
     assert!(written().iter().all(|entry| entry.get("v").is_none()));
 }
 
-/// A line's number is made from 1, and an instant passes to and from jiff's.
+/// A line's number is made from 1 to 2^53 − 1, a size up to 2^53 − 1, and an instant passes to and from jiff's.
 ///
-/// Scenario: a line's number is made from 0 and from 3; an instant is made from jiff's instant and turned back.
+/// Scenario: a line's number is made from 0, from 3, and at 2^53 − 1 and past it; a size at 2^53 − 1 and past it; an instant is made from jiff's instant and turned back.
 ///
 /// Expected behavior:
 /// - 0 makes none, and 3 makes the number 3, which is written `3`;
+/// - 2^53 − 1 makes a number and a size, and 2^53 makes neither;
 /// - the instant comes back as it went, and is written `2026-12-19T08:00:00Z`.
 #[test]
-fn a_seq_is_made_from_1_and_a_time_passes_to_and_from_jiff() {
+fn a_seq_and_a_size_are_made_within_their_bounds_and_a_time_passes_to_and_from_jiff() {
     let at = Timestamp::constant(1_797_667_200, 0);
     let seq = Seq::new(3).unwrap();
     let time = Time::from(at);
@@ -422,6 +423,16 @@ fn a_seq_is_made_from_1_and_a_time_passes_to_and_from_jiff() {
     assert_eq!(Seq::new(0), None);
     assert_eq!(seq.get(), NonZeroU64::new(3).unwrap());
     assert_eq!(serde_json::to_value(seq).unwrap(), json!(3));
+    assert_eq!(
+        Seq::new(GREATEST_EXACT).map(Seq::get),
+        NonZeroU64::new(GREATEST_EXACT)
+    );
+    assert_eq!(Seq::new(GREATEST_EXACT + 1), None);
+    assert_eq!(
+        Bytes::new(GREATEST_EXACT).map(Bytes::get),
+        Some(GREATEST_EXACT)
+    );
+    assert_eq!(Bytes::new(GREATEST_EXACT + 1), None);
     assert_eq!(Timestamp::from(time), at);
     assert_eq!(
         serde_json::to_value(time).unwrap(),

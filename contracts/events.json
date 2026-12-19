@@ -98,8 +98,8 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 1,
-      "maximum": 18446744073709551615,
-      "description": "A line's number in the whole log, from 1. A line with a greater number was written later."
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
     },
     "CardId": {
       "type": "string",
@@ -361,6 +361,13 @@
       "type": "string",
       "format": "uuid",
       "description": "A file's id."
+    },
+    "Bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "A size in bytes, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
     },
     "AskId": {
       "type": "string",
@@ -889,10 +896,7 @@
           "description": "Its media type, as `text/plain`."
         },
         "bytes": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "maximum": 18446744073709551615,
+          "$ref": "#/$defs/Bytes",
           "description": "Its size, in bytes."
         },
         "sha256": {
