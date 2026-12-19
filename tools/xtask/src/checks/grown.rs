@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published shapes, which only grow: a program that was written to read an answer reads the answer of a newer one.
 //!
-//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was. A new field may be required: these are shapes that this program writes, and a reader of an older one passes over it. A shape that it reads would need the other direction. Each known value of an open set stays. What an answer can be besides may be narrowed, and never widened. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was, so that a program that reads the older shape reads the newer one. A type that was published requires no field that it did not, so that a program that writes the older shape writes what the newer one accepts; a type that is new requires what it likes. Each known value of an open set stays. What an answer can be besides may be narrowed, and never widened. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::path::Path;
 
@@ -12,6 +12,18 @@ use crate::finding::{Failure, Finding};
 
 /// The folder of the published schemas.
 const SCHEMAS: &str = "schemas/";
+
+/// What a change of a shape breaks: the programs that read the older shape, and those that write it.
+#[derive(Default)]
+struct Broken {
+    /// How a value of the newer shape may be none that a reader of the older one knows.
+    reads: Vec<String>,
+    /// How a value that a writer of the older shape writes may be one that the newer one refuses.
+    writes: Vec<String>,
+}
+
+/// What to do instead.
+const FIX: &str = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required.";
 
 /// The keywords that say something of a shape and hold nothing of it.
 const NOTES: [&str; 5] = ["$comment", "$schema", "description", "examples", "title"];
@@ -25,29 +37,39 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let Some(was) = read(change.before(&path)?) else {
             continue;
         };
-        let mut broken = Vec::new();
+        let mut broken = Broken::default();
         match read(std::fs::read_to_string(root.join(&path)).ok()) {
             Some(is) => compare(&was, &is, "the shape", &mut broken),
-            None => broken.push("the schema is gone, or is no JSON".to_owned()),
+            None => broken
+                .reads
+                .push("the schema is gone, or is no JSON".to_owned()),
         }
-        findings.extend(broken.into_iter().map(|what| Finding {
+        let reads = broken.reads.into_iter().map(|what| {
+            format!("A program that reads the older shape cannot read this one: {what}.")
+        });
+        let writes = broken.writes.into_iter().map(|what| {
+            format!("A program that writes the older shape writes what this one refuses: {what}.")
+        });
+        findings.extend(reads.chain(writes).map(|message| Finding {
             path: path.clone(),
             line: 1,
             rule: "OUT-003".to_owned(),
-            message: format!("A program that reads the older shape cannot read this one: {what}."),
-            fix: "Keep what was published, and add beside it.".to_owned(),
+            message,
+            fix: FIX.to_owned(),
         }));
     }
     Ok(findings)
 }
 
-/// Adds to `broken` each way in which a value of `is` may be none that a reader of `was` knows, at the place `at`.
-fn compare(was: &Value, is: &Value, at: &str, broken: &mut Vec<String>) {
+/// Adds to `broken` each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`.
+fn compare(was: &Value, is: &Value, at: &str, broken: &mut Broken) {
     let (was, is) = match (was, is) {
         (serde_json::Value::Object(was), serde_json::Value::Object(is)) => (was, is),
         (was, is) => {
             if was != is {
-                broken.push(format!("{at} was `{was}`, and is `{is}`"));
+                broken
+                    .reads
+                    .push(format!("{at} was `{was}`, and is `{is}`"));
             }
             return;
         }
@@ -57,7 +79,7 @@ fn compare(was: &Value, is: &Value, at: &str, broken: &mut Vec<String>) {
             continue;
         }
         let Some(new) = is.get(key) else {
-            broken.push(format!("{at} no longer says `{key}`"));
+            broken.reads.push(format!("{at} no longer says `{key}`"));
             continue;
         };
         match (key.as_str(), old, new) {
@@ -66,19 +88,22 @@ fn compare(was: &Value, is: &Value, at: &str, broken: &mut Vec<String>) {
                     let at = format!("{at}, `{name}`");
                     match new.get(name) {
                         Some(new) => compare(old, new, &at, broken),
-                        None => broken.push(format!("{at} is gone")),
+                        None => broken.reads.push(format!("{at} is gone")),
                     }
                 }
             }
             ("x-known-values", Value::Object(old), Value::Object(new)) => {
                 for name in old.keys().filter(|name| !new.contains_key(*name)) {
-                    broken.push(format!("{at} no longer knows the value `{name}`"));
+                    broken
+                        .reads
+                        .push(format!("{at} no longer knows the value `{name}`"));
                 }
             }
             ("required", Value::Array(old), Value::Array(new)) => {
                 for name in old.iter().filter(|name| !new.contains(name)) {
-                    broken.push(format!("{at} may now lack {name}"));
+                    broken.reads.push(format!("{at} may now lack {name}"));
                 }
+                required(at, new.iter().filter(|name| !old.contains(name)), broken);
             }
             ("anyOf" | "oneOf" | "allOf", Value::Array(old), Value::Array(new))
                 if old.len() == new.len() =>
@@ -91,9 +116,25 @@ fn compare(was: &Value, is: &Value, at: &str, broken: &mut Vec<String>) {
                 compare(old, new, &format!("{at}, each of it"), broken);
             }
             _ if old != new => {
-                broken.push(format!("{at} said `{key}` of `{old}`, and says `{new}`"));
+                broken
+                    .reads
+                    .push(format!("{at} said `{key}` of `{old}`, and says `{new}`"));
             }
             _ => {}
         }
+    }
+    // A type that required nothing says no `required`, so the loop above meets none.
+    if let (None, Some(Value::Array(new))) = (was.get("required"), is.get("required")) {
+        required(at, new.iter(), broken);
+    }
+}
+
+/// Adds to `broken` that the type at `at` now requires each of `names`, which a writer of the older shape may leave out.
+fn required<'a>(at: &str, names: impl Iterator<Item = &'a Value>, broken: &mut Broken) {
+    for name in names {
+        let name = name
+            .as_str()
+            .map_or_else(|| name.to_string(), str::to_owned);
+        broken.writes.push(format!("{at} now requires `{name}`"));
     }
 }
