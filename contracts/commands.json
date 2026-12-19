@@ -305,7 +305,7 @@
         "title",
         "tags"
       ],
-      "description": "What `file` takes: a new card."
+      "description": "What `file` takes: a filing, which puts a new card on a board."
     },
     "edit": {
       "type": "object",

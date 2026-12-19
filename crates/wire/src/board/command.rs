@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{
-    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, Decline, Edit, EditComment, File,
+    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, Decline, Edit, EditComment, Filing,
     HandBack, Link, Move, Note, Reopen, Role, Shown, Split, Tag, Take, Unlink, Untag, Waive, Why,
     Withdraw, WithdrawComment,
 };
@@ -18,7 +18,7 @@ use crate::sample::Sample;
 #[serde(tag = "command", content = "args", rename_all = "kebab-case")]
 pub enum Command {
     /// Files a new card.
-    File(File),
+    File(Filing),
     /// Changes a card's title, body, type or priority.
     Edit(Edit),
     /// Moves a card to another role.
@@ -87,7 +87,7 @@ impl Sample for Command {
     /// Returns the samples of each command's arguments, in the order of the commands.
     fn samples() -> Vec<Self> {
         let mut all = Vec::new();
-        all.extend(File::samples().into_iter().map(Self::File));
+        all.extend(Filing::samples().into_iter().map(Self::File));
         all.extend(Edit::samples().into_iter().map(Self::Edit));
         all.extend(Move::samples().into_iter().map(Self::Move));
         all.extend(Accept::samples().into_iter().map(Self::Accept));

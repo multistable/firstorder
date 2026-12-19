@@ -127,9 +127,9 @@ pub struct CardSplit {
     pub pieces: Vec<Piece>,
 }
 
-/// What `file` takes: a new card.
+/// What `file` takes: a filing, which puts a new card on a board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct File {
+pub struct Filing {
     /// The new card's id, which the caller makes, or which a connector takes from the outside thing that the card stands for.
     pub id: CardId,
     /// Its title.
@@ -264,7 +264,7 @@ impl Sample for CardSplit {
     }
 }
 
-impl Sample for File {
+impl Sample for Filing {
     fn samples() -> Vec<Self> {
         vec![Self {
             id: CardId::numbered(1),

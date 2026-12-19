@@ -23,8 +23,8 @@ pub use ask::{
     Seconds, Shown, Withdraw,
 };
 pub use card::{
-    CardClosed, CardEdited, CardFiled, CardReopened, CardSplit, Close, ClosedAs, Edit, File, Piece,
-    Priority, Reopen, Split,
+    CardClosed, CardEdited, CardFiled, CardReopened, CardSplit, Close, ClosedAs, Edit, Filing,
+    Piece, Priority, Reopen, Split,
 };
 pub use check::{Check, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
 pub use command::{Command, PlatformCommand};
