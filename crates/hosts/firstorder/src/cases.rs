@@ -3,6 +3,8 @@
 //!
 //! One row for each rule, with its function. A case writes bytes as their text where they are UTF-8, and otherwise as `{"$base64": …}`; a value kept apart, `{"$value": …}`, is not read, since a line carries its values in place.
 
+mod board;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cli::{Ruled, Rules};
@@ -30,10 +32,36 @@ struct Rule {
 }
 
 /// Every rule that a case may name.
-const RULES: &[Rule] = &[Rule {
-    name: "diffs.patch_ids",
-    answer: patch_ids,
-}];
+const RULES: &[Rule] = &[
+    Rule {
+        name: "board.agent_move",
+        answer: board::agent_move,
+    },
+    Rule {
+        name: "board.agent_moves",
+        answer: board::agent_moves,
+    },
+    Rule {
+        name: "board.citable",
+        answer: board::citable,
+    },
+    Rule {
+        name: "board.citation",
+        answer: board::citation,
+    },
+    Rule {
+        name: "board.engineer_for",
+        answer: board::engineer_for,
+    },
+    Rule {
+        name: "board.reassignee",
+        answer: board::reassignee,
+    },
+    Rule {
+        name: "diffs.patch_ids",
+        answer: patch_ids,
+    },
+];
 
 /// A diff's patch ids, written as a case writes them: both ids under the type's name, or null where the diff has none.
 fn patch_ids(case: &Value) -> Ruled {

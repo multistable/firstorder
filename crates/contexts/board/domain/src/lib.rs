@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; how each line of the log folds into the card; and the three tables of moves, as data.
+//!
+//! Nothing here reads a clock, the network, a file or randomness: the time, the policy and every other fact from outside come as values, and every new id comes with its command.
+
+mod card;
+mod citation;
+mod given;
+mod moves;
+mod round_robin;
+
+pub use card::{Ask, Brief, Card, Closed, Comment, Decision, Settled, Standing};
+pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
+pub use given::{
+    Acceptance, Author, Declared, Engineer, Given, Presence, Route, Setter, Stored, TagType,
+};
+pub use moves::{
+    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, Held, PLATFORM_MOVES, PlatformRow,
+    ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move, judge_person_move,
+    judge_platform_move,
+};
+pub use round_robin::{Entering, engineer_for, pick, reassignee};

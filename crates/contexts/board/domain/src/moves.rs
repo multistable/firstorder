@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The three tables of moves, as data: an agent's, a person's and the platform's own. Each says which moves it opens, and why it refuses the others.
+//!
+//! A move is judged on roles alone, never on the names that an install gives its columns.
+
+mod agent;
+mod person;
+mod platform;
+
+pub use agent::{
+    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, agent_choices, judge_agent_move,
+};
+pub use person::judge_person_move;
+pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move};
+
+use wire::board::Role;
+
+/// Every role, in the board's order: the order in which a list of moves is answered.
+pub const ROLES: [Role; 9] = [
+    Role::Intake,
+    Role::WaitingForYes,
+    Role::WaitingToStart,
+    Role::Working,
+    Role::NeedsPerson,
+    Role::AwaitingSignoff,
+    Role::Landing,
+    Role::Done,
+    Role::Dropped,
+];
+
+/// Returns whether a card in `role` waits for a person's yes: in intake or waiting for a yes.
+#[must_use]
+pub const fn awaits_yes(role: Role) -> bool {
+    matches!(role, Role::Intake | Role::WaitingForYes)
+}
+
+/// Returns whether `role` holds accepted work that is not yet done: waiting to start, working, needing a person, awaiting sign-off or landing.
+#[must_use]
+pub const fn accepted_work(role: Role) -> bool {
+    matches!(
+        role,
+        Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing
+    )
+}

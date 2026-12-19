@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The card as the log folds it: its fields, and the comments, tags, links, files, asks and checks on it.
+//!
+//! Two fields are set by no event yet, and replay leaves them empty until the piece that declares their event: [`Card::brief`] and [`Card::change_signoff`]. The board's page lists them.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+
+use wire::board::{
+    ActorId, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId, FileAttached,
+    FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName, Via,
+};
+use wire::{Open, Time};
+
+/// A card, as the log folds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    /// Its id.
+    pub id: CardId,
+    /// Its board.
+    pub board: BoardId,
+    /// Its number on the board.
+    pub number: NonZeroU32,
+    /// Its title.
+    pub title: String,
+    /// Its body.
+    pub body: String,
+    /// Its type. Absent until someone gives it one.
+    pub card_type: Option<CardType>,
+    /// How urgent it is.
+    pub priority: Priority,
+    /// Who asked for it.
+    pub reporter: ActorId,
+    /// The actor that created it.
+    pub creator: ActorId,
+    /// Who answers for its work. Absent until someone is given it.
+    pub engineer: Option<ActorId>,
+    /// Who may act on it.
+    pub holder: Open<Holder>,
+    /// The role of its column.
+    pub role: Open<Role>,
+    /// The card that it grew out of.
+    pub from: Option<CardId>,
+    /// How many lines of the log are about it.
+    pub revision: NonZeroU32,
+    /// What a person, or a rule a person set, decided of it.
+    pub decision: Decision,
+    /// When it last entered done or dropped, and how it was closed. Absent while it is open.
+    pub closed: Option<Closed>,
+    /// The pieces that it was split into, in their order.
+    pub pieces: Vec<CardId>,
+    /// Its tags, by name.
+    pub tags: BTreeMap<TagName, TagAdded>,
+    /// Its links, by id.
+    pub links: BTreeMap<LinkId, LinkAdded>,
+    /// Its comments, by id.
+    pub comments: BTreeMap<CommentId, Comment>,
+    /// Its files, by id.
+    pub files: BTreeMap<FileId, FileAttached>,
+    /// Its asks, by id.
+    pub asks: BTreeMap<AskId, Ask>,
+    /// Its checks, each named by its subject and its name.
+    pub checks: Vec<CheckSet>,
+    /// Its latest brief. No event sets it until `brief.given`, which the brief's piece declares.
+    pub brief: Option<Brief>,
+    /// The state of the check `signoff` on the card's change. No event sets it until a check's subject can be the change, which landing's piece declares.
+    pub change_signoff: Option<wire::board::CheckState>,
+}
+
+/// What a person, or a rule a person set, decided of a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// Nothing yet.
+    Awaited,
+    /// Accepted, after the brief of this revision where there was one.
+    Accepted {
+        /// The revision of the brief that was accepted.
+        brief_revision: Option<NonZeroU32>,
+    },
+    /// Declined.
+    Declined,
+}
+
+/// When and how a card was closed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Closed {
+    /// When it entered done or dropped.
+    pub at: Time,
+    /// How it was closed. Absent where a move closed it.
+    pub how: Option<Open<Closing>>,
+}
+
+/// A comment on a card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Comment {
+    /// Who wrote it.
+    pub author: ActorId,
+    /// Through which door.
+    pub via: Open<Via>,
+    /// When it was first written.
+    pub at: Time,
+    /// The comment that it answers.
+    pub reply_to: Option<CommentId>,
+    /// Its words, as last written.
+    pub body: String,
+    /// How many times it was written, from 1.
+    pub revision: NonZeroU32,
+    /// Whether it stands or was withdrawn.
+    pub standing: Standing,
+}
+
+/// Whether a comment or an ask still stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// It stands.
+    Stands,
+    /// Its author withdrew it.
+    Withdrawn,
+}
+
+/// An ask on a card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    /// The ask, as it was put.
+    pub put: AskPut,
+    /// Who asked.
+    pub asker: ActorId,
+    /// When it reached its addressee. Absent until then.
+    pub shown: Option<Time>,
+    /// How it was settled. Absent while it is open.
+    pub settled: Option<Settled>,
+}
+
+/// How an ask was settled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Settled {
+    /// Answered, by an option, words or both.
+    Answered {
+        /// The option chosen.
+        option: Option<OptionKey>,
+    },
+    /// Withdrawn by who asked.
+    Withdrawn,
+}
+
+/// A card's brief, as the brief's piece will fold it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Brief {
+    /// The comment that holds it.
+    pub comment: CommentId,
+    /// Its revision.
+    pub revision: NonZeroU32,
+    /// When it was handed in.
+    pub at: Time,
+}
+
+impl Card {
+    /// Returns the role of the card's column, where the program knows it.
+    #[must_use]
+    pub const fn known_role(&self) -> Option<Role> {
+        match &self.role {
+            Open::Known(role) => Some(*role),
+            Open::Unknown(_) => None,
+        }
+    }
+
+    /// Returns whether a person holds the card.
+    #[must_use]
+    pub const fn held_by_a_person(&self) -> bool {
+        matches!(self.holder, Open::Known(Holder::Person { actor: _ }))
+    }
+}

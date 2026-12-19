@@ -184,11 +184,20 @@ name = "firstorder"
 version = "0.1.0-alpha.0"
 dependencies = [
  "base64",
+ "firstorder-board-domain",
  "firstorder-cli",
  "firstorder-diffs",
  "firstorder-wire",
  "jsonschema",
+ "serde",
  "serde_json",
+]
+
+[[package]]
+name = "firstorder-board-domain"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "firstorder-wire",
 ]
 
 [[package]]
