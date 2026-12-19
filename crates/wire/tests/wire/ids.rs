@@ -17,7 +17,10 @@ fn an_id_is_read_from_a_uuid_alone() {
     let uuid = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
 
     assert_eq!(uuid.parse::<CardId>().unwrap().to_string(), uuid);
-    assert_eq!("card twelve".parse::<CardId>().unwrap_err().code(), Code::BadRef);
+    assert_eq!(
+        "card twelve".parse::<CardId>().unwrap_err().code(),
+        Code::BadRef
+    );
     assert!(serde_json::from_value::<CardId>(json!(uuid)).is_ok());
     assert!(serde_json::from_value::<CardId>(json!("card twelve")).is_err());
 }
