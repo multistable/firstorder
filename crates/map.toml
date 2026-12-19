@@ -10,7 +10,7 @@
 # Crates from outside the workspace are not listed here: `deny.toml` holds those
 # that only one place may name.
 
-rows = ["hosts", "connectors", "pages", "cli", "contexts", "mechanisms", "wire", "utils"]
+rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
 contexts = ["flow", "landing", "board", "access"]
 layers = ["api", "processes", "application", "infrastructure", "ports", "domain"]
 
@@ -21,17 +21,12 @@ layers = ["api", "processes", "application", "infrastructure", "ports", "domain"
 [row.hosts]
 says = "The program: it puts the parts together, and decides nothing."
 holds = "crates"
-may_import = ["connectors", "pages", "cli", "contexts", "mechanisms", "wire", "utils"]
+may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
 
 [row.connectors]
 says = "One outside place each, joined to the published language."
 holds = "crates"
 may_import = ["mechanisms", "wire", "utils"]
-
-[row.pages]
-says = "The web pages: a person's way to the same commands."
-holds = "itself"
-may_import = ["cli", "mechanisms", "wire", "utils"]
 
 [row.cli]
 says = "The commands, and the typed client."

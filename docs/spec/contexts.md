@@ -45,7 +45,7 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | hold | the context flow | a tag's effect that stops turns, writes or landing |
 | mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
 | session | the context flow | an agent's conversation |
-| sign-in | the context access | a person signed in to the web pages, where another might say session |
+| sign-in | the context access | a person signed in to the program, where another might say session |
 | kind | the context access | of a session, where it carries rules; of an event, a link, an ask or a comment it only names a field, and kind alone means a session's |
 | type | the context board | what a tag gives a card, where another might say kind |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |

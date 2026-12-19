@@ -23,19 +23,18 @@ The row:
 
 1. Is it a program that somebody runs? `hosts`.
 2. Does it join one outside place to the published language? `connectors`.
-3. Is it a web page, a person's way to the commands? `pages`.
-4. Is it a command, or the typed client? `cli`.
-5. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
-6. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests use no context's word in that context's sense: a word it shares with a context is in the sense of the language it reads, and its hub tells the two apart.
-7. Is it a shape that leaves the program? `wire`.
-8. Is it a helper that decides nothing and knows no part of the program? `utils`.
+3. Is it a command, or the typed client? `cli`.
+4. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
+5. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests use no context's word in that context's sense: a word it shares with a context is in the sense of the language it reads, and its hub tells the two apart.
+6. Is it a shape that leaves the program? `wire`.
+7. Is it a helper that decides nothing and knows no part of the program? `utils`.
 
 Two of the questions are easily answered too soon:
 
 - **A connector is a place outside where people meet the work.** A system outside that one context needs for its own work is that context's `infrastructure`: landing reads the forge, the service that holds the repositories, there, as [`docs/spec/landing.md`](../../../../docs/spec/landing.md) says.
 - **A crate of `utils` that a layer of a context is to import enters that layer's list in the map first.** No layer lists the row whole: a layer's list names a single crate of it by its path, as the list of `infrastructure` does. The line is a change to the map, in a pull request of its own, ahead of the code.
 
-The repository's own tool is none of these: it stands in `tools/`, outside the rows.
+The repository's own tool is none of these: it stands in `tools/`, outside the rows. No crate draws a person's screens; a front end is a client outside `crates/` that reaches the program in the published language alone, as any client does.
 
 The context is the one whose page owns the concept's word. A behaviour that needs the words of two contexts stands in the upper of the two, and asks the lower one for what is the lower one's to decide: [`across-contexts.md`](across-contexts.md).
 

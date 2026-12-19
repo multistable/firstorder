@@ -8,7 +8,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - **A published shape only grows:** no field and no known value is taken away or retyped, and no field of a published type is newly required, so that an older reader still reads a newer answer and an older writer still writes one. Held by OUT-003; [`a-change.md`](../../.agents/skills/writing-the-specification/references/a-change.md#a-published-shape) says how a shape changes.
 - **A set that may grow is an enum here and any text in its schema,** so that the code matches it in full and a reader takes a value that a newer program wrote: [`types.md`](../../.agents/skills/coding-style/references/types.md#a-set-that-may-grow-says-so). Held by the test `the_schema_admits_what_a_newer_program_may_say`, among the tests of the program, in `crates/hosts/`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else of the program. Held by MAP-001.
-- **The rows, the contexts and the layers that the program names are the map's, with the map's sentences,** so that the program never names a part that the map lacks. Held by the test `the_answer_and_the_map_agree`.
+- **The rows, the contexts and the layers that the program answers are the map's, with the map's sentences,** so that the program never answers a part that the map lacks; a row that the map drops stays a known value, since it was published. Held by the test `the_answer_and_the_map_agree`.
 - **A shape's name and each of its fields enter `## Language` below before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
