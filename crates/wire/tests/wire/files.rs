@@ -3,10 +3,7 @@
 
 use firstorder_wire::{Generated, generated};
 
-use crate::contracts::{COMMANDS, DESCRIBE, EVENTS};
-
-/// The schema of `dev cases`, as the repository holds it.
-const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
+use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS};
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
 fn describe() -> Option<Generated> {

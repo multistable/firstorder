@@ -16,4 +16,6 @@ mod ids;
 #[cfg(test)]
 mod map;
 #[cfg(test)]
+mod open;
+#[cfg(test)]
 mod refusals;
