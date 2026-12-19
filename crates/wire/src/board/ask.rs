@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Asks: a question put to a person, and the events and commands that put, show, answer and withdraw one.
 
-use jiff::SignedDuration;
+use std::num::NonZeroU32;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -56,9 +57,29 @@ pub struct AskOption {
 pub struct AskDefault {
     /// The option taken.
     pub option: OptionKey,
-    /// How long after the ask was shown it is taken, in ISO 8601.
-    #[schemars(with = "String", extend("format" = "duration"))]
-    pub after: SignedDuration,
+    /// How long after the ask was shown it is taken.
+    pub after: Seconds,
+}
+
+/// A wait, in whole seconds, from 1.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct Seconds(#[schemars(range(min = 1, max = 4_294_967_295_u32))] NonZeroU32);
+
+impl Seconds {
+    /// Returns the wait of `seconds`.
+    #[must_use]
+    pub const fn new(seconds: NonZeroU32) -> Self {
+        Self(seconds)
+    }
+
+    /// Returns how many seconds the wait is.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU32 {
+        self.0
+    }
 }
 
 /// The body of `ask.put`.
@@ -207,7 +228,7 @@ impl Sample for AskPut {
             recommend: Some(OptionKey::named("keep")),
             default: Some(AskDefault {
                 option: OptionKey::named("keep"),
-                after: SignedDuration::from_hours(4),
+                after: Seconds(NonZeroU32::MIN.saturating_add(4 * 60 * 60 - 1)),
             }),
             reversible: true,
             blocking: false,

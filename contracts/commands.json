@@ -190,9 +190,8 @@
           "description": "The option taken."
         },
         "after": {
-          "type": "string",
-          "description": "How long after the ask was shown it is taken, in ISO 8601.",
-          "format": "duration"
+          "$ref": "#/$defs/Seconds",
+          "description": "How long after the ask was shown it is taken."
         }
       },
       "required": [
@@ -200,6 +199,13 @@
         "after"
       ],
       "description": "The option that an ask takes when no one answers it in time."
+    },
+    "Seconds": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A wait, in whole seconds, from 1."
     },
     "AskReason": {
       "description": "Why an agent asks a person, from a set that may grow.",

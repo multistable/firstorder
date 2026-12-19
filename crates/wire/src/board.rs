@@ -20,7 +20,7 @@ mod tag;
 
 pub use ask::{
     Answer, Ask, AskAnswered, AskDefault, AskKind, AskOption, AskPut, AskReason, AskShown,
-    AskWithdrawn, Shown, Withdraw,
+    AskWithdrawn, Seconds, Shown, Withdraw,
 };
 pub use card::{
     CardClosed, CardEdited, CardFiled, CardReopened, CardSplit, Close, ClosedAs, Edit, File, Piece,

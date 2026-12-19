@@ -13,7 +13,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# An instant, and a length of time.
+# An instant.
 jiff = { version = "1.1.0", default-features = false, features = ["serde", "std"] }
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std", "uuid1"] }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }

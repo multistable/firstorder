@@ -2,10 +2,10 @@
 //! The commands against `contracts/commands.json`.
 
 use firstorder_wire::Sample;
-use firstorder_wire::board::Command;
+use firstorder_wire::board::{AskDefault, Command};
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, admits, bare, definition, schema};
+use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, schema};
 
 /// The commands that the brief of this crate declares, in its order.
 const NAMES: [&str; 26] = [
@@ -135,4 +135,40 @@ fn a_command_reads_past_a_field_that_it_does_not_know() {
         serde_json::from_value::<Command>(newer).unwrap(),
         serde_json::from_value::<Command>(note).unwrap()
     );
+}
+
+/// An ask's wait before its default is whole seconds from 1, in its type and in its published definition alike.
+///
+/// Scenario: the definition of an ask's default, in each contract, and its type are each given a wait at each bound, past each, and in other forms.
+///
+/// Expected behavior:
+/// - each reads 1 and 4294967295;
+/// - each refuses 0, 4294967296, -1, 1.5 and `PT1H`.
+#[test]
+fn an_asks_wait_is_whole_seconds_from_1() {
+    let default = |after: Value| json!({"option": "keep", "after": after});
+    let read = [json!(1), json!(4_294_967_295_u32)];
+    let refused = [
+        json!(0),
+        json!(4_294_967_296_u64),
+        json!(-1),
+        json!(1.5),
+        json!("PT1H"),
+    ];
+
+    for root in [schema(COMMANDS), schema(EVENTS)] {
+        let of = definition(&root, "AskDefault");
+        for after in &read {
+            assert!(admits(&of, &default(after.clone())), "{after}");
+        }
+        for after in &refused {
+            assert!(!admits(&of, &default(after.clone())), "{after}");
+        }
+    }
+    for after in read {
+        assert!(serde_json::from_value::<AskDefault>(default(after)).is_ok());
+    }
+    for after in refused {
+        assert!(serde_json::from_value::<AskDefault>(default(after)).is_err());
+    }
 }

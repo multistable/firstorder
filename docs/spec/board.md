@@ -34,7 +34,7 @@ Owns:
 - **type (of a card)**: what sort of work a card is. A tag gives it.
 - **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card it was split from.
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
-- **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time, counted from when the ask was **shown**, which is when it reached its addressee.
+- **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds, counted from when the ask was **shown**, which is when it reached its addressee.
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
 - **reason (of an ask)**: why an agent asks, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, the program's tools in its way, a rule that asks for a person, or a confirmation of what it could have found.
 - **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.
