@@ -86,8 +86,8 @@ pub enum Weekday {
 pub struct Reminders {
     /// After how many working days of a person's wait the reminder's step `remind` comes, which reminds that person.
     pub remind_after_working_days: NonZeroU32,
-    /// After how many working days of a person's wait the step `owner` comes, which tells whoever owns the card's work.
-    pub owner_after_working_days: NonZeroU32,
+    /// After how many working days of a person's wait the step `lead` comes, which tells the lead of the tag's route that brought the card.
+    pub lead_after_working_days: NonZeroU32,
     /// After how many working days of a person's wait the step `someone_else` comes, which asks another person.
     pub someone_else_after_working_days: NonZeroU32,
     /// After how many hours that no one has touched it a session is reminded of, once.
@@ -129,7 +129,7 @@ impl Sample for People {
             },
             reminders: Reminders {
                 remind_after_working_days: NonZeroU32::MIN,
-                owner_after_working_days: NonZeroU32::MIN.saturating_add(1),
+                lead_after_working_days: NonZeroU32::MIN.saturating_add(1),
                 someone_else_after_working_days: NonZeroU32::MIN.saturating_add(2),
                 unseen_after_hours: NonZeroU32::MIN.saturating_add(23),
             },

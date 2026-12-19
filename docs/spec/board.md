@@ -63,7 +63,8 @@ Owns:
 - **reopen window**: how many whole days after its close a card may be taken back into work.
 - **group (of tags)**: tags of which a card carries one at most.
 - **setter (of a tag)**: who besides an engineer may add a declared tag or remove it: the turns of a kind of session, or one actor.
-- **route (of a tag)**: the effect that names the person who answers for the cards that a tag brings, and its **cap**: how many cards the tag may bring a day.
+- **route (of a tag)**: the effect that sends the cards that a tag brings to its lead, and its **cap**: how many cards the tag may bring a day.
+- **lead (of a tag's route)**: the person whom the cards that a tag brings go to. When a person stays quiet on such a card, the second reminder tells the lead. Access's owner is a role, never a lead.
 - **creator (of a card)**: the actor that created a card, who may differ from its reporter: an extension or the platform creates cards that people asked for.
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: its engineer; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.

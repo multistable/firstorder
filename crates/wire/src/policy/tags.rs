@@ -44,7 +44,7 @@ pub struct Tag {
     /// Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may.
     #[serde(default)]
     pub set_by: Vec<Setter>,
-    /// Who owns the cards that the tag brings, and how many it may bring a day. Absent from a tag that routes nothing.
+    /// Whom the cards that the tag brings go to, and how many it may bring a day. Absent from a tag that routes nothing.
     pub route: Option<Route>,
     /// The type of card that the tag gives. Absent from a tag that gives none.
     #[serde(rename = "type")]
@@ -94,12 +94,12 @@ impl TryFrom<String> for Setter {
     }
 }
 
-/// Who owns the cards that a tag brings, and how many it may bring a day.
+/// Whom the cards that a tag brings go to, its lead, and how many it may bring a day.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
-    /// The person who owns them, by their email address.
-    pub owner: Email,
+    /// The lead: the person whom the cards go to, by their email address.
+    pub lead: Email,
     /// How many cards the tag may bring in a day. Absent where there is no limit.
     pub cap_per_day: Option<NonZeroU32>,
 }
@@ -261,7 +261,7 @@ impl Sample for Tags {
                 Setter::Actor(ActorName::named("night")),
             ],
             route: Some(Route {
-                owner: Email::named("ada@example.com"),
+                lead: Email::named("ada@example.com"),
                 cap_per_day: NonZeroU32::new(5),
             }),
             card_type: Some(TagType {
