@@ -164,37 +164,16 @@ impl Event {
         }
     }
 
-    /// Returns the shape of the event's payload that this program writes, `v`, from 1.
+    /// Returns the shape of the event's payload that this program writes, `v`, as `KINDS` gives it for the event's kind.
+    ///
+    /// `KINDS` lists every kind, which the test of the kinds holds, so the 1 for a kind that it does not list is never given.
     #[must_use]
-    pub const fn v(&self) -> NonZeroU16 {
-        match self {
-            Self::CardFiled(_)
-            | Self::CardEdited(_)
-            | Self::CardMoved(_)
-            | Self::CardAccepted(_)
-            | Self::CardDeclined(_)
-            | Self::CardClosed(_)
-            | Self::CardReopened(_)
-            | Self::CardSplit(_)
-            | Self::CardTaken(_)
-            | Self::CardHandedBack(_)
-            | Self::CardAssigned(_)
-            | Self::CommentAdded(_)
-            | Self::CommentEdited(_)
-            | Self::CommentWithdrawn(_)
-            | Self::NoteAdded(_)
-            | Self::TagAdded(_)
-            | Self::TagRemoved(_)
-            | Self::LinkAdded(_)
-            | Self::LinkRemoved(_)
-            | Self::FileAttached(_)
-            | Self::AskPut(_)
-            | Self::AskShown(_)
-            | Self::AskAnswered(_)
-            | Self::AskWithdrawn(_)
-            | Self::CheckSet(_)
-            | Self::CheckWaived(_) => NonZeroU16::MIN,
-        }
+    pub fn v(&self) -> NonZeroU16 {
+        let kind = self.kind();
+        Self::KINDS
+            .iter()
+            .find_map(|(listed, v)| (*listed == kind).then_some(*v))
+            .unwrap_or(NonZeroU16::MIN)
     }
 }
 

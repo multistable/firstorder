@@ -397,8 +397,9 @@ fn each_kind_is_said_with_its_v_as_the_schema_knows_it() {
     assert!(Event::KINDS.iter().all(|(_, v)| *v == NonZeroU16::MIN));
     for event in Event::samples() {
         let written = serde_json::to_value(&event).unwrap();
+        let listed = Event::KINDS.iter().find(|(kind, _)| *kind == event.kind());
         assert_eq!(event.kind(), written["kind"], "{written}");
-        assert_eq!(event.v(), NonZeroU16::MIN, "{written}");
+        assert_eq!(listed.map(|(_, v)| *v), Some(event.v()), "{written}");
     }
 }
 
