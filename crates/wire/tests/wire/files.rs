@@ -98,24 +98,24 @@ fn unbounded(node: &Value, path: &str) -> Vec<String> {
 
 /// Each whole number in a contract is bounded as its type reads it, but for the one that `describe` and `dev cases` published unbounded.
 ///
-/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest; then a line's number among its card's lines is given at its greatest and past it.
+/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest; then a line's card revision is given at its greatest and past it.
 ///
 /// Expected behavior:
 /// - in the events' and the commands' contracts, each whole number has a least and a greatest;
 /// - in `describe` and `dev cases`, only the scalar's number, published before the bounds, has neither;
 /// - the planted number is found;
-/// - the events' contract and the type each read a line numbered 4294967295 among its card's lines, and each refuses 4294967296.
+/// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
     let contracts = [DESCRIBE, DEV_CASES, EVENTS, COMMANDS].map(schema);
     let mut planted = schema(COMMANDS);
-    planted["$defs"]["accept"]["properties"]["brief_version"]
+    planted["$defs"]["accept"]["properties"]["brief_revision"]
         .as_object_mut()
         .unwrap()
         .remove("maximum");
     let line = |n: u64| {
         let mut line = serde_json::to_value(&Entry::samples()[0]).unwrap();
-        line["n"] = json!(n);
+        line["revision"] = json!(n);
         line
     };
 
@@ -133,7 +133,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
     );
     assert_eq!(
         unbounded(&planted, ""),
-        ["/$defs/accept/properties/brief_version"]
+        ["/$defs/accept/properties/brief_revision"]
     );
     assert!(admits(&contracts[2], &line(4_294_967_295)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_295)).is_ok());

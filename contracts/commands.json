@@ -370,12 +370,12 @@
     "accept": {
       "type": "object",
       "properties": {
-        "brief_version": {
+        "brief_revision": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The version of the brief that is accepted."
+          "description": "The revision of the brief that is accepted."
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
@@ -383,19 +383,19 @@
         }
       },
       "required": [
-        "brief_version"
+        "brief_revision"
       ],
       "description": "What `accept` takes."
     },
     "decline": {
       "type": "object",
       "properties": {
-        "brief_version": {
+        "brief_revision": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The version of the brief that is declined."
+          "description": "The revision of the brief that is declined."
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
@@ -407,7 +407,7 @@
         }
       },
       "required": [
-        "brief_version",
+        "brief_revision",
         "reason"
       ],
       "description": "What `decline` takes."

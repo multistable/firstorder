@@ -19,7 +19,7 @@ use crate::{Grows, Open};
 pub struct Entry {
     /// The line's number in the whole log, which orders every line.
     pub seq: Seq,
-    /// The card that the line is about, and its number among the card's lines. Absent from a line about the install.
+    /// The card that the line is about, and the card's revision after it. Absent from a line about the install.
     pub spot: Option<Spot>,
     /// When the line was written, by the database's clock.
     pub at: Time,
@@ -39,27 +39,27 @@ pub struct Entry {
     pub cause: Option<Seq>,
 }
 
-/// A line's spot: the card that it is about, and its number among the card's lines.
+/// A line's spot: the card that it is about, and the card's revision after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Spot {
     /// The card that the line is about.
     pub card: CardId,
-    /// The line's number among the card's lines, from 1.
-    pub n: NonZeroU32,
+    /// The card's revision after the line: how many lines the card has, this one the last, from 1.
+    pub revision: NonZeroU32,
 }
 
 /// An entry as it is written: its spot as two fields, present together or absent together.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("dependentRequired" = {"card": ["n"], "n": ["card"]}))]
+#[schemars(extend("dependentRequired" = {"card": ["revision"], "revision": ["card"]}))]
 struct Line {
     /// The line's number in the whole log, which orders every line.
     seq: Seq,
-    /// The card that the line is about. Absent from a line about the install, and present where `n` is.
+    /// The card that the line is about. Absent from a line about the install, and present where `revision` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<CardId>,
-    /// The line's number among the card's lines, from 1. Absent from a line about the install, and present where `card` is.
+    /// The card's revision after the line: how many lines the card has, this one the last, from 1. Absent from a line about the install, and present where `card` is.
     #[serde(skip_serializing_if = "Option::is_none")]
-    n: Option<NonZeroU32>,
+    revision: Option<NonZeroU32>,
     /// When the line was written, by the database's clock.
     at: Time,
     /// Who did what the line says.
@@ -83,7 +83,7 @@ impl From<Entry> for Line {
         Self {
             seq: entry.seq,
             card: entry.spot.map(|spot| spot.card),
-            n: entry.spot.map(|spot| spot.n),
+            revision: entry.spot.map(|spot| spot.revision),
             at: entry.at,
             actor: entry.actor,
             via: entry.via,
@@ -100,13 +100,13 @@ impl TryFrom<Line> for Entry {
 
     /// Reads the spot from its two fields, and refuses a line that has one without the other.
     fn try_from(line: Line) -> Result<Self, &'static str> {
-        let spot = match (line.card, line.n) {
-            (Some(card), Some(n)) => Some(Spot { card, n }),
+        let spot = match (line.card, line.revision) {
+            (Some(card), Some(revision)) => Some(Spot { card, revision }),
             (None, None) => None,
             (Some(_), None) => {
-                return Err("a line on a card has its number among the card's lines");
+                return Err("a line on a card says the card's revision after it");
             }
-            (None, Some(_)) => return Err("a line numbered among a card's lines names the card"),
+            (None, Some(_)) => return Err("a line that says a card's revision names the card"),
         };
         Ok(Self {
             seq: line.seq,
@@ -204,7 +204,7 @@ impl Sample for Entry {
                     seq: Seq(seq),
                     spot: Some(Spot {
                         card: CardId::numbered(1),
-                        n: NonZeroU32::new(u32::try_from(n).ok()?)?,
+                        revision: NonZeroU32::new(u32::try_from(n).ok()?)?,
                     }),
                     at: Time::sample(),
                     actor: ActorId::numbered(2),

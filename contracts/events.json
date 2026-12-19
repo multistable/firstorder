@@ -7,14 +7,14 @@
     },
     "card": {
       "$ref": "#/$defs/CardId",
-      "description": "The card that the line is about. Absent from a line about the install, and present where `n` is."
+      "description": "The card that the line is about. Absent from a line about the install, and present where `revision` is."
     },
-    "n": {
+    "revision": {
       "type": "integer",
       "format": "uint32",
       "minimum": 1,
       "maximum": 4294967295,
-      "description": "The line's number among the card's lines, from 1. Absent from a line about the install, and present where `card` is."
+      "description": "The card's revision after the line: how many lines the card has, this one the last, from 1. Absent from a line about the install, and present where `card` is."
     },
     "at": {
       "$ref": "#/$defs/Time",
@@ -93,9 +93,9 @@
   "description": "One line of the log.",
   "dependentRequired": {
     "card": [
-      "n"
+      "revision"
     ],
-    "n": [
+    "revision": [
       "card"
     ]
   },
@@ -606,12 +606,12 @@
     "card.accepted": {
       "type": "object",
       "properties": {
-        "brief_version": {
+        "brief_revision": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The version of the brief that was accepted. Absent where the card had no brief."
+          "description": "The revision of the brief that was accepted. Absent where the card had no brief."
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
@@ -623,12 +623,12 @@
     "card.declined": {
       "type": "object",
       "properties": {
-        "brief_version": {
+        "brief_revision": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The version of the brief that was declined. Absent where the card had no brief."
+          "description": "The revision of the brief that was declined. Absent where the card had no brief."
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
@@ -764,12 +764,12 @@
           "$ref": "#/$defs/CommentId",
           "description": "The comment."
         },
-        "version": {
+        "revision": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "Which writing of it this is: the first is 1."
+          "description": "The comment's revision: which writing of it this is, the first being 1."
         },
         "body": {
           "type": "string",
@@ -778,7 +778,7 @@
       },
       "required": [
         "comment",
-        "version",
+        "revision",
         "body"
       ],
       "description": "The payload of `comment.edited`: a comment written again."

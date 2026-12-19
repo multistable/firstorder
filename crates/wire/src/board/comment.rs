@@ -48,8 +48,8 @@ pub struct CommentAdded {
 pub struct CommentEdited {
     /// The comment.
     pub comment: CommentId,
-    /// Which writing of it this is: the first is 1.
-    pub version: NonZeroU32,
+    /// The comment's revision: which writing of it this is, the first being 1.
+    pub revision: NonZeroU32,
     /// Its new words.
     pub body: String,
 }
@@ -135,7 +135,7 @@ impl Sample for CommentEdited {
     fn samples() -> Vec<Self> {
         vec![Self {
             comment: CommentId::numbered(22),
-            version: NonZeroU32::MIN.saturating_add(1),
+            revision: NonZeroU32::MIN.saturating_add(1),
             body: "Which columns must the export hold?".to_owned(),
         }]
     }

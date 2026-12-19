@@ -189,7 +189,7 @@ fn an_entry_with_a_malformed_id_or_time_is_refused() {
 
 /// A line has a whole spot or none: half a spot, or a malformed one, is refused, and a line with none is about the install.
 ///
-/// Scenario: the first sample entry is given a card without its number, a number without its card, the number 0, and a card that is no UUID; then it is stripped of both.
+/// Scenario: the first sample entry is given a card without its revision, a revision without its card, the revision 0, and a card that is no UUID; then it is stripped of both.
 ///
 /// Expected behavior:
 /// - the schema and the type each refuse each of the four;
@@ -209,12 +209,12 @@ fn a_line_has_a_whole_spot_or_none() {
         wrong
     };
     let refused = [
-        without("n"),
+        without("revision"),
         without("card"),
-        with("n", json!(0)),
+        with("revision", json!(0)),
         with("card", json!("card twelve")),
     ];
-    let mut install = without("n");
+    let mut install = without("revision");
     install.as_object_mut().unwrap().remove("card");
 
     for wrong in refused {

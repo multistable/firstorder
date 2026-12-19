@@ -131,9 +131,9 @@ impl TryFrom<Moved> for CardMoved {
 /// The payload of `card.accepted`: a person said yes to the card, and its work may begin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardAccepted {
-    /// The version of the brief that was accepted. Absent where the card had no brief.
+    /// The revision of the brief that was accepted. Absent where the card had no brief.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub brief_version: Option<NonZeroU32>,
+    pub brief_revision: Option<NonZeroU32>,
     /// The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
@@ -142,9 +142,9 @@ pub struct CardAccepted {
 /// The payload of `card.declined`: a person said no to the card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardDeclined {
-    /// The version of the brief that was declined. Absent where the card had no brief.
+    /// The revision of the brief that was declined. Absent where the card had no brief.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub brief_version: Option<NonZeroU32>,
+    pub brief_revision: Option<NonZeroU32>,
     /// The person's words that declined it, which an agent cited. Absent where the person declined it themself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
@@ -165,8 +165,8 @@ pub struct Move {
 /// What `accept` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Accept {
-    /// The version of the brief that is accepted.
-    pub brief_version: NonZeroU32,
+    /// The revision of the brief that is accepted.
+    pub brief_revision: NonZeroU32,
     /// A person's words that accept the card, which an agent cites. Absent where a person accepts it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
@@ -175,8 +175,8 @@ pub struct Accept {
 /// What `decline` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Decline {
-    /// The version of the brief that is declined.
-    pub brief_version: NonZeroU32,
+    /// The revision of the brief that is declined.
+    pub brief_revision: NonZeroU32,
     /// A person's words that decline the card, which an agent cites. Absent where a person declines it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
@@ -208,15 +208,15 @@ impl Sample for CardMoved {
 }
 
 impl Sample for CardAccepted {
-    /// Returns an acceptance that an agent cited, of a brief's version, and one that a person gave with neither.
+    /// Returns an acceptance that an agent cited, of a brief's revision, and one that a person gave with neither.
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                brief_version: Some(NonZeroU32::MIN),
+                brief_revision: Some(NonZeroU32::MIN),
                 cites: Some(CommentId::numbered(21)),
             },
             Self {
-                brief_version: None,
+                brief_revision: None,
                 cites: None,
             },
         ]
@@ -226,7 +226,7 @@ impl Sample for CardAccepted {
 impl Sample for CardDeclined {
     fn samples() -> Vec<Self> {
         vec![Self {
-            brief_version: None,
+            brief_revision: None,
             cites: None,
             reason: "No one needs the export.".to_owned(),
         }]
@@ -247,11 +247,11 @@ impl Sample for Accept {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                brief_version: NonZeroU32::MIN,
+                brief_revision: NonZeroU32::MIN,
                 cites: Some(CommentId::numbered(21)),
             },
             Self {
-                brief_version: NonZeroU32::MIN,
+                brief_revision: NonZeroU32::MIN,
                 cites: None,
             },
         ]
@@ -261,7 +261,7 @@ impl Sample for Accept {
 impl Sample for Decline {
     fn samples() -> Vec<Self> {
         vec![Self {
-            brief_version: NonZeroU32::MIN,
+            brief_revision: NonZeroU32::MIN,
             cites: None,
             reason: "No one needs the export.".to_owned(),
         }]
