@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How a set that may grow is published, and read: a set of texts, and a sum of shapes.
 //!
-//! In the code such a set is an enum, so that every `match` on it is whole. Outside, a reader must take a value that a newer program wrote. So the schema says no more than that the value is a text, and gives the known values, each with its sentence, under `x-known-values`, which constrains nothing.
+//! In the code such a set is an enum, so that every `match` on it is whole. Outside, a reader must take a value that a newer program wrote. So the schema says no more than that the value is a text, and tells the known values three ways, none of which constrains: as the standard `examples`, which every tool reads; each with its sentence in the `description`, for a person or an agent; and under `x-known-values`, which the growth check holds, so that no known value is taken away.
 //!
 //! A reader keeps a value that it does not know: [`Open`] holds a case that the program knows, or one that a newer program wrote, as it came, so that a newer value never makes a line of the log unreadable. A command, which the program judges, takes the set's own type, so that a value that it does not know is refused.
 //!
@@ -91,6 +91,28 @@ pub(crate) fn open(schema: &mut Schema) {
         })
         .collect();
     schema.insert("type".to_owned(), "string".into());
+    if let Some(object) = schema.as_object_mut() {
+        tell(object, known);
+    }
+}
+
+/// What comes before the known values in a set's description.
+pub(crate) const KNOWN: &str = "Known values: ";
+
+/// Tells the set that may grow `schema` its known values, `known`, each with its sentence: as `examples`, in its `description`, and as `x-known-values`.
+fn tell(schema: &mut Map<String, Value>, known: Map<String, Value>) {
+    let listed: Vec<String> = known
+        .iter()
+        .map(|(value, sentence)| format!("`{value}`: {}", sentence.as_str().unwrap_or_default()))
+        .collect();
+    let listed = format!("{KNOWN}{}", listed.join(" "));
+    let description = match schema.get("description").and_then(Value::as_str) {
+        Some(own) => format!("{own} {listed}"),
+        None => listed,
+    };
+    schema.insert("description".to_owned(), description.into());
+    let examples: Vec<Value> = known.keys().cloned().map(Value::from).collect();
+    schema.insert("examples".to_owned(), examples.into());
     schema.insert("x-known-values".to_owned(), known.into());
 }
 
@@ -107,7 +129,7 @@ pub(crate) fn open_tagged(root: &mut Map<String, Value>, tag: &str, content: &st
         "description".to_owned(),
         format!("Which case this is, from a set that may grow. The definition named for it is what `{content}` holds.").into(),
     );
-    tagged.insert("x-known-values".to_owned(), known.into());
+    tell(&mut tagged, known);
     let mut shape = property("object".to_owned());
     shape.insert(
         "description".to_owned(),
@@ -153,15 +175,15 @@ pub(crate) fn open_within(root: &mut Map<String, Value>, name: &str, tag: &str, 
             .unwrap_or_default();
         definitions.insert(format!("{name}.{form}"), value);
     }
-    let mut properties = Map::new();
-    properties.insert(
-        tag.to_owned(),
-        json!({
-            "type": "string",
-            "description": format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case is what `{content}` holds."),
-            "x-known-values": known,
-        }),
+    let mut tagged = Map::new();
+    tagged.insert("type".to_owned(), "string".into());
+    tagged.insert(
+        "description".to_owned(),
+        format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case is what `{content}` holds.").into(),
     );
+    tell(&mut tagged, known);
+    let mut properties = Map::new();
+    properties.insert(tag.to_owned(), tagged.into());
     properties.insert(
         content.to_owned(),
         json!({ "description": format!("The case's own value, as the definition named for the sum and its `{tag}` says.") }),
@@ -214,15 +236,15 @@ pub(crate) fn open_inside(root: &mut Map<String, Value>, name: &str, tag: &str) 
         }
         definitions.insert(format!("{name}.{value}"), case);
     }
-    let mut properties = Map::new();
-    properties.insert(
-        tag.to_owned(),
-        json!({
-            "type": "string",
-            "description": format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case states the case's other fields."),
-            "x-known-values": known,
-        }),
+    let mut tagged = Map::new();
+    tagged.insert("type".to_owned(), "string".into());
+    tagged.insert(
+        "description".to_owned(),
+        format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case states the case's other fields.").into(),
     );
+    tell(&mut tagged, known);
+    let mut properties = Map::new();
+    properties.insert(tag.to_owned(), tagged.into());
     sum.insert("type".to_owned(), "object".into());
     sum.insert("properties".to_owned(), properties.into());
     sum.insert("required".to_owned(), json!([tag]));

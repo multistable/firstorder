@@ -8,7 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::board::{Command, Entry};
-use crate::open::{by_case, open_inside, open_tagged, open_within};
+use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -78,7 +78,7 @@ fn commands() -> Map<String, Value> {
     said(root, REFUSED)
 }
 
-/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one.
+/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one. The sentence goes before the known values.
 fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
     fn tell(value: &mut Value, unknown: &str) {
         match value {
@@ -86,8 +86,15 @@ fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
                 if object.contains_key("x-known-values") {
                     let own = object.get("description").and_then(Value::as_str);
                     if !own.is_some_and(|own| own.contains("does not know")) {
-                        let sentence = own
-                            .map_or_else(|| unknown.to_owned(), |own| format!("{own} {unknown}"));
+                        let sentence = own.map_or_else(
+                            || unknown.to_owned(),
+                            |own| match own.split_once(KNOWN) {
+                                Some((before, known)) => {
+                                    format!("{before}{unknown} {KNOWN}{known}")
+                                }
+                                None => format!("{own} {unknown}"),
+                            },
+                        );
                         object.insert("description".to_owned(), sentence.into());
                     }
                 }

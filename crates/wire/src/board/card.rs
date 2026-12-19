@@ -10,8 +10,9 @@ use crate::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagName};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
-/// How urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
+/// How urgent a card is, from 0 to 4: `0` says that no one has said, and is never the most urgent; `1` is the most urgent, then `2` and `3`, and `4` is the least.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("examples" = [0, 1, 2, 3, 4]))]
 #[serde(try_from = "u8")]
 pub struct Priority(#[schemars(range(max = 4))] u8);
 

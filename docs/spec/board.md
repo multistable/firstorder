@@ -9,7 +9,7 @@ Owns:
 - **card**: the unit of work: what is asked, where it stands and who may act on it.
 - **title**: a card's name, in one line, above its body.
 - **number (of a card)**: a card's number on its board, from 1, which its key is written with.
-- **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
+- **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said, never that a card is the most urgent.
 - **reporter**: who asked for a card: a person, whatever their role (of a person).
 - **filing**: putting a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
