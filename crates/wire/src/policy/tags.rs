@@ -203,8 +203,8 @@ pub struct Runner {
     /// Whether the turns run on the fake model, which costs nothing. Absent where they do not.
     #[serde(default)]
     pub fake: bool,
-    /// The one right of its own that the turns hold, from the policy's list. Absent where they hold none.
-    pub identity: Option<String>,
+    /// What the turns run as in the cloud, by the name that the policy gives it. Absent where they run as their kind of session does.
+    pub runs_as: Option<String>,
 }
 
 /// What the work of a card that carries a tag may reach. Access judges it; until it does, each part is kept as written.
@@ -280,7 +280,7 @@ impl Sample for Tags {
                 effort: Some("high".to_owned()),
                 steps: NonZeroU32::new(200),
                 fake: true,
-                identity: Some("tracker-writer".to_owned()),
+                runs_as: Some("tracker-writer".to_owned()),
             }),
             scope: Some(Scope {
                 repos: vec!["website".to_owned()],

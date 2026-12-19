@@ -73,7 +73,7 @@ route = { owner = "ada@example.com", cap_per_day = 5 }
 type = { is = "bug", gated = false }
 accept = { by = "creator", actors = ["night"] }
 hold = { what = "writes" }
-runner = { model = "a-model", fallback = "another-model", effort = "high", steps = 200, fake = true, identity = "tracker-writer" }
+runner = { model = "a-model", fallback = "another-model", effort = "high", steps = 200, fake = true, runs_as = "tracker-writer" }
 scope = { repos = ["website"], paths = ["docs/**"] }
 require = [
   { check = "mockups", before = "brief" },
