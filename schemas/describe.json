@@ -276,7 +276,9 @@
       "description": "What kind of failure it was. A caller branches on it, and never on the message.",
       "type": "string",
       "x-known-values": {
-        "usage": "The command line names no command, or gives one what it does not take."
+        "usage": "The command line names no command, or gives one what it does not take.",
+        "not_a_case": "A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.",
+        "unknown_rule": "A case names a rule that this program does not know."
       }
     }
   }

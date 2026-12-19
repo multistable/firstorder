@@ -43,7 +43,7 @@ Held by the types of `crates/wire`; by OUT-003, for a code that a change takes a
 
 - The exit status says the class of the failure, and the code says which failure: several codes may give one exit status.
 - `ok` and the exit status agree: `ok` is true where the program exits 0, and nowhere else.
-- **A new code gets its exit status where it is added.** `Code::exit` names a number for each code in one `match`, which is whole, so the build stops until the new code has its own. Today the one code, `usage`, gives 2.
+- **A new code gets its exit status where it is added.** `Code::exit` names a number for each code in one `match`, which is whole, so the build stops until the new code has its own. `Code::exit` is where each code's status is read: a wrong command line gives 2, and an input that is no valid document for the command gives 6.
 - **One failure has no envelope:** where the output itself cannot be written, the program exits 1, and Rust's own report of the error goes to standard error. A reader of the output that went away is no such failure: the program exits with the status of the answer.
 
 Exemplar: `Envelope::exit`, in [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs), asks the code. `run` returns that status, and the program's `main` exits with it.
