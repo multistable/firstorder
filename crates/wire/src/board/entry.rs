@@ -14,12 +14,12 @@ use crate::sample::Sample;
 
 /// One line of the log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(into = "Line", try_from = "Line")]
 pub struct Entry {
     /// The line's number in the whole log, which orders every line.
     pub seq: Seq,
-    /// Where on a card the line stands. Absent from a line about the install.
-    #[serde(flatten, skip_serializing_if = "Option::is_none")]
-    pub place: Option<Place>,
+    /// The card that the line is about, and its number among the card's lines. Absent from a line about the install.
+    pub spot: Option<Spot>,
     /// When the line was written, by the database's clock.
     pub at: Time,
     /// Who did what the line says.
@@ -38,13 +38,87 @@ pub struct Entry {
     pub cause: Option<Seq>,
 }
 
-/// Where a line stands on a card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Place {
+/// A line's spot: the card that it is about, and its number among the card's lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Spot {
     /// The card that the line is about.
     pub card: CardId,
     /// The line's number among the card's lines, from 1.
     pub n: NonZeroU32,
+}
+
+/// An entry as it is written: its spot as two fields, present together or absent together.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("dependentRequired" = {"card": ["n"], "n": ["card"]}))]
+struct Line {
+    /// The line's number in the whole log, which orders every line.
+    seq: Seq,
+    /// The card that the line is about. Absent from a line about the install, and present where `n` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card: Option<CardId>,
+    /// The line's number among the card's lines, from 1. Absent from a line about the install, and present where `card` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    n: Option<NonZeroU32>,
+    /// When the line was written, by the database's clock.
+    at: Time,
+    /// Who did what the line says.
+    actor: ActorId,
+    /// Through which door the act came.
+    via: Via,
+    /// What happened: the line's kind and its payload.
+    #[serde(flatten)]
+    event: Event,
+    /// Which shape of its kind the writer stored the payload in, from 1.
+    v: NonZeroU16,
+    /// The number of the policy that judged the act.
+    policy: PolicyNumber,
+    /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<Seq>,
+}
+
+impl From<Entry> for Line {
+    fn from(entry: Entry) -> Self {
+        Self {
+            seq: entry.seq,
+            card: entry.spot.map(|spot| spot.card),
+            n: entry.spot.map(|spot| spot.n),
+            at: entry.at,
+            actor: entry.actor,
+            via: entry.via,
+            event: entry.event,
+            v: entry.v,
+            policy: entry.policy,
+            cause: entry.cause,
+        }
+    }
+}
+
+impl TryFrom<Line> for Entry {
+    type Error = &'static str;
+
+    /// Reads the spot from its two fields, and refuses a line that has one without the other.
+    fn try_from(line: Line) -> Result<Self, &'static str> {
+        let spot = match (line.card, line.n) {
+            (Some(card), Some(n)) => Some(Spot { card, n }),
+            (None, None) => None,
+            (Some(_), None) => {
+                return Err("a line on a card has its number among the card's lines");
+            }
+            (None, Some(_)) => return Err("a line numbered among a card's lines names the card"),
+        };
+        Ok(Self {
+            seq: line.seq,
+            spot,
+            at: line.at,
+            actor: line.actor,
+            via: line.via,
+            event: line.event,
+            v: line.v,
+            policy: line.policy,
+            cause: line.cause,
+        })
+    }
 }
 
 /// A line's number in the whole log, from 1. A line with a greater number was written later.
@@ -108,7 +182,7 @@ impl Sample for Entry {
                 let seq = NonZeroU64::new(n)?;
                 Some(Self {
                     seq: Seq(seq),
-                    place: Some(Place {
+                    spot: Some(Spot {
                         card: CardId::numbered(1),
                         n: NonZeroU32::new(u32::try_from(n).ok()?)?,
                     }),

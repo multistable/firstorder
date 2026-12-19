@@ -32,7 +32,7 @@ pub use comment::{
     Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
     NoteAdded, WithdrawComment,
 };
-pub use entry::{Entry, Place, PolicyNumber, Seq, Via};
+pub use entry::{Entry, PolicyNumber, Seq, Spot, Via};
 pub use event::Event;
 pub use file::{Attach, FileAttached};
 pub use holder::{

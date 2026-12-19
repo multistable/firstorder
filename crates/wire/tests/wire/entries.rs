@@ -169,7 +169,7 @@ fn a_field_that_may_be_left_out_is_never_null() {
 /// Scenario: the first sample entry is given an actor that is a name in words, and then a time that is a word.
 ///
 /// Expected behavior:
-/// - the schema refuses each.
+/// - the schema and the type each refuse each.
 #[test]
 fn an_entry_with_a_malformed_id_or_time_is_refused() {
     let root = schema(EVENTS);
@@ -180,6 +180,51 @@ fn an_entry_with_a_malformed_id_or_time_is_refused() {
 
     assert!(!admits(&root, &named), "{named}");
     assert!(!admits(&root, &worded), "{worded}");
+    assert!(serde_json::from_value::<Entry>(named).is_err());
+    assert!(serde_json::from_value::<Entry>(worded).is_err());
+}
+
+/// A line has a whole spot or none: half a spot, or a malformed one, is refused, and a line with none is about the install.
+///
+/// Scenario: the first sample entry is given a card without its number, a number without its card, the number 0, and a card that is no UUID; then it is stripped of both.
+///
+/// Expected behavior:
+/// - the schema and the type each refuse each of the four;
+/// - stripped of both, the schema admits it, and the type reads a line with no spot, which it writes back as it was.
+#[test]
+fn a_line_has_a_whole_spot_or_none() {
+    let root = schema(EVENTS);
+    let line = written().remove(0);
+    let without = |field: &str| {
+        let mut half = line.clone();
+        half.as_object_mut().unwrap().remove(field);
+        half
+    };
+    let with = |field: &str, value: Value| {
+        let mut wrong = line.clone();
+        wrong[field] = value;
+        wrong
+    };
+    let refused = [
+        without("n"),
+        without("card"),
+        with("n", json!(0)),
+        with("card", json!("card twelve")),
+    ];
+    let mut install = without("n");
+    install.as_object_mut().unwrap().remove("card");
+
+    for wrong in refused {
+        assert!(!admits(&root, &wrong), "{wrong}");
+        assert!(
+            serde_json::from_value::<Entry>(wrong.clone()).is_err(),
+            "{wrong}"
+        );
+    }
+    let read: Entry = serde_json::from_value(install.clone()).unwrap();
+    assert!(admits(&root, &install));
+    assert_eq!(read.spot, None);
+    assert_eq!(serde_json::to_value(&read).unwrap(), install);
 }
 
 /// A move is written with the platform's reason, with a citation, or with neither, and one with both is refused when it is read.
