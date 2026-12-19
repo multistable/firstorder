@@ -31,11 +31,14 @@ def only(found: list[str], words: str) -> bool:
     return len(found) == 1 and words in found[0]
 
 
-def command(*words: str, tools: Path | None = None) -> subprocess.CompletedProcess[str]:
-    """A run of `package.py` with `words`, as a person or a workflow runs it.
+def command(
+    *words: str, tools: Path | None = None, root: Path = ROOT
+) -> subprocess.CompletedProcess[str]:
+    """A run of `package.py` with `words`, as a person or a workflow runs it,
+    in the checkout at `root`: this one, or a stand-in (`stand_in_checkout`).
     With `tools`, the programs that the command finds are those of that
     folder, and no other: the machine's own cargo is not asked."""
-    script = ROOT / "packaging" / "package.py"
+    script = root / "packaging" / "package.py"
     line = [sys.executable, "-I", str(script), *words]
     environment = {**os.environ, "PATH": str(tools)} if tools else None
     return subprocess.run(line, check=False, capture_output=True, text=True, env=environment)

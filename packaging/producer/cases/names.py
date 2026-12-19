@@ -58,13 +58,14 @@ def name_cases() -> Cases:
     results.append(
         (
             "the licence files of a wheel are `LICENSE` and `NOTICE`, as they stand here, and "
-            "the notices that it is given",
-            LICENCE_FILES == ("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES")
-            and licence_files(b"given")
+            "the notices and the standard library's account that it is given",
+            LICENCE_FILES == ("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES", "COPYRIGHT-library.html")
+            and licence_files(b"given", b"account")
             == [
                 ("LICENSE", (ROOT / "LICENSE").read_bytes()),
                 ("NOTICE", (ROOT / "NOTICE").read_bytes()),
                 ("THIRD-PARTY-NOTICES", b"given"),
+                ("COPYRIGHT-library.html", b"account"),
             ],
         )
     )

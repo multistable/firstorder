@@ -92,7 +92,7 @@ def own(name: str) -> ModuleType:
 
 own("producer")
 from producer.cases.run import self_check
-from producer.notices import packing_notices, read_notices, write_notices
+from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
 from producer.release import Release
 from producer.wheels import check_wheels, wheel
@@ -159,7 +159,8 @@ def main() -> None:
     else:
         found = release.platform(args.target)
         notices = packing_notices(args.notices, release, found["target"])
-        print(wheel(release, found, args.binary.read_bytes(), notices, args.out))
+        binary = args.binary.read_bytes()
+        print(wheel(release, found, binary, notices, args.out, library=with_library))
 
 
 if __name__ == "__main__":

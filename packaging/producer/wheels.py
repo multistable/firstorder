@@ -21,12 +21,15 @@ from pathlib import Path
 
 from producer.binaries import unmet
 from producer.files import write_bytes
-from producer.notices import Notices
+from producer.notices import LINKED, Notices
 from producer.release import (
     EPOCH_SECONDS,
+    LIBRARY,
+    LICENCE_FILES,
     NOTICES,
     PROGRAM,
     RELEASE,
+    ROOT,
     WHEEL_HOOK,
     WHEEL_README,
     Platform,
@@ -61,7 +64,7 @@ def hatchling_build(
         write_bytes(project / "pyproject.toml", wheel_project(release, platform).encode())
         write_bytes(project / WHEEL_HOOK.name, WHEEL_HOOK.read_bytes())
         write_bytes(project / "README.md", release.readme.encode())
-        for name, data in licence_files(notices.text):
+        for name, data in licence_files(notices.text, notices.library):
             write_bytes(project / name, data)
         write_bytes(project / PROGRAM, binary, 0o755)
         out.mkdir(parents=True, exist_ok=True)
@@ -90,6 +93,7 @@ def wheel(
     out: Path,
     *,
     build: Build = hatchling_build,
+    library: Callable[[Notices], Notices] = lambda notices: notices,
 ) -> Path:
     """The platform's wheel, written by hatchling: the program, kept byte for
     byte, under `.data/scripts/`, and hatchling's `METADATA`, `WHEEL`, licence
@@ -100,7 +104,9 @@ def wheel(
     refused unless both builds are the same bytes and the wheel holds the one
     list (`wheel_problems`) with this binary. `build` is hatchling's build,
     `hatchling_build`, but in the producer's own cases, which hand it a
-    stand-in."""
+    stand-in. `library` gives the notices the standard library's account
+    once nothing else is refused: `with_library`, where `package.py` packs a
+    wheel."""
     refused = [tag for tag in platform["wheel"] if not pypi_accepts(tag)]
     if refused:
         sys.exit(
@@ -115,6 +121,7 @@ def wheel(
             f"package.py: the notices do not name `{unnamed[0]}`, which the program of "
             f"`{platform['target']}` links, so no wheel is written."
         )
+    notices = library(notices)
     with tempfile.TemporaryDirectory() as folder:
         again = build(release, platform, binary, notices, Path(folder))
         path = build(release, platform, binary, notices, out)
@@ -265,15 +272,23 @@ def licence_problems(
     """What is wrong with the licence files that a wheel holds under
     `info`, given its entries' bytes: each is, byte for byte, the
     repository's own, and the notices those that the wheel is checked
-    against, which name every crate that the platform's program links."""
+    against, which name every crate that the platform's program links; and
+    the standard library's account is the bytes that its record sums, which
+    are read from no toolchain here."""
     problems = []
-    for name, wanted in licence_files(notices.text):
+    for name, wanted in licence_files(notices.text, notices.library)[:3]:
         held = data.get(f"{info}/licenses/{name}")
         if held is not None and held != wanted:
             whose = (
                 "the notices that it is checked against" if name == NOTICES else "the repository's"
             )
             problems.append(f"its `{name}` is not {whose}, byte for byte")
+    library = data.get(f"{info}/licenses/{LIBRARY}")
+    if library is not None and hashlib.sha256(library).hexdigest() != notices.library_sha256:
+        problems.append(
+            f"its `{LIBRARY}` is not the standard library's account that "
+            f"`{LINKED.relative_to(ROOT)}` records, byte for byte"
+        )
     held = data.get(f"{info}/licenses/{NOTICES}")
     if held is not None:
         problems += [
@@ -293,8 +308,9 @@ def wheel_problems(
     """What is wrong with the wheel at `path` for `platform`, against the one
     list of what a wheel may hold: the program, executable, under
     `.data/scripts/`, and in `.dist-info/` the licence files, the notices,
-    `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each of the
-    list's kind and mode with no other bit, in a zip of the one layout
+    the standard library's account, `METADATA`, `WHEEL` and `RECORD`;
+    nothing else, each once, each of the list's kind and mode with no other
+    bit, in a zip of the one layout
     (`read_zip`), past which nothing is read. `RECORD` names each entry with
     its hash and size, `WHEEL` the platform's tags, which PyPI accepts, and
     `METADATA` the project's fields and no other. The licence files are the
@@ -311,7 +327,7 @@ def wheel_problems(
         f"{info}/WHEEL": 0o644,
         f"{info}/RECORD": 0o644,
     }
-    allowed |= {f"{info}/licenses/{name}": 0o644 for name, _ in licence_files(notices.text)}
+    allowed |= {f"{info}/licenses/{name}": 0o644 for name in LICENCE_FILES}
     problems = [
         f"PyPI refuses the platform tag `{tag}`"
         for tag in platform["wheel"]
@@ -366,7 +382,8 @@ def check_wheels(release: Release, notices: Notices, files: list[Path]) -> None:
             problems, held = (
                 wheel_problems(file, release, platform, notices),
                 "holds a program of its platform, its metadata, its licence files and the "
-                "notices of what the program links, and no other file, at tags PyPI accepts",
+                "notices of what the program links, the standard library's account, and no other "
+                "file, at tags PyPI accepts",
             )
         else:
             problems, held = [f"no platform of `{RELEASE.name}` names it"], ""
