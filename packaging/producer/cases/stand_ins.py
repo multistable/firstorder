@@ -71,7 +71,8 @@ def stand_in_checkout(folder: Path, notices: Notices, held: Path) -> Path:
     read from no toolchain where a wheel is checked, so the cases check a
     wheel that carries a stand-in for it against a checkout that records the
     stand-in's sum. The folder of notices `held` is held to that checkout."""
-    shutil.copytree(ROOT / "packaging", folder / "packaging", ignore=shutil.ignore_patterns("names"))
+    skipped = shutil.ignore_patterns("names")
+    shutil.copytree(ROOT / "packaging", folder / "packaging", ignore=skipped)
     for name in CHECKED:
         shutil.copyfile(ROOT / name, folder / name)
     crate = PROGRAM_CRATE.relative_to(ROOT) / "Cargo.toml"

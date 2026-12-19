@@ -307,8 +307,9 @@ def wheel_problems(
     """What is wrong with the wheel at `path` for `platform`, against the one
     list of what a wheel may hold: the program, executable, under
     `.data/scripts/`, and in `.dist-info/` the licence files, the notices,
-    the standard library's account, `METADATA`, `WHEEL` and `RECORD`; nothing else, each once, each of the
-    list's kind and mode with no other bit, in a zip of the one layout
+    the standard library's account, `METADATA`, `WHEEL` and `RECORD`;
+    nothing else, each once, each of the list's kind and mode with no other
+    bit, in a zip of the one layout
     (`read_zip`), past which nothing is read. `RECORD` names each entry with
     its hash and size, `WHEEL` the platform's tags, which PyPI accepts, and
     `METADATA` the project's fields and no other. The licence files are the

@@ -42,7 +42,10 @@ def laid_out(release: Release, platform: Platform, program: bytes, notices: Noti
         (script, program, 0o100755),
         (f"{info}/METADATA", f"{said}\n{release.readme}".encode(), 0o644),
         (f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: false\n{tags}".encode(), 0o644),
-        *((f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files(notices.text, notices.library)),
+        *(
+            (f"{info}/licenses/{name}", data, 0o644)
+            for name, data in licence_files(notices.text, notices.library)
+        ),
     ]
 
 
