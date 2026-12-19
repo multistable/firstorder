@@ -254,16 +254,16 @@ fn a_reader_that_answers_too_few_lines_fails() {
     assert_eq!(said.exit, Some(2), "{}{}", said.out, said.err);
 }
 
-/// An item's word is that of the outer item, whatever it nests.
+/// An item that opens with its word in bold is in the form whatever it nests, and a plain item is not, whatever bold word it nests.
 ///
-/// Scenario: the root's hub owns `lane` and `ghost`; the hub of `docs` owns `lane` in an item with a plain item nested in it; then it lists a plain item with `**ghost**:` nested in it.
+/// Scenario: the hub of `docs` owns `lane` in an item with a plain item nested in it; then it lists a plain item with `**ghost**:` nested in it.
 ///
 /// Expected behavior:
-/// - the first is no finding: `lane` is read from the outer item, and two parts may own it;
+/// - the first is no finding;
 /// - the second is one finding of `WORD-003`, at the plain item, and no other.
 #[test]
 fn a_nested_item_is_the_outer_items() {
-    let root = root("- **lane**: a lane.\n- **ghost**: a ghost.");
+    let root = root("- **site**: the site.");
     let lane = speaking("- **lane**: a lane.\n  - a plain note.", "");
     let said = guides(
         "words-nested",
@@ -337,5 +337,34 @@ fn each_judgement_of_the_form_is_held() {
             .contains("This paragraph opens no part of a `## Language`"),
         "{}",
         said.out
+    );
+}
+
+/// Two pages of the specification may each own one word, each in its own sense.
+///
+/// Scenario: `crates/map.toml` names the contexts `flow` and `board`, and their pages `docs/spec/flow.md` and `docs/spec/board.md` both own `card`.
+///
+/// Expected behavior:
+/// - the run exits 0 and prints nothing.
+#[test]
+fn two_pages_may_own_one_word() {
+    let owns = |first: &str| format!("{first}\n\n## Language\n\nOwns:\n\n- **card**: a card.\n");
+    let (flow, board) = (owns("# Flow"), owns("# Board"));
+    let map = "rows = []\n\n[context.flow]\n\n[context.board]\n";
+    let tree = guides(
+        "words-two-pages",
+        &[
+            ("crates/map.toml", map),
+            ("docs/spec/flow.md", &flow),
+            ("docs/spec/board.md", &board),
+        ],
+    );
+    tree.xtask("gen");
+    let said = tree.xtask("guides");
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
     );
 }

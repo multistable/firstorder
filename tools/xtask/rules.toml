@@ -96,7 +96,7 @@ unseen = "Sources are read as lines of text, so a name that only an inline test 
 [WORD-003]
 rule = "Each `## Language`, in a hub or a page of `docs/`, is in the one form that is read: the parts `Owns`, `Reads from`, `Translates at` and `Never says`, in that order, each a paragraph that opens with its words, and the words owned in a list after `Owns:`; a qualifier in brackets is part of the word."
 because = "so that a reader, and the check of code names, find a part's words where the form puts them"
-fix = "Write the section in the form: the four parts in their order, each a paragraph that opens with its words, and each word the part states as a bold item of the list after `Owns:`."
+fix = "Write the section in the form: the four parts in their order, each a paragraph that opens with its words, and each word the part states as a bold item of the list after `Owns:`, or `Owns: no word.` where the part states none."
 held = ["tools/xtask/src/checks/guides/words.rs", "tools/xtask/src/checks/guides.rs"]
 case = "tools/xtask/tests/xtask/guides/words.rs::two_parts_may_own_one_word_and_a_section_out_of_form_is_refused"
 unseen = "What a word means: whether a part uses a word in the sense its own `## Language` states, and whether two words mean one thing, are a reader's. Two parts may each own one word in their own sense. A list in the form of an `Owns` list under another paragraph is not read."
