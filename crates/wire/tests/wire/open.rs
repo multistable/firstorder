@@ -44,7 +44,7 @@ fn told(node: &Value) -> Vec<&Value> {
 ///
 /// Expected behavior:
 /// - each contract publishes closed only the sets named closed for it;
-/// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know;
+/// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
 /// - `describe` tells 5 such sets, `dev cases` 2, the events 14 and the commands 9.
 #[test]
@@ -64,7 +64,10 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            assert!(said.contains("does not know"), "{name}: {set}");
+            let own = said
+                .split_once("Known values: ")
+                .map_or(said, |(own, _)| own);
+            assert!(own.contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
                 Value::from(known.keys().cloned().collect::<Vec<_>>()),

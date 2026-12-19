@@ -78,14 +78,16 @@ fn commands() -> Map<String, Value> {
     said(root, REFUSED)
 }
 
-/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one. The sentence goes before the known values.
+/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one before its known values, whose sentences may say it of something else. The sentence goes before the known values.
 fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
     fn tell(value: &mut Value, unknown: &str) {
         match value {
             Value::Object(object) => {
                 if object.contains_key("x-known-values") {
                     let own = object.get("description").and_then(Value::as_str);
-                    if !own.is_some_and(|own| own.contains("does not know")) {
+                    let before =
+                        own.map(|own| own.split_once(KNOWN).map_or(own, |(before, _)| before));
+                    if !before.is_some_and(|before| before.contains("does not know")) {
                         let sentence = own.map_or_else(
                             || unknown.to_owned(),
                             |own| match own.split_once(KNOWN) {
