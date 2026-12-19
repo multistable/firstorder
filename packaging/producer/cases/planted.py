@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the producer's cases plant: a wheel laid out by hand, and each fault in it."""
 
+import hashlib
 from collections.abc import Callable
 
 from producer.files import Entry
 from producer.notices import Notices
-from producer.release import NOTICES, PROGRAM, Platform, Release, licence_files
+from producer.release import LIBRARY, NOTICES, PROGRAM, Platform, Release, licence_files
 from producer.wheels import record_line
 
 Change = Callable[[list[Entry]], list[Entry]]
@@ -26,7 +27,8 @@ def stand_in_notices(release: Release, *more: str) -> Notices:
     listing = "".join(f"- {crate}\n" for crate in crates)
     text = f"THIRD-PARTY NOTICES\n\nA licence (MIT)\n\nUsed by:\n{listing}\nIts text.\n"
     linked = {platform["target"]: frozenset([*crates, *more]) for platform in release.platforms}
-    return Notices(text.encode(), linked)
+    library = b"<p>The standard library's own account.</p>\n"
+    return Notices(text.encode(), linked, hashlib.sha256(library).hexdigest(), library)
 
 
 def laid_out(release: Release, platform: Platform, program: bytes, notices: Notices) -> list[Entry]:
@@ -40,7 +42,7 @@ def laid_out(release: Release, platform: Platform, program: bytes, notices: Noti
         (script, program, 0o100755),
         (f"{info}/METADATA", f"{said}\n{release.readme}".encode(), 0o644),
         (f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: false\n{tags}".encode(), 0o644),
-        *((f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files(notices.text)),
+        *((f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files(notices.text, notices.library)),
     ]
 
 
@@ -165,6 +167,11 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
         ("holds a file of hatchling", one_more("hatchling/build.py"), "`hatchling/build.py`,"),
         ("lacks the program", without(script), f"it lacks `{script}`"),
         ("lacks the notices", without(NOTICES), f"it lacks `{info}/licenses/{NOTICES}`"),
+        (
+            "lacks the standard library's account",
+            without(LIBRARY),
+            f"it lacks `{info}/licenses/{LIBRARY}`",
+        ),
         ("holds the program unexecutable", other(script, mode=0o100644), "mode 0o100644, and"),
         ("holds the program with the setuid bit", other(script, mode=0o104755), "mode 0o104755,"),
         ("holds the program as a link", other(script, mode=0o120755), "mode 0o120755, and"),
@@ -210,6 +217,11 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
             "holds other notices than those it is checked against",
             other(f"/licenses/{NOTICES}", more("More.\n")),
             f"its `{NOTICES}` is not the notices that it is checked against, byte for byte",
+        ),
+        (
+            "holds a standard library's account with one byte changed",
+            other(f"/licenses/{LIBRARY}", swap("own", "owN")),
+            f"its `{LIBRARY}` is not the standard library's account that",
         ),
     ]
 

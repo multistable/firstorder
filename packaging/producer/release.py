@@ -21,8 +21,12 @@ PROGRAM = "firstorder"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
 # The notices of what the program links, as a wheel names them.
 NOTICES = "THIRD-PARTY-NOTICES"
-# The licence files that each wheel holds: the project's own, and the notices.
-LICENCE_FILES = ("LICENSE", "NOTICE", NOTICES)
+# The standard library's own account of the licences of the crates it is built
+# from, as the toolchain names it and a wheel carries it.
+LIBRARY = "COPYRIGHT-library.html"
+# The licence files that each wheel holds: the project's own, the notices, and
+# the standard library's account.
+LICENCE_FILES = ("LICENSE", "NOTICE", NOTICES, LIBRARY)
 # A fixed time for every entry of a zip, so that a rebuild is the same file:
 # the earliest a zip can hold.
 EPOCH = (1980, 1, 1, 0, 0, 0)
@@ -110,10 +114,12 @@ class Release:
         ]
 
 
-def licence_files(notices: bytes) -> list[tuple[str, bytes]]:
-    """The licence files' names and bytes: the repository's own two, and the
-    notices `notices` of what the program links."""
-    return [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES[:2]] + [(NOTICES, notices)]
+def licence_files(notices: bytes, library: bytes) -> list[tuple[str, bytes]]:
+    """The licence files' names and bytes: the repository's own two, the
+    notices `notices` of what the program links, and the standard library's
+    account `library`."""
+    own = [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES[:2]]
+    return [*own, (NOTICES, notices), (LIBRARY, library)]
 
 
 def wheel_project(release: Release, platform: Platform) -> str:

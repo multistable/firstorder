@@ -28,3 +28,19 @@ rust = "1.100.1"
 commit = "0a5579eb649d3634a9c30ac873300cc2944fa070"
 source = "https://raw.githubusercontent.com/rust-lang/llvm-project/0a5579eb649d3634a9c30ac873300cc2944fa070/libunwind/LICENSE.TXT"
 sha256 = "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+
+# The standard library's own account of the licences of the crates it is built
+# from, which every program links. It is no file kept beside this one: rustup
+# installs it with the `rustc` component of the pinned toolchain, at `path` under
+# the toolchain's root (`rustc --print sysroot`), the same bytes on every host
+# that packs a wheel. So it has a table of its own and not a `[[kept]]` record,
+# which `notices.hbs` would name. `packaging/package.py platform` reads it there,
+# holds it to `sha256` and packs it whole beside the notices; `check-wheel` holds
+# a wheel's copy to `sha256` alone, with no toolchain. `rust` is held to
+# `rust-toolchain.toml` as each kept file's is.
+[library]
+file = "COPYRIGHT-library.html"
+rust = "1.100.1"
+component = "rustc"
+path = "share/doc/rust/COPYRIGHT-library.html"
+sha256 = "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"

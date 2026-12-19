@@ -16,13 +16,13 @@ The wheel `firstorder-cli` carries the program `firstorder` for one platform, an
 
 A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
-A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, and `THIRD-PARTY-NOTICES`: the notices of every crate that the program links and, for Linux, of musl and of LLVM's libunwind. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
+A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, `THIRD-PARTY-NOTICES`: the notices of every crate that the program links and, for Linux, of musl and of LLVM's libunwind; and `COPYRIGHT-library.html`, the standard library's own account of the crates that it is built from. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
 
 `package.py` holds a wheel to four more things, when it packs one and again when it checks one:
 
 - **Its zip is of the one layout that hatchling writes,** so that two installers do not read two wheels from one file.
   - The entries stand one after another from the file's first byte, then the directory, then the closing record, with no comment and no byte that none of them names.
-  - Each entry is stored or deflated, and its packed bytes are the whole entry and nothing more. No more of an entry is unpacked than one byte past what its row states, so a few bytes that unpack to a great many are refused before they are held.
+  - Each entry is stored or deflated, and its packed bytes are the whole entry and nothing more. No more of an entry is unpacked than one byte past the size that its row states, so an entry that unpacks to more than it states is refused there. The bound is what the entry itself states: one that truthfully states a very large size is unpacked to it before anything else refuses it.
   - Its own header and its row of the directory say it alike, field for field, and its name byte for byte: UTF-8, with no NUL.
   - No header and no row carries an extra field or a comment, and each row says an entry made on Unix, of the kind and mode that the list gives it.
   - The directory is its entries' rows and nothing more, and the closing record counts them.
@@ -48,9 +48,11 @@ A Linux program is linked statically with two things that no crate names. Both c
 
 The template names each kept file on a line of its own, `<<< <file> >>>`, and the file stands in the notices in that line's place. `notices` refuses to write unless the template names every recorded file once, and no file that is not recorded. `platform` and `check-wheel` refuse notices in which such a line is left.
 
-The notices name Rust's standard library and its licence. The standard library is itself built from other crates, and the notices do not carry theirs: they say where the Rust project's own account is, `share/doc/rust/COPYRIGHT-library.html` of a toolchain of that version.
+The notices name Rust's standard library and its licence. The standard library is itself built from other crates, and the notices do not carry theirs: they say where the Rust project's own account is, `share/doc/rust/COPYRIGHT-library.html` of a toolchain of that version, and that the wheel carries it.
 
-Each record of `linked.toml` names the Rust version that its file was read for, and the producer's cases hold that version to [`rust-toolchain.toml`](../rust-toolchain.toml). When the compiler moves, the cases fail until both files are read again, in these steps:
+Every wheel, macOS's too, carries that account as a file of its own beside the notices, unchanged. Nothing of it is committed: rustup installs it with the `rustc` component, which every profile holds, so a toolchain that builds the program holds it. `platform` reads it from the toolchain that `rust-toolchain.toml` pins, at `path` of the table `[library]` of `linked.toml` under `rustc --print sysroot`, and refuses it unless it is the bytes that the table sums; where it is not there, `rustup toolchain install` at the repository's root installs it. `check-wheel` reads no toolchain, and holds a wheel's copy to the table's sum alone. For Rust 1.100.1 the `rustc` components of the three hosts that pack a wheel (macOS on arm64, Linux on arm64 and on x86-64) hold the same bytes, so one sum serves all three.
+
+Each record of `linked.toml`, and its table `[library]`, names the Rust version that its file was read for, and the producer's cases hold that version to [`rust-toolchain.toml`](../rust-toolchain.toml). When the compiler moves, the cases fail until each file is read again, in these steps:
 
 ```sh
 rust=1.100.1   # the new `channel` of rust-toolchain.toml
@@ -61,6 +63,7 @@ curl -fsSO "https://static.rust-lang.org/dist/channel-rust-$rust.toml"
 2. **musl's version.** Unpack `self-contained/libc.a` from each archive, and read the version that it states of itself, in its member `version.lo`: `strings -a libc.a | grep -Ex '[0-9]+\.[0-9]+\.[0-9]+'` prints that one line. Both said `1.2.5` for Rust 1.100.1. musl's file is `https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v<version>`.
 3. **LLVM's commit.** `git_commit_hash` of `[pkg.rustc]` in the manifest is the compiler's commit. The commit of LLVM that it builds is the submodule `src/llvm-project` at that commit: `gh api "repos/rust-lang/rust/contents/src/llvm-project?ref=<the compiler's commit>" --jq .sha`. libunwind's file is `libunwind/LICENSE.TXT` of `rust-lang/llvm-project` at it.
 4. **The records.** Put each file in `notices/` unchanged, and write its `rust`, its version or commit, its `source` and its `sha256` in `linked.toml`.
+5. **The standard library's account.** In the same manifest, `[pkg.rustc.target.<host>]` gives the `rustc` component's `xz_url` and `xz_hash` for each host that packs a wheel: `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu`. Fetch each, hold it to its hash, and read `rustc/share/doc/rust/COPYRIGHT-library.html` out of it. If the three are the same bytes, write their `sha256` and the new `rust` in `[library]`; if they differ, one sum cannot hold them, and the table is changed to one sum for each host before the build goes on.
 
 ## A development build
 

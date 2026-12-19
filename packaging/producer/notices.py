@@ -12,6 +12,11 @@ project's own file, kept beside the template unchanged, and written whole into
 the notices where the template names it. The template names every kept file
 once and no other, and no line that names one is left in the notices.
 
+Every program links the standard library, which is built from other crates.
+Its own account of their licences comes with the pinned toolchain; a wheel
+carries it whole beside the notices, held to the sum that `linked.toml`
+records, and is checked against that sum alone, with no toolchain.
+
 The folder that holds the notices says the sums of what they were written
 from, and is held to this checkout by them. Where a wheel is packed, cargo is
 asked for its target's crates again: a manifest can change what is linked and
@@ -25,7 +30,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from producer.files import write_bytes
@@ -59,10 +64,14 @@ standard library it was read for, where it is from, and its sum."""
 @dataclass(frozen=True)
 class Notices:
     """The notices that a wheel holds, and the crates, each as `<name>
-    <version>`, that the program of each target links."""
+    <version>`, that the program of each target links; and the standard
+    library's account that a wheel carries beside them: its sum, as
+    `linked.toml` records it, and, where a wheel is packed, its bytes."""
 
     text: bytes
     linked: dict[str, frozenset[str]]
+    library_sha256: str = ""
+    library: bytes = b""
 
     def unnamed(self, target: str, text: bytes | None = None) -> list[str]:
         """The crates that the program of `target` links and that the notices
@@ -116,6 +125,13 @@ def unfit(text: bytes, linked: dict[str, frozenset[str]]) -> list[str]:
 def kept_records() -> list[Kept]:
     """The records of `linked.toml`: one for each file kept beside it."""
     return tomllib.loads(LINKED.read_text(encoding="utf-8"))["kept"]
+
+
+def library_record() -> Kept:
+    """The record of `linked.toml` of the standard library's account: the
+    file, the compiler it was read for, where the toolchain holds it, and its
+    sum."""
+    return tomllib.loads(LINKED.read_text(encoding="utf-8"))["library"]
 
 
 def toolchain() -> str:
@@ -239,7 +255,7 @@ def read_notices(folder: Path, release: Release, kept: Path = FOLDER) -> Notices
             f"{' and '.join(f'`{name}`' for name in moved)} than this checkout's. "
             f"`package.py notices --out {folder}` writes them again."
         )
-    return Notices(text, linked)
+    return Notices(text, linked, library_record()["sha256"])
 
 
 def keep(notices: Notices, out: Path) -> None:
@@ -273,6 +289,38 @@ def printed(run: Run, line: list[str]) -> str:
         name = " ".join(Path(word).name for word in line[:2])
         sys.exit(f"package.py: `{name}` failed: {done.stderr.strip()}")
     return done.stdout
+
+
+def with_library(notices: Notices, record: Kept | None = None, run: Run = at_root) -> Notices:
+    """`notices` with the standard library's account of the pinned toolchain
+    (`toolchain_library`) and the sum that `record`, or `linked.toml`'s,
+    holds it to."""
+    record = library_record() if record is None else record
+    return replace(notices, library_sha256=record["sha256"], library=toolchain_library(record, run))
+
+
+def toolchain_library(record: Kept, run: Run = at_root) -> bytes:
+    """The bytes of the standard library's account, read from the toolchain
+    that `rust-toolchain.toml` pins, at the record's `path` under its root.
+    Refused where it is not there, and where it is not the bytes that the
+    record sums: it is the Rust project's own, carried whole and unchanged.
+    `run` runs rustc: `at_root`, but in the producer's own cases."""
+    path = Path(printed(run, ["rustc", "--print", "sysroot"]).strip()) / record["path"]
+    if not path.is_file():
+        sys.exit(
+            f"package.py: `{path}` is not there, and a wheel carries the standard library's "
+            f"account from it. The `{record['component']}` component of the toolchain that "
+            f"`{TOOLCHAIN.relative_to(ROOT)}` pins, Rust {toolchain()}, holds it: "
+            "`rustup toolchain install` at the repository's root installs it."
+        )
+    held = path.read_bytes()
+    if hashlib.sha256(held).hexdigest() != record["sha256"]:
+        sys.exit(
+            f"package.py: `{path}` is not the file that `{LINKED.relative_to(ROOT)}` records "
+            f"for Rust {record['rust']}. It is the Rust project's own account, and is carried "
+            "whole and unchanged; read it again, with its sum, when the compiler moves."
+        )
+    return held
 
 
 def tree(target: str) -> list[str]:

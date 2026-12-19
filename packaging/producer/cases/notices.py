@@ -4,6 +4,7 @@
 import contextlib
 import hashlib
 import io
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from producer.notices import (
     Run,
     kept_files,
     kept_records,
+    library_record,
     listed,
     made_notices,
     named,
@@ -25,6 +27,7 @@ from producer.notices import (
     policy_gaps,
     read_notices,
     toolchain,
+    toolchain_library,
     unfit,
     unplaced,
     unread,
@@ -112,8 +115,9 @@ def kept_cases() -> Cases:
             refusal(lambda: kept_files(kept_records())) == "" and len(kept_records()) > 0,
         ),
         (
-            "each kept file was read for the compiler that `rust-toolchain.toml` pins",
-            unread(kept_records(), toolchain()) == [],
+            "each kept file, and the standard library's account, was read for the compiler "
+            "that `rust-toolchain.toml` pins",
+            unread([*kept_records(), library_record()], toolchain()) == [],
         ),
         (
             "the template names each kept file once, on a line of its own, and no file that "
@@ -147,6 +151,64 @@ def kept_cases() -> Cases:
                     "records, from a place" in said,
                 )
             )
+    return results + library_cases()
+
+
+def at_sysroot(folder: Path) -> Run:
+    """What runs rustc in the cases: asked for its toolchain's root, it
+    prints `folder`; asked for anything else, it fails."""
+
+    def run(line: list[str]) -> subprocess.CompletedProcess[str]:
+        asked = line == ["rustc", "--print", "sysroot"]
+        return subprocess.CompletedProcess(line, 0 if asked else 1, f"{folder}\n", "")
+
+    return run
+
+
+def library_cases() -> Cases:
+    """The cases of the standard library's account, read from the pinned
+    toolchain: taken whole where its record sums it, and refused, with the
+    move that clears it, where it is not there or not those bytes."""
+    held = b"<p>The standard library's own account.</p>\n"
+    record: Kept = {
+        "file": "COPYRIGHT-library.html",
+        "rust": "1.0.0",
+        "component": "rustc",
+        "path": "share/doc/rust/COPYRIGHT-library.html",
+        "sha256": hashlib.sha256(held).hexdigest(),
+    }
+    results: Cases = []
+    with tempfile.TemporaryDirectory() as folder:
+        whole, changed, bare = (Path(folder) / name for name in ("whole", "changed", "bare"))
+        write_bytes(whole / record["path"], held)
+        write_bytes(changed / record["path"], held.replace(b"own", b"owN"))
+        bare.mkdir()
+        results.append(
+            (
+                "the standard library's account in the pinned toolchain, of the bytes that its "
+                "record sums, is read whole for the wheel",
+                toolchain_library(record, at_sysroot(whole)) == held,
+            )
+        )
+        said = refusal(lambda: toolchain_library(record, at_sysroot(changed)))
+        results.append(
+            (
+                "the standard library's account in the toolchain, with one byte changed, is "
+                "refused before a wheel is packed",
+                f"`{changed / record['path']}` is not the file that "
+                "`packaging/notices/linked.toml` records for Rust 1.0.0" in said,
+            )
+        )
+        said = refusal(lambda: toolchain_library(record, at_sysroot(bare)))
+        results.append(
+            (
+                "a toolchain that does not hold the standard library's account is refused, with "
+                "the path it was looked for at, the pinned toolchain and the move that installs it",
+                f"`{bare / record['path']}` is not there" in said
+                and f"Rust {toolchain()}" in said
+                and "`rustup toolchain install` at the repository's root" in said,
+            )
+        )
     return results
 
 
