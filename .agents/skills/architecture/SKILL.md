@@ -37,6 +37,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | Place a concept at the first yes | review |
 | `api` adapts and never decides, and a host puts the parts together and decides nothing | review |
 | A row, a context, a layer and a crate each show something before they exist | review; MAP-002 refuses a crate in a folder that the map does not give |
+| No crate draws a person's screens; a front end is a client outside `crates/` that reaches the program in the published language alone | review |
 | When no place fits, the map changes, in a pull request of its own, and never by an exception | review |
 
 [`the-map.md`](references/the-map.md):

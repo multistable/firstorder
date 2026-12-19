@@ -5,8 +5,9 @@
 #
 # `publishes` are the paths that other members may read, and `reads` the members
 # that this one reads. A member without the line publishes, or reads, nothing.
-# `contracts/` is no member. It is what `crates/` publishes for the others: what is
-# generated from the program's types and committed, and never written by hand.
+# `contracts/` is no member. It is what `crates/` publishes for the others: the
+# generated form of the contracts that the program's types state, committed and
+# never written by hand. The hub of `crates/wire` owns the word.
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a

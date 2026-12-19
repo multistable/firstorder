@@ -1,6 +1,6 @@
 # Contributing
 
-firstorder is not ready for use, and its contracts are still being written. An issue is the best way to take part today: ask a question, describe how you would want work to flow, or propose a change. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+firstorder is not ready for use, and its contracts are still being designed. An issue is the best way to take part today: ask a question, describe how you would want work to flow, or propose a change. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## How a change is made
 
@@ -24,7 +24,7 @@ The first `cargo xtask verify` in a clone builds the tool and every crate, for t
 
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge. The checks run on macOS on Apple silicon (`macos-aarch64`) and on Linux on x86-64 (`linux-x86_64`), which are the machines that the tools are pinned for; on another, `verify` and `doctor` say so and exit 2.
 
-`contracts/` holds what is generated from the program's types and committed, and is never written by hand: the schemas, written from the types of `crates/wire`. After a change to one of those types, run `cargo xtask gen` and commit what it writes: `cargo xtask verify` refuses the change until you do. A published shape only grows.
+`contracts/` holds the generated form of the [contracts](crates/wire/AGENTS.md) that the program's types state, committed and never written by hand: the schemas, written from the types of `crates/wire`. After a change to one of those types, run `cargo xtask gen` and commit what it writes: `cargo xtask verify` refuses the change until you do. A published shape only grows.
 
 `cargo xtask doctor --install` points git at `tools/hooks`, for every worktree of the clone. `tools/hooks/pre-push` then runs `cargo xtask verify` before a push of the commit that is checked out. A clone can have a hook of its own, `hooks/pre-push.local` in the folder that `git rev-parse --git-common-dir` names: it is run first, with the words and the lines that git gives, and where it refuses nothing is pushed. A worktree whose commit has no `tools/hooks` would run no hook, so `doctor` sets nothing while there is one.
 
