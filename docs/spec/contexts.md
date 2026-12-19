@@ -59,7 +59,7 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | command | the context board | what a caller asks of the board, which the board's rules judge, stated as **command (to the board)** |
 | reporter | the context access | a role whose holder may only create cards, comment, and answer what is asked of them, stated as **reporter (a role)** |
 | reporter | the context board | the person who asked for a card, whatever their role, stated as **reporter (of a card)** |
-| reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | the word that a refusal gives for why it was refused, stated as **reason (of a refusal)** |
+| reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | a finer cause, in a refusal, where its code groups several, stated as **reason (of a refusal)** |
 | reason | the context board | why, given in words, as a decline's or a withdrawal's, stated as **reason (in words)** |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
