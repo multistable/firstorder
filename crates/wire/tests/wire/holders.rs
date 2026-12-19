@@ -8,7 +8,7 @@ use crate::contracts::{EVENTS, admits, definition, schema};
 use crate::entries::written;
 
 /// Each place in a payload that holds a card's holder, as its kind and its field.
-const HOLDERS: [(&str, &str); 2] = [("card.filed", "holder"), ("card.taken", "from")];
+const HOLDERS: [(&str, &str); 2] = [("card.created", "holder"), ("card.taken", "from")];
 
 /// Returns each place in a payload of `root` that holds a holder, as its kind and its field.
 fn holders(root: &Value) -> Vec<(&str, &str)> {
@@ -32,7 +32,7 @@ fn holders(root: &Value) -> Vec<(&str, &str)> {
 /// Scenario: the places that hold a holder are read from the schema; each sample line of their kinds is written, then given there a holder of a sort that no program knows, one whose `who` is no text, and one with no `who`, and each is read.
 ///
 /// Expected behavior:
-/// - the places are `card.filed`'s `holder` and `card.taken`'s `from`, and no other;
+/// - the places are `card.created`'s `holder` and `card.taken`'s `from`, and no other;
 /// - the sample holders are written with their `who`, and the definition named for each admits it;
 /// - the holder of a newer sort is admitted by the kind's definition, read, and written back as it came;
 /// - that definition and the type each refuse the other two;

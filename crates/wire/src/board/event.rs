@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
-    CardDeclined, CardEdited, CardFiled, CardHandedBack, CardMoved, CardReopened, CardSplit,
+    CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardReopened, CardSplit,
     CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
@@ -20,9 +20,9 @@ use crate::sample::Sample;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", content = "payload")]
 pub enum Event {
-    /// A card was filed.
-    #[serde(rename = "card.filed")]
-    CardFiled(CardFiled),
+    /// A card was created.
+    #[serde(rename = "card.created")]
+    CardCreated(CardCreated),
     /// A card's title, body, type or priority changed.
     #[serde(rename = "card.edited")]
     CardEdited(CardEdited),
@@ -103,7 +103,7 @@ pub enum Event {
 impl Event {
     /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
     pub const KINDS: [(&'static str, NonZeroU16); 26] = [
-        ("card.filed", NonZeroU16::MIN),
+        ("card.created", NonZeroU16::MIN),
         ("card.edited", NonZeroU16::MIN),
         ("card.moved", NonZeroU16::MIN),
         ("card.accepted", NonZeroU16::MIN),
@@ -146,7 +146,7 @@ impl Event {
     /// Returns the event's kind and its `v`, as `KINDS` lists them: each case names its place there, and a new case has no answer until it names one.
     const fn listed(&self) -> (&'static str, NonZeroU16) {
         match self {
-            Self::CardFiled(_) => Self::KINDS[0],
+            Self::CardCreated(_) => Self::KINDS[0],
             Self::CardEdited(_) => Self::KINDS[1],
             Self::CardMoved(_) => Self::KINDS[2],
             Self::CardAccepted(_) => Self::KINDS[3],
@@ -180,7 +180,7 @@ impl Sample for Event {
     /// Returns the samples of each kind's payload, in the order of the kinds.
     fn samples() -> Vec<Self> {
         let mut all = Vec::new();
-        all.extend(CardFiled::samples().into_iter().map(Self::CardFiled));
+        all.extend(CardCreated::samples().into_iter().map(Self::CardCreated));
         all.extend(CardEdited::samples().into_iter().map(Self::CardEdited));
         all.extend(CardMoved::samples().into_iter().map(Self::CardMoved));
         all.extend(CardAccepted::samples().into_iter().map(Self::CardAccepted));

@@ -313,7 +313,7 @@
         "not_needed": "The card does not need it."
       }
     },
-    "file": {
+    "create": {
       "type": "object",
       "properties": {
         "id": {
@@ -345,7 +345,7 @@
         },
         "board": {
           "$ref": "#/$defs/BoardId",
-          "description": "The board to file it on. Absent where the install has one board."
+          "description": "The board to create it on. Absent where the install has one board."
         },
         "from": {
           "$ref": "#/$defs/CardId",
@@ -361,7 +361,7 @@
         "title",
         "tags"
       ],
-      "description": "What `file` takes: a filing, which puts a new card on a board."
+      "description": "What `create` takes: a new card, to put on a board."
     },
     "edit": {
       "type": "object",

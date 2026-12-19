@@ -65,7 +65,7 @@ fn a_priority_is_from_0_to_4() {
 
 /// Each name's and the priority's published definition refuses what the type refuses, and admits what it reads.
 ///
-/// Scenario: each name's definition in the commands' contract is given a text and the empty text; the arguments of `file` are given a priority at its upper bound and past it; the priority's definition is read for its values.
+/// Scenario: each name's definition in the commands' contract is given a text and the empty text; the arguments of `create` are given a priority at its upper bound and past it; the priority's definition is read for its values.
 ///
 /// Expected behavior:
 /// - each name's definition admits the text and refuses the empty one;
@@ -87,9 +87,9 @@ fn each_name_and_the_priority_are_published_as_they_are_read() {
         assert!(admits(&definition(&root, name), &json!("x")), "{name}");
         assert!(!admits(&definition(&root, name), &json!("")), "{name}");
     }
-    let file = |priority| json!({"id": "00000000-0000-0000-0000-000000000001", "title": "Export", "tags": [], "priority": priority});
-    assert!(admits(&definition(&root, "file"), &file(4)));
-    assert!(!admits(&definition(&root, "file"), &file(5)));
+    let create = |priority| json!({"id": "00000000-0000-0000-0000-000000000001", "title": "Export", "tags": [], "priority": priority});
+    assert!(admits(&definition(&root, "create"), &create(4)));
+    assert!(!admits(&definition(&root, "create"), &create(5)));
     let priority = &root["$defs"]["Priority"];
     let said = priority["description"].as_str().unwrap();
     assert_eq!(priority["examples"], json!([0, 1, 2, 3, 4]));

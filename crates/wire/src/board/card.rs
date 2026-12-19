@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's own fields, and the events and commands that file, edit, close, reopen and split it.
+//! A card's own fields, and the events and commands that create, edit, close, reopen and split it.
 
 use std::num::NonZeroU32;
 
@@ -64,9 +64,9 @@ pub struct Piece {
     pub title: String,
 }
 
-/// The payload of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own.
+/// The payload of `card.created`: the card as it was created. Its tags and links follow in lines of their own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CardFiled {
+pub struct CardCreated {
     /// The card's id.
     pub id: CardId,
     /// The board that it is on.
@@ -137,9 +137,9 @@ pub struct CardSplit {
     pub pieces: Vec<Piece>,
 }
 
-/// What `file` takes: a filing, which puts a new card on a board.
+/// What `create` takes: a new card, to put on a board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Filing {
+pub struct Create {
     /// The new card's id, which the caller makes, or which a connector takes from the outside thing that the card stands for.
     pub id: CardId,
     /// Its title.
@@ -155,7 +155,7 @@ pub struct Filing {
     pub priority: Option<Priority>,
     /// Its tags.
     pub tags: Vec<TagName>,
-    /// The board to file it on. Absent where the install has one board.
+    /// The board to create it on. Absent where the install has one board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardId>,
     /// The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
@@ -221,8 +221,8 @@ fn pieces() -> Vec<Piece> {
     ]
 }
 
-impl Sample for CardFiled {
-    /// Returns a card filed with each field that it may leave out, and one filed with none of them.
+impl Sample for CardCreated {
+    /// Returns a card created with each field that it may leave out, and one created with none of them.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -307,8 +307,8 @@ impl Sample for CardSplit {
     }
 }
 
-impl Sample for Filing {
-    /// Returns a filing that says its body, priority, board and whether to take the card, and one that says only its title.
+impl Sample for Create {
+    /// Returns a new card that says its body, priority, board and whether to take the card, and one that says only its title.
     fn samples() -> Vec<Self> {
         vec![
             Self {

@@ -12,7 +12,7 @@ use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The kinds of event that the brief of this crate declares, in its order.
 const KINDS: [&str; 26] = [
-    "card.filed",
+    "card.created",
     "card.edited",
     "card.moved",
     "card.accepted",
@@ -106,20 +106,20 @@ fn the_known_kinds_are_the_briefs_each_with_a_definition_and_a_sample() {
 
 /// An entry of a kind that the schema does not know is admitted, and a kind's payload is held to its own definition.
 ///
-/// Scenario: the first sample entry is given a kind that no program knows yet; and the payload of the sample of `card.filed` is held to the definition of `card.moved`.
+/// Scenario: the first sample entry is given a kind that no program knows yet; and the payload of the sample of `card.created` is held to the definition of `card.moved`.
 ///
 /// Expected behavior:
 /// - the schema admits the entry of the unknown kind;
-/// - the definition of `card.moved` refuses the payload of `card.filed`.
+/// - the definition of `card.moved` refuses the payload of `card.created`.
 #[test]
 fn a_kind_is_open_and_each_kind_has_its_own_payload() {
     let root = schema(EVENTS);
     let mut newer = written().remove(0);
-    let filed = newer["payload"].clone();
+    let created = newer["payload"].clone();
     newer["kind"] = json!("card.imported");
 
     assert!(admits(&root, &newer), "{newer}");
-    assert!(!admits(&definition(&root, "card.moved"), &filed));
+    assert!(!admits(&definition(&root, "card.moved"), &created));
 }
 
 /// An entry, and each kind's payload, with every field that it may leave out left out, is written with none of them.

@@ -9,7 +9,7 @@ use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, 
 
 /// The commands that the brief of this crate declares, in its order.
 const NAMES: [&str; 26] = [
-    "file",
+    "create",
     "edit",
     "move",
     "accept",
@@ -39,7 +39,7 @@ const NAMES: [&str; 26] = [
 
 /// Each command, with the kind of the event that it writes.
 const WRITES: [(&str, &str); 26] = [
-    ("file", "card.filed"),
+    ("create", "card.created"),
     ("edit", "card.edited"),
     ("move", "card.moved"),
     ("accept", "card.accepted"),

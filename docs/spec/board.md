@@ -11,7 +11,7 @@ Owns:
 - **number (of a card)**: a card's number on its board, from 1, which its key is written with.
 - **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said, never that a card is the most urgent.
 - **reporter**: who asked for a card: a person, whatever their role (of a person).
-- **filing**: putting a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
+- **create**: to put a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
 - **accept**: a person's yes to a card, after which its work may begin; a move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
 - **close**: to end a card, saying how: as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that is not planned, which ends it with nothing done.
@@ -63,7 +63,7 @@ Reads from below: from access, actor, role (of a person), token, sign-in and kin
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 
-Never says: kind, for what a tag gives a card, which is its type; ledger, for the log; lane.
+Never says: kind, for what a tag gives a card, which is its type; filing, for creating a card; ledger, for the log; lane.
 
 ## Laws
 
