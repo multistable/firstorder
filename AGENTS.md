@@ -5,7 +5,7 @@ The root hub: each hub down to the file that you change adds to it.
 
 - **Read the hubs, then load the skill for the work, before you plan or write,** so that a change starts from the rules as written: [`.claude/rules/skills.md`](.claude/rules/skills.md) names them. Held by review.
 - **`cargo xtask verify` runs every check that a change owes, and nothing goes round it,** so that a fault is found before it merges. Held by HOOK-001 before a push, CI-001 in CI, LAND-001, which lands a head that `ci-ok` passed, each as far as `cargo xtask explain` says.
-- **A word has one owner, which states it before the code says it:** a context on its page, any other part in its hub, so that a word has one definition: [`a-word.md`](.agents/skills/writing-the-specification/references/a-word.md). Held by review.
+- **A part states its words in its `## Language` before the code says them, one sense each; two contexts may each keep their own sense of a word:** [`a-word.md`](.agents/skills/writing-the-specification/references/a-word.md). Held by review.
 - **A fact has one home, and every other place points at it,** so that no two copies drift. Held by review.
 - **A part that owns a word or a rule has a hub,** so that an agent finds them where it works: two lines that say what the part is, then `## Rules`, `## Map`, `## Language`, `## Commands` and `## Pointers`, each left out where it has nothing to say. A rule gives its reason and what holds it. A hub holds no date, no history and no promise, and no `CLAUDE.md` stands beside one. [`crates/AGENTS.md`](crates/AGENTS.md) says when one is owed. Held by review.
 - **A hub holds at most the lines and tokens that `tools/xtask/guides.toml` gives its class,** so that what an agent loads leaves room to work. Held by GUIDE-002.

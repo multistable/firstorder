@@ -64,7 +64,7 @@ Held by GUIDE-002 and GUIDE-003. What a section's lines say is held by review.
 
 **`## Language` states the words of its part in up to four parts, in one order:** Owns, Reads from, Translates at and Never says. The hub of [`docs/`](../../../docs/AGENTS.md) states the rule, and [`a-word.md`](../writing-the-specification/references/a-word.md) says what each part holds and how a word is chosen.
 
-- **A word has one owner.** A second part that means the same thing reads the word from its owner; one that means something else takes another word, or the word with a qualifier in brackets.
+- **What a word means is judged by a reader, never by a list of words:** each context keeps its own sense of a word that another also uses, as [`a-word.md`](../writing-the-specification/references/a-word.md#one-word-two-meanings) says.
 - **A context's word enters its page of `docs/spec/` first,** and a word of any other part its hub: [`writing-the-specification`](../writing-the-specification/SKILL.md) is how.
 - **A code name in a code span there is the code's,** spelled as the code spells it. A word that names no code is written without the code span.
 
@@ -92,7 +92,7 @@ A guide says what holds now. When a thing happened belongs to its commit's messa
 | The change | It owes | Held by |
 |---|---|---|
 | deletes, moves or renames a file or a folder | each guide that links it or names it | GUIDE-001, for a link; the first question of [`REVIEW.md`](../../../REVIEW.md), for what a hub above the file states; review, for a path in a code span |
-| renames a public name: a crate, a type, a command, a word of a message | each guide that names it, and the `## Language` that owns the word | WORD-002, for a code name under `## Language`; GUIDE-008, for a command; review, for the rest |
+| renames a public name: a crate, a type, a command, a word of a message | each guide that names it, and the `## Language` that states the word, in the same change | WORD-002, for a code name under `## Language`; GUIDE-008, for a command; review, for the rest |
 | changes what holds a rule: a rule of the tool, a test, a lint | the rule's "Held by", in its hub and in each skill that gives the rule in one line | GUIDE-001, for an id that is no rule; review, for a test's name |
 | changes a command or one of its options | the `## Commands` of the hub that states it, and each guide that quotes it | GUIDE-008 |
 | adds, moves or removes a part that states its own line, or changes that line | the generated lines of the hubs around it: run `cargo xtask gen` | GUIDE-003 |
@@ -121,7 +121,7 @@ Held by GUIDE-002, for the size, and by GUIDE-001, for a hub that no hub above l
 | A command that a guide quotes is one that its program takes | GUIDE-008 |
 | No `CLAUDE.md` stands beside a hub | GUIDE-009 |
 | A code name under `## Language` is the code's | WORD-002 |
-| A word has one owner, and `## Language` states it in one form | WORD-003 |
+| `## Language` states a part's words in one form | WORD-003 |
 | A fact has one home, and every other guide points | review |
 | A rule is stated with what holds it | GUIDE-001, for an id; review, for the rest |
 | A full hub moves a rule to its one home, and never drops one | review |

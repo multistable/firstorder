@@ -15,16 +15,16 @@ fn root(owns: &str) -> String {
     )
 }
 
-/// A word has one owner, a qualifier is part of it, a command's name in code is a word, and a section that is not in the form is refused.
+/// Two parts may each own one word in their own sense, a qualifier is part of a word, a command's name in code is a word, and a section that is not in the form is refused.
 ///
 /// Scenario: the hubs of `docs` and of the root both own `page`; then they own `role (of a column)` and `role (of a person)`, and `docs` owns `` `describe` `` in bold; then, in turn, an item opens with no bold word, an `Owns:` has no list, and a section has no statement.
 ///
 /// Expected behavior:
-/// - `page` is a finding of `WORD-003` at each owner;
+/// - `page` owned by both is no finding;
 /// - the qualified words and the command are none;
 /// - each form that is not read is one finding of `WORD-003` at its line.
 #[test]
-fn a_word_has_one_owner() {
+fn two_parts_may_own_one_word_and_a_section_out_of_form_is_refused() {
     let (root_page, docs_page) = (
         root("- **page**: a page."),
         speaking("- **Page**: a page.", ""),
@@ -33,9 +33,12 @@ fn a_word_has_one_owner() {
         ("AGENTS.md", root_page.as_str()),
         ("docs/AGENTS.md", docs_page.as_str()),
     ];
+    let said = guides("words-twice", &twice).xtask("guides");
     assert_eq!(
-        planted("words-twice", &twice),
-        ["[WORD-003] AGENTS.md:13", "[WORD-003] docs/AGENTS.md:7"]
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
     );
     let docs = speaking(
         "- **role (of a person)**: who.\n- **`describe`**: the command.",
@@ -165,59 +168,6 @@ fn a_quoted_command_is_one_that_its_program_takes() {
     );
 }
 
-/// A context's page and the hub of its folder are one owner; any other two are two.
-///
-/// Scenario: `crates/map.toml` names the context `flow`; its page `docs/spec/flow.md` and the hub of `crates/contexts/flow` both own `card`; then the page and the hub of `crates/other`, which is no context's, both own it.
-///
-/// Expected behavior:
-/// - the first is no finding; the second is a finding of `WORD-003` at each.
-#[test]
-fn a_context_and_its_page_are_one_owner() {
-    let owns = |first: &str| format!("{first}\n\n## Language\n\nOwns:\n\n- **card**: a card.\n");
-    let (page, hub, other) = (owns("# Flow"), owns("The flow."), owns("The other."));
-    let map = "rows = []\n\n[context.flow]\n";
-    let tree = guides(
-        "words-context",
-        &[
-            ("crates/map.toml", map),
-            ("docs/spec/flow.md", &page),
-            ("crates/contexts/flow/AGENTS.md", &hub),
-        ],
-    );
-    tree.xtask("gen");
-    let said = tree.xtask("guides");
-    assert_eq!(
-        (said.exit, said.out.as_str()),
-        (Some(0), ""),
-        "{}",
-        said.err
-    );
-    let tree = guides(
-        "words-other",
-        &[
-            ("crates/map.toml", map),
-            ("docs/spec/flow.md", &page),
-            ("crates/other/AGENTS.md", &other),
-        ],
-    );
-    tree.xtask("gen");
-    let said = tree.xtask("guides");
-    let found: Vec<&str> = said
-        .out
-        .lines()
-        .map(|line| line.split(": ").next().unwrap_or_default())
-        .collect();
-    assert_eq!(
-        found,
-        [
-            "[WORD-003] crates/other/AGENTS.md:7",
-            "[WORD-003] docs/spec/flow.md:7"
-        ],
-        "{}",
-        said.out
-    );
-}
-
 /// The parts of a `## Language` are those of the form, in their order.
 ///
 /// Scenario: the hub of `docs` holds, after `Owns`, a paragraph that opens no part; then `Never says` before `Reads from`.
@@ -304,23 +254,27 @@ fn a_reader_that_answers_too_few_lines_fails() {
     assert_eq!(said.exit, Some(2), "{}{}", said.out, said.err);
 }
 
-/// An item's word is that of the outer item, whatever it nests.
+/// An item that opens with its word in bold is in the form whatever it nests, and a plain item is not, whatever bold word it nests.
 ///
-/// Scenario: the root's hub owns `lane` and `ghost`; the hub of `docs` owns `lane` in an item with a plain item nested in it; then it lists a plain item with `**ghost**:` nested in it.
+/// Scenario: the hub of `docs` owns `lane` in an item with a plain item nested in it; then it lists a plain item with `**ghost**:` nested in it.
 ///
 /// Expected behavior:
-/// - the first is `lane` owned twice, a finding of `WORD-003` at each owner, and no other;
-/// - the second is one finding of `WORD-003`, at the plain item, and `ghost` has one owner.
+/// - the first is no finding;
+/// - the second is one finding of `WORD-003`, at the plain item, and no other.
 #[test]
 fn a_nested_item_is_the_outer_items() {
-    let root = root("- **lane**: a lane.\n- **ghost**: a ghost.");
+    let root = root("- **site**: the site.");
     let lane = speaking("- **lane**: a lane.\n  - a plain note.", "");
+    let said = guides(
+        "words-nested",
+        &[("AGENTS.md", &root), ("docs/AGENTS.md", &lane)],
+    )
+    .xtask("guides");
     assert_eq!(
-        planted(
-            "words-nested",
-            &[("AGENTS.md", &root), ("docs/AGENTS.md", &lane)]
-        ),
-        ["[WORD-003] AGENTS.md:13", "[WORD-003] docs/AGENTS.md:7"]
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
     );
     let ghost = speaking("- a plain item.\n  - **ghost**: a ghost.", "");
     assert_eq!(
@@ -383,5 +337,34 @@ fn each_judgement_of_the_form_is_held() {
             .contains("This paragraph opens no part of a `## Language`"),
         "{}",
         said.out
+    );
+}
+
+/// Two pages of the specification may each own one word, each in its own sense.
+///
+/// Scenario: `crates/map.toml` names the contexts `flow` and `board`, and their pages `docs/spec/flow.md` and `docs/spec/board.md` both own `card`.
+///
+/// Expected behavior:
+/// - the run exits 0 and prints nothing.
+#[test]
+fn two_pages_may_own_one_word() {
+    let owns = |first: &str| format!("{first}\n\n## Language\n\nOwns:\n\n- **card**: a card.\n");
+    let (flow, board) = (owns("# Flow"), owns("# Board"));
+    let map = "rows = []\n\n[context.flow]\n\n[context.board]\n";
+    let tree = guides(
+        "words-two-pages",
+        &[
+            ("crates/map.toml", map),
+            ("docs/spec/flow.md", &flow),
+            ("docs/spec/board.md", &board),
+        ],
+    );
+    tree.xtask("gen");
+    let said = tree.xtask("guides");
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
     );
 }

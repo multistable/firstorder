@@ -33,7 +33,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 
 | Rule | Held by |
 |---|---|
-| Name the change before you place it: each concept, its owner, its word | review |
+| Name the change before you place it: each concept, the part that states it, its word | review |
 | Place a concept at the first yes | review |
 | `api` adapts and never decides, and a host puts the parts together and decides nothing | review |
 | A row, a context, a layer and a crate each show something before they exist | review; MAP-002 refuses a crate in a folder that the map does not give |
@@ -61,7 +61,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | Two contexts speak in the types of the published language | review |
 | A context's stored rows are its own: no other context reads or writes them | review |
 | `connectors`, `pages` and `cli` import no context | MAP-001 |
-| A word keeps one meaning inside a context, and a word of two owners carries a qualifier | review |
+| A word keeps one meaning inside a context, and each context keeps its own sense of a shared word | review |
 
 [`inside-a-crate.md`](references/inside-a-crate.md):
 
