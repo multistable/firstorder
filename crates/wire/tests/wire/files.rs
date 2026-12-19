@@ -4,7 +4,7 @@
 use firstorder_wire::{Generated, generated};
 
 /// The schema of `describe`, as the repository holds it.
-const DESCRIBE: &str = include_str!("../../../../schemas/describe.json");
+const DESCRIBE: &str = include_str!("../../../../contracts/describe.json");
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
 fn describe() -> Option<Generated> {
@@ -16,13 +16,13 @@ fn describe() -> Option<Generated> {
 /// Scenario: the file that the crate generates is compared with the one in the repository.
 ///
 /// Expected behavior:
-/// - its path is `schemas/describe.json`;
+/// - its path is `contracts/describe.json`;
 /// - the committed text is not stale.
 #[test]
 fn the_committed_schema_is_what_the_type_says() {
     let file = describe().unwrap();
 
-    assert_eq!(file.path, "schemas/describe.json");
+    assert_eq!(file.path, "contracts/describe.json");
     assert!(
         !file.stale(Some(DESCRIBE)),
         "run `cargo run --package firstorder-wire --example schemas`, and commit what it writes"

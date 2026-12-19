@@ -25,7 +25,7 @@ The root hub: each hub down to the file that you change adds to it.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
 <!-- end generated map -->
 - [`packaging/README.md`](packaging/README.md): that member's rules: it has no hub.
-- [`schemas/`](schemas/describe.json): the schemas, which `cargo xtask gen` writes from the types of `crates/wire`.
+- [`contracts/`](contracts/describe.json): the generated form of the [contracts](crates/wire/AGENTS.md), never by hand.
 - [`.agents/`](.agents/skills/architecture/SKILL.md): the skills and the patterns, which `.claude/` links beside its cards.
 
 ## Language

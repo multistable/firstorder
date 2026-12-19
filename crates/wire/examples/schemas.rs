@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Writes the committed files that the crate's types state: the generator of `schemas/`.
+//! Writes the committed files that the crate's types state: the generator of `contracts/`.
 //!
 //! Run from anywhere in the repository:
 //!

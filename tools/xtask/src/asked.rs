@@ -31,7 +31,7 @@ cargo xtask tests [--format text|json|github]
     prints each test that the change since `origin/main` removes or loosens, unless a commit of it says why
     exit 0: none; 1: at least one; 2: git cannot say the change
 cargo xtask schemas [--format text|json|github]
-    prints each way in which a schema of `schemas/` no longer says what it did at `origin/main`
+    prints each way in which a schema of `contracts/` no longer says what it did at `origin/main`
     exit 0: none; 1: at least one; 2: git cannot say the change
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map

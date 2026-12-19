@@ -8,6 +8,9 @@ use toml::Table;
 /// The map of the workspace, as the repository holds it.
 const MAP: &str = include_str!("../../../map.toml");
 
+/// The values that the schema keeps because they were published, and that the map and the answer no longer list: the name of the type, and the value.
+const KEPT: [(&str, &str); 1] = [("Row", "pages")];
+
 /// Each list that both sides state: its name in the answer and in the map, the name of its sections in the map, and the name of its type in the schema.
 const LISTS: [(&str, &str, &str); 3] = [
     ("rows", "row", "Row"),
@@ -32,7 +35,7 @@ fn mapped(map: &str, list: &str, section: &str) -> Option<Vec<Stated>> {
         .collect()
 }
 
-/// Returns the parts that the answer lists under `list`, in its order, each with the sentence that the schema gives it, or none where a part is in the one and not in the other.
+/// Returns the parts that the answer lists under `list`, in its order, each with the sentence that the schema gives it, or none where a part is in the one and not in the other, but for a value that `KEPT` names.
 fn answered(list: &str, kind: &str) -> Option<Vec<Stated>> {
     let answer = serde_json::to_value(Description::of("1.2.3")).ok()?;
     let schema: Value = serde_json::from_str(&generated().first()?.text).ok()?;
@@ -40,7 +43,10 @@ fn answered(list: &str, kind: &str) -> Option<Vec<Stated>> {
     let cases = schema
         .pointer(&format!("/$defs/{kind}/x-known-values"))?
         .as_object()?;
-    if cases.len() != names.len() {
+    let kept = KEPT.iter().filter(|(of, _)| *of == kind);
+    if cases.len() != names.len() + kept.clone().count()
+        || kept.clone().any(|(_, value)| !cases.contains_key(*value))
+    {
         return None;
     }
     names
@@ -69,11 +75,11 @@ fn differing(map: &str) -> Option<Vec<&'static str>> {
 ///
 /// Expected behavior:
 /// - nothing differs;
-/// - there are eight rows, four contexts and six layers.
+/// - there are seven rows, four contexts and six layers.
 #[test]
 fn the_answer_and_the_map_agree() {
     assert_eq!(differing(MAP).unwrap(), [""; 0]);
-    assert_eq!(answered("rows", "Row").unwrap().len(), 8);
+    assert_eq!(answered("rows", "Row").unwrap().len(), 7);
     assert_eq!(answered("contexts", "Context").unwrap().len(), 4);
     assert_eq!(answered("layers", "Layer").unwrap().len(), 6);
 }

@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 /// The schema of `dev cases`, as the repository holds it.
-const SCHEMA: &str = include_str!("../../../../../schemas/dev-cases.json");
+const SCHEMA: &str = include_str!("../../../../../contracts/dev-cases.json");
 
 /// A diff of one text file. git 2.50 printed its ids, which [`each_case_is_answered_by_its_rule`] names, when the test was written.
 const DIFF: &str = "diff --git a/greet.txt b/greet.txt\nindex 1111111..2222222 100644\n--- a/greet.txt\n+++ b/greet.txt\n@@ -1,3 +1,3 @@\n hello\n-world\n+there\n bye\n";

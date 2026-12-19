@@ -5,8 +5,9 @@
 #
 # `publishes` are the paths that other members may read, and `reads` the members
 # that this one reads. A member without the line publishes, or reads, nothing.
-# `schemas/` is no member. It is what `crates/` publishes for the others: generated,
-# committed, and never written by hand.
+# `contracts/` is no member. It is what `crates/` publishes for the others: the
+# generated form of the contracts that the program's types state, committed and
+# never written by hand. The hub of `crates/wire` owns the word.
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
@@ -31,7 +32,7 @@
 
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
-publishes = ["schemas", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
+publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"

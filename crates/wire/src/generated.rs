@@ -30,11 +30,11 @@ impl Generated {
 pub fn generated() -> Vec<Generated> {
     vec![
         Generated {
-            path: "schemas/describe.json",
+            path: "contracts/describe.json",
             text: schema::<Envelope<Description>>(),
         },
         Generated {
-            path: "schemas/dev-cases.json",
+            path: "contracts/dev-cases.json",
             text: schema::<Envelope<CaseAnswers>>(),
         },
     ]

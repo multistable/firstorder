@@ -23,7 +23,7 @@ Held by [the census of commands](a-command.md#the-census-holds-every-command), f
 **What a command answers is a type of `crates/wire`, the published language, and its schema is a file that the type writes,** so that every other language reads the answer from the schema, and a change to the shape is seen as one.
 
 - A result is built as its type, and never as a map of keys that a command fills in by hand.
-- The schema stands under [`schemas/`](../../../../schemas/describe.json). It is never edited: change the type, run `cargo xtask gen`, and commit what it writes.
+- The schema stands under [`contracts/`](../../../../contracts/describe.json). It is never edited: change the type, run `cargo xtask gen`, and commit what it writes.
 - A set of values that may grow says so where it is published: [`types.md`](../../coding-style/references/types.md) of `coding-style`.
 
 Exemplar: `Description`, in [`crates/wire/src/description.rs`](../../../../crates/wire/src/description.rs), is the result of `describe`.

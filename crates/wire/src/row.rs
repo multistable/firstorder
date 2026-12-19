@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rows of the workspace, as the program names them.
 //!
-//! `crates/map.toml` lists the same rows, in the same order and with the same sentences, and a test holds the two together.
+//! `crates/map.toml` lists the rows of [`Row::ALL`], in the same order and with the same sentences, and a test holds the two together. A row that the map no longer lists stays a case here, out of `ALL`, because it was published.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -15,7 +15,7 @@ pub enum Row {
     Hosts,
     /// One outside place each, joined to the published language.
     Connectors,
-    /// The web pages: a person's way to the same commands.
+    /// No crate stands in this row any longer: it is kept because it was published.
     Pages,
     /// The commands, and the typed client.
     Cli,
@@ -31,10 +31,9 @@ pub enum Row {
 
 impl Row {
     /// Every row, in the map's order: from the top down.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 7] = [
         Self::Hosts,
         Self::Connectors,
-        Self::Pages,
         Self::Cli,
         Self::Contexts,
         Self::Mechanisms,
