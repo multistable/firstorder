@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The events: what an entry of the log says happened, each a kind with a payload of its own.
+//!
+//! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
+
+use std::num::NonZeroU16;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::board::{
+    AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
+    CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardReopened, CardSplit,
+    CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
+    LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
+};
+use crate::sample::Sample;
+
+/// What happened: an entry's kind, and its payload.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", content = "payload")]
+pub enum Event {
+    /// A card was created.
+    #[serde(rename = "card.created")]
+    CardCreated(CardCreated),
+    /// A card's title, body, type or priority changed.
+    #[serde(rename = "card.edited")]
+    CardEdited(CardEdited),
+    /// A card moved from one role to another.
+    #[serde(rename = "card.moved")]
+    CardMoved(CardMoved),
+    /// A person accepted a card, and its work may begin.
+    #[serde(rename = "card.accepted")]
+    CardAccepted(CardAccepted),
+    /// A person declined a card.
+    #[serde(rename = "card.declined")]
+    CardDeclined(CardDeclined),
+    /// A card was closed.
+    #[serde(rename = "card.closed")]
+    CardClosed(CardClosed),
+    /// A closed card was opened again.
+    #[serde(rename = "card.reopened")]
+    CardReopened(CardReopened),
+    /// A card's work was split among new cards.
+    #[serde(rename = "card.split")]
+    CardSplit(CardSplit),
+    /// A person took a card, and the program stopped acting on it.
+    #[serde(rename = "card.taken")]
+    CardTaken(CardTaken),
+    /// A person handed a card back to the program.
+    #[serde(rename = "card.handed_back")]
+    CardHandedBack(CardHandedBack),
+    /// A card was given an engineer.
+    #[serde(rename = "card.assigned")]
+    CardAssigned(CardAssigned),
+    /// Words were added to a card.
+    #[serde(rename = "comment.added")]
+    CommentAdded(CommentAdded),
+    /// A comment was written again.
+    #[serde(rename = "comment.edited")]
+    CommentEdited(CommentEdited),
+    /// A comment was withdrawn.
+    #[serde(rename = "comment.withdrawn")]
+    CommentWithdrawn(CommentWithdrawn),
+    /// An agent noted a step that it took, for people to see.
+    #[serde(rename = "note.added")]
+    NoteAdded(NoteAdded),
+    /// A tag was added to a card.
+    #[serde(rename = "tag.added")]
+    TagAdded(TagAdded),
+    /// A tag was taken away from a card.
+    #[serde(rename = "tag.removed")]
+    TagRemoved(TagRemoved),
+    /// A card was tied to a thing outside it, or to another card.
+    #[serde(rename = "link.added")]
+    LinkAdded(LinkAdded),
+    /// A link was taken away.
+    #[serde(rename = "link.removed")]
+    LinkRemoved(LinkRemoved),
+    /// A file was attached to a card.
+    #[serde(rename = "file.attached")]
+    FileAttached(FileAttached),
+    /// An ask was put to a person.
+    #[serde(rename = "ask.put")]
+    AskPut(AskPut),
+    /// An ask reached its addressee.
+    #[serde(rename = "ask.shown")]
+    AskShown(AskShown),
+    /// An ask was answered.
+    #[serde(rename = "ask.answered")]
+    AskAnswered(AskAnswered),
+    /// An ask was withdrawn.
+    #[serde(rename = "ask.withdrawn")]
+    AskWithdrawn(AskWithdrawn),
+    /// A check was set, or its state changed.
+    #[serde(rename = "check.set")]
+    CheckSet(CheckSet),
+    /// A check was waived.
+    #[serde(rename = "check.waived")]
+    CheckWaived(CheckWaived),
+}
+
+impl Event {
+    /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
+    pub const KINDS: [(&'static str, NonZeroU16); 26] = [
+        ("card.created", NonZeroU16::MIN),
+        ("card.edited", NonZeroU16::MIN),
+        ("card.moved", NonZeroU16::MIN),
+        ("card.accepted", NonZeroU16::MIN),
+        ("card.declined", NonZeroU16::MIN),
+        ("card.closed", NonZeroU16::MIN),
+        ("card.reopened", NonZeroU16::MIN),
+        ("card.split", NonZeroU16::MIN),
+        ("card.taken", NonZeroU16::MIN),
+        ("card.handed_back", NonZeroU16::MIN),
+        ("card.assigned", NonZeroU16::MIN),
+        ("comment.added", NonZeroU16::MIN),
+        ("comment.edited", NonZeroU16::MIN),
+        ("comment.withdrawn", NonZeroU16::MIN),
+        ("note.added", NonZeroU16::MIN),
+        ("tag.added", NonZeroU16::MIN),
+        ("tag.removed", NonZeroU16::MIN),
+        ("link.added", NonZeroU16::MIN),
+        ("link.removed", NonZeroU16::MIN),
+        ("file.attached", NonZeroU16::MIN),
+        ("ask.put", NonZeroU16::MIN),
+        ("ask.shown", NonZeroU16::MIN),
+        ("ask.answered", NonZeroU16::MIN),
+        ("ask.withdrawn", NonZeroU16::MIN),
+        ("check.set", NonZeroU16::MIN),
+        ("check.waived", NonZeroU16::MIN),
+    ];
+
+    /// Returns the event's kind, as it is written.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        self.listed().0
+    }
+
+    /// Returns the shape of the event's payload that this program writes, `v`, from 1.
+    #[must_use]
+    pub const fn v(&self) -> NonZeroU16 {
+        self.listed().1
+    }
+
+    /// Returns the event's kind and its `v`, as `KINDS` lists them: each case names its place there, and a new case has no answer until it names one.
+    const fn listed(&self) -> (&'static str, NonZeroU16) {
+        match self {
+            Self::CardCreated(_) => Self::KINDS[0],
+            Self::CardEdited(_) => Self::KINDS[1],
+            Self::CardMoved(_) => Self::KINDS[2],
+            Self::CardAccepted(_) => Self::KINDS[3],
+            Self::CardDeclined(_) => Self::KINDS[4],
+            Self::CardClosed(_) => Self::KINDS[5],
+            Self::CardReopened(_) => Self::KINDS[6],
+            Self::CardSplit(_) => Self::KINDS[7],
+            Self::CardTaken(_) => Self::KINDS[8],
+            Self::CardHandedBack(_) => Self::KINDS[9],
+            Self::CardAssigned(_) => Self::KINDS[10],
+            Self::CommentAdded(_) => Self::KINDS[11],
+            Self::CommentEdited(_) => Self::KINDS[12],
+            Self::CommentWithdrawn(_) => Self::KINDS[13],
+            Self::NoteAdded(_) => Self::KINDS[14],
+            Self::TagAdded(_) => Self::KINDS[15],
+            Self::TagRemoved(_) => Self::KINDS[16],
+            Self::LinkAdded(_) => Self::KINDS[17],
+            Self::LinkRemoved(_) => Self::KINDS[18],
+            Self::FileAttached(_) => Self::KINDS[19],
+            Self::AskPut(_) => Self::KINDS[20],
+            Self::AskShown(_) => Self::KINDS[21],
+            Self::AskAnswered(_) => Self::KINDS[22],
+            Self::AskWithdrawn(_) => Self::KINDS[23],
+            Self::CheckSet(_) => Self::KINDS[24],
+            Self::CheckWaived(_) => Self::KINDS[25],
+        }
+    }
+}
+
+impl Sample for Event {
+    /// Returns the samples of each kind's payload, in the order of the kinds.
+    fn samples() -> Vec<Self> {
+        let mut all = Vec::new();
+        all.extend(CardCreated::samples().into_iter().map(Self::CardCreated));
+        all.extend(CardEdited::samples().into_iter().map(Self::CardEdited));
+        all.extend(CardMoved::samples().into_iter().map(Self::CardMoved));
+        all.extend(CardAccepted::samples().into_iter().map(Self::CardAccepted));
+        all.extend(CardDeclined::samples().into_iter().map(Self::CardDeclined));
+        all.extend(CardClosed::samples().into_iter().map(Self::CardClosed));
+        all.extend(CardReopened::samples().into_iter().map(Self::CardReopened));
+        all.extend(CardSplit::samples().into_iter().map(Self::CardSplit));
+        all.extend(CardTaken::samples().into_iter().map(Self::CardTaken));
+        all.extend(
+            CardHandedBack::samples()
+                .into_iter()
+                .map(Self::CardHandedBack),
+        );
+        all.extend(CardAssigned::samples().into_iter().map(Self::CardAssigned));
+        all.extend(CommentAdded::samples().into_iter().map(Self::CommentAdded));
+        all.extend(
+            CommentEdited::samples()
+                .into_iter()
+                .map(Self::CommentEdited),
+        );
+        all.extend(
+            CommentWithdrawn::samples()
+                .into_iter()
+                .map(Self::CommentWithdrawn),
+        );
+        all.extend(NoteAdded::samples().into_iter().map(Self::NoteAdded));
+        all.extend(TagAdded::samples().into_iter().map(Self::TagAdded));
+        all.extend(TagRemoved::samples().into_iter().map(Self::TagRemoved));
+        all.extend(LinkAdded::samples().into_iter().map(Self::LinkAdded));
+        all.extend(LinkRemoved::samples().into_iter().map(Self::LinkRemoved));
+        all.extend(FileAttached::samples().into_iter().map(Self::FileAttached));
+        all.extend(AskPut::samples().into_iter().map(Self::AskPut));
+        all.extend(AskShown::samples().into_iter().map(Self::AskShown));
+        all.extend(AskAnswered::samples().into_iter().map(Self::AskAnswered));
+        all.extend(AskWithdrawn::samples().into_iter().map(Self::AskWithdrawn));
+        all.extend(CheckSet::samples().into_iter().map(Self::CheckSet));
+        all.extend(CheckWaived::samples().into_iter().map(Self::CheckWaived));
+        all
+    }
+}

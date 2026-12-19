@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The commands against `contracts/commands.json`.
+
+use firstorder_wire::Sample;
+use firstorder_wire::board::{AskDefault, Command};
+use serde_json::{Value, json};
+
+use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
+
+/// The commands that the brief of this crate declares, in its order.
+const NAMES: [&str; 26] = [
+    "create",
+    "edit",
+    "move",
+    "accept",
+    "decline",
+    "close",
+    "reopen",
+    "split",
+    "take",
+    "hand-back",
+    "assign",
+    "comment",
+    "edit-comment",
+    "withdraw-comment",
+    "note",
+    "tag",
+    "untag",
+    "link",
+    "unlink",
+    "attach",
+    "ask",
+    "answer",
+    "withdraw-ask",
+    "confirm-shown",
+    "check",
+    "waive",
+];
+
+/// Each command, with the kind of the event that it writes.
+const WRITES: [(&str, &str); 26] = [
+    ("create", "card.created"),
+    ("edit", "card.edited"),
+    ("move", "card.moved"),
+    ("accept", "card.accepted"),
+    ("decline", "card.declined"),
+    ("close", "card.closed"),
+    ("reopen", "card.reopened"),
+    ("split", "card.split"),
+    ("take", "card.taken"),
+    ("hand-back", "card.handed_back"),
+    ("assign", "card.assigned"),
+    ("comment", "comment.added"),
+    ("edit-comment", "comment.edited"),
+    ("withdraw-comment", "comment.withdrawn"),
+    ("note", "note.added"),
+    ("tag", "tag.added"),
+    ("untag", "tag.removed"),
+    ("link", "link.added"),
+    ("unlink", "link.removed"),
+    ("attach", "file.attached"),
+    ("ask", "ask.put"),
+    ("answer", "ask.answered"),
+    ("withdraw-ask", "ask.withdrawn"),
+    ("confirm-shown", "ask.shown"),
+    ("check", "check.set"),
+    ("waive", "check.waived"),
+];
+
+/// Returns each sample command as it is written, as its name and its arguments.
+fn written() -> Vec<Value> {
+    Command::samples()
+        .iter()
+        .map(|command| serde_json::to_value(command).unwrap())
+        .collect()
+}
+
+/// Each sample command's arguments are admitted by the definition named for the command, and the command reads back as it was.
+///
+/// Scenario: every sample command, one of each, is written as its name and its arguments, the arguments are held to the committed definition of its name, and the command is read again.
+///
+/// Expected behavior:
+/// - the definition admits the arguments;
+/// - read back, it is the sample.
+#[test]
+fn each_sample_command_is_admitted_and_reads_back() {
+    let root = schema(COMMANDS);
+    let samples = Command::samples();
+    assert_ne!(samples.len(), 0);
+
+    for (command, written) in samples.iter().zip(written()) {
+        let name = written["command"].as_str().unwrap();
+
+        assert!(
+            admits(&definition(&root, name), &written["args"]),
+            "{written}"
+        );
+        assert_eq!(
+            &serde_json::from_value::<Command>(written.clone()).unwrap(),
+            command
+        );
+    }
+}
+
+/// The commands are the brief's, each with a definition, and no union of them is published.
+///
+/// Scenario: the names of the sample commands are compared with the brief's list, and the committed file is read for a definition of each and for a top that says more.
+///
+/// Expected behavior:
+/// - the samples hold the brief's commands, in its order;
+/// - each has a definition named for it;
+/// - the file's top holds no union and no field.
+#[test]
+fn the_commands_are_the_briefs_each_with_a_definition() {
+    let root = schema(COMMANDS);
+    let mut names: Vec<String> = written()
+        .iter()
+        .map(|written| written["command"].as_str().unwrap().to_owned())
+        .collect();
+    names.dedup();
+
+    assert_eq!(names, NAMES);
+    for name in NAMES {
+        assert!(root["$defs"].get(name).is_some(), "{name}");
+    }
+    assert_eq!(root.get("oneOf"), None);
+    assert_eq!(root.get("properties"), None);
+}
+
+/// A command names each thing by the field that the event it writes names it by, so that a value copied from the one into the other keeps its name.
+///
+/// Scenario: for each command and the kind of the event that it writes, each argument that holds an id or a name of the board is looked up in the definition of the kind.
+///
+/// Expected behavior:
+/// - the kind has a field of the same name, of the same definition;
+/// - every command is paired, in the order of the brief, and 23 such arguments are found.
+#[test]
+fn a_command_names_each_thing_as_its_event_does() {
+    let commands = schema(COMMANDS);
+    let events = schema(EVENTS);
+    let mut named = 0;
+
+    assert_eq!(WRITES.map(|(command, _)| command), NAMES);
+    for (command, kind) in WRITES {
+        let of = &commands["$defs"][command]["properties"];
+        let payload = &events["$defs"][kind]["properties"];
+        for (field, argument) in of.as_object().into_iter().flatten() {
+            let Some(reference) = argument["$ref"].as_str() else {
+                continue;
+            };
+            if !(reference.ends_with("Id") || reference.ends_with("Name")) {
+                continue;
+            }
+            assert_eq!(
+                payload[field]["$ref"].as_str(),
+                Some(reference),
+                "{command}.{field} against {kind}"
+            );
+            named += 1;
+        }
+    }
+    assert_eq!(named, 23);
+}
+
+/// A command with every argument that it may leave out left out is written with none of them.
+///
+/// Scenario: each sample command's arguments are stripped of every field that its definition does not require, read into the command, and written again.
+///
+/// Expected behavior:
+/// - it is written as it was read, with no field written as null;
+/// - its definition admits what is written.
+#[test]
+fn each_command_with_its_optional_arguments_left_out_writes_none_of_them() {
+    let root = schema(COMMANDS);
+
+    for written in written() {
+        let name = written["command"].as_str().unwrap();
+        let args = bare(&written["args"], &root["$defs"][name]);
+        let command = json!({ "command": name, "args": args });
+        let read: Command = serde_json::from_value(command.clone()).unwrap();
+
+        assert_eq!(serde_json::to_value(&read).unwrap(), command, "{name}");
+        assert!(admits(&definition(&root, name), &args), "{name}");
+    }
+}
+
+/// A command reads past a field that it does not know, which a newer caller may send.
+///
+/// Scenario: the sample of `note` is given a field that no program knows yet, and read.
+///
+/// Expected behavior:
+/// - it reads as the sample.
+#[test]
+fn a_command_reads_past_a_field_that_it_does_not_know() {
+    let note = written()
+        .into_iter()
+        .find(|command| command["command"] == "note")
+        .unwrap();
+    let mut newer = note.clone();
+    newer["args"]["mood"] = json!("cheerful");
+
+    assert_eq!(note["command"], "note");
+    assert_eq!(
+        serde_json::from_value::<Command>(newer).unwrap(),
+        serde_json::from_value::<Command>(note).unwrap()
+    );
+}
+
+/// An ask's wait before its default is whole seconds from 1, in its type and in its published definition alike.
+///
+/// Scenario: the definition of an ask's default, in each contract, and its type are each given a wait at each bound, past each, and in other forms.
+///
+/// Expected behavior:
+/// - each reads 1 and 4294967295;
+/// - each refuses 0, 4294967296, -1, 1.5 and `PT1H`.
+#[test]
+fn an_asks_wait_is_whole_seconds_from_1() {
+    let default = |after: Value| json!({"option": "keep", "after_seconds": after});
+    let read = [json!(1), json!(4_294_967_295_u32)];
+    let refused = [
+        json!(0),
+        json!(4_294_967_296_u64),
+        json!(-1),
+        json!(1.5),
+        json!("PT1H"),
+    ];
+
+    for root in [schema(COMMANDS), schema(EVENTS)] {
+        let of = definition(&root, "AskDefault");
+        for after in &read {
+            assert!(admits(&of, &default(after.clone())), "{after}");
+        }
+        for after in &refused {
+            assert!(!admits(&of, &default(after.clone())), "{after}");
+        }
+    }
+    for after in read {
+        assert!(serde_json::from_value::<AskDefault>(default(after)).is_ok());
+    }
+    for after in refused {
+        assert!(serde_json::from_value::<AskDefault>(default(after)).is_err());
+    }
+}
+
+/// A command refuses a value of a set that may grow that the program does not know, which its definition admits.
+///
+/// Scenario: in each sample command, each value of a set that may grow is in turn replaced by `newer`, which no program knows; then the command is read.
+///
+/// Expected behavior:
+/// - the definition of each admits it, and the type refuses each;
+/// - the samples hold 13 such values: `move`'s `to`, `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+#[test]
+fn a_command_refuses_a_value_that_it_does_not_know() {
+    let root = schema(COMMANDS);
+    let mut planted = 0;
+
+    for command in written() {
+        let name = command["command"].as_str().unwrap();
+        for (field, list) in open_fields(&root, &root["$defs"][name]) {
+            let mut newer = command.clone();
+            if newer["args"].get(&field).is_none() {
+                continue;
+            }
+            newer["args"][&field] = if list {
+                json!(["newer"])
+            } else {
+                json!("newer")
+            };
+
+            assert!(admits(&definition(&root, name), &newer["args"]), "{newer}");
+            assert!(
+                serde_json::from_value::<Command>(newer.clone()).is_err(),
+                "{newer}"
+            );
+            planted += 1;
+        }
+    }
+    assert_eq!(planted, 13);
+}
+
+/// A link's target of a form that the program does not know is refused by `link`, which its definition admits.
+///
+/// Scenario: the sample `link` is given a target whose form no program knows, and read.
+///
+/// Expected behavior:
+/// - the definition of `link` admits it, and the type refuses it.
+#[test]
+fn a_link_to_a_form_that_the_program_does_not_know_is_refused() {
+    let root = schema(COMMANDS);
+    let mut link = written()
+        .into_iter()
+        .find(|command| command["command"] == "link")
+        .unwrap();
+    link["args"]["target"] = json!({"form": "pull", "locator": {"number": 7}});
+
+    assert!(admits(&definition(&root, "link"), &link["args"]));
+    assert!(serde_json::from_value::<Command>(link).is_err());
+}

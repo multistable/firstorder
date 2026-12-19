@@ -1,0 +1,854 @@
+{
+  "description": "What a caller asks of a card, with its arguments.",
+  "title": "Command",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CardId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A card's id."
+    },
+    "CardType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The name of a type of card, which a board's policy declares."
+    },
+    "Priority": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "How urgent a card is, from 0 to 4: `0` says that no one has said, and is never the most urgent; `1` is the most urgent, then `2` and `3`, and `4` is the least.",
+      "examples": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "TagName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A tag's name."
+    },
+    "BoardId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A board's id, which its policy gives it."
+    },
+    "Role": {
+      "description": "What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A command that holds a value that the program does not know is refused as invalid. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.",
+      "type": "string",
+      "examples": [
+        "intake",
+        "waiting_for_yes",
+        "waiting_to_start",
+        "working",
+        "needs_person",
+        "awaiting_signoff",
+        "landing",
+        "done",
+        "dropped"
+      ],
+      "x-known-values": {
+        "intake": "Where a card comes in, before anyone sorts it.",
+        "waiting_for_yes": "Where a card's brief waits for a person to accept the card or decline it.",
+        "waiting_to_start": "Where an accepted card waits for its work to begin.",
+        "working": "Where a card's work is done.",
+        "needs_person": "Where a card waits on a person.",
+        "awaiting_signoff": "Where a card's work waits for a person's sign-off.",
+        "landing": "Where a card's work is merged.",
+        "done": "Where a card ends once its work is done.",
+        "dropped": "Where a card ends that no one will work on."
+      }
+    },
+    "CommentId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A comment's id."
+    },
+    "Closing": {
+      "description": "How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.",
+      "type": "string",
+      "examples": [
+        "merged",
+        "data",
+        "answer",
+        "duplicate",
+        "not_planned"
+      ],
+      "x-known-values": {
+        "merged": "Its work merged.",
+        "data": "Its work was done to data, outside any repository.",
+        "answer": "It was answered, in words.",
+        "duplicate": "It asks what another card asks, and that one goes on.",
+        "not_planned": "It ended with nothing done, since no one plans its work."
+      }
+    },
+    "Piece": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The new card's id."
+        },
+        "title": {
+          "type": "string",
+          "description": "The new card's title."
+        }
+      },
+      "required": [
+        "card",
+        "title"
+      ],
+      "description": "One new card that a split makes."
+    },
+    "ActorId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "An actor's id: a person's, an agent's or the platform's."
+    },
+    "Addressee": {
+      "description": "Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.",
+      "type": "string",
+      "examples": [
+        "everyone",
+        "reporter",
+        "engineer",
+        "duplicate_reporters"
+      ],
+      "x-known-values": {
+        "everyone": "Everyone on the card.",
+        "reporter": "The card's reporter.",
+        "engineer": "The card's engineer.",
+        "duplicate_reporters": "The reporters of the cards closed as duplicates of this one."
+      }
+    },
+    "LinkId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A link's id."
+    },
+    "LinkKind": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What sort of thing a link ties a card to."
+    },
+    "Target": {
+      "description": "What a link points at, in one of a set of forms that may grow.",
+      "type": "object",
+      "properties": {
+        "form": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `locator` holds. A command that holds a value that the program does not know is refused as invalid. Known values: `card`: Another card, by its id. `address`: A thing outside the board, by its address.",
+          "examples": [
+            "card",
+            "address"
+          ],
+          "x-known-values": {
+            "card": "Another card, by its id.",
+            "address": "A thing outside the board, by its address."
+          }
+        },
+        "locator": {
+          "description": "The case's own value, as the definition named for the sum and its `form` says."
+        }
+      },
+      "required": [
+        "form",
+        "locator"
+      ]
+    },
+    "FileId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A file's id."
+    },
+    "AskId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "An ask's id."
+    },
+    "AskKind": {
+      "description": "What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.",
+      "type": "string",
+      "examples": [
+        "question",
+        "acceptance",
+        "signoff",
+        "trial"
+      ],
+      "x-known-values": {
+        "question": "A plain question, which words answer.",
+        "acceptance": "Whether to accept a card's brief.",
+        "signoff": "Whether to sign a card's work off.",
+        "trial": "Whether what a person tried out does what they asked."
+      }
+    },
+    "AskOption": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/OptionKey",
+          "description": "The option's key, which an answer names."
+        },
+        "text": {
+          "type": "string",
+          "description": "What the option says."
+        }
+      },
+      "required": [
+        "key",
+        "text"
+      ],
+      "description": "One answer that an ask offers."
+    },
+    "OptionKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The key of one option of an ask, which an answer names."
+    },
+    "AskDefault": {
+      "type": "object",
+      "properties": {
+        "option": {
+          "$ref": "#/$defs/OptionKey",
+          "description": "The option taken."
+        },
+        "after_seconds": {
+          "$ref": "#/$defs/Seconds",
+          "description": "How long after the ask was shown it is taken, in whole seconds: the unit is in the name, so that no caller sends minutes."
+        }
+      },
+      "required": [
+        "option",
+        "after_seconds"
+      ],
+      "description": "The option that an ask takes when no one answers it in time."
+    },
+    "Seconds": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A wait, in whole seconds, from 1."
+    },
+    "Need": {
+      "description": "What an agent needs of a person, which makes it ask, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `product_decision`: Business, scope or behaviour that only a person may decide. `missing_context`: A fact that only a person knows or can reach. `missing_access`: The agent cannot act or check: it lacks a place, an account or a right. `friction`: The program's own tools got in the agent's way. `governance`: A rule asks for a person: a sign-off, an approval or a decision that someone must own. `findable`: The agent could have found the answer itself, and chose to confirm it.",
+      "type": "string",
+      "examples": [
+        "product_decision",
+        "missing_context",
+        "missing_access",
+        "friction",
+        "governance",
+        "findable"
+      ],
+      "x-known-values": {
+        "product_decision": "Business, scope or behaviour that only a person may decide.",
+        "missing_context": "A fact that only a person knows or can reach.",
+        "missing_access": "The agent cannot act or check: it lacks a place, an account or a right.",
+        "friction": "The program's own tools got in the agent's way.",
+        "governance": "A rule asks for a person: a sign-off, an approval or a decision that someone must own.",
+        "findable": "The agent could have found the answer itself, and chose to confirm it."
+      }
+    },
+    "Via": {
+      "description": "The door through which an act came, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `engine`: The program itself, on its own account.",
+      "type": "string",
+      "examples": [
+        "page",
+        "cli",
+        "laptop",
+        "turn",
+        "linear",
+        "slack",
+        "extension",
+        "engine"
+      ],
+      "x-known-values": {
+        "page": "The web page.",
+        "cli": "A person's command line.",
+        "laptop": "An agent on a person's own machine.",
+        "turn": "An agent that the program started, in a pod of its own.",
+        "linear": "The connector to Linear, for the person it heard.",
+        "slack": "The connector to Slack, for the person it heard.",
+        "extension": "An extension.",
+        "engine": "The program itself, on its own account."
+      }
+    },
+    "CheckName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A check's name, which is its id among the checks of one subject."
+    },
+    "Subject": {
+      "description": "What a check is said of, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `card`: The card itself.",
+      "type": "string",
+      "examples": [
+        "card"
+      ],
+      "x-known-values": {
+        "card": "The card itself."
+      }
+    },
+    "CheckState": {
+      "description": "Where a check stands, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `pending`: It is not judged yet. `passed`: It holds. `failed`: It does not hold, and the agent looks. `rejected`: It does not hold, and a person looks. `waived`: A person let it go. `not_needed`: The card does not need it.",
+      "type": "string",
+      "examples": [
+        "pending",
+        "passed",
+        "failed",
+        "rejected",
+        "waived",
+        "not_needed"
+      ],
+      "x-known-values": {
+        "pending": "It is not judged yet.",
+        "passed": "It holds.",
+        "failed": "It does not hold, and the agent looks.",
+        "rejected": "It does not hold, and a person looks.",
+        "waived": "A person let it go.",
+        "not_needed": "The card does not need it."
+      }
+    },
+    "create": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CardId",
+          "description": "The new card's id, which the caller makes, or which a connector takes from the outside thing that the card stands for."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its title."
+        },
+        "body": {
+          "type": "string",
+          "description": "What it asks, in words. Absent where it says no more than its title."
+        },
+        "type": {
+          "$ref": "#/$defs/CardType",
+          "description": "Its type. Absent where its tags give it one, or nothing does."
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "description": "Its priority. Absent where no one says."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          },
+          "description": "Its tags."
+        },
+        "board": {
+          "$ref": "#/$defs/BoardId",
+          "description": "The board to create it on. Absent where the install has one board."
+        },
+        "from": {
+          "$ref": "#/$defs/CardId",
+          "description": "The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none."
+        },
+        "take": {
+          "type": "boolean",
+          "description": "Whether the caller takes it at once, so that no agent starts on it. Absent where they do not."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "tags"
+      ],
+      "description": "What `create` takes: a new card, to put on a board."
+    },
+    "edit": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The new title. Absent where it does not change."
+        },
+        "body": {
+          "type": "string",
+          "description": "The new body. Absent where it does not change."
+        },
+        "type": {
+          "$ref": "#/$defs/CardType",
+          "description": "The new type. Absent where it does not change."
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "description": "The new priority. Absent where it does not change."
+        }
+      },
+      "description": "What `edit` takes: each field to change, at its new value."
+    },
+    "move": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "$ref": "#/$defs/Role",
+          "description": "The role to move the card to."
+        },
+        "cites": {
+          "$ref": "#/$defs/CommentId",
+          "description": "A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right."
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "description": "What `move` takes."
+    },
+    "accept": {
+      "type": "object",
+      "properties": {
+        "brief_revision": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The revision of the brief that is accepted."
+        },
+        "cites": {
+          "$ref": "#/$defs/CommentId",
+          "description": "A person's words that accept the card, which an agent cites. Absent where a person accepts it."
+        }
+      },
+      "required": [
+        "brief_revision"
+      ],
+      "description": "What `accept` takes."
+    },
+    "decline": {
+      "type": "object",
+      "properties": {
+        "brief_revision": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The revision of the brief that is declined."
+        },
+        "cites": {
+          "$ref": "#/$defs/CommentId",
+          "description": "A person's words that decline the card, which an agent cites. Absent where a person declines it."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is declined."
+        }
+      },
+      "required": [
+        "brief_revision",
+        "reason"
+      ],
+      "description": "What `decline` takes."
+    },
+    "close": {
+      "type": "object",
+      "properties": {
+        "how": {
+          "$ref": "#/$defs/Closing",
+          "description": "How it is closed."
+        },
+        "words": {
+          "type": "string",
+          "description": "What the closer says of it. Absent where they say nothing."
+        }
+      },
+      "required": [
+        "how"
+      ],
+      "description": "What `close` takes."
+    },
+    "reopen": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why the card opens again."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "description": "What `reopen` takes."
+    },
+    "split": {
+      "type": "object",
+      "properties": {
+        "pieces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Piece"
+          },
+          "description": "The new cards, each with the id that the caller makes for it."
+        }
+      },
+      "required": [
+        "pieces"
+      ],
+      "description": "What `split` takes: the new cards that take the card's work over."
+    },
+    "take": {
+      "type": "object",
+      "description": "What `take` takes, which is nothing: the caller holds the card, and the program stops acting on it."
+    },
+    "hand-back": {
+      "type": "object",
+      "description": "What `hand-back` takes, which is nothing: the program may work on the card again."
+    },
+    "assign": {
+      "type": "object",
+      "properties": {
+        "engineer": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The engineer to answer for the card."
+        }
+      },
+      "required": [
+        "engineer"
+      ],
+      "description": "What `assign` takes."
+    },
+    "comment": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The new comment's id, which the caller makes."
+        },
+        "body": {
+          "type": "string",
+          "description": "Its words."
+        },
+        "to": {
+          "$ref": "#/$defs/Addressee",
+          "description": "Whom it is for. Absent where it is for everyone on the card."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether it is for that person alone. Absent where it is not."
+        },
+        "reply_to": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The comment that it answers. Absent where it answers none."
+        }
+      },
+      "required": [
+        "comment",
+        "body"
+      ],
+      "description": "What `comment` takes."
+    },
+    "edit-comment": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The comment."
+        },
+        "body": {
+          "type": "string",
+          "description": "Its new words."
+        }
+      },
+      "required": [
+        "comment",
+        "body"
+      ],
+      "description": "What `edit-comment` takes: a comment of the caller's, written again."
+    },
+    "withdraw-comment": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The comment."
+        }
+      },
+      "required": [
+        "comment"
+      ],
+      "description": "What `withdraw-comment` takes."
+    },
+    "note": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What the agent did, in words."
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "description": "What `note` takes."
+    },
+    "tag": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/TagName",
+          "description": "The tag to add."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "What `tag` takes."
+    },
+    "untag": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/TagName",
+          "description": "The tag to take away."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "What `untag` takes."
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkId",
+          "description": "The new link's id, which the caller makes."
+        },
+        "kind": {
+          "$ref": "#/$defs/LinkKind",
+          "description": "What sort of thing it ties the card to."
+        },
+        "target": {
+          "$ref": "#/$defs/Target",
+          "description": "What it points at."
+        }
+      },
+      "required": [
+        "link",
+        "kind",
+        "target"
+      ],
+      "description": "What `link` takes."
+    },
+    "unlink": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkId",
+          "description": "The link."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is taken away, in words."
+        }
+      },
+      "required": [
+        "link",
+        "reason"
+      ],
+      "description": "What `unlink` takes."
+    },
+    "attach": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/FileId",
+          "description": "The file."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "description": "What `attach` takes: a file that the caller sent before."
+    },
+    "ask": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/AskId",
+          "description": "The new ask's id, which the caller makes."
+        },
+        "kind": {
+          "$ref": "#/$defs/AskKind",
+          "description": "What sort of question it is."
+        },
+        "to": {
+          "$ref": "#/$defs/Addressee",
+          "description": "Whom it is for."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether it is for that person alone. Absent where it is not."
+        },
+        "question": {
+          "type": "string",
+          "description": "The question, in words."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskOption"
+          },
+          "description": "The answers that it offers. Empty where words answer it."
+        },
+        "recommend": {
+          "$ref": "#/$defs/OptionKey",
+          "description": "The option that the asker recommends. Absent where it recommends none."
+        },
+        "default": {
+          "$ref": "#/$defs/AskDefault",
+          "description": "The option that it takes when no one answers in time. Absent where it waits for an answer."
+        },
+        "reversible": {
+          "type": "boolean",
+          "description": "Whether what its answer decides can be undone. Absent where the policy says."
+        },
+        "blocking": {
+          "type": "boolean",
+          "description": "Whether the card waits on it. Absent where the policy says."
+        },
+        "need": {
+          "$ref": "#/$defs/Need",
+          "description": "What the agent needs, which makes it ask."
+        }
+      },
+      "required": [
+        "ask",
+        "kind",
+        "to",
+        "question",
+        "options",
+        "need"
+      ],
+      "description": "What `ask` takes."
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/AskId",
+          "description": "The ask."
+        },
+        "option": {
+          "$ref": "#/$defs/OptionKey",
+          "description": "The option chosen. Absent where words alone answer it."
+        },
+        "words": {
+          "type": "string",
+          "description": "The words of the answer. Absent where an option alone answers it."
+        }
+      },
+      "required": [
+        "ask"
+      ],
+      "description": "What `answer` takes: an option, words, or both."
+    },
+    "withdraw-ask": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/AskId",
+          "description": "The ask."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is withdrawn, in words."
+        }
+      },
+      "required": [
+        "ask",
+        "reason"
+      ],
+      "description": "What `withdraw-ask` takes."
+    },
+    "confirm-shown": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/AskId",
+          "description": "The ask."
+        },
+        "where": {
+          "$ref": "#/$defs/Via",
+          "description": "Through which door it reached them."
+        }
+      },
+      "required": [
+        "ask",
+        "where"
+      ],
+      "description": "What `confirm-shown` takes: an ask reached its addressee."
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/CheckName",
+          "description": "The check's name."
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject",
+          "description": "What it is said of."
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState",
+          "description": "Where it stands."
+        },
+        "detail": {
+          "type": "string",
+          "description": "What its owner says of its state. Absent where they say nothing."
+        },
+        "url": {
+          "type": "string",
+          "description": "Where to read more of it. Absent where there is no such place."
+        }
+      },
+      "required": [
+        "check",
+        "subject",
+        "state"
+      ],
+      "description": "What `check` takes: the state of a check that the caller owns."
+    },
+    "waive": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/CheckName",
+          "description": "The check's name."
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject",
+          "description": "What it is said of."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is waived."
+        },
+        "cites": {
+          "$ref": "#/$defs/CommentId",
+          "description": "A person's words that waive it, which an agent cites. Absent where a person waives it."
+        }
+      },
+      "required": [
+        "check",
+        "subject",
+        "reason"
+      ],
+      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
+    },
+    "Target.card": {
+      "$ref": "#/$defs/CardId"
+    },
+    "Target.address": {
+      "type": "string"
+    }
+  }
+}

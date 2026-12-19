@@ -30,7 +30,7 @@ fn an_answer_holds_its_result() {
 /// Scenario: a command line that names no command is refused.
 ///
 /// Expected behavior:
-/// - the error holds its code, its message and whether to retry;
+/// - the error holds its code, its class, its message and whether to retry;
 /// - the program exits 2.
 #[test]
 fn a_refusal_holds_its_error_and_its_fix() {
@@ -39,7 +39,7 @@ fn a_refusal_holds_its_error_and_its_fix() {
 
     assert_eq!(
         to_string(&refused).unwrap(),
-        r#"{"ok":false,"command":"firstorder","error":{"code":"usage","message":"No command has this name.","retryable":false},"fix":"Run another.","next_actions":[]}"#
+        r#"{"ok":false,"command":"firstorder","error":{"code":"usage","class":"usage","message":"No command has this name.","retryable":false},"fix":"Run another.","next_actions":[]}"#
     );
     assert_eq!(refused.exit(), 2);
 }
