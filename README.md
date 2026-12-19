@@ -19,7 +19,7 @@ These are the names that the project's packages will carry. Until the first rele
 | PyPI | `firstorder-sdk` | the Python client, and the kit that extensions are written with |
 | PyPI | `firstorder-cli` | the program, as a wheel that carries it |
 | PyPI | `firstorder-claude` | the Claude agent |
-| npm | `firstorder` | nothing planned: it is held so that the name leads here |
+| npm | `firstorder` | the TypeScript client |
 
 ## Taking part
 
