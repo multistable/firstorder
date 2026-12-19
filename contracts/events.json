@@ -35,9 +35,7 @@
       "description": "Which shape of its kind the writer stored the body in, from 1."
     },
     "policy": {
-      "type": "integer",
-      "format": "uint32",
-      "minimum": 1,
+      "$ref": "#/$defs/PolicyNumber",
       "description": "The number of the policy that judged the act."
     },
     "cause": {
@@ -450,6 +448,12 @@
         "waived": "A person let it go.",
         "not_needed": "The card does not need it."
       }
+    },
+    "PolicyNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "description": "The number of a policy that the install took, from 1. A policy with a greater number was taken later."
     },
     "card.filed": {
       "type": "object",

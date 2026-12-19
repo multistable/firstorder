@@ -32,7 +32,7 @@ pub struct Entry {
     /// Which shape of its kind the writer stored the body in, from 1.
     pub v: NonZeroU16,
     /// The number of the policy that judged the act.
-    pub policy: NonZeroU32,
+    pub policy: PolicyNumber,
     /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Seq>,
@@ -53,6 +53,27 @@ pub struct Place {
 )]
 #[serde(transparent)]
 pub struct Seq(NonZeroU64);
+
+/// The number of a policy that the install took, from 1. A policy with a greater number was taken later.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct PolicyNumber(NonZeroU32);
+
+impl PolicyNumber {
+    /// Returns the policy numbered `n`.
+    #[must_use]
+    pub const fn new(n: NonZeroU32) -> Self {
+        Self(n)
+    }
+
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU32 {
+        self.0
+    }
+}
 
 /// The door through which an act came, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -96,7 +117,7 @@ impl Sample for Entry {
                     via: Via::Laptop,
                     event,
                     v: NonZeroU16::MIN,
-                    policy: NonZeroU32::MIN,
+                    policy: PolicyNumber(NonZeroU32::MIN),
                     cause: NonZeroU64::new(n - 1).map(Seq),
                 })
             })
