@@ -2,9 +2,11 @@
 
 How a word of the program gets its meaning and its home. Open this before you name a type, a field, a command or a concept that no part states, before you use a word of another context, and when one word turns out to mean two things.
 
-## Its part first
+## Its home first
 
 **A word is stated in the `## Language` of the part that uses it, in that part's sense, before the code says it,** so that within one part a word has one definition. Each context keeps its own sense of a word that another context also uses, and no part holds a word for the whole repository. The code and the other guides that use a word follow in the same change. A change names each word it adds or gives a new sense, and the `## Language` that states it.
+
+**A context's words have one home, its hub's `## Language`;** until the context has a hub, its page of `docs/spec/` holds them, and when the hub arrives with its first crate the words move there, and the page keeps its laws and a link to the hub, never a copy. A part that is no context states its words in its hub, its `AGENTS.md`.
 
 The parts that are no context each state their words in a hub: the workspace in [`crates/AGENTS.md`](../../../../crates/AGENTS.md), as row, layer and crate; the command line in [`crates/cli/AGENTS.md`](../../../../crates/cli/AGENTS.md), as a command's name; the published shapes in [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md), as a field of an answer; the repository's tools in [`tools/AGENTS.md`](../../../../tools/AGENTS.md), as a word of a rule; the specification in [`docs/AGENTS.md`](../../../../docs/AGENTS.md); and the repository as a whole in the root [`AGENTS.md`](../../../../AGENTS.md). A further word enters with the change that first makes it a type, a field of the published language or a command: its owner states it first, and the code is named from it.
 
@@ -17,7 +19,7 @@ Held by review.
 
 ## The four parts of `## Language`
 
-**A `## Language` has up to four parts, in this order,** on a context's page and in a hub alike. A hub leaves out a part that has nothing to say; a context's page keeps the part, and says so in it. A context's hub repeats its page's words: the page is their home, and holds where the two differ.
+**A `## Language` has up to four parts, in this order,** on a context's page and in a hub alike. A hub leaves out a part that has nothing to say; a context's page keeps the part, and says so in it. When a context's hub arrives, its words move there from the page, which keeps its laws and a link, never a copy.
 
 | Part | What it holds | Its form |
 |---|---|---|
