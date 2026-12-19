@@ -207,8 +207,8 @@
       "maximum": 4294967295,
       "description": "A wait, in whole seconds, from 1."
     },
-    "AskReason": {
-      "description": "Why an agent asks a person, from a set that may grow.",
+    "Need": {
+      "description": "What an agent needs of a person, which makes it ask, from a set that may grow.",
       "type": "string",
       "x-known-values": {
         "product_decision": "Business, scope or behaviour that only a person may decide.",
@@ -586,14 +586,14 @@
           "$ref": "#/$defs/LinkId",
           "description": "The link."
         },
-        "why": {
+        "reason": {
           "type": "string",
-          "description": "Why it is taken away."
+          "description": "Why it is taken away, in words."
         }
       },
       "required": [
         "link",
-        "why"
+        "reason"
       ],
       "description": "What `unlink` takes."
     },
@@ -656,9 +656,9 @@
           "type": "boolean",
           "description": "Whether the card waits on it. Absent where the policy says."
         },
-        "reason": {
-          "$ref": "#/$defs/AskReason",
-          "description": "Why it is asked."
+        "need": {
+          "$ref": "#/$defs/Need",
+          "description": "What the agent needs, which makes it ask."
         }
       },
       "required": [
@@ -667,7 +667,7 @@
         "to",
         "question",
         "options",
-        "reason"
+        "need"
       ],
       "description": "What `ask` takes."
     },
@@ -699,14 +699,14 @@
           "$ref": "#/$defs/AskId",
           "description": "The ask."
         },
-        "why": {
+        "reason": {
           "type": "string",
-          "description": "Why it is withdrawn."
+          "description": "Why it is withdrawn, in words."
         }
       },
       "required": [
         "ask",
-        "why"
+        "reason"
       ],
       "description": "What `withdraw` takes."
     },

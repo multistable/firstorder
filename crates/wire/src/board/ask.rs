@@ -24,11 +24,11 @@ pub enum AskKind {
     Trial,
 }
 
-/// Why an agent asks a person, from a set that may grow.
+/// What an agent needs of a person, which makes it ask, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
-pub enum AskReason {
+pub enum Need {
     /// Business, scope or behaviour that only a person may decide.
     ProductDecision,
     /// A fact that only a person knows or can reach.
@@ -107,8 +107,8 @@ pub struct AskPut {
     pub reversible: bool,
     /// Whether the card waits on it.
     pub blocking: bool,
-    /// Why it was asked.
-    pub reason: AskReason,
+    /// What the agent needs, which made it ask.
+    pub need: Need,
 }
 
 /// The body of `ask.shown`: the ask reached its addressee.
@@ -138,8 +138,8 @@ pub struct AskAnswered {
 pub struct AskWithdrawn {
     /// The ask.
     pub ask: AskId,
-    /// Why it was withdrawn.
-    pub why: String,
+    /// Why it was withdrawn, in words.
+    pub reason: String,
 }
 
 /// What `ask` takes.
@@ -170,8 +170,8 @@ pub struct Ask {
     /// Whether the card waits on it. Absent where the policy says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocking: Option<bool>,
-    /// Why it is asked.
-    pub reason: AskReason,
+    /// What the agent needs, which makes it ask.
+    pub need: Need,
 }
 
 /// What `answer` takes: an option, words, or both.
@@ -192,8 +192,8 @@ pub struct Answer {
 pub struct Withdraw {
     /// The ask.
     pub ask: AskId,
-    /// Why it is withdrawn.
-    pub why: String,
+    /// Why it is withdrawn, in words.
+    pub reason: String,
 }
 
 /// What `shown` takes: an ask reached its addressee.
@@ -235,7 +235,7 @@ impl Sample for AskPut {
             }),
             reversible: true,
             blocking: false,
-            reason: AskReason::ProductDecision,
+            need: Need::ProductDecision,
         }]
     }
 }
@@ -263,7 +263,7 @@ impl Sample for AskWithdrawn {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),
-            why: "The schema answers it.".to_owned(),
+            reason: "The schema answers it.".to_owned(),
         }]
     }
 }
@@ -281,7 +281,7 @@ impl Sample for Ask {
             default: None,
             reversible: Some(true),
             blocking: None,
-            reason: AskReason::MissingContext,
+            need: Need::MissingContext,
         }]
     }
 }
@@ -300,7 +300,7 @@ impl Sample for Withdraw {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),
-            why: "The schema answers it.".to_owned(),
+            reason: "The schema answers it.".to_owned(),
         }]
     }
 }

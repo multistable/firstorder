@@ -20,7 +20,8 @@ Owns:
 - **column**: where a card stands on its board, under the name that an install gives it. An install is one running set-up of the program, with its own policy.
 - **role (of a column)**: what a column means to the program, whatever an install names it, from a closed set: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
 - **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
-- **grounds (of a move)**: what allowed a move: the platform's reason, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right.
+- **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right. `why` is said of the platform's moves alone.
+- **reason**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
 - **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes. The platform's own commands are its acts on a card, which no caller can send.
 - **event**: what happened on a card, one of a set of kinds that may grow, each with a body of its own; each command that the board takes writes one or more.
@@ -36,7 +37,7 @@ Owns:
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
 - **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds, counted from when the ask was **shown**, which is when it reached its addressee.
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
-- **reason (of an ask)**: why an agent asks, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, the program's tools in its way, a rule that asks for a person, or a confirmation of what it could have found.
+- **need (of an ask)**: what an agent needs of a person, which makes it ask, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, a way past the program's tools, a person whom a rule asks for, or a confirmation of what it could have found.
 - **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.
 - **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
 - **state (of a check)**: where a check stands: pending, passed, failed (the agent looks), rejected (a person looks), waived, or not needed.

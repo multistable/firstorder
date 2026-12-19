@@ -19,8 +19,8 @@ mod role;
 mod tag;
 
 pub use ask::{
-    Answer, Ask, AskAnswered, AskDefault, AskKind, AskOption, AskPut, AskReason, AskShown,
-    AskWithdrawn, Seconds, Shown, Withdraw,
+    Answer, Ask, AskAnswered, AskDefault, AskKind, AskOption, AskPut, AskShown, AskWithdrawn, Need,
+    Seconds, Shown, Withdraw,
 };
 pub use card::{
     CardClosed, CardEdited, CardFiled, CardReopened, CardSplit, Close, ClosedAs, Edit, File, Piece,

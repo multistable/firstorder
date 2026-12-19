@@ -23,8 +23,8 @@ pub struct LinkAdded {
 pub struct LinkRemoved {
     /// The link.
     pub link: LinkId,
-    /// Why it was taken away.
-    pub why: String,
+    /// Why it was taken away, in words.
+    pub reason: String,
 }
 
 /// What `link` takes.
@@ -43,8 +43,8 @@ pub struct Link {
 pub struct Unlink {
     /// The link.
     pub link: LinkId,
-    /// Why it is taken away.
-    pub why: String,
+    /// Why it is taken away, in words.
+    pub reason: String,
 }
 
 impl Sample for LinkAdded {
@@ -61,7 +61,7 @@ impl Sample for LinkRemoved {
     fn samples() -> Vec<Self> {
         vec![Self {
             link: LinkId::numbered(31),
-            why: "It is about another export.".to_owned(),
+            reason: "It is about another export.".to_owned(),
         }]
     }
 }
@@ -80,7 +80,7 @@ impl Sample for Unlink {
     fn samples() -> Vec<Self> {
         vec![Self {
             link: LinkId::numbered(31),
-            why: "It is about another export.".to_owned(),
+            reason: "It is about another export.".to_owned(),
         }]
     }
 }
