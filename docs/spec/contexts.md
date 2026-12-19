@@ -47,6 +47,8 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | sign-in | the context access | a person signed in to the web pages, where another might say session |
 | kind | the context access | of a session, where it carries rules; of an event, a link, an ask or a comment it only names a field, and kind alone means a session's |
 | type | the context board | what a tag gives a card, where another might say kind |
+| rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
+| rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
 | driver | the context flow | what wakes flow for a card that is due, written **driver (of the engine)** where both senses meet; the engine is flow at work, what takes a card from one step to the next |
 | driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, written **driver (of an outside system)** where both senses meet |
 

@@ -34,7 +34,7 @@ Owns:
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows`, its `contexts` and its `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command and case, which the hub of [`cli/`](../cli/AGENTS.md) owns; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 
