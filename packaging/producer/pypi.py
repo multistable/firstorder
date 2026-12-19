@@ -30,7 +30,7 @@ WAIT = 30
 # The move that clears a version that PyPI holds with other bytes.
 BUMP = (
     "Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, "
-    "make the development build of its commit, and release that commit."
+    "make the development build of its commit, and run this again with `commit` set to it."
 )
 
 Sums = dict[str, str]
@@ -80,7 +80,8 @@ def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
         sys.exit(
             f"package.py: the build's sums list {', '.join(f'`{n}`' for n in sorted(ours))}, "
             f"and the wheels of {release.project} {release.python_version} at this commit are "
-            f"{', '.join(f'`{n}`' for n in wanted)}. Release the commit that the build was made of."
+            f"{', '.join(f'`{n}`' for n in wanted)}. Run this again with `commit` set to the commit "
+            "that the build was made of."
         )
     other = sorted(name for name, digest in held.items() if ours.get(name) != digest)
     if other:

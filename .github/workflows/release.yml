@@ -217,6 +217,14 @@ jobs:
           path: ${{ runner.temp }}/files/*.whl
           if-no-files-found: error
           retention-days: 1
+      # A commit made before this path has no `package.py left` to read PyPI by.
+      # The module behind it is looked for, and no code of the commit is run.
+      - name: Refuse a commit older than the path that uploads a development build
+        run: |
+          if [ ! -f packaging/producer/pypi.py ]; then
+            echo "::error::This commit is older than the path that uploads a development build to PyPI: its packaging/package.py has no \`left\` to read PyPI by. Give the development build of a later commit of main, one that holds packaging/producer/pypi.py."
+            exit 1
+          fi
       # The list of what a wheel may hold holds its notices byte for byte, so
       # they are written again here, at the commit, as `dev-build.yml` wrote
       # them.

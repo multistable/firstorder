@@ -72,7 +72,7 @@ def pypi_cases(release: Release) -> Cases:
             refusal(lambda: left_to_upload(release, short, {}))
             == f"package.py: the build's sums list {', '.join(f'`{n}`' for n in sorted(short))}, "
             f"and the wheels of {release.project} {release.python_version} at this commit are "
-            f"{named}. Release the commit that the build was made of.",
+            f"{named}. Run this again with `commit` set to the commit that the build was made of.",
         ),
         ("`SHA256SUMS` is read as `sha256sum` writes it", read_sums(line) == ours),
         (

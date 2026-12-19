@@ -2,7 +2,7 @@
 
 **An agent factory: work goes from a request to a merged change, with agents working and people deciding.**
 
-> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice, and each package listed below is a placeholder that holds no code.
+> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice, and each package listed below holds no code but the development builds of `firstorder-cli`.
 
 ## What is coming
 
@@ -10,7 +10,7 @@ firstorder will take a piece of work from the request that asks for it to the ch
 
 ## The names
 
-These are the names that the project's packages will carry. Until the first release, what a registry holds under one of them is a placeholder with no code, built from [`packaging/names/`](packaging/names/).
+These are the names that the project's packages will carry. Until the first release, each holds a placeholder with no code, built from [`packaging/names/`](packaging/names/); PyPI may also hold development builds of `firstorder-cli`, each under a pre-release version ([`packaging/README.md`](packaging/README.md#on-pypi)).
 
 | Registry | Name | It will hold |
 |---|---|---|

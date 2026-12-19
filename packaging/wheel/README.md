@@ -2,7 +2,7 @@
 
 **Not ready. Do not use it yet.** This wheel carries the program `firstorder`, built for one platform, and no Python module: installed, it puts the one command `firstorder` on the path, with nothing to build.
 
-firstorder is an agent factory: work goes from a request to a merged change, with agents working and people deciding. It is being built at [its repository](https://github.com/multistable/firstorder), and no version of it is released. A wheel of this name that holds the program is a development build of one commit, kept on that repository as a pre-release; what PyPI holds under the name is a placeholder with no code.
+firstorder is an agent factory: work goes from a request to a merged change, with agents working and people deciding. It is being built at [its repository](https://github.com/multistable/firstorder), and no version of it is released. A wheel of this name that holds the program is a development build of one commit, kept on that repository as a pre-release, which PyPI may also hold under a pre-release version. Any other version of this name holds no code.
 
 `firstorder describe` says what the program is.
 

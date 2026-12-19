@@ -1,6 +1,6 @@
 # Packaging
 
-What packs the built program for each place that it is installed from. Nothing is released yet: the registries hold placeholders, and the program is taken from a development build.
+What packs the built program for each place that it is installed from. Nothing is released yet: the registries hold placeholders, PyPI may also hold development builds of `firstorder-cli` under pre-release versions, and the program is taken from a development build.
 
 | Here | What it is |
 |---|---|
@@ -128,7 +128,7 @@ dev = [
 ]
 ```
 
-`uv lock` writes one entry for each address, with its hash and its marker, and `uv sync` refuses a file of other bytes. Every line carries a marker and none names the package alone: a bare `firstorder-cli` is asked of the registry, which holds a placeholder under that name.
+`uv lock` writes one entry for each address, with its hash and its marker, and `uv sync` refuses a file of other bytes. Every line carries a marker and none names the package alone: a bare `firstorder-cli` is asked of the registry, which resolves it to the placeholder: a pre-release version is not taken unless it is named.
 
 A development build that PyPI holds is taken by its exact version instead, `"firstorder-cli==<version>"`, in PyPI's spelling: `uv lock` writes each wheel's hash, and an exact pre-release version is taken where a bare name would resolve to the placeholder.
 
