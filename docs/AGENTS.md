@@ -4,7 +4,7 @@ A member that holds Markdown alone. No code depends on it; the code and the hubs
 
 ## Rules
 
-- **A word enters with its owner first: a context's word on that context's page, and a word of a part that is no context in that part's hub,** and the code and the other hubs that use it follow in the same change, so that a word has one definition: [`a-word.md`](../.agents/skills/writing-the-specification/references/a-word.md). Held by review.
+- **A word enters in the `## Language` of the part that uses it, in that part's sense, before the code says it; each context keeps its own sense of a shared word,** and the code and the other guides that use it follow in the same change: [`a-word.md`](../.agents/skills/writing-the-specification/references/a-word.md). Held by review.
 - **A `## Language` has up to four parts, in this order:** Owns, Reads from, Translates at and Never says. A hub leaves out a part that has nothing to say; a context's page keeps the part, and says so in it. A context's hub repeats its page's words, so that a word has one definition: the page is their home, and holds where the two differ. Held by review.
 - **A page states a law only with the test that holds it,** named in the same change, so that no page promises what nothing checks. Held by review.
 - **[`spec/contexts.md`](spec/contexts.md) says what [`crates/map.toml`](../crates/map.toml) says of the contexts and their order.** Where the two differ the map holds, since MAP-001 holds every crate to it, and the page is mended. That the two agree is held by review.

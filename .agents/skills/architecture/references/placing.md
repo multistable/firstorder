@@ -26,7 +26,7 @@ The row:
 3. Is it a web page, a person's way to the commands? `pages`.
 4. Is it a command, or the typed client? `cli`.
 5. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
-6. Is it a closed language and its reader, which knows no word of the program? `mechanisms`.
+6. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests say no word of any context.
 7. Is it a shape that leaves the program? `wire`.
 8. Is it a helper that decides nothing and knows no part of the program? `utils`.
 
@@ -43,7 +43,7 @@ The layer, inside the context:
 
 1. Does it take a caller's request off a transport, and hand back the answer? `api`.
 2. Is it long coordination that keeps state? `processes`.
-3. Does it speak to a driver or to an outside system? `infrastructure`.
+3. Does it speak to a driver or to an outside system? `infrastructure`. The outside system's own names stay there, where they are translated, and enter no other module of the context.
 4. Is it a trait that the layers above call and `infrastructure` implements? `ports`.
 5. Does it decide, from values alone, with no clock, no network, no file and no randomness? `domain`.
 6. Does it apply what the domain decided, and talk to ports? `application`.
