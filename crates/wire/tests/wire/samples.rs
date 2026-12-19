@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The samples: for each case, one with every field that it may leave out left out, and none written with null.
+//! The samples: each field that a case may leave out left out by one of them, and none written with null.
 
 use std::collections::BTreeSet;
 
@@ -66,15 +66,15 @@ fn never_left_out(root: &Value, written: &[Value], case: &str, shape: &str) -> V
     found
 }
 
-/// Each kind and each command has a sample with every field that it may leave out left out, and no sample writes null.
+/// Each field that a kind or a command may leave out is left out by one of its samples, and no sample writes null.
 ///
-/// Scenario: every sample entry and command is written; the fields of each kind's and each command's samples are compared with those that its definition requires; and every value written is searched for null.
+/// Scenario: every sample entry and command is written; each field that a kind's or a command's definition does not require is looked for in each of its samples; and every value written is searched for null.
 ///
 /// Expected behavior:
-/// - each kind and each command has a sample that writes exactly the fields that its definition requires;
+/// - for each kind and each command, each field that its definition does not require is missing from at least one of its samples;
 /// - no sample writes null, at any depth, so that a field that writes null when it is empty fails.
 #[test]
-fn each_case_has_a_sample_with_its_optional_fields_left_out_and_none_writes_null() {
+fn each_optional_field_is_left_out_by_a_sample_and_none_writes_null() {
     let entries: Vec<Value> = Entry::samples()
         .iter()
         .map(|entry| serde_json::to_value(entry).unwrap())
