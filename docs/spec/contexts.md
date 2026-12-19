@@ -34,11 +34,11 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 
 | Word | Part | What it means there |
 |---|---|---|
-| role | the context board | what a column means to the program, written **role (of a column)** where both senses meet |
-| role | the context access | what a person may do, written **role (of a person)** where both senses meet |
-| effect | the context board | what a tag makes the program do, written **effect (of a tag)** where senses meet |
-| effect | the context flow | an act that the program owes the outside, written **effect (an act owed outside)** where senses meet |
-| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys |
+| role | the context board | what a column means to the program, stated as **role (of a column)** |
+| role | the context access | what a person may do, stated as **role (of a person)** |
+| effect | the context board | what a tag makes the program do, stated as **effect (of a tag)** |
+| effect | the context flow | an act that the program owes the outside, stated as **effect (an act owed outside)** |
+| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys; stated as **effect (of a command)** |
 | check | the context board | a condition of the program's own on a card or on its change |
 | check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | a command that a change to a member owes |
 | status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull: what the forge itself calls a check |
@@ -50,8 +50,10 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | type | the context board | what a tag gives a card, where another might say kind |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
 | rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
-| driver | the context flow | what wakes flow for a card that is due, written **driver (of the engine)** where both senses meet; the engine is flow at work, what takes a card from one step to the next |
-| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, written **driver (of an outside system)** where both senses meet |
+| driver | the context flow | what wakes flow for a card that is due, stated as **driver (of the engine)**; the engine is flow at work, what takes a card from one step to the next |
+| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, stated as **driver (of an outside system)** |
+| record | the repository, in [`AGENTS.md`](../../AGENTS.md) | the comment by which a reader accepts a change at one commit, stated as **record (of a review)** |
+| record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | one file of `decisions/`, which says why a decision was made |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 
