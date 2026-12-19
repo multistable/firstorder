@@ -14,3 +14,8 @@ workspace = true
 
 [dependencies]
 wire.workspace = true
+
+[dev-dependencies]
+# The tests write entries as JSON and read them back, as the store does.
+serde_json.workspace = true
+proptest.workspace = true
