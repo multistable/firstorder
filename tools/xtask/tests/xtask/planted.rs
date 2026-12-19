@@ -407,14 +407,14 @@ fn regenerated(tree: &Tree, tool: &str) {
     let generated = tree.run(&format!("{tool} gen"));
     assert_eq!(generated.exit, Some(0), "{}", generated.err);
     // It writes the schema back too, whose stale copy is planted again.
-    let schema = tree.read("schemas/describe.json");
-    tree.write("schemas/describe.json", &(schema + "\n"));
+    let schema = tree.read("contracts/describe.json");
+    tree.write("contracts/describe.json", &(schema + "\n"));
 }
 
 /// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, and an action taken by its tag, which the member's own check of the workflows refuses.
 fn outside(tree: &Tree) -> [String; 4] {
-    let schema = tree.read("schemas/describe.json");
-    tree.write("schemas/describe.json", &(schema + "\n"));
+    let schema = tree.read("contracts/describe.json");
+    tree.write("contracts/describe.json", &(schema + "\n"));
     let workflow = "name: a\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n";
     tree.write(".github/workflows/planted.yml", workflow);
     // A page of `docs/`, whose member owes no check, is held by the repository's checks: a secret, and a dead link of its hub.
@@ -429,7 +429,7 @@ fn outside(tree: &Tree) -> [String; 4] {
         &format!("{hub}\nSee [the lost page](lost.md).\n"),
     );
     [
-        "schemas/describe.json:1: gen".to_owned(),
+        "contracts/describe.json:1: gen".to_owned(),
         ".github/workflows/planted.yml:8: unpinned-uses".to_owned(),
         "docs/planted.md:1: github-pat".to_owned(),
         format!("docs/AGENTS.md:{line}: GUIDE-001"),

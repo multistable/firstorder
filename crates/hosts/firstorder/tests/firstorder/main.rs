@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 use serde_json::{Value, json};
 
 /// The schema of `describe`, as the repository holds it.
-const SCHEMA: &str = include_str!("../../../../../schemas/describe.json");
+const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");
 
 /// Runs the program with `words`.
 fn run(words: &[&str]) -> std::io::Result<Output> {

@@ -4,7 +4,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 
 ## Rules
 
-- **The types here are the source, and each file of [`schemas/`](../../schemas/describe.json) is written from them by `cargo xtask gen`, never by hand,** so that no other language reads what the code does not say. Held by the check `gen`, and by the test `the_committed_schema_is_what_the_type_says`.
+- **The types here are the source, and each file of [`contracts/`](../../contracts/describe.json) is written from them by `cargo xtask gen`, never by hand,** so that no other language reads what the code does not say. Held by the check `gen`, and by the test `the_committed_schema_is_what_the_type_says`.
 - **A published shape only grows:** no field and no known value is taken away or retyped, and no field of a published type is newly required, so that an older reader still reads a newer answer and an older writer still writes one. Held by OUT-003; [`a-change.md`](../../.agents/skills/writing-the-specification/references/a-change.md#a-published-shape) says how a shape changes.
 - **A set that may grow is an enum here and any text in its schema,** so that the code matches it in full and a reader takes a value that a newer program wrote: [`types.md`](../../.agents/skills/coding-style/references/types.md#a-set-that-may-grow-says-so). Held by the test `the_schema_admits_what_a_newer_program_may_say`, among the tests of the program, in `crates/hosts/`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else of the program. Held by MAP-001.
@@ -41,7 +41,7 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo xtask gen  # writes each file of schemas/ from its type
+cargo xtask gen  # writes each file of contracts/ from its type
 cargo xtask gen --check  # writes nothing, and names each file that is stale
 cargo test --package firstorder-wire  # the crate's tests
 ```

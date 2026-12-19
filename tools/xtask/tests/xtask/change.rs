@@ -170,7 +170,7 @@ fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
 /// - each of the others is one or more, and they say what is lost.
 #[test]
 fn a_published_shape_only_grows() {
-    let path = "schemas/a.json";
+    let path = "contracts/a.json";
     let tree = branch("grown", &[(path, SCHEMA)]);
     let more = SCHEMA
         .replace("\"b\": \"Two.\"", "\"b\": \"Second.\", \"c\": \"Three.\"")
@@ -217,10 +217,10 @@ fn a_published_shape_only_grows() {
         let said = tree.xtask("schemas");
 
         assert_eq!(said.exit, Some(1), "{}", said.err);
-        assert!(said.out.starts_with("[OUT-003] schemas/a.json:1: "));
+        assert!(said.out.starts_with("[OUT-003] contracts/a.json:1: "));
         assert!(said.out.contains(why), "{}", said.out);
     }
-    tree.run("rm schemas/a.json");
+    tree.run("rm contracts/a.json");
     assert_eq!(tree.xtask("schemas").exit, Some(1));
 }
 
@@ -233,7 +233,7 @@ fn a_published_shape_only_grows() {
 /// - each of the others is one finding of `OUT-003`, which says that a writer of the older shape writes what this one refuses, names the field, and says to add it as optional or as a new type.
 #[test]
 fn a_published_type_requires_no_more() {
-    let path = "schemas/a.json";
+    let path = "contracts/a.json";
     let tree = branch("required", &[(path, SCHEMA)]);
     let note = "\"note\": { \"type\": \"string\" }, \"name\": {";
     let added = SCHEMA.replace("\"name\": {", note);
@@ -252,7 +252,7 @@ fn a_published_type_requires_no_more() {
         tree.write(path, schema);
         let said = tree.xtask("schemas");
         assert_eq!(said.exit, Some(1), "{}", said.err);
-        let opening = "[OUT-003] schemas/a.json:1: A program that writes the older shape writes what this one refuses: ";
+        let opening = "[OUT-003] contracts/a.json:1: A program that writes the older shape writes what this one refuses: ";
         assert!(
             said.out.starts_with(opening)
                 && said.out.lines().count() == 1

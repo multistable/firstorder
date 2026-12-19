@@ -11,7 +11,7 @@ use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
 
 /// The folder of the published schemas.
-const SCHEMAS: &str = "schemas/";
+const SCHEMAS: &str = "contracts/";
 
 /// What a change of a shape breaks: the programs that read the older shape, and those that write it.
 #[derive(Default)]
