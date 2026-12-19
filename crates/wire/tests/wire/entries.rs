@@ -375,15 +375,16 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
     assert!(serde_json::from_value::<Entry>(no_text).is_err());
 }
 
-/// The program says each kind that it writes, with its `v`, as the schema knows them, and each event says its own kind and `v`.
+/// The program lists each kind that it writes as the schema knows them, with the `v` that it stores, and no entry publishes a `v`.
 ///
-/// Scenario: the program's list of kinds is compared with the schema's known kinds; then each sample event is asked its kind and its `v`, and is written.
+/// Scenario: the program's list of kinds is compared with the schema's known kinds; then each sample event is asked its kind and its `v`, and is written; then the schema's fields and each sample entry are looked at for a `v`.
 ///
 /// Expected behavior:
 /// - the list names the schema's kinds, in its order, each with `v` 1;
-/// - each sample event's kind is the one that it is written with, and its `v` is its kind's in the list.
+/// - each sample event's kind is the one that it is written with, and its `v` is its kind's in the list;
+/// - the schema has no field `v`, and no entry is written with one.
 #[test]
-fn each_kind_is_said_with_its_v_as_the_schema_knows_it() {
+fn each_kind_is_listed_with_its_v_which_no_entry_publishes() {
     let root = schema(EVENTS);
     let known: Vec<&str> = root["properties"]["kind"]["x-known-values"]
         .as_object()
@@ -401,6 +402,8 @@ fn each_kind_is_said_with_its_v_as_the_schema_knows_it() {
         assert_eq!(event.kind(), written["kind"], "{written}");
         assert_eq!(listed.map(|(_, v)| *v), Some(event.v()), "{written}");
     }
+    assert_eq!(root["properties"].get("v"), None);
+    assert!(written().iter().all(|entry| entry.get("v").is_none()));
 }
 
 /// A line's number is made from 1, and an instant passes to and from jiff's.

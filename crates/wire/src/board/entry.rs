@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An entry: one line of the log, as it leaves the program.
 //!
-//! Inside the program a stored payload is read into today's type of its kind where it is read. Outside, a kind's payload has one definition, which only grows, so a reader of an older shape still reads a newer entry, and `v` says only which shape the writer stored.
+//! Inside the program a stored payload is read into today's type of its kind where it is read. Outside, a kind's payload has one definition, which only grows, so a reader of an older shape still reads a newer entry. Which shape the store wrote, its `v`, stays inside: [`Event::KINDS`] gives it to the store, and no entry carries it, since an outside reader has nothing to branch on it for, and a change that cannot grow is a new kind.
 
-use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
+use std::num::{NonZeroU32, NonZeroU64};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,8 +30,6 @@ pub struct Entry {
     /// What happened: the line's kind and its payload.
     #[serde(flatten)]
     pub event: Event,
-    /// Which shape of its kind the writer stored the payload in, from 1.
-    pub v: NonZeroU16,
     /// The number of the policy that judged the act.
     pub policy: PolicyNumber,
     /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
@@ -69,8 +67,6 @@ struct Line {
     /// What happened: the line's kind and its payload.
     #[serde(flatten)]
     event: Event,
-    /// Which shape of its kind the writer stored the payload in, from 1.
-    v: NonZeroU16,
     /// The number of the policy that judged the act.
     policy: PolicyNumber,
     /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
@@ -88,7 +84,6 @@ impl From<Entry> for Line {
             actor: entry.actor,
             via: entry.via,
             event: entry.event,
-            v: entry.v,
             policy: entry.policy,
             cause: entry.cause,
         }
@@ -115,7 +110,6 @@ impl TryFrom<Line> for Entry {
             actor: line.actor,
             via: line.via,
             event: line.event,
-            v: line.v,
             policy: line.policy,
             cause: line.cause,
         })
@@ -210,7 +204,6 @@ impl Sample for Entry {
                     actor: ActorId::numbered(2),
                     via: Via::Laptop.into(),
                     event,
-                    v: NonZeroU16::MIN,
                     policy: PolicyNumber(NonZeroU32::MIN),
                     cause: NonZeroU64::new(n - 1).map(Seq),
                 })

@@ -28,13 +28,6 @@
       "$ref": "#/$defs/Via",
       "description": "Through which door the act came."
     },
-    "v": {
-      "type": "integer",
-      "format": "uint16",
-      "minimum": 1,
-      "maximum": 65535,
-      "description": "Which shape of its kind the writer stored the payload in, from 1."
-    },
     "policy": {
       "$ref": "#/$defs/PolicyNumber",
       "description": "The number of the policy that judged the act."
@@ -85,7 +78,6 @@
     "at",
     "actor",
     "via",
-    "v",
     "policy",
     "kind",
     "payload"
