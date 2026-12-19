@@ -12,6 +12,8 @@ mod envelopes;
 #[cfg(test)]
 mod files;
 #[cfg(test)]
+mod holders;
+#[cfg(test)]
 mod ids;
 #[cfg(test)]
 mod map;

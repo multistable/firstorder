@@ -41,7 +41,7 @@ const KINDS: [&str; 26] = [
 ];
 
 /// Returns each sample entry as it is written.
-fn written() -> Vec<Value> {
+pub(crate) fn written() -> Vec<Value> {
     Entry::samples()
         .iter()
         .map(|entry| serde_json::to_value(entry).unwrap())
@@ -373,43 +373,6 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
         &no_text["payload"]
     ));
     assert!(serde_json::from_value::<Entry>(no_text).is_err());
-}
-
-/// A holder is the program, a person or no one; a reader keeps a holder of another sort, and refuses a malformed one.
-///
-/// Scenario: the three sample cards taken are written; then the first is given a holder of a sort that no program knows, one whose `who` is no text, and one with no `who`, and each is read.
-///
-/// Expected behavior:
-/// - the holders are written with their `who`, and the definition named for each admits it;
-/// - the holder of a newer sort is admitted, read, and written back as it came;
-/// - the definition of `card.taken` and the type each refuse the other two.
-#[test]
-fn a_holder_of_another_sort_is_kept_and_a_malformed_one_is_refused() {
-    let root = schema(EVENTS);
-    let taken: Vec<Value> = written()
-        .into_iter()
-        .filter(|line| line["kind"] == "card.taken")
-        .collect();
-    let held = |holder: Value| {
-        let mut line = taken[0].clone();
-        line["payload"]["from"] = holder;
-        line
-    };
-    let newer = held(json!({"who": "team", "team": "night"}));
-    let malformed = [held(json!({"who": 5})), held(json!({"actor": "x"}))];
-
-    for line in &taken {
-        let holder = &line["payload"]["from"];
-        let who = holder["who"].as_str().unwrap();
-        assert!(admits(&definition(&root, &format!("Holder.{who}")), holder));
-    }
-    let read: Entry = serde_json::from_value(newer.clone()).unwrap();
-    assert!(admits(&definition(&root, "card.taken"), &newer["payload"]));
-    assert_eq!(serde_json::to_value(&read).unwrap(), newer);
-    for line in malformed {
-        assert!(!admits(&definition(&root, "card.taken"), &line["payload"]));
-        assert!(serde_json::from_value::<Entry>(line).is_err());
-    }
 }
 
 /// The program lists each kind that it writes as the schema knows them, with the `v` that it stores, and no entry publishes a `v`.
