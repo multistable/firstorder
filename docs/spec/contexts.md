@@ -46,7 +46,8 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
 | session | the context flow | an agent's conversation |
 | sign-in | the context access | a person signed in to the web pages, where another might say session |
-| kind | the context access | of a session, where it carries rules; of an event, a link, an ask or a comment it only names a field, and kind alone means a session's |
+| kind | the context access | what a session may read and do, building or investigating, stated as **kind (of session)**; kind alone means this one |
+| kind | the context board | which sort an entry, an ask or a link is, where it only names a field, stated as **kind (of an entry, an ask or a link)** |
 | type | the context board | what a tag gives a card, where another might say kind |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
 | rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
@@ -54,6 +55,12 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, stated as **driver (of an outside system)** |
 | record | the repository, in [`AGENTS.md`](../../AGENTS.md) | the comment by which a reader accepts a change at one commit, stated as **record (of a review)** |
 | record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | one file of `decisions/`, which says why a decision was made |
+| command | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | one entry of `COMMANDS`, what a caller types after the program's name, stated as **command (of the command line)** |
+| command | the context board | what a caller asks of the board, which the board's rules judge, stated as **command (to the board)** |
+| reporter | the context access | a role whose holder may only create cards, comment, and answer what is asked of them, stated as **reporter (a role)** |
+| reporter | the context board | the person who asked for a card, whatever their role, stated as **reporter (of a card)** |
+| reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | a finer cause, in a refusal, where its code groups several, stated as **reason (of a refusal)** |
+| reason | the context board | why, given in words, as a decline's or a withdrawal's, stated as **reason (in words)** |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 
