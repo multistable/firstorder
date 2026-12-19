@@ -8,8 +8,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::Time;
-use crate::board::{ActorId, CardId, Event};
+use crate::board::{ActorId, CardId, Event, Time};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 

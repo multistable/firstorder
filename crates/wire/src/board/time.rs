@@ -17,6 +17,24 @@ impl Time {
     pub(crate) const fn sample() -> Self {
         Self(Timestamp::constant(1_797_667_200, 0))
     }
+
+    /// Returns the whole seconds from `earlier` to this instant, less than zero where `earlier` comes after it, so that a rule measures a wait without reading a clock or naming jiff.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::board::Time;
+    /// use jiff::Timestamp;
+    ///
+    /// let closed = Time::from(Timestamp::constant(1_797_667_200, 0));
+    /// let now = Time::from(Timestamp::constant(1_797_667_200 + 86_400, 500_000_000));
+    /// assert_eq!(now.seconds_since(closed), 86_400);
+    /// assert_eq!(closed.seconds_since(now), -86_400);
+    /// ```
+    #[must_use]
+    pub fn seconds_since(self, earlier: Self) -> i64 {
+        self.0.duration_since(earlier.0).as_secs()
+    }
 }
 
 impl From<Timestamp> for Time {

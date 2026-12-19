@@ -2,6 +2,8 @@
 //! The published language against the files that state the same things.
 
 #[cfg(test)]
+mod access;
+#[cfg(test)]
 mod commands;
 #[cfg(test)]
 mod contracts;
@@ -19,6 +21,8 @@ mod ids;
 mod map;
 #[cfg(test)]
 mod open;
+#[cfg(test)]
+mod policy;
 #[cfg(test)]
 mod refusals;
 #[cfg(test)]

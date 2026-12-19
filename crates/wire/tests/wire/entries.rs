@@ -3,8 +3,8 @@
 
 use std::num::{NonZeroU16, NonZeroU64};
 
-use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq};
-use firstorder_wire::{Sample, Time};
+use firstorder_wire::Sample;
+use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq, Time};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -438,4 +438,20 @@ fn a_seq_and_a_size_are_made_within_their_bounds_and_a_time_passes_to_and_from_j
         serde_json::to_value(time).unwrap(),
         json!("2026-12-19T08:00:00Z")
     );
+}
+
+/// A wait is measured between two instants in whole seconds, either way round.
+///
+/// Scenario: a card is closed at one instant; the wait is measured from it to a day and half a second later, and from that later instant back to it.
+///
+/// Expected behavior:
+/// - forward, the wait is 86 400 seconds, the half second dropped;
+/// - backward, it is −86 400.
+#[test]
+fn a_wait_is_measured_in_whole_seconds_either_way_round() {
+    let closed = Time::from(Timestamp::constant(1_797_667_200, 0));
+    let later = Time::from(Timestamp::constant(1_797_753_600, 500_000_000));
+
+    assert_eq!(later.seconds_since(closed), 86_400);
+    assert_eq!(closed.seconds_since(later), -86_400);
 }

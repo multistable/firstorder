@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows.
+//!
+//! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
+
+use serde::Deserialize;
+
+use crate::board::{ActorId, CardId, Via};
+
+/// Who sends a command, as access knows them, one sort to a case.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// A person, on the page or at the command line.
+    Person {
+        /// The person.
+        actor: ActorId,
+        /// What the person may do.
+        role: Role,
+        /// Where the person sends the command from.
+        through: Door,
+    },
+    /// An agent on a person's own machine, which acts as that person.
+    Laptop {
+        /// The person whose machine it is.
+        actor: ActorId,
+        /// What the person may do.
+        role: Role,
+    },
+    /// A turn that the program started for one card.
+    Turn(Turn),
+    /// An extension, acting on its own account.
+    Extension {
+        /// The extension.
+        actor: ActorId,
+    },
+    /// A connector, acting for a person whom it identified in its outside place.
+    Connector {
+        /// Which connector.
+        connector: Connector,
+        /// The person it acts for.
+        actor: ActorId,
+        /// What the person may do.
+        role: Role,
+    },
+    /// The program itself, on its own account.
+    Platform {
+        /// The platform's own actor.
+        actor: ActorId,
+    },
+}
+
+impl Caller {
+    /// Returns the actor that an entry names for what the caller did: the person for whom a laptop or a connector acts, never the laptop or the connector.
+    #[must_use]
+    pub fn actor(&self) -> &ActorId {
+        match self {
+            Self::Person {
+                actor,
+                role: _,
+                through: _,
+            }
+            | Self::Laptop { actor, role: _ }
+            | Self::Extension { actor }
+            | Self::Connector {
+                connector: _,
+                actor,
+                role: _,
+            }
+            | Self::Platform { actor }
+            | Self::Turn(Turn {
+                actor,
+                kind: _,
+                card: _,
+                live: _,
+            }) => actor,
+        }
+    }
+
+    /// Returns the door that what the caller did came through, which an entry writes as its `via`.
+    #[must_use]
+    pub const fn via(&self) -> Via {
+        match self {
+            Self::Person {
+                actor: _,
+                role: _,
+                through: Door::Page,
+            } => Via::Page,
+            Self::Person {
+                actor: _,
+                role: _,
+                through: Door::CommandLine,
+            } => Via::Cli,
+            Self::Laptop { actor: _, role: _ } => Via::Laptop,
+            Self::Turn(_) => Via::Turn,
+            Self::Extension { actor: _ } => Via::Extension,
+            Self::Connector {
+                connector: Connector::Linear,
+                actor: _,
+                role: _,
+            } => Via::Linear,
+            Self::Connector {
+                connector: Connector::Slack,
+                actor: _,
+                role: _,
+            } => Via::Slack,
+            Self::Platform { actor: _ } => Via::Engine,
+        }
+    }
+}
+
+/// A turn that the program started: one attempt of a session of one kind, for one card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    /// The agent whose turn it is.
+    pub actor: ActorId,
+    /// The kind of its session.
+    pub kind: Kind,
+    /// The card that the turn is for, and the only one that it acts on.
+    pub card: CardId,
+    /// Whether this attempt of the turn still runs: an attempt that has ended, or that a later one replaced, is no longer live.
+    pub live: bool,
+}
+
+/// What a person may do, which the policy gives each person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Runs the install: an engineer's part, and the install's own acts.
+    Owner,
+    /// Answers for cards' work: accepts, declines, signs off and moves cards anywhere.
+    Engineer,
+    /// Creates cards, comments, and answers what is asked of them.
+    Reporter,
+    /// Creates a few cards a day, and follows their own.
+    Guest,
+}
+
+/// What a session may read and do, as the policy states it for each kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A session that changes code, and reads no confidential data.
+    Build,
+    /// A session that may read production, and changes nothing.
+    Investigate,
+}
+
+/// Where a person sends a command from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Door {
+    /// The program's page.
+    Page,
+    /// The program's command line.
+    CommandLine,
+}
+
+/// An outside place whose connector acts for the people it identifies there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Connector {
+    /// Linear.
+    Linear,
+    /// Slack.
+    Slack,
+}
