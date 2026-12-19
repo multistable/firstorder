@@ -39,7 +39,7 @@ Owns:
 - **plain (of a tag)**: a tag that the policy did not declare when it was added, so that it had no effect then, and keeps none.
 - **effect (of a tag)**: what a declared tag makes the program do, from a closed set. An effect's meaning belongs to the context that judges it, as hold does to flow.
 - **type (of a card)**: what sort of work a card is. A tag gives it.
-- **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card it was split from.
+- **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card that it duplicates. A link's kind is any name; the one that a rule judges is `duplicate`, whose card goes on in its place.
 - **target (of a link)**: what a link points at, in one of a set of forms that may grow: another card, by its id, or a thing outside the board, by its address. It is written as its **form**, which says which sort of target it is, and its **locator**, which says where it is: the card's id, or the address.
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
 - **question (of an ask)**: what an ask asks, in words.
@@ -58,8 +58,17 @@ Owns:
 - **follower**: a reader of the feed that keeps its own place in it.
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
+- **prefix (of a board)**: the capitals that open the keys of a board's cards.
+- **gated (of a type)**: what a board says of a type whose cards wait for a person's yes before their work begins. A tag that gives the type may say otherwise.
+- **reopen window**: how many whole days after its close a card may be taken back into work.
+- **group (of tags)**: tags of which a card carries one at most.
+- **setter (of a tag)**: who besides an engineer may add a declared tag or remove it: the turns of a kind of session, or one actor.
+- **route (of a tag)**: the effect that names the person who answers for the cards that a tag brings, and its **cap**: how many cards the tag may bring a day.
+- **creator (of a card)**: the actor that created a card, who may differ from its reporter: an extension or the platform creates cards that people asked for.
+- **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: its engineer; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
+- **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, role (of a person), token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, caller, role (of a person), token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 

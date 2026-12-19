@@ -18,38 +18,39 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): the shapes of an answer, a refusal's code and class among them.
-- [`src/board.rs`](src/board.rs): the board's shapes: the log's entries and their events, the commands (to the board), and the ids, names and values that they refer to.
-- [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
+- [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): an answer's shapes, with a refusal's code and class.
+- [`src/board.rs`](src/board.rs): the board's shapes: the log's entries and their events, the commands (to the board), and the ids, names, values and instants that they refer to.
+- [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy's files, as read.
+- [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/cases.rs`](src/cases.rs): what `dev cases` answers.
-- [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the rows, the contexts and the layers, as the program names them.
-- [`src/open.rs`](src/open.rs): how a set, and a sum, that may grow are published, and how a reader keeps a value of one that it does not know.
-- [`src/generated.rs`](src/generated.rs): the files that are written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
+- [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the map's parts, as the program names them.
+- [`src/open.rs`](src/open.rs): how a set or a sum that may grow is published, and how a reader keeps a value of one that it does not know.
+- [`src/generated.rs`](src/generated.rs): the files written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
 
 ## Language
 
 Owns:
 
 - **published language**: the shapes that leave the program, each stated by a type of this crate and by the schema that the type writes. A **shape** is one of them.
-- **contract**: what the project publishes and keeps; [`contracts/`](../../contracts/describe.json) holds the generated form of each one that the program's types state, committed and never written by hand.
+- **contract**: what the project publishes and keeps; [`contracts/`](../../contracts/describe.json) holds the generated form of each one that the program's types state.
 - **envelope**: the one JSON object that every command answers, on one line. It is `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: what an envelope holds as its `error` where the command did not do what was asked: its `code`, its `class`, a `message`, `retryable`, and where they apply `details` and a `reason`.
 - **code**: the one word of a refusal that a caller branches on, from a set that may grow; `Code` gives each its sentence, which the schema publishes.
 - **reason (of a refusal)**: a finer cause where the code groups several.
-- **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, which follows from the code: not found, conflict, forbidden, unauthenticated, invalid, transient, bug, and usage, which only the command line says. The exit status, the HTTP status and whether to retry follow from it; one that a reader does not know is kept as it came: the command line exits 1, and retries only as `retryable` says. Absent from an older program's refusal.
+- **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, which follows from the code, as `Class` lists; the exit status, the HTTP status and whether to retry follow from it. A reader keeps one that it does not know: the command line exits 1, and retries only as `retryable` says. Absent from an older program's refusal.
 - **entry**: one line of the log as it leaves the program: its `seq` in the whole log; its spot, as `card` and `revision`; `at`; the `actor`; `via`; its event's `kind` and `payload`; the number of the `policy` that judged it; and its `cause`, the `seq` of the line that led to it.
 - **spot (of an entry)**: the card that a line is about and the card's revision after it, written as `card` and `revision`: both or neither, and neither on a line about the install. `Spot` in the code.
 - **payload (of an entry)**: the fields of what happened, as its kind has them, which the definition named for the kind states. A card's or a comment's own words are its `body`, which the board states.
 - **v (of a stored payload)**: which shape of its kind the store wrote a payload in, from 1; `Event::KINDS` gives it to the store, and no entry carries it. The store lifts an older `v` to today's type, and a change that cannot grow is a new kind.
 - **via**: the door that an act came through, from a set that may grow: `page`, `cli`, `laptop`, `turn`, `linear`, `slack`, `extension` or `engine`.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or one that a newer program wrote, kept as it came. `Open` in the code, read for each set that says how its unknown values are written, by `Grows`.
-- **sample**: a value of a published shape that the crate gives through `Sample`: one or more for each case, among which each field that the case may leave out is left out, so that a test of any part takes them and the schemas are held to them.
+- **sample**: a value of a shape that the crate gives through `Sample`: one or more for each case, which together leave out each field that the case may leave out, so that a test of any part takes them and the schemas are held to them.
 - **case answer**: what `dev cases` answers for one case, in the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`. The result of `dev cases` is the list of them, in the order of the lines.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
-- **description (of the program)**: what `describe` answers, which is what the program says of itself: its `name`, its `version`, its `rows`, its `contexts` and its `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
+- **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), and the words of the board's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, and the words of the board's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) states; caller, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 

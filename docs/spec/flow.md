@@ -19,6 +19,8 @@ Owns:
 - **driver (of the engine)**: what wakes flow for a card that is due. The engine is flow at work: what takes a card from one step to the next.
 - **extension**: a separate program that follows the feed and acts through the same commands as everyone: it files cards, adds what it knows and sets the checks that it owns.
 - **hold**: a tag's effect that stops turns, writes or landing on its card.
+- **runner (of a tag)**: a tag's effect on how its card's turns run: the model and the one to fall back on, how hard it works, how many steps a turn may take, whether it is the fake model, and the one right of its own that the turns hold.
+- **working day**: a day of the policy's working week, in its time zone. A person's quiet is counted in working days for a reminder, and a session's in hours.
 
 Reads from below: from landing, pull, change and verdict; from board, card, tag, effect (of a tag), check, stage, move, ask, holder, log, feed and policy; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
 
