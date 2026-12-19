@@ -110,14 +110,24 @@ pub struct Note {
 }
 
 impl Sample for CommentAdded {
+    /// Returns a private reply, and words for everyone that reply to none.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            comment: CommentId::numbered(22),
-            reply_to: Some(CommentId::numbered(21)),
-            to: Addressee::Reporter.into(),
-            private: true,
-            body: "Which columns does the export need?".to_owned(),
-        }]
+        vec![
+            Self {
+                comment: CommentId::numbered(22),
+                reply_to: Some(CommentId::numbered(21)),
+                to: Addressee::Reporter.into(),
+                private: true,
+                body: "Which columns does the export need?".to_owned(),
+            },
+            Self {
+                comment: CommentId::numbered(24),
+                reply_to: None,
+                to: Addressee::Everyone.into(),
+                private: false,
+                body: "The export runs each night.".to_owned(),
+            },
+        ]
     }
 }
 
@@ -148,14 +158,24 @@ impl Sample for NoteAdded {
 }
 
 impl Sample for Comment {
+    /// Returns words for the reporters of the card's duplicates, and words that say only their body.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            id: CommentId::numbered(22),
-            body: "Which columns does the export need?".to_owned(),
-            to: Some(Addressee::DuplicateReporters),
-            private: Some(false),
-            reply_to: None,
-        }]
+        vec![
+            Self {
+                id: CommentId::numbered(22),
+                body: "Which columns does the export need?".to_owned(),
+                to: Some(Addressee::DuplicateReporters),
+                private: Some(false),
+                reply_to: None,
+            },
+            Self {
+                id: CommentId::numbered(24),
+                body: "The export runs each night.".to_owned(),
+                to: None,
+                private: None,
+                reply_to: None,
+            },
+        ]
     }
 }
 

@@ -19,3 +19,5 @@ mod map;
 mod open;
 #[cfg(test)]
 mod refusals;
+#[cfg(test)]
+mod samples;

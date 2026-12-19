@@ -221,41 +221,74 @@ fn pieces() -> Vec<Piece> {
 }
 
 impl Sample for CardFiled {
+    /// Returns a card filed with each field that it may leave out, and one filed with none of them.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            id: CardId::numbered(1),
-            board: BoardId::named("factory"),
-            number: NonZeroU32::MIN,
-            title: "Export the log".to_owned(),
-            body: "Write the whole log to a file.".to_owned(),
-            r#type: Some(CardType::named("feature")),
-            priority: Priority(2),
-            reporter: ActorId::numbered(3),
-            engineer: Some(ActorId::numbered(4)),
-            holder: Holder::Program,
-            column: Role::Intake,
-            from: Some(CardId::numbered(10)),
-        }]
+        vec![
+            Self {
+                id: CardId::numbered(1),
+                board: BoardId::named("factory"),
+                number: NonZeroU32::MIN,
+                title: "Export the log".to_owned(),
+                body: "Write the whole log to a file.".to_owned(),
+                r#type: Some(CardType::named("feature")),
+                priority: Priority(2),
+                reporter: ActorId::numbered(3),
+                engineer: Some(ActorId::numbered(4)),
+                holder: Holder::Program,
+                column: Role::Intake,
+                from: Some(CardId::numbered(10)),
+            },
+            Self {
+                id: CardId::numbered(11),
+                board: BoardId::named("factory"),
+                number: NonZeroU32::MIN.saturating_add(1),
+                title: "Name the export's file".to_owned(),
+                body: String::new(),
+                r#type: None,
+                priority: Priority(0),
+                reporter: ActorId::numbered(3),
+                engineer: None,
+                holder: Holder::NoOne,
+                column: Role::Intake,
+                from: None,
+            },
+        ]
     }
 }
 
 impl Sample for CardEdited {
+    /// Returns an edit of the title, the type and the priority, and one of the body alone.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            title: Some("Export the whole log".to_owned()),
-            body: None,
-            r#type: Some(CardType::named("bug")),
-            priority: Some(Priority(1)),
-        }]
+        vec![
+            Self {
+                title: Some("Export the whole log".to_owned()),
+                body: None,
+                r#type: Some(CardType::named("bug")),
+                priority: Some(Priority(1)),
+            },
+            Self {
+                title: None,
+                body: Some("Write the whole log to one file.".to_owned()),
+                r#type: None,
+                priority: None,
+            },
+        ]
     }
 }
 
 impl Sample for CardClosed {
+    /// Returns a card closed with words, and one closed with none.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            r#as: ClosedAs::Merged.into(),
-            words: Some("Merged, and the export runs.".to_owned()),
-        }]
+        vec![
+            Self {
+                r#as: ClosedAs::Merged.into(),
+                words: Some("Merged, and the export runs.".to_owned()),
+            },
+            Self {
+                r#as: ClosedAs::Duplicate.into(),
+                words: None,
+            },
+        ]
     }
 }
 
@@ -274,29 +307,52 @@ impl Sample for CardSplit {
 }
 
 impl Sample for Filing {
+    /// Returns a filing that says its body, priority, board and whether to take the card, and one that says only its title.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            id: CardId::numbered(1),
-            title: "Export the log".to_owned(),
-            body: Some("Write the whole log to a file.".to_owned()),
-            r#type: None,
-            priority: Some(Priority(0)),
-            tags: vec![TagName::named("channel:manual")],
-            board: Some(BoardId::named("factory")),
-            from: None,
-            take: Some(false),
-        }]
+        vec![
+            Self {
+                id: CardId::numbered(1),
+                title: "Export the log".to_owned(),
+                body: Some("Write the whole log to a file.".to_owned()),
+                r#type: None,
+                priority: Some(Priority(0)),
+                tags: vec![TagName::named("channel:manual")],
+                board: Some(BoardId::named("factory")),
+                from: None,
+                take: Some(false),
+            },
+            Self {
+                id: CardId::numbered(11),
+                title: "Name the export's file".to_owned(),
+                body: None,
+                r#type: None,
+                priority: None,
+                tags: Vec::new(),
+                board: None,
+                from: None,
+                take: None,
+            },
+        ]
     }
 }
 
 impl Sample for Edit {
+    /// Returns an edit of the body and the priority, and one of the title and the type.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            title: None,
-            body: Some("Write the whole log to one file.".to_owned()),
-            r#type: None,
-            priority: Some(Priority(4)),
-        }]
+        vec![
+            Self {
+                title: None,
+                body: Some("Write the whole log to one file.".to_owned()),
+                r#type: None,
+                priority: Some(Priority(4)),
+            },
+            Self {
+                title: Some("Export the whole log".to_owned()),
+                body: None,
+                r#type: Some(CardType::named("bug")),
+                priority: None,
+            },
+        ]
     }
 }
 

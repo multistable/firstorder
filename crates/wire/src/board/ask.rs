@@ -225,23 +225,39 @@ fn options() -> Vec<AskOption> {
 }
 
 impl Sample for AskPut {
+    /// Returns a question that recommends an option and takes it by default, and a sign-off that does neither.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            ask: AskId::numbered(51),
-            kind: AskKind::Question.into(),
-            to: Addressee::Reporter.into(),
-            private: false,
-            question: "Does the export keep the policy column?".to_owned(),
-            options: options(),
-            recommend: Some(OptionKey::named("keep")),
-            default: Some(AskDefault {
-                option: OptionKey::named("keep"),
-                after: Seconds(NonZeroU32::MIN.saturating_add(4 * 60 * 60 - 1)),
-            }),
-            reversible: true,
-            blocking: false,
-            need: Need::ProductDecision.into(),
-        }]
+        vec![
+            Self {
+                ask: AskId::numbered(51),
+                kind: AskKind::Question.into(),
+                to: Addressee::Reporter.into(),
+                private: false,
+                question: "Does the export keep the policy column?".to_owned(),
+                options: options(),
+                recommend: Some(OptionKey::named("keep")),
+                default: Some(AskDefault {
+                    option: OptionKey::named("keep"),
+                    after: Seconds(NonZeroU32::MIN.saturating_add(4 * 60 * 60 - 1)),
+                }),
+                reversible: true,
+                blocking: false,
+                need: Need::ProductDecision.into(),
+            },
+            Self {
+                ask: AskId::numbered(52),
+                kind: AskKind::Signoff.into(),
+                to: Addressee::Engineer.into(),
+                private: false,
+                question: "Is the export's work done?".to_owned(),
+                options: Vec::new(),
+                recommend: None,
+                default: None,
+                reversible: false,
+                blocking: true,
+                need: Need::Governance.into(),
+            },
+        ]
     }
 }
 
@@ -255,12 +271,25 @@ impl Sample for AskShown {
 }
 
 impl Sample for AskAnswered {
+    /// Returns an answer by an option and words, by an option alone, and by words alone.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            ask: AskId::numbered(51),
-            option: Some(OptionKey::named("drop")),
-            words: Some("No reader needs it.".to_owned()),
-        }]
+        vec![
+            Self {
+                ask: AskId::numbered(51),
+                option: Some(OptionKey::named("drop")),
+                words: Some("No reader needs it.".to_owned()),
+            },
+            Self {
+                ask: AskId::numbered(51),
+                option: Some(OptionKey::named("keep")),
+                words: None,
+            },
+            Self {
+                ask: AskId::numbered(52),
+                option: None,
+                words: Some("Yes, it is done.".to_owned()),
+            },
+        ]
     }
 }
 
@@ -274,30 +303,54 @@ impl Sample for AskWithdrawn {
 }
 
 impl Sample for Ask {
+    /// Returns a private question, and a sign-off that says only what it must.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            id: AskId::numbered(51),
-            kind: AskKind::Question,
-            to: Addressee::Reporter,
-            private: Some(true),
-            question: "Does the export keep the policy column?".to_owned(),
-            options: options(),
-            recommend: None,
-            default: None,
-            reversible: Some(true),
-            blocking: None,
-            need: Need::MissingContext,
-        }]
+        vec![
+            Self {
+                id: AskId::numbered(51),
+                kind: AskKind::Question,
+                to: Addressee::Reporter,
+                private: Some(true),
+                question: "Does the export keep the policy column?".to_owned(),
+                options: options(),
+                recommend: None,
+                default: None,
+                reversible: Some(true),
+                blocking: None,
+                need: Need::MissingContext,
+            },
+            Self {
+                id: AskId::numbered(52),
+                kind: AskKind::Signoff,
+                to: Addressee::Engineer,
+                private: None,
+                question: "Is the export's work done?".to_owned(),
+                options: Vec::new(),
+                recommend: None,
+                default: None,
+                reversible: None,
+                blocking: None,
+                need: Need::Governance,
+            },
+        ]
     }
 }
 
 impl Sample for Answer {
+    /// Returns an answer in words, and one by an option.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            ask: AskId::numbered(51),
-            option: None,
-            words: Some("Keep it.".to_owned()),
-        }]
+        vec![
+            Self {
+                ask: AskId::numbered(51),
+                option: None,
+                words: Some("Keep it.".to_owned()),
+            },
+            Self {
+                ask: AskId::numbered(51),
+                option: Some(OptionKey::named("keep")),
+                words: None,
+            },
+        ]
     }
 }
 

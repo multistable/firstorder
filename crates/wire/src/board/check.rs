@@ -128,26 +128,46 @@ pub struct Waive {
 }
 
 impl Sample for CheckSet {
+    /// Returns a check with a place to read more and its owner's words, and one with neither.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            check: CheckName::named("acceptance/1"),
-            subject: Subject::Card.into(),
-            stages: vec![Stage::Landing.into(), Stage::Done.into()],
-            state: CheckState::Pending.into(),
-            url: Some("https://example.com/checks/1".to_owned()),
-            detail: Some("The export holds every line.".to_owned()),
-        }]
+        vec![
+            Self {
+                check: CheckName::named("acceptance/1"),
+                subject: Subject::Card.into(),
+                stages: vec![Stage::Landing.into(), Stage::Done.into()],
+                state: CheckState::Pending.into(),
+                url: Some("https://example.com/checks/1".to_owned()),
+                detail: Some("The export holds every line.".to_owned()),
+            },
+            Self {
+                check: CheckName::named("acceptance/1"),
+                subject: Subject::Card.into(),
+                stages: vec![Stage::Landing.into(), Stage::Done.into()],
+                state: CheckState::Passed.into(),
+                url: None,
+                detail: None,
+            },
+        ]
     }
 }
 
 impl Sample for CheckWaived {
+    /// Returns a waiver that an agent cited, and one that a person gave.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            check: CheckName::named("acceptance/2"),
-            subject: Subject::Card.into(),
-            reason: "No reader needs the policy column.".to_owned(),
-            cites: Some(CommentId::numbered(23)),
-        }]
+        vec![
+            Self {
+                check: CheckName::named("acceptance/2"),
+                subject: Subject::Card.into(),
+                reason: "No reader needs the policy column.".to_owned(),
+                cites: Some(CommentId::numbered(23)),
+            },
+            Self {
+                check: CheckName::named("acceptance/3"),
+                subject: Subject::Card.into(),
+                reason: "The export has no reader yet.".to_owned(),
+                cites: None,
+            },
+        ]
     }
 }
 

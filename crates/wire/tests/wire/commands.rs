@@ -83,10 +83,11 @@ fn each_sample_command_is_admitted_and_reads_back() {
 #[test]
 fn the_commands_are_the_briefs_each_with_a_definition() {
     let root = schema(COMMANDS);
-    let names: Vec<String> = written()
+    let mut names: Vec<String> = written()
         .iter()
         .map(|written| written["command"].as_str().unwrap().to_owned())
         .collect();
+    names.dedup();
 
     assert_eq!(names, NAMES);
     for name in NAMES {
@@ -126,7 +127,10 @@ fn each_command_with_its_optional_arguments_left_out_writes_none_of_them() {
 /// - it reads as the sample.
 #[test]
 fn a_command_reads_past_a_field_that_it_does_not_know() {
-    let note = written().remove(14);
+    let note = written()
+        .into_iter()
+        .find(|command| command["command"] == "note")
+        .unwrap();
     let mut newer = note.clone();
     newer["args"]["mood"] = json!("cheerful");
 
@@ -179,7 +183,7 @@ fn an_asks_wait_is_whole_seconds_from_1() {
 ///
 /// Expected behavior:
 /// - the definition of each admits it, and the type refuses each;
-/// - the samples hold 9 such values: `close`'s `as`, `comment`'s `to`, `ask`'s `kind`, `to` and `need`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+/// - the samples hold 12 such values: `close`'s `as`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
 #[test]
 fn a_command_refuses_a_value_that_it_does_not_know() {
     let root = schema(COMMANDS);
@@ -206,7 +210,7 @@ fn a_command_refuses_a_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 9);
+    assert_eq!(planted, 12);
 }
 
 /// A link's target of a form that the program does not know is refused by `link`, which its definition admits.

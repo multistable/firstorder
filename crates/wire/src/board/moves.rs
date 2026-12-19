@@ -208,11 +208,18 @@ impl Sample for CardMoved {
 }
 
 impl Sample for CardAccepted {
+    /// Returns an acceptance that an agent cited, of a brief's version, and one that a person gave with neither.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            brief_version: Some(NonZeroU32::MIN),
-            cites: Some(CommentId::numbered(21)),
-        }]
+        vec![
+            Self {
+                brief_version: Some(NonZeroU32::MIN),
+                cites: Some(CommentId::numbered(21)),
+            },
+            Self {
+                brief_version: None,
+                cites: None,
+            },
+        ]
     }
 }
 
@@ -236,11 +243,18 @@ impl Sample for Move {
 }
 
 impl Sample for Accept {
+    /// Returns an acceptance that an agent cites, and one that a person gives.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            brief_version: NonZeroU32::MIN,
-            cites: Some(CommentId::numbered(21)),
-        }]
+        vec![
+            Self {
+                brief_version: NonZeroU32::MIN,
+                cites: Some(CommentId::numbered(21)),
+            },
+            Self {
+                brief_version: NonZeroU32::MIN,
+                cites: None,
+            },
+        ]
     }
 }
 
