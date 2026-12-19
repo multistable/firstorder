@@ -17,6 +17,8 @@ allow-indexing-slicing-in-tests = true
 disallowed-methods = [
     { path = "std::time::Instant::now", reason = "the clock is a parameter: take a value that gives the time" },
     { path = "std::time::SystemTime::now", reason = "the clock is a parameter: take a value that gives the time" },
+    { path = "jiff::Timestamp::now", reason = "the clock is a parameter: take a value that gives the time" },
+    { path = "jiff::ZonedDateTime::now", reason = "the clock is a parameter: take a value that gives the time" },
     { path = "std::thread::sleep", reason = "nothing sleeps: wait on an event, or take the clock as a parameter" },
     { path = "std::io::stdout", reason = "only the program's `main` writes its one output" },
     { path = "std::io::stderr", reason = "only the program's `main` writes to a stream" },
