@@ -224,7 +224,8 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
         (
             "holds a standard library's account with one byte changed",
             other(f"/licenses/{LIBRARY}", swap("own", "owN")),
-            f"its `{LIBRARY}` is not the standard library's account that",
+            f"its `{LIBRARY}` is not the standard library's account that "
+            "`packaging/notices/linked.toml` records, byte for byte",
         ),
     ]
 

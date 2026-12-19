@@ -21,7 +21,7 @@ from pathlib import Path
 
 from producer.binaries import unmet
 from producer.files import write_bytes
-from producer.notices import Notices
+from producer.notices import LINKED, Notices
 from producer.release import (
     EPOCH_SECONDS,
     LIBRARY,
@@ -29,6 +29,7 @@ from producer.release import (
     NOTICES,
     PROGRAM,
     RELEASE,
+    ROOT,
     WHEEL_HOOK,
     WHEEL_README,
     Platform,
@@ -286,7 +287,7 @@ def licence_problems(
     if library is not None and hashlib.sha256(library).hexdigest() != notices.library_sha256:
         problems.append(
             f"its `{LIBRARY}` is not the standard library's account that "
-            "`notices/linked.toml` records, byte for byte"
+            f"`{LINKED.relative_to(ROOT)}` records, byte for byte"
         )
     held = data.get(f"{info}/licenses/{NOTICES}")
     if held is not None:
