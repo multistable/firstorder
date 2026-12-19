@@ -219,9 +219,9 @@ pub struct Scope {
     pub paths: Vec<String>,
 }
 
-/// A condition that must hold before a stage: one of the card's checks, or a status that GitHub reports on each pull request of the change.
+/// A condition that must hold before a stage: one of the card's checks, or a status that GitHub reports on each pull request of the change. It is written with `before` and one of `check` or `status`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
+#[serde(try_from = "Requiring")]
 pub enum Requirement {
     /// A check of the card, which must pass.
     Check {
@@ -237,6 +237,35 @@ pub enum Requirement {
         /// The stage that it holds up.
         before: Stage,
     },
+}
+
+/// A requirement, as the file writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Requiring {
+    /// The check, where the requirement is one.
+    check: Option<CheckName>,
+    /// The status, where the requirement is one.
+    status: Option<String>,
+    /// The stage that it holds up.
+    before: Stage,
+}
+
+impl TryFrom<Requiring> for Requirement {
+    type Error = Refusal;
+
+    /// Reads a requirement, and refuses one that names both a check and a status, or neither.
+    fn try_from(written: Requiring) -> Result<Self, Refusal> {
+        let before = written.before;
+        match (written.check, written.status) {
+            (Some(check), None) => Ok(Self::Check { check, before }),
+            (None, Some(status)) => Ok(Self::Status { status, before }),
+            (Some(_), Some(_)) | (None, None) => Err(Refusal::new(
+                Code::BadRef,
+                "A requirement names one `check` or one `status`, and not both.",
+            )),
+        }
+    }
 }
 
 impl Sample for Tags {

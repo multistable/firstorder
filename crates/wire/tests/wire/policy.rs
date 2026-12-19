@@ -7,6 +7,7 @@ use firstorder_wire::policy::{
 };
 use firstorder_wire::{Code, Sample};
 use serde::de::DeserializeOwned;
+use toml::{Table, Value};
 
 /// The board file that the sample of [`Boards`] is.
 const BOARDS: &str = r#"
@@ -98,6 +99,84 @@ fn refused<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
     toml::from_str::<T>(text).unwrap_err().message().to_owned()
 }
 
+/// The places of a policy file whose keys are names that a person chooses, which no type refuses: a board's types and the declared tags. `*` stands for any entry of a list.
+const KEYED_BY_NAME: [&[&str]; 2] = [&["board", "*", "types"], &["tag"]];
+
+/// Returns the path of each table at or below `value`, which is at `path`, an entry of a list by its index, but the tables whose keys are names.
+fn tables(value: &Value, path: &[String]) -> Vec<Vec<String>> {
+    let below = |key: String, inner: &Value| {
+        let mut deeper = path.to_vec();
+        deeper.push(key);
+        tables(inner, &deeper)
+    };
+    match value {
+        Value::Table(table) => {
+            let named = KEYED_BY_NAME.iter().any(|keyed| {
+                keyed.len() == path.len()
+                    && keyed
+                        .iter()
+                        .zip(path)
+                        .all(|(key, step)| *key == "*" || key == step)
+            });
+            let own = (!named).then(|| path.to_vec());
+            own.into_iter()
+                .chain(
+                    table
+                        .iter()
+                        .flat_map(|(key, inner)| below(key.clone(), inner)),
+                )
+                .collect()
+        }
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .flat_map(|(index, inner)| below(index.to_string(), inner))
+            .collect(),
+        Value::String(_)
+        | Value::Integer(_)
+        | Value::Float(_)
+        | Value::Boolean(_)
+        | Value::Datetime(_) => Vec::new(),
+    }
+}
+
+/// Returns `root` with the key `key` planted in its table at `path`.
+fn planted(root: &Value, path: &[String], key: &str) -> Value {
+    let mut planted = root.clone();
+    let mut at = &mut planted;
+    for step in path {
+        at = match at {
+            Value::Table(table) => table.get_mut(step).unwrap(),
+            Value::Array(items) => items.get_mut(step.parse::<usize>().unwrap()).unwrap(),
+            Value::String(_)
+            | Value::Integer(_)
+            | Value::Float(_)
+            | Value::Boolean(_)
+            | Value::Datetime(_) => panic!("{step} is in no table or list"),
+        };
+    }
+    at.as_table_mut()
+        .unwrap()
+        .insert(key.to_owned(), Value::Boolean(true));
+    planted
+}
+
+/// Plants, in turn, a key of its own that no type knows in each table of `text` but those keyed by name, asserts that each planting refuses the file as a `T` for its own key, and returns how many there were.
+fn plant_in_each_table<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> usize {
+    let root = Value::Table(toml::from_str::<Table>(text).unwrap());
+    let found = tables(&root, &[]);
+    for (n, path) in found.iter().enumerate() {
+        let key = format!("planted_{n}");
+        let refusal = planted(&root, path, &key).try_into::<T>().unwrap_err();
+        assert!(
+            refusal.message().contains(&format!("`{key}`")),
+            "{path:?}: {}",
+            refusal.message()
+        );
+    }
+    found.len()
+}
+
 /// Returns a tags file whose one tag is `means` and `line`.
 fn one_tag(line: &str) -> String {
     format!("[tag.t]\nmeans = \"m\"\n{line}\n")
@@ -122,7 +201,7 @@ fn each_file_reads_as_written() {
     assert_eq!(toml::from_str::<Tags>(TAGS).unwrap(), Tags::samples()[0]);
 }
 
-/// A key that no type knows refuses its whole file, at any depth, so that a misspelt rule is never read as no rule.
+/// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
 ///
 /// Scenario: each file is read with one key misspelt: the board's reopen window, a person's email, the working week's zone, a tag's route's cap, a tag's requirement's stage, and a runner's steps.
 ///
@@ -152,6 +231,25 @@ fn a_misspelt_key_refuses_its_whole_file() {
     }
     assert!(
         toml::from_str::<Tags>(&TAGS.replace("before = \"brief\"", "befor = \"brief\"")).is_err()
+    );
+}
+
+/// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
+///
+/// Scenario: in each table of the three sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
+///
+/// Expected behavior:
+/// - each planting is refused, and its refusal names the planted key;
+/// - the board file holds 14 such tables, the people file 6 and the tags file 15.
+#[test]
+fn a_key_planted_in_any_table_refuses_its_file() {
+    assert_eq!(
+        [
+            plant_in_each_table::<Boards>(BOARDS),
+            plant_in_each_table::<People>(PEOPLE),
+            plant_in_each_table::<Tags>(TAGS),
+        ],
+        [14, 6, 15]
     );
 }
 
