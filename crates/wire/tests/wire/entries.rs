@@ -320,10 +320,10 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.
 ///
-/// Scenario: the two sample links are written; then the first is given a target of a form that no program knows, a card whose `at` is no id, and a form that is no text, and each is read.
+/// Scenario: the two sample links are written; then the first is given a target of a form that no program knows, a card whose `locator` is no id, and a form that is no text, and each is read.
 ///
 /// Expected behavior:
-/// - the two targets are written with their forms, and the definition named for each form admits its `at`;
+/// - the two targets are written with their forms, and the definition named for each form admits its `locator`;
 /// - the target of a newer form is admitted, read, and written back as it came;
 /// - the definition `Target.card` and the type each refuse the card that is no id, and the schema and the type each refuse the form that is no text.
 #[test]
@@ -338,9 +338,9 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
         line["payload"]["target"] = target;
         line
     };
-    let newer = targeted(json!({"form": "pull", "at": {"number": 7}}));
-    let not_an_id = targeted(json!({"form": "card", "at": "card twelve"}));
-    let no_text = targeted(json!({"form": 5, "at": "x"}));
+    let newer = targeted(json!({"form": "pull", "locator": {"number": 7}}));
+    let not_an_id = targeted(json!({"form": "card", "locator": "card twelve"}));
+    let no_text = targeted(json!({"form": 5, "locator": "x"}));
 
     assert_eq!(
         links
@@ -348,8 +348,8 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
             .map(|line| line["payload"]["target"].clone())
             .collect::<Vec<_>>(),
         [
-            json!({"form": "card", "at": "00000000-0000-0000-0000-00000000000a"}),
-            json!({"form": "address", "at": "https://example.com/threads/1"}),
+            json!({"form": "card", "locator": "00000000-0000-0000-0000-00000000000a"}),
+            json!({"form": "address", "locator": "https://example.com/threads/1"}),
         ]
     );
     for line in &links {
@@ -357,7 +357,7 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
         let form = target["form"].as_str().unwrap();
         assert!(admits(
             &definition(&root, &format!("Target.{form}")),
-            &target["at"]
+            &target["locator"]
         ));
     }
     let read: Entry = serde_json::from_value(newer.clone()).unwrap();

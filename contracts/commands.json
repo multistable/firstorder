@@ -145,19 +145,19 @@
       "properties": {
         "form": {
           "type": "string",
-          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `at` holds.",
+          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `locator` holds.",
           "x-known-values": {
             "card": "Another card, by its id.",
             "address": "A thing outside the board, by its address."
           }
         },
-        "at": {
+        "locator": {
           "description": "The case's own value, as the definition named for the sum and its `form` says."
         }
       },
       "required": [
         "form",
-        "at"
+        "locator"
       ]
     },
     "FileId": {

@@ -56,7 +56,7 @@ pub fn generated() -> Vec<Generated> {
 fn entries() -> Map<String, Value> {
     let mut root = schema::<Entry>();
     open_tagged(&mut root, "kind", "payload");
-    open_within(&mut root, "Target", "form", "at");
+    open_within(&mut root, "Target", "form", "locator");
     root.values_mut().for_each(bounded);
     root
 }
@@ -65,7 +65,7 @@ fn entries() -> Map<String, Value> {
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
-    open_within(&mut root, "Target", "form", "at");
+    open_within(&mut root, "Target", "form", "locator");
     root.values_mut().for_each(bounded);
     root
 }

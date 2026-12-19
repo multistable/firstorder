@@ -11,7 +11,7 @@ use crate::{Grows, Open};
 
 /// What a link points at, in one of a set of forms that may grow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "form", content = "at", rename_all = "snake_case")]
+#[serde(tag = "form", content = "locator", rename_all = "snake_case")]
 pub enum Target {
     /// Another card, by its id.
     Card(CardId),
@@ -29,10 +29,10 @@ enum Form {
     Address,
 }
 
-/// A target that this program cannot read is one of another form where its form is a text that names none that it knows, and it says where the target is.
+/// A target that this program cannot read is one of another form where its form is a text that names none that it knows, and it has a locator.
 impl Grows for Target {
     fn another(value: &Value) -> bool {
-        value.get("at").is_some()
+        value.get("locator").is_some()
             && value
                 .get("form")
                 .is_some_and(|form| form.is_string() && Form::deserialize(form).is_err())

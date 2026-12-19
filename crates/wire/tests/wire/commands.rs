@@ -226,7 +226,7 @@ fn a_link_to_a_form_that_the_program_does_not_know_is_refused() {
         .into_iter()
         .find(|command| command["command"] == "link")
         .unwrap();
-    link["args"]["target"] = json!({"form": "pull", "at": {"number": 7}});
+    link["args"]["target"] = json!({"form": "pull", "locator": {"number": 7}});
 
     assert!(admits(&definition(&root, "link"), &link["args"]));
     assert!(serde_json::from_value::<Command>(link).is_err());
