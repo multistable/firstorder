@@ -2,7 +2,7 @@
 
 **An agent factory: work goes from a request to a merged change, with agents working and people deciding.**
 
-> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice, and each package listed below holds no code but the development builds of `firstorder-cli`.
+> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice, and the packages listed below hold no code, except that PyPI may hold development builds of `firstorder-cli`.
 
 ## What is coming
 
