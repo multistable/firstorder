@@ -106,11 +106,13 @@ pub struct Check {
     pub url: Option<String>,
 }
 
-/// What `waive` takes.
+/// What `waive` takes: the check, named by its subject and its name, as `check` names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Waive {
     /// The check's name.
     pub name: CheckName,
+    /// What it is said of.
+    pub subject: Subject,
     /// Why it is waived.
     pub reason: String,
     /// A person's words that waive it, which an agent cites. Absent where a person waives it.
@@ -158,6 +160,7 @@ impl Sample for Waive {
     fn samples() -> Vec<Self> {
         vec![Self {
             name: CheckName::named("acceptance/2"),
+            subject: Subject::Card,
             reason: "No reader needs the policy column.".to_owned(),
             cites: None,
         }]

@@ -762,6 +762,10 @@
           "$ref": "#/$defs/CheckName",
           "description": "The check's name."
         },
+        "subject": {
+          "$ref": "#/$defs/Subject",
+          "description": "What it is said of."
+        },
         "reason": {
           "type": "string",
           "description": "Why it is waived."
@@ -773,9 +777,10 @@
       },
       "required": [
         "name",
+        "subject",
         "reason"
       ],
-      "description": "What `waive` takes."
+      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
     }
   }
 }
