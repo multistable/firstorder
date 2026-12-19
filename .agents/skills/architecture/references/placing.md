@@ -26,7 +26,7 @@ The row:
 3. Is it a web page, a person's way to the commands? `pages`.
 4. Is it a command, or the typed client? `cli`.
 5. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
-6. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests say no word of any context.
+6. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests use no context's word in that context's sense: a word it shares with a context is in the sense of the language it reads, and its hub tells the two apart.
 7. Is it a shape that leaves the program? `wire`.
 8. Is it a helper that decides nothing and knows no part of the program? `utils`.
 

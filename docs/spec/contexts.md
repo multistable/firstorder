@@ -7,7 +7,7 @@ The page of the program's contexts: what a context is, which four there are, the
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
 3. No longer held: statement 1.4 says how a word that two contexts use is treated.
-4. A word has one meaning inside a context. Each context keeps its own sense of a word that another also uses, and no part holds a word for the whole program; where one part must speak of two senses side by side, it writes each with a qualifier in brackets. The same holds between a context and the parts that are no context. Section 4 lists words whose meaning changes from one context to the next.
+4. A word has one meaning inside a context, and each context keeps its own sense of a word that another part also uses; a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. Section 4 lists every such word.
 
 ## 2. The four
 

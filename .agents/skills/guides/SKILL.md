@@ -64,7 +64,7 @@ Held by GUIDE-002 and GUIDE-003. What a section's lines say is held by review.
 
 **`## Language` states the words of its part in up to four parts, in one order:** Owns, Reads from, Translates at and Never says. The hub of [`docs/`](../../../docs/AGENTS.md) states the rule, and [`a-word.md`](../writing-the-specification/references/a-word.md) says what each part holds and how a word is chosen.
 
-- **Each context keeps its own sense of a word that another also uses, and no part holds a word for the whole repository.** Within one part a word has one sense; a qualifier in brackets is allowed where one part must speak of two senses side by side, and is never required. What a word means is judged by a reader, never by a list of words.
+- **What a word means is judged by a reader, never by a list of words:** each context keeps its own sense of a word that another also uses, as [`a-word.md`](../writing-the-specification/references/a-word.md#one-word-two-meanings) says.
 - **A context's word enters its page of `docs/spec/` first,** and a word of any other part its hub: [`writing-the-specification`](../writing-the-specification/SKILL.md) is how.
 - **A code name in a code span there is the code's,** spelled as the code spells it. A word that names no code is written without the code span.
 

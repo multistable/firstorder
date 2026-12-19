@@ -33,7 +33,7 @@ Held by MAP-001.
 **A word keeps one meaning inside a context.** Before you use a word of another context:
 
 1. Read the word on the page of the context that states it, in that context's sense. What the asking context reads from below is listed on its own page, under Reads from below.
-2. Where the word is listed in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md), read there which sense is whose, and the other word that a context says in its place; a qualifier in brackets is written only where one part names both senses.
+2. Where the word is listed in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md), read there which sense is whose, and the other word that a context says in its place.
 3. A word that the page lists under Never says is not used in that context: not in a name, a comment or a message.
 
 A context that begins to read a word of a lower one gains the word under Reads from below on its page, in the same change.

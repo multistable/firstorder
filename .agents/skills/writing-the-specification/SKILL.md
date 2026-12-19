@@ -50,7 +50,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 |---|---|
 | A word is stated in the `## Language` of the part that uses it before the code says it: a context's on its page, which a hub reads and never restates, and a part that is no context's in its hub | review |
 | A context's page states its words in four parts: what it owns, what it reads from below, where it translates, and what it never says | review |
-| A word has one meaning inside a context, and each context keeps its own sense of a word that another also uses; a qualifier in brackets where one part names both senses | review |
+| A word has one meaning inside a context, and each context keeps its own sense of a word that another also uses | review |
 | A word of a page is the name of its type, and a word that a page never says is in no name | review |
 
 [`a-change.md`](references/a-change.md):
