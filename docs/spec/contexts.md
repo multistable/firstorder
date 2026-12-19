@@ -30,15 +30,30 @@ A core context is what the program is for. A generic one answers a question that
 
 ## 4. Where a word changes meaning
 
-| Word | Its meanings | What is said |
+Each sense of a word whose meaning changes from one part to the next has a row, and so has the word one part says in place of another's. A word with one sense everywhere is stated in its part's `## Language` alone.
+
+| Word | Part | What it means there |
 |---|---|---|
-| role | what a column means to the program; what a person may do | board owns **role (of a column)**, and access **role (of a person)** |
-| effect | what a tag makes the program do; an act that the program owes the outside | board owns **effect (of a tag)**, and flow **effect (an act owed outside)** |
-| check | a condition of the program's own on a card or on its change; a result that the forge, the service that holds the repositories, reports on a pull | **check** is board's. landing says **status** for the forge's |
-| hold | a tag's effect that stops turns, writes or landing; what keeps a merged change from production | **hold** is flow's. The second is a **mark**, `prod-hold`, and landing's |
-| session | an agent's conversation; a person signed in to the web pages | **session** is flow's. access says **sign-in** for the second |
-| kind | of a session, where it carries rules; of an event, a link, an ask or a comment, where it only names a field | **kind** alone means a session's, and is access's. A tag gives a card its **type**, which is board's |
-| driver | what wakes flow for a card that is due; a library that speaks to an outside system | flow owns **driver (of the engine)**, where the engine is flow at work: what takes a card from one step to the next. **driver (of an outside system)** is the map's |
+| role | the context board | what a column means to the program, stated as **role (of a column)** |
+| role | the context access | what a person may do, stated as **role (of a person)** |
+| effect | the context board | what a tag makes the program do, stated as **effect (of a tag)** |
+| effect | the context flow | an act that the program owes the outside, stated as **effect (an act owed outside)** |
+| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys; stated as **effect (of a command)** |
+| check | the context board | a condition of the program's own on a card or on its change |
+| check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | a command that a change to a member owes |
+| status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull: what the forge itself calls a check |
+| hold | the context flow | a tag's effect that stops turns, writes or landing |
+| mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
+| session | the context flow | an agent's conversation |
+| sign-in | the context access | a person signed in to the web pages, where another might say session |
+| kind | the context access | of a session, where it carries rules; of an event, a link, an ask or a comment it only names a field, and kind alone means a session's |
+| type | the context board | what a tag gives a card, where another might say kind |
+| rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
+| rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
+| driver | the context flow | what wakes flow for a card that is due, stated as **driver (of the engine)**; the engine is flow at work, what takes a card from one step to the next |
+| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, stated as **driver (of an outside system)** |
+| record | the repository, in [`AGENTS.md`](../../AGENTS.md) | the comment by which a reader accepts a change at one commit, stated as **record (of a review)** |
+| record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | one file of `decisions/`, which says why a decision was made |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 

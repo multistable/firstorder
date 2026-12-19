@@ -47,7 +47,7 @@ Held by review.
 | one sense has a plain word of its own | that context takes the other word, and lists the first under Never says | landing says **status** for what the forge calls a check |
 | the word reads two ways to any reader | no context says it | lane |
 
-Then the word gains its row in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md): the word, its meanings, and what is said. The same holds between a context and the map of the workspace.
+Then the word gains a row for each sense in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md): the word, the part, and what it means there. The same holds between a context and the map of the workspace.
 
 That table, the contexts and their order change only in a pull request of their own: [`a-change.md`](a-change.md#the-contexts-their-order-and-the-word-table).
 
