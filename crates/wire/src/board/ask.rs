@@ -82,7 +82,7 @@ impl Seconds {
     }
 }
 
-/// The body of `ask.put`.
+/// The payload of `ask.put`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskPut {
     /// The ask's id.
@@ -111,7 +111,7 @@ pub struct AskPut {
     pub need: Need,
 }
 
-/// The body of `ask.shown`: the ask reached its addressee.
+/// The payload of `ask.shown`: the ask reached its addressee.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskShown {
     /// The ask.
@@ -120,7 +120,7 @@ pub struct AskShown {
     pub r#where: Via,
 }
 
-/// The body of `ask.answered`.
+/// The payload of `ask.answered`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskAnswered {
     /// The ask.
@@ -133,7 +133,7 @@ pub struct AskAnswered {
     pub words: Option<String>,
 }
 
-/// The body of `ask.withdrawn`.
+/// The payload of `ask.withdrawn`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskWithdrawn {
     /// The ask.

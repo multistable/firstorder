@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The events: what an entry of the log says happened, each a kind with a body of its own.
+//! The events: what an entry of the log says happened, each a kind with a payload of its own.
 //!
-//! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its body an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's body a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
+//! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,9 +14,9 @@ use crate::board::{
 };
 use crate::sample::Sample;
 
-/// What happened: an entry's kind, and its body.
+/// What happened: an entry's kind, and its payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", content = "body")]
+#[serde(tag = "kind", content = "payload")]
 pub enum Event {
     /// A card was filed.
     #[serde(rename = "card.filed")]
@@ -99,7 +99,7 @@ pub enum Event {
 }
 
 impl Sample for Event {
-    /// Returns the samples of each kind's body, in the order of the kinds.
+    /// Returns the samples of each kind's payload, in the order of the kinds.
     fn samples() -> Vec<Self> {
         let mut all = Vec::new();
         all.extend(CardFiled::samples().into_iter().map(Self::CardFiled));

@@ -24,8 +24,9 @@ Owns:
 - **reason**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
 - **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes. The platform's own commands are its acts on a card, which no caller can send.
-- **event**: what happened on a card, one of a set of kinds that may grow, each with a body of its own; each command that the board takes writes one or more.
+- **event**: what happened on a card, one of a set of kinds that may grow, each with fields of its own; each command that the board takes writes one or more.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
+- **body**: the words of a card or of a comment, as their author wrote them. What an entry of the log holds of an event is its payload, which wire states.
 - **version (of a comment)**: which writing of a comment, from 1; a brief's version is its comment's.
 - **addressee**: whom words or an ask are for, never where: everyone on the card, its reporter, its engineer, or the reporters of the cards closed as its duplicates. Words that are **private** are for that person alone.
 - **note**: a step that an agent took, put on a card for people to see.

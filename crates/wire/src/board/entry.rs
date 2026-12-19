@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An entry: one line of the log, as it leaves the program.
 //!
-//! Inside the program a stored body is read into today's type of its kind where it is read. Outside, a kind's body has one definition, which only grows, so a reader of an older shape still reads a newer entry, and `v` says only which shape the writer stored.
+//! Inside the program a stored payload is read into today's type of its kind where it is read. Outside, a kind's payload has one definition, which only grows, so a reader of an older shape still reads a newer entry, and `v` says only which shape the writer stored.
 
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 
@@ -26,10 +26,10 @@ pub struct Entry {
     pub actor: ActorId,
     /// Through which door the act came.
     pub via: Via,
-    /// What happened: the line's kind and its body.
+    /// What happened: the line's kind and its payload.
     #[serde(flatten)]
     pub event: Event,
-    /// Which shape of its kind the writer stored the body in, from 1.
+    /// Which shape of its kind the writer stored the payload in, from 1.
     pub v: NonZeroU16,
     /// The number of the policy that judged the act.
     pub policy: PolicyNumber,

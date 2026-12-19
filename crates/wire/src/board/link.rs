@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::{LinkId, LinkKind};
 use crate::sample::Sample;
 
-/// The body of `link.added`.
+/// The payload of `link.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LinkAdded {
     /// The link's id.
@@ -18,7 +18,7 @@ pub struct LinkAdded {
     pub target: String,
 }
 
-/// The body of `link.removed`.
+/// The payload of `link.removed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LinkRemoved {
     /// The link.

@@ -54,7 +54,7 @@ pub struct Piece {
     pub title: String,
 }
 
-/// The body of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own.
+/// The payload of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardFiled {
     /// The card's id.
@@ -86,7 +86,7 @@ pub struct CardFiled {
     pub from: Option<CardId>,
 }
 
-/// The body of `card.edited`: each field that changed, at its new value.
+/// The payload of `card.edited`: each field that changed, at its new value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardEdited {
     /// The new title. Absent where it did not change.
@@ -103,7 +103,7 @@ pub struct CardEdited {
     pub priority: Option<Priority>,
 }
 
-/// The body of `card.closed`.
+/// The payload of `card.closed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardClosed {
     /// Why it was closed.
@@ -113,14 +113,14 @@ pub struct CardClosed {
     pub words: Option<String>,
 }
 
-/// The body of `card.reopened`.
+/// The payload of `card.reopened`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardReopened {
     /// Why it was opened again.
     pub reason: String,
 }
 
-/// The body of `card.split`: the new cards that take the card's work over.
+/// The payload of `card.split`: the new cards that take the card's work over.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardSplit {
     /// The new cards.

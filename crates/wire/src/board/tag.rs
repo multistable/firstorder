@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::TagName;
 use crate::sample::Sample;
 
-/// The body of `tag.added`.
+/// The payload of `tag.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TagAdded {
     /// The tag.
@@ -16,7 +16,7 @@ pub struct TagAdded {
     pub plain: bool,
 }
 
-/// The body of `tag.removed`.
+/// The payload of `tag.removed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TagRemoved {
     /// The tag.

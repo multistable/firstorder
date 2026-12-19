@@ -32,7 +32,7 @@
       "format": "uint16",
       "minimum": 1,
       "maximum": 65535,
-      "description": "Which shape of its kind the writer stored the body in, from 1."
+      "description": "Which shape of its kind the writer stored the payload in, from 1."
     },
     "policy": {
       "$ref": "#/$defs/PolicyNumber",
@@ -44,7 +44,7 @@
     },
     "kind": {
       "type": "string",
-      "description": "Which case this is, from a set that may grow. The definition named for it is what `body` holds.",
+      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds.",
       "x-known-values": {
         "card.filed": "A card was filed.",
         "card.edited": "A card's title, body, type or priority changed.",
@@ -74,7 +74,7 @@
         "check.waived": "A check was waived."
       }
     },
-    "body": {
+    "payload": {
       "type": "object",
       "description": "The case's own fields, as the definition named for its `kind` says."
     }
@@ -87,7 +87,7 @@
     "v",
     "policy",
     "kind",
-    "body"
+    "payload"
   ],
   "description": "One line of the log.",
   "title": "Entry",
@@ -520,7 +520,7 @@
         "holder",
         "column"
       ],
-      "description": "The body of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own."
+      "description": "The payload of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own."
     },
     "card.edited": {
       "type": "object",
@@ -542,7 +542,7 @@
           "description": "The new priority. Absent where it did not change."
         }
       },
-      "description": "The body of `card.edited`: each field that changed, at its new value."
+      "description": "The payload of `card.edited`: each field that changed, at its new value."
     },
     "card.moved": {
       "type": "object",
@@ -568,7 +568,7 @@
         "from",
         "to"
       ],
-      "description": "The body of `card.moved`."
+      "description": "The payload of `card.moved`."
     },
     "card.accepted": {
       "type": "object",
@@ -584,7 +584,7 @@
           "description": "The person's words that accepted it, which an agent cited. Absent where the person accepted it themself."
         }
       },
-      "description": "The body of `card.accepted`: a person said yes to the card, and its work may begin."
+      "description": "The payload of `card.accepted`: a person said yes to the card, and its work may begin."
     },
     "card.declined": {
       "type": "object",
@@ -607,7 +607,7 @@
       "required": [
         "reason"
       ],
-      "description": "The body of `card.declined`: a person said no to the card."
+      "description": "The payload of `card.declined`: a person said no to the card."
     },
     "card.closed": {
       "type": "object",
@@ -624,7 +624,7 @@
       "required": [
         "as"
       ],
-      "description": "The body of `card.closed`."
+      "description": "The payload of `card.closed`."
     },
     "card.reopened": {
       "type": "object",
@@ -637,7 +637,7 @@
       "required": [
         "reason"
       ],
-      "description": "The body of `card.reopened`."
+      "description": "The payload of `card.reopened`."
     },
     "card.split": {
       "type": "object",
@@ -653,7 +653,7 @@
       "required": [
         "pieces"
       ],
-      "description": "The body of `card.split`: the new cards that take the card's work over."
+      "description": "The payload of `card.split`: the new cards that take the card's work over."
     },
     "card.taken": {
       "type": "object",
@@ -666,11 +666,11 @@
       "required": [
         "from"
       ],
-      "description": "The body of `card.taken`: a person took the card."
+      "description": "The payload of `card.taken`: a person took the card."
     },
     "card.handed_back": {
       "type": "object",
-      "description": "The body of `card.handed_back`, which says nothing more than its kind: the program may work on the card again."
+      "description": "The payload of `card.handed_back`, which says nothing more than its kind: the program may work on the card again."
     },
     "card.assigned": {
       "type": "object",
@@ -688,7 +688,7 @@
         "engineer",
         "how"
       ],
-      "description": "The body of `card.assigned`."
+      "description": "The payload of `card.assigned`."
     },
     "comment.added": {
       "type": "object",
@@ -720,7 +720,7 @@
         "private",
         "body"
       ],
-      "description": "The body of `comment.added`."
+      "description": "The payload of `comment.added`."
     },
     "comment.edited": {
       "type": "object",
@@ -745,7 +745,7 @@
         "version",
         "body"
       ],
-      "description": "The body of `comment.edited`: a comment written again."
+      "description": "The payload of `comment.edited`: a comment written again."
     },
     "comment.withdrawn": {
       "type": "object",
@@ -758,7 +758,7 @@
       "required": [
         "comment"
       ],
-      "description": "The body of `comment.withdrawn`."
+      "description": "The payload of `comment.withdrawn`."
     },
     "note.added": {
       "type": "object",
@@ -771,7 +771,7 @@
       "required": [
         "text"
       ],
-      "description": "The body of `note.added`: a step that an agent took, for people to see."
+      "description": "The payload of `note.added`: a step that an agent took, for people to see."
     },
     "tag.added": {
       "type": "object",
@@ -789,7 +789,7 @@
         "name",
         "plain"
       ],
-      "description": "The body of `tag.added`."
+      "description": "The payload of `tag.added`."
     },
     "tag.removed": {
       "type": "object",
@@ -802,7 +802,7 @@
       "required": [
         "name"
       ],
-      "description": "The body of `tag.removed`."
+      "description": "The payload of `tag.removed`."
     },
     "link.added": {
       "type": "object",
@@ -825,7 +825,7 @@
         "kind",
         "target"
       ],
-      "description": "The body of `link.added`."
+      "description": "The payload of `link.added`."
     },
     "link.removed": {
       "type": "object",
@@ -843,7 +843,7 @@
         "link",
         "reason"
       ],
-      "description": "The body of `link.removed`."
+      "description": "The payload of `link.removed`."
     },
     "file.attached": {
       "type": "object",
@@ -878,7 +878,7 @@
         "bytes",
         "sha256"
       ],
-      "description": "The body of `file.attached`."
+      "description": "The payload of `file.attached`."
     },
     "ask.put": {
       "type": "object",
@@ -942,7 +942,7 @@
         "blocking",
         "need"
       ],
-      "description": "The body of `ask.put`."
+      "description": "The payload of `ask.put`."
     },
     "ask.shown": {
       "type": "object",
@@ -960,7 +960,7 @@
         "ask",
         "where"
       ],
-      "description": "The body of `ask.shown`: the ask reached its addressee."
+      "description": "The payload of `ask.shown`: the ask reached its addressee."
     },
     "ask.answered": {
       "type": "object",
@@ -981,7 +981,7 @@
       "required": [
         "ask"
       ],
-      "description": "The body of `ask.answered`."
+      "description": "The payload of `ask.answered`."
     },
     "ask.withdrawn": {
       "type": "object",
@@ -999,7 +999,7 @@
         "ask",
         "reason"
       ],
-      "description": "The body of `ask.withdrawn`."
+      "description": "The payload of `ask.withdrawn`."
     },
     "check.set": {
       "type": "object",
@@ -1038,7 +1038,7 @@
         "stages",
         "state"
       ],
-      "description": "The body of `check.set`: a check was set, or its state changed."
+      "description": "The payload of `check.set`: a check was set, or its state changed."
     },
     "check.waived": {
       "type": "object",
@@ -1065,7 +1065,7 @@
         "subject",
         "reason"
       ],
-      "description": "The body of `check.waived`."
+      "description": "The payload of `check.waived`."
     }
   }
 }

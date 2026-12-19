@@ -35,18 +35,18 @@ pub enum Assignment {
     Person,
 }
 
-/// The body of `card.taken`: a person took the card.
+/// The payload of `card.taken`: a person took the card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardTaken {
     /// Who held the card before.
     pub from: Holder,
 }
 
-/// The body of `card.handed_back`, which says nothing more than its kind: the program may work on the card again.
+/// The payload of `card.handed_back`, which says nothing more than its kind: the program may work on the card again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardHandedBack {}
 
-/// The body of `card.assigned`.
+/// The payload of `card.assigned`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardAssigned {
     /// The card's new engineer.

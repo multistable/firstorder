@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::FileId;
 use crate::sample::Sample;
 
-/// The body of `file.attached`.
+/// The payload of `file.attached`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileAttached {
     /// The file's id.

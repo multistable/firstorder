@@ -24,7 +24,7 @@ pub enum Addressee {
     DuplicateReporters,
 }
 
-/// The body of `comment.added`.
+/// The payload of `comment.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentAdded {
     /// The comment's id.
@@ -40,7 +40,7 @@ pub struct CommentAdded {
     pub body: String,
 }
 
-/// The body of `comment.edited`: a comment written again.
+/// The payload of `comment.edited`: a comment written again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentEdited {
     /// The comment.
@@ -51,14 +51,14 @@ pub struct CommentEdited {
     pub body: String,
 }
 
-/// The body of `comment.withdrawn`.
+/// The payload of `comment.withdrawn`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentWithdrawn {
     /// The comment.
     pub comment: CommentId,
 }
 
-/// The body of `note.added`: a step that an agent took, for people to see.
+/// The payload of `note.added`: a step that an agent took, for people to see.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NoteAdded {
     /// What the agent did, in words.

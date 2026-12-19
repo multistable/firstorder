@@ -45,13 +45,13 @@ fn written() -> Vec<Value> {
         .collect()
 }
 
-/// Each sample entry is admitted by the schema, its body by the definition of its kind, and it reads back as it was.
+/// Each sample entry is admitted by the schema, its payload by the definition of its kind, and it reads back as it was.
 ///
 /// Scenario: every sample entry, at least one of each kind, is written as JSON, held to the committed schema and to its kind's definition, and read again.
 ///
 /// Expected behavior:
 /// - the schema admits the entry;
-/// - the definition named for its kind admits its body;
+/// - the definition named for its kind admits its payload;
 /// - read back, it is the sample.
 #[test]
 fn each_sample_entry_is_admitted_and_reads_back() {
@@ -63,7 +63,7 @@ fn each_sample_entry_is_admitted_and_reads_back() {
         let kind = line["kind"].as_str().unwrap();
 
         assert!(admits(&root, &line), "{line}");
-        assert!(admits(&definition(&root, kind), &line["body"]), "{line}");
+        assert!(admits(&definition(&root, kind), &line["payload"]), "{line}");
         assert_eq!(
             &serde_json::from_value::<Entry>(line.clone()).unwrap(),
             entry
@@ -101,27 +101,27 @@ fn the_known_kinds_are_the_briefs_each_with_a_definition_and_a_sample() {
     assert_eq!(sampled, KINDS);
 }
 
-/// An entry of a kind that the schema does not know is admitted, and a kind's body is held to its own definition.
+/// An entry of a kind that the schema does not know is admitted, and a kind's payload is held to its own definition.
 ///
-/// Scenario: the first sample entry is given a kind that no program knows yet; and the body of the sample of `card.filed` is held to the definition of `card.moved`.
+/// Scenario: the first sample entry is given a kind that no program knows yet; and the payload of the sample of `card.filed` is held to the definition of `card.moved`.
 ///
 /// Expected behavior:
 /// - the schema admits the entry of the unknown kind;
-/// - the definition of `card.moved` refuses the body of `card.filed`.
+/// - the definition of `card.moved` refuses the payload of `card.filed`.
 #[test]
-fn a_kind_is_open_and_each_kind_has_its_own_body() {
+fn a_kind_is_open_and_each_kind_has_its_own_payload() {
     let root = schema(EVENTS);
     let mut newer = written().remove(0);
-    let filed = newer["body"].clone();
+    let filed = newer["payload"].clone();
     newer["kind"] = json!("card.imported");
 
     assert!(admits(&root, &newer), "{newer}");
     assert!(!admits(&definition(&root, "card.moved"), &filed));
 }
 
-/// An entry, and each kind's body, with every field that it may leave out left out, is written with none of them.
+/// An entry, and each kind's payload, with every field that it may leave out left out, is written with none of them.
 ///
-/// Scenario: each sample entry, and each sample body, is stripped of every field that its schema does not require, read into its type, and written again.
+/// Scenario: each sample entry, and each sample payload, is stripped of every field that its schema does not require, read into its type, and written again.
 ///
 /// Expected behavior:
 /// - it is written as it was read, with no field written as null;
@@ -133,14 +133,14 @@ fn each_shape_with_its_optional_fields_left_out_writes_none_of_them() {
     for line in written() {
         let kind = line["kind"].as_str().unwrap();
         let entry = bare(&line, &root);
-        let body = bare(&line["body"], &root["$defs"][kind]);
-        let event = json!({ "kind": kind, "body": body });
+        let payload = bare(&line["payload"], &root["$defs"][kind]);
+        let event = json!({ "kind": kind, "payload": payload });
         let read: Event = serde_json::from_value(event.clone()).unwrap();
         let entry_read: Entry = serde_json::from_value(entry.clone()).unwrap();
 
         assert_eq!(serde_json::to_value(&read).unwrap(), event, "{kind}");
         assert_eq!(serde_json::to_value(&entry_read).unwrap(), entry, "{kind}");
-        assert!(admits(&definition(&root, kind), &body), "{kind}");
+        assert!(admits(&definition(&root, kind), &payload), "{kind}");
         assert!(admits(&root, &entry), "{kind}");
     }
 }

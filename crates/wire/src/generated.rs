@@ -51,10 +51,10 @@ pub fn generated() -> Vec<Generated> {
     ]
 }
 
-/// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `body` the definition named for its kind.
+/// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `payload` the definition named for its kind.
 fn entries() -> Map<String, Value> {
     let mut root = schema::<Entry>();
-    open_tagged(&mut root, "kind", "body");
+    open_tagged(&mut root, "kind", "payload");
     root
 }
 

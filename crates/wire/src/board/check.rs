@@ -56,7 +56,7 @@ pub enum Stage {
     Done,
 }
 
-/// The body of `check.set`: a check was set, or its state changed.
+/// The payload of `check.set`: a check was set, or its state changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckSet {
     /// The check's name.
@@ -75,7 +75,7 @@ pub struct CheckSet {
     pub detail: Option<String>,
 }
 
-/// The body of `check.waived`.
+/// The payload of `check.waived`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckWaived {
     /// The check's name.

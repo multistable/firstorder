@@ -61,7 +61,7 @@ pub enum Grounds {
     Own,
 }
 
-/// The body of `card.moved`.
+/// The payload of `card.moved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(into = "Moved", try_from = "Moved")]
 pub struct CardMoved {
@@ -125,7 +125,7 @@ impl TryFrom<Moved> for CardMoved {
     }
 }
 
-/// The body of `card.accepted`: a person said yes to the card, and its work may begin.
+/// The payload of `card.accepted`: a person said yes to the card, and its work may begin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardAccepted {
     /// The version of the brief that was accepted. Absent where the card had no brief.
@@ -136,7 +136,7 @@ pub struct CardAccepted {
     pub cites: Option<CommentId>,
 }
 
-/// The body of `card.declined`: a person said no to the card.
+/// The payload of `card.declined`: a person said no to the card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardDeclined {
     /// The version of the brief that was declined. Absent where the card had no brief.
