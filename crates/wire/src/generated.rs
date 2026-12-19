@@ -8,7 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::board::{Command, Entry};
-use crate::open::{by_case, open_tagged, open_within};
+use crate::open::{by_case, open_inside, open_tagged, open_within};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -35,11 +35,11 @@ pub fn generated() -> Vec<Generated> {
         // Not bounded: these two published a scalar's whole number with no bounds before the pass came, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
-            text: written(schema::<Envelope<Description>>()),
+            text: written(said(schema::<Envelope<Description>>(), KEPT)),
         },
         Generated {
             path: "contracts/dev-cases.json",
-            text: written(schema::<Envelope<CaseAnswers>>()),
+            text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
         },
         Generated {
             path: "contracts/events.json",
@@ -52,13 +52,21 @@ pub fn generated() -> Vec<Generated> {
     ]
 }
 
+/// What a reader of what the program writes does with a value of a set that may grow that it does not know.
+const KEPT: &str = "A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.";
+
+/// What the program does with a command that holds a value of a set that it does not know.
+const REFUSED: &str =
+    "A command that holds a value that the program does not know is refused as invalid.";
+
 /// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `payload` the definition named for its kind.
 fn entries() -> Map<String, Value> {
     let mut root = schema::<Entry>();
     open_tagged(&mut root, "kind", "payload");
     open_within(&mut root, "Target", "form", "locator");
+    open_inside(&mut root, "Holder", "who");
     root.values_mut().for_each(bounded);
-    root
+    said(root, KEPT)
 }
 
 /// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a command's name is its route.
@@ -67,6 +75,29 @@ fn commands() -> Map<String, Value> {
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
     root.values_mut().for_each(bounded);
+    said(root, REFUSED)
+}
+
+/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one.
+fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
+    fn tell(value: &mut Value, unknown: &str) {
+        match value {
+            Value::Object(object) => {
+                if object.contains_key("x-known-values") {
+                    let own = object.get("description").and_then(Value::as_str);
+                    if !own.is_some_and(|own| own.contains("does not know")) {
+                        let sentence = own
+                            .map_or_else(|| unknown.to_owned(), |own| format!("{own} {unknown}"));
+                        object.insert("description".to_owned(), sentence.into());
+                    }
+                }
+                object.values_mut().for_each(|inner| tell(inner, unknown));
+            }
+            Value::Array(values) => values.iter_mut().for_each(|inner| tell(inner, unknown)),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
+    root.values_mut().for_each(|value| tell(value, unknown));
     root
 }
 

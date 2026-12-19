@@ -268,7 +268,7 @@ fn a_move_is_written_with_its_one_ground() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 62 such values: the 41 lines' `via`, and 21 in their payloads.
+/// - the samples hold 70 such values: the 41 lines' `via`, and 29 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -315,7 +315,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 62);
+    assert_eq!(planted, 70);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.
@@ -373,6 +373,43 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
         &no_text["payload"]
     ));
     assert!(serde_json::from_value::<Entry>(no_text).is_err());
+}
+
+/// A holder is the program, a person or no one; a reader keeps a holder of another sort, and refuses a malformed one.
+///
+/// Scenario: the three sample cards taken are written; then the first is given a holder of a sort that no program knows, one whose `who` is no text, and one with no `who`, and each is read.
+///
+/// Expected behavior:
+/// - the holders are written with their `who`, and the definition named for each admits it;
+/// - the holder of a newer sort is admitted, read, and written back as it came;
+/// - the definition of `card.taken` and the type each refuse the other two.
+#[test]
+fn a_holder_of_another_sort_is_kept_and_a_malformed_one_is_refused() {
+    let root = schema(EVENTS);
+    let taken: Vec<Value> = written()
+        .into_iter()
+        .filter(|line| line["kind"] == "card.taken")
+        .collect();
+    let held = |holder: Value| {
+        let mut line = taken[0].clone();
+        line["payload"]["from"] = holder;
+        line
+    };
+    let newer = held(json!({"who": "team", "team": "night"}));
+    let malformed = [held(json!({"who": 5})), held(json!({"actor": "x"}))];
+
+    for line in &taken {
+        let holder = &line["payload"]["from"];
+        let who = holder["who"].as_str().unwrap();
+        assert!(admits(&definition(&root, &format!("Holder.{who}")), holder));
+    }
+    let read: Entry = serde_json::from_value(newer.clone()).unwrap();
+    assert!(admits(&definition(&root, "card.taken"), &newer["payload"]));
+    assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+    for line in malformed {
+        assert!(!admits(&definition(&root, "card.taken"), &line["payload"]));
+        assert!(serde_json::from_value::<Entry>(line).is_err());
+    }
 }
 
 /// The program lists each kind that it writes as the schema knows them, with the `v` that it stores, and no entry publishes a `v`.

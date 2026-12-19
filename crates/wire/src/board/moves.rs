@@ -69,9 +69,9 @@ pub enum Grounds {
 #[serde(into = "Moved", try_from = "Moved")]
 pub struct CardMoved {
     /// The role that the card left.
-    pub from: Role,
+    pub from: Open<Role>,
     /// The role that the card entered.
-    pub to: Role,
+    pub to: Open<Role>,
     /// What allowed the move.
     pub grounds: Grounds,
 }
@@ -80,9 +80,9 @@ pub struct CardMoved {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct Moved {
     /// The role that the card left.
-    from: Role,
+    from: Open<Role>,
     /// The role that the card entered.
-    to: Role,
+    to: Open<Role>,
     /// Why the platform moved the card. Absent from a move that the platform did not make.
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<Open<Why>>,
@@ -189,18 +189,18 @@ impl Sample for CardMoved {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                from: Role::WaitingForYes,
-                to: Role::WaitingToStart,
+                from: Role::WaitingForYes.into(),
+                to: Role::WaitingToStart.into(),
                 grounds: Grounds::Platform(Why::Accepted.into()),
             },
             Self {
-                from: Role::WaitingForYes,
-                to: Role::Dropped,
+                from: Role::WaitingForYes.into(),
+                to: Role::Dropped.into(),
                 grounds: Grounds::Cited(CommentId::numbered(21)),
             },
             Self {
-                from: Role::Working,
-                to: Role::NeedsPerson,
+                from: Role::Working.into(),
+                to: Role::NeedsPerson.into(),
                 grounds: Grounds::Own,
             },
         ]

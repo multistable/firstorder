@@ -100,15 +100,15 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
 /// Expected behavior:
 /// - each class answers as the table says, and is written as it says;
 /// - each code exits and retries as its class does;
-/// - the schema lists the table's classes, in its order.
+/// - the schema knows the table's classes, in its order.
 #[test]
 fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
     let root = schema(DESCRIBE);
-    let listed: Vec<&str> = root["$defs"]["Class"]["oneOf"]
-        .as_array()
+    let listed: Vec<&str> = root["$defs"]["Class"]["x-known-values"]
+        .as_object()
         .unwrap()
-        .iter()
-        .map(|case| case["const"].as_str().unwrap())
+        .keys()
+        .map(String::as_str)
         .collect();
 
     for (class, written, exit, status, retryable) in CLASSES {

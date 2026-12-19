@@ -3,12 +3,13 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::board::ActorId;
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
-/// Who may act on a card, from a closed set.
+/// Who may act on a card, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "who", rename_all = "snake_case")]
 pub enum Holder {
@@ -21,6 +22,27 @@ pub enum Holder {
     },
     /// No one, and nothing works on the card.
     NoOne,
+}
+
+/// The holders that this program knows, by their names alone.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Who {
+    /// The program.
+    Program,
+    /// A person.
+    Person,
+    /// No one.
+    NoOne,
+}
+
+/// A holder that this program cannot read is one of another sort where its `who` is a text that names none that it knows.
+impl Grows for Holder {
+    fn another(value: &Value) -> bool {
+        value
+            .get("who")
+            .is_some_and(|who| who.is_string() && Who::deserialize(who).is_err())
+    }
 }
 
 /// How a card got its engineer, from a set that may grow.
@@ -42,7 +64,7 @@ impl Grows for Assignment {}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardTaken {
     /// Who held the card before.
-    pub from: Holder,
+    pub from: Open<Holder>,
 }
 
 /// The payload of `card.handed_back`, which says nothing more than its kind: the program may work on the card again.
@@ -78,15 +100,16 @@ impl Sample for CardTaken {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                from: Holder::Program,
+                from: Holder::Program.into(),
             },
             Self {
                 from: Holder::Person {
                     actor: ActorId::numbered(4),
-                },
+                }
+                .into(),
             },
             Self {
-                from: Holder::NoOne,
+                from: Holder::NoOne.into(),
             },
         ]
     }

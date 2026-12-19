@@ -87,9 +87,9 @@ pub struct CardFiled {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engineer: Option<ActorId>,
     /// Who may act on it.
-    pub holder: Holder,
+    pub holder: Open<Holder>,
     /// The role of the column that it stands in: a role, never the name that an install gives the column.
-    pub role: Role,
+    pub role: Open<Role>,
     /// The card that it grew out of. Absent from a card that grew out of none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CardId>,
@@ -234,8 +234,8 @@ impl Sample for CardFiled {
                 priority: Priority(2),
                 reporter: ActorId::numbered(3),
                 engineer: Some(ActorId::numbered(4)),
-                holder: Holder::Program,
-                role: Role::Intake,
+                holder: Holder::Program.into(),
+                role: Role::Intake.into(),
                 from: Some(CardId::numbered(10)),
             },
             Self {
@@ -248,8 +248,8 @@ impl Sample for CardFiled {
                 priority: Priority(0),
                 reporter: ActorId::numbered(3),
                 engineer: None,
-                holder: Holder::NoOne,
-                role: Role::Intake,
+                holder: Holder::NoOne.into(),
+                role: Role::Intake.into(),
                 from: None,
             },
         ]

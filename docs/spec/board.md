@@ -20,7 +20,7 @@ Owns:
 - **take**: a person's act of holding a card, after which the program stops acting on it; **hand back** gives it back to the program.
 - **assignment**: how a card got its engineer, who answers for its work: by the round robin over the policy's engineers, as the engineer who moved it, or named by a person.
 - **column**: where a card stands on its board, under the name that an install gives it. An install is one running set-up of the program, with its own policy.
-- **role (of a column)**: what a column means to the program, whatever an install names it, from a closed set: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
+- **role (of a column)**: what a column means to the program, whatever an install names it, from a set that may grow: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
 - **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
 - **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right. `why` is said of the platform's moves alone.
 - **reason**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.

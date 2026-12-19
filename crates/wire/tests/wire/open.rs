@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each set that may grow, as every contract publishes it: open, and each set that is published closed named as closed.
+//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed.
 
 use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, admits, schema};
 
-/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case.
+/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else.
 const CONTRACTS: [(&str, &str, &[&str]); 4] = [
-    ("describe", DESCRIBE, &["Class"]),
-    ("dev cases", DEV_CASES, &["CaseAnswer", "Class"]),
-    ("events", EVENTS, &["Holder", "Role"]),
-    ("commands", COMMANDS, &["Role"]),
+    ("describe", DESCRIBE, &[]),
+    ("dev cases", DEV_CASES, &["CaseAnswer"]),
+    ("events", EVENTS, &[]),
+    ("commands", COMMANDS, &[]),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed: those that list their values, and the unions.
@@ -44,8 +44,8 @@ fn told(node: &Value) -> Vec<&Value> {
 ///
 /// Expected behavior:
 /// - each contract publishes closed only the sets named closed for it;
-/// - each schema that tells known values is any text, lists no values, and admits `newer`;
-/// - `describe` tells 4 such sets, `dev cases` 1, the events 12 and the commands 8.
+/// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know;
+/// - `describe` tells 5 such sets, `dev cases` 2, the events 14 and the commands 9.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -61,16 +61,22 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
                 assert!(set.get(listing).is_none(), "{name}: {set}");
             }
             assert!(admits(set, &json!("newer")), "{name}: {set}");
+            assert!(
+                set["description"]
+                    .as_str()
+                    .is_some_and(|said| said.contains("does not know")),
+                "{name}: {set}"
+            );
         }
         counts.push((name, open.len()));
     }
     assert_eq!(
         counts,
         [
-            ("describe", 4),
-            ("dev cases", 1),
-            ("events", 12),
-            ("commands", 8)
+            ("describe", 5),
+            ("dev cases", 2),
+            ("events", 14),
+            ("commands", 9)
         ]
     );
 }
@@ -80,7 +86,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
 /// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values and then as a union of constants.
 ///
 /// Expected behavior:
-/// - each time, the stages are among the closed definitions, beside the holder and the role.
+/// - each time, the stages are the one closed definition.
 #[test]
 fn a_set_planted_closed_is_found() {
     let plantings = [
@@ -91,9 +97,6 @@ fn a_set_planted_closed_is_found() {
     for planted in plantings {
         let mut root = schema(EVENTS);
         root["$defs"]["Stage"] = planted;
-        let mut found = closed(&root);
-        found.sort_unstable();
-
-        assert_eq!(found, ["Holder", "Role", "Stage"]);
+        assert_eq!(closed(&root), ["Stage"]);
     }
 }

@@ -262,7 +262,7 @@
       "description": "One failure. Its class and whether to retry follow from its code, and are never said apart from it."
     },
     "Code": {
-      "description": "What kind of failure it was. A caller branches on it, and never on the message.",
+      "description": "What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class.",
       "type": "string",
       "x-known-values": {
         "no_card": "No card has this id, key or alias.",
@@ -304,49 +304,18 @@
       }
     },
     "Class": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "not_found",
-          "description": "What was named does not exist."
-        },
-        {
-          "type": "string",
-          "const": "conflict",
-          "description": "What was asked does not fit the card as it stands."
-        },
-        {
-          "type": "string",
-          "const": "forbidden",
-          "description": "The caller may not ask this."
-        },
-        {
-          "type": "string",
-          "const": "unauthenticated",
-          "description": "The caller is not signed in."
-        },
-        {
-          "type": "string",
-          "const": "invalid",
-          "description": "What was given is malformed."
-        },
-        {
-          "type": "string",
-          "const": "transient",
-          "description": "The program cannot answer now, and may later."
-        },
-        {
-          "type": "string",
-          "const": "bug",
-          "description": "The program failed."
-        },
-        {
-          "type": "string",
-          "const": "usage",
-          "description": "The command line is wrong. Only the command line says so, before it asks a server anything."
-        }
-      ],
-      "description": "The class of a refusal: the group of codes that a caller treats alike, from a closed set. The exit status, the HTTP status and whether to retry follow from it."
+      "description": "The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know reads `retryable`, and treats the refusal as `bug` for its exit status.",
+      "type": "string",
+      "x-known-values": {
+        "not_found": "What was named does not exist.",
+        "conflict": "What was asked does not fit the card as it stands.",
+        "forbidden": "The caller may not ask this.",
+        "unauthenticated": "The caller is not signed in.",
+        "invalid": "What was given is malformed.",
+        "transient": "The program cannot answer now, and may later.",
+        "bug": "The program failed.",
+        "usage": "The command line is wrong. Only the command line says so, before it asks a server anything."
+      }
     }
   }
 }

@@ -172,6 +172,63 @@ pub(crate) fn open_within(root: &mut Map<String, Value>, name: &str, tag: &str, 
     definitions.insert(name.to_owned(), sum.into());
 }
 
+/// Turns the definition `name` of `root`, a sum tagged by its field `tag` beside the case's other fields, into one object whose `tag` is any text, and tells the cases. Each case's other fields get a definition named for the sum and the case, as `Holder.person`.
+pub(crate) fn open_inside(root: &mut Map<String, Value>, name: &str, tag: &str) {
+    let Some(definitions) = root.get_mut("$defs").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let Some(mut sum) = definitions.get(name).and_then(Value::as_object).cloned() else {
+        return;
+    };
+    let Some(serde_json::Value::Array(cases)) = sum.shift_remove("oneOf") else {
+        return;
+    };
+    let mut known = Map::new();
+    for mut case in cases {
+        let Some(value) = case
+            .pointer(&format!("/properties/{tag}/const"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        known.insert(
+            value.clone(),
+            case.get("description").cloned().unwrap_or_default(),
+        );
+        let Some(shape) = case.as_object_mut() else {
+            continue;
+        };
+        shape.shift_remove("description");
+        if let Some(Value::Object(fields)) = shape.get_mut("properties") {
+            fields.shift_remove(tag);
+            if fields.is_empty() {
+                shape.shift_remove("properties");
+            }
+        }
+        if let Some(Value::Array(required)) = shape.get_mut("required") {
+            required.retain(|field| field != tag);
+            if required.is_empty() {
+                shape.shift_remove("required");
+            }
+        }
+        definitions.insert(format!("{name}.{value}"), case);
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        tag.to_owned(),
+        json!({
+            "type": "string",
+            "description": format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case states the case's other fields."),
+            "x-known-values": known,
+        }),
+    );
+    sum.insert("type".to_owned(), "object".into());
+    sum.insert("properties".to_owned(), properties.into());
+    sum.insert("required".to_owned(), json!([tag]));
+    definitions.insert(name.to_owned(), sum.into());
+}
+
 /// Takes the union at the top of `root` away, gives the shape of each of its cases a definition named for the case, and returns the cases, each with its sentence.
 ///
 /// A case's shape that is a definition already is moved to its new name. Nothing else refers to it, since it is the shape of that case alone.

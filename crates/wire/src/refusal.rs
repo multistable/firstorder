@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-/// What kind of failure it was. A caller branches on it, and never on the message.
+/// What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
@@ -143,8 +143,9 @@ impl Code {
     }
 }
 
-/// The class of a refusal: the group of codes that a caller treats alike, from a closed set. The exit status, the HTTP status and whether to retry follow from it.
+/// The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know reads `retryable`, and treats the refusal as `bug` for its exit status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     /// What was named does not exist.

@@ -4,10 +4,13 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// What a column means to the program, from a closed set. Every rule is written against the role, and a board has one column for each.
+use crate::Grows;
+
+/// What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Where a card comes in, before anyone sorts it.
@@ -29,3 +32,5 @@ pub enum Role {
     /// Where a card ends that no one will work on.
     Dropped,
 }
+
+impl Grows for Role {}

@@ -38,7 +38,7 @@
     },
     "kind": {
       "type": "string",
-      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds.",
+      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "x-known-values": {
         "card.filed": "A card was filed.",
         "card.edited": "A card's title, body, type or priority changed.",
@@ -117,7 +117,7 @@
       "description": "An actor's id: a person's, an agent's or the platform's."
     },
     "Via": {
-      "description": "The door through which an act came, from a set that may grow.",
+      "description": "The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "page": "The web page.",
@@ -148,106 +148,40 @@
       "description": "How urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said."
     },
     "Holder": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "who": {
-              "type": "string",
-              "const": "program"
-            }
-          },
-          "required": [
-            "who"
-          ],
-          "description": "The program: its agents may work on the card."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "who": {
-              "type": "string",
-              "const": "person"
-            },
-            "actor": {
-              "$ref": "#/$defs/ActorId",
-              "description": "The person."
-            }
-          },
-          "required": [
-            "who",
-            "actor"
-          ],
-          "description": "A person, and no agent acts on the card."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "who": {
-              "type": "string",
-              "const": "no_one"
-            }
-          },
-          "required": [
-            "who"
-          ],
-          "description": "No one, and nothing works on the card."
+      "description": "Who may act on a card, from a set that may grow.",
+      "type": "object",
+      "properties": {
+        "who": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `Holder.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
+          "x-known-values": {
+            "program": "The program: its agents may work on the card.",
+            "person": "A person, and no agent acts on the card.",
+            "no_one": "No one, and nothing works on the card."
+          }
         }
-      ],
-      "description": "Who may act on a card, from a closed set."
+      },
+      "required": [
+        "who"
+      ]
     },
     "Role": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "intake",
-          "description": "Where a card comes in, before anyone sorts it."
-        },
-        {
-          "type": "string",
-          "const": "waiting_for_yes",
-          "description": "Where a card's brief waits for a person to accept the card or decline it."
-        },
-        {
-          "type": "string",
-          "const": "waiting_to_start",
-          "description": "Where an accepted card waits for its work to begin."
-        },
-        {
-          "type": "string",
-          "const": "working",
-          "description": "Where a card's work is done."
-        },
-        {
-          "type": "string",
-          "const": "needs_person",
-          "description": "Where a card waits on a person."
-        },
-        {
-          "type": "string",
-          "const": "awaiting_signoff",
-          "description": "Where a card's work waits for a person's sign-off."
-        },
-        {
-          "type": "string",
-          "const": "landing",
-          "description": "Where a card's work is merged."
-        },
-        {
-          "type": "string",
-          "const": "done",
-          "description": "Where a card ends once its work is done."
-        },
-        {
-          "type": "string",
-          "const": "dropped",
-          "description": "Where a card ends that no one will work on."
-        }
-      ],
-      "description": "What a column means to the program, from a closed set. Every rule is written against the role, and a board has one column for each."
+      "description": "What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
+      "type": "string",
+      "x-known-values": {
+        "intake": "Where a card comes in, before anyone sorts it.",
+        "waiting_for_yes": "Where a card's brief waits for a person to accept the card or decline it.",
+        "waiting_to_start": "Where an accepted card waits for its work to begin.",
+        "working": "Where a card's work is done.",
+        "needs_person": "Where a card waits on a person.",
+        "awaiting_signoff": "Where a card's work waits for a person's sign-off.",
+        "landing": "Where a card's work is merged.",
+        "done": "Where a card ends once its work is done.",
+        "dropped": "Where a card ends that no one will work on."
+      }
     },
     "Why": {
-      "description": "Why the platform moved a card, from a set that may grow.",
+      "description": "Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "accepted": "A person accepted the card.",
@@ -274,7 +208,7 @@
       "description": "A comment's id."
     },
     "Closing": {
-      "description": "How a card was closed, from a set that may grow.",
+      "description": "How a card was closed, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "merged": "Its work merged.",
@@ -303,7 +237,7 @@
       "description": "One new card that a split makes."
     },
     "Assignment": {
-      "description": "How a card got its engineer, from a set that may grow.",
+      "description": "How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "round_robin": "By the round robin over the engineers that the policy lists.",
@@ -312,7 +246,7 @@
       }
     },
     "Addressee": {
-      "description": "Whom words or an ask are for: who, never where, from a set that may grow.",
+      "description": "Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "everyone": "Everyone on the card.",
@@ -342,7 +276,7 @@
       "properties": {
         "form": {
           "type": "string",
-          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `locator` holds.",
+          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `locator` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
           "x-known-values": {
             "card": "Another card, by its id.",
             "address": "A thing outside the board, by its address."
@@ -375,7 +309,7 @@
       "description": "An ask's id."
     },
     "AskKind": {
-      "description": "What sort of question an ask is, from a set that may grow.",
+      "description": "What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "question": "A plain question, which words answer.",
@@ -433,7 +367,7 @@
       "description": "A wait, in whole seconds, from 1."
     },
     "Need": {
-      "description": "What an agent needs of a person, which makes it ask, from a set that may grow.",
+      "description": "What an agent needs of a person, which makes it ask, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "product_decision": "Business, scope or behaviour that only a person may decide.",
@@ -450,14 +384,14 @@
       "description": "A check's name, which is its id among the checks of one subject."
     },
     "Subject": {
-      "description": "What a check is said of, from a set that may grow.",
+      "description": "What a check is said of, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "card": "The card itself."
       }
     },
     "Stage": {
-      "description": "What a check holds up until it passes, from a set that may grow.",
+      "description": "What a check holds up until it passes, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "brief": "Handing in the brief.",
@@ -468,7 +402,7 @@
       }
     },
     "CheckState": {
-      "description": "Where a check stands, from a set that may grow.",
+      "description": "Where a check stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
       "type": "string",
       "x-known-values": {
         "pending": "It is not judged yet.",
@@ -1105,6 +1039,24 @@
     },
     "Target.address": {
       "type": "string"
+    },
+    "Holder.program": {
+      "type": "object"
+    },
+    "Holder.person": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The person."
+        }
+      },
+      "required": [
+        "actor"
+      ]
+    },
+    "Holder.no_one": {
+      "type": "object"
     }
   }
 }
