@@ -6,7 +6,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::Time;
 use crate::board::{CheckName, CommentId};
 use crate::sample::Sample;
 
@@ -68,9 +67,6 @@ pub struct CheckSet {
     pub stages: Vec<Stage>,
     /// Where it stands.
     pub state: CheckState,
-    /// When it is due. Absent where it has no time.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub due_at: Option<Time>,
     /// Where to read more of it. Absent where there is no such place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -129,7 +125,6 @@ impl Sample for CheckSet {
             subject: Subject::Card,
             stages: vec![Stage::Landing, Stage::Done],
             state: CheckState::Pending,
-            due_at: Some(Time::sample()),
             url: Some("https://example.com/checks/1".to_owned()),
             detail: Some("The export holds every line.".to_owned()),
         }]

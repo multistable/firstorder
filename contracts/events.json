@@ -1019,10 +1019,6 @@
           "$ref": "#/$defs/CheckState",
           "description": "Where it stands."
         },
-        "due_at": {
-          "$ref": "#/$defs/Time",
-          "description": "When it is due. Absent where it has no time."
-        },
         "url": {
           "type": "string",
           "description": "Where to read more of it. Absent where there is no such place."
