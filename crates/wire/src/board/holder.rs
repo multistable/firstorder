@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::ActorId;
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// Who may act on a card, from a closed set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -35,6 +36,8 @@ pub enum Assignment {
     Person,
 }
 
+impl Grows for Assignment {}
+
 /// The payload of `card.taken`: a person took the card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardTaken {
@@ -52,7 +55,7 @@ pub struct CardAssigned {
     /// The card's new engineer.
     pub engineer: ActorId,
     /// How it got that engineer.
-    pub how: Assignment,
+    pub how: Open<Assignment>,
 }
 
 /// What `take` takes, which is nothing: the caller holds the card, and the program stops acting on it.
@@ -99,7 +102,7 @@ impl Sample for CardAssigned {
     fn samples() -> Vec<Self> {
         vec![Self {
             engineer: ActorId::numbered(4),
-            how: Assignment::RoundRobin,
+            how: Assignment::RoundRobin.into(),
         }]
     }
 }

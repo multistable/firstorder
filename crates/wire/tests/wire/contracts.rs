@@ -49,3 +49,27 @@ pub(crate) fn bare(value: &Value, of: &Value) -> Value {
         .collect();
     Value::Object(kept)
 }
+
+/// Returns the fields of the object schema `of` whose values are of a set that may grow, as `root` defines it, each with whether it holds a list of them.
+pub(crate) fn open_fields(root: &Value, of: &Value) -> Vec<(String, bool)> {
+    let grows = |schema: &Value| {
+        schema["$ref"]
+            .as_str()
+            .and_then(|reference| root.pointer(reference.trim_start_matches('#')))
+            .is_some_and(|defined| defined.get("x-known-values").is_some())
+    };
+    of["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, field)| {
+            if grows(field) {
+                Some((name.clone(), false))
+            } else if grows(&field["items"]) {
+                Some((name.clone(), true))
+            } else {
+                None
+            }
+        })
+        .collect()
+}

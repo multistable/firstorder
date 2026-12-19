@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{Addressee, AskId, OptionKey, Via};
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// What sort of question an ask is, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -23,6 +24,8 @@ pub enum AskKind {
     /// Whether what a person tried out does what they asked.
     Trial,
 }
+
+impl Grows for AskKind {}
 
 /// What an agent needs of a person, which makes it ask, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -42,6 +45,8 @@ pub enum Need {
     /// The agent could have found the answer itself, and chose to confirm it.
     Findable,
 }
+
+impl Grows for Need {}
 
 /// One answer that an ask offers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -88,9 +93,9 @@ pub struct AskPut {
     /// The ask's id.
     pub ask: AskId,
     /// What sort of question it is.
-    pub kind: AskKind,
+    pub kind: Open<AskKind>,
     /// Whom it is for.
-    pub to: Addressee,
+    pub to: Open<Addressee>,
     /// Whether it is for that person alone.
     pub private: bool,
     /// The question, in words.
@@ -108,7 +113,7 @@ pub struct AskPut {
     /// Whether the card waits on it.
     pub blocking: bool,
     /// What the agent needs, which made it ask.
-    pub need: Need,
+    pub need: Open<Need>,
 }
 
 /// The payload of `ask.shown`: the ask reached its addressee.
@@ -117,7 +122,7 @@ pub struct AskShown {
     /// The ask.
     pub ask: AskId,
     /// Through which door it reached them.
-    pub r#where: Via,
+    pub r#where: Open<Via>,
 }
 
 /// The payload of `ask.answered`.
@@ -223,8 +228,8 @@ impl Sample for AskPut {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),
-            kind: AskKind::Question,
-            to: Addressee::Reporter,
+            kind: AskKind::Question.into(),
+            to: Addressee::Reporter.into(),
             private: false,
             question: "Does the export keep the policy column?".to_owned(),
             options: options(),
@@ -235,7 +240,7 @@ impl Sample for AskPut {
             }),
             reversible: true,
             blocking: false,
-            need: Need::ProductDecision,
+            need: Need::ProductDecision.into(),
         }]
     }
 }
@@ -244,7 +249,7 @@ impl Sample for AskShown {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),
-            r#where: Via::Slack,
+            r#where: Via::Slack.into(),
         }]
     }
 }

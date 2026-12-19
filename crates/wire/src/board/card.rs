@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagName};
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// How urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
 #[derive(
@@ -44,6 +45,8 @@ pub enum ClosedAs {
     /// It ended with nothing done.
     None,
 }
+
+impl Grows for ClosedAs {}
 
 /// One new card that a split makes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -107,7 +110,7 @@ pub struct CardEdited {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardClosed {
     /// Why it was closed.
-    pub r#as: ClosedAs,
+    pub r#as: Open<ClosedAs>,
     /// What its closer said of it. Absent where they said nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
@@ -244,7 +247,7 @@ impl Sample for CardEdited {
 impl Sample for CardClosed {
     fn samples() -> Vec<Self> {
         vec![Self {
-            r#as: ClosedAs::Merged,
+            r#as: ClosedAs::Merged.into(),
             words: Some("Merged, and the export runs.".to_owned()),
         }]
     }

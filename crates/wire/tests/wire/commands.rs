@@ -5,7 +5,7 @@ use firstorder_wire::Sample;
 use firstorder_wire::board::{AskDefault, Command};
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, schema};
+use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The commands that the brief of this crate declares, in its order.
 const NAMES: [&str; 26] = [
@@ -171,4 +171,40 @@ fn an_asks_wait_is_whole_seconds_from_1() {
     for after in refused {
         assert!(serde_json::from_value::<AskDefault>(default(after)).is_err());
     }
+}
+
+/// A command refuses a value of a set that may grow that the program does not know, which its definition admits.
+///
+/// Scenario: in each sample command, each value of a set that may grow is in turn replaced by `newer`, which no program knows; then the command is read.
+///
+/// Expected behavior:
+/// - the definition of each admits it, and the type refuses each;
+/// - the samples hold 9 such values: `close`'s `as`, `comment`'s `to`, `ask`'s `kind`, `to` and `need`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+#[test]
+fn a_command_refuses_a_value_that_it_does_not_know() {
+    let root = schema(COMMANDS);
+    let mut planted = 0;
+
+    for command in written() {
+        let name = command["command"].as_str().unwrap();
+        for (field, list) in open_fields(&root, &root["$defs"][name]) {
+            let mut newer = command.clone();
+            if newer["args"].get(&field).is_none() {
+                continue;
+            }
+            newer["args"][&field] = if list {
+                json!(["newer"])
+            } else {
+                json!("newer")
+            };
+
+            assert!(admits(&definition(&root, name), &newer["args"]), "{newer}");
+            assert!(
+                serde_json::from_value::<Command>(newer.clone()).is_err(),
+                "{newer}"
+            );
+            planted += 1;
+        }
+    }
+    assert_eq!(planted, 9);
 }

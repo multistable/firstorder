@@ -1,12 +1,82 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a set that may grow is published: a set of texts, and a sum of shapes.
+//! How a set that may grow is published, and read: a set of texts, and a sum of shapes.
 //!
 //! In the code such a set is an enum, so that every `match` on it is whole. Outside, a reader must take a value that a newer program wrote. So the schema says no more than that the value is a text, and gives the known values, each with its sentence, under `x-known-values`, which constrains nothing.
 //!
+//! A reader keeps a value that it does not know: [`Open`] holds a case that the program knows, or one that a newer program wrote, as it came, so that a newer value never makes a line of the log unreadable. A command, which the program judges, takes the set's own type, so that a value that it does not know is refused.
+//!
 //! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has.
 
-use schemars::Schema;
+use std::borrow::Cow;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
+
+/// A value of a set that may grow, as a reader keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Open<T> {
+    /// A case that this program knows.
+    Known(T),
+    /// A case that a newer program wrote, kept as it came, and written back the same.
+    Unknown(Value),
+}
+
+/// A set that may grow, read into [`Open`].
+pub trait Grows {
+    /// Whether `value`, which this program could not read as a case that it knows, is written in the set's form, as a case that it does not know, rather than malformed. A set of texts takes any text.
+    #[must_use]
+    fn another(value: &Value) -> bool {
+        value.is_string()
+    }
+}
+
+impl<T> From<T> for Open<T> {
+    fn from(known: T) -> Self {
+        Self::Known(known)
+    }
+}
+
+impl<T: Serialize> Serialize for Open<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Known(known) => known.serialize(serializer),
+            Self::Unknown(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de, T: DeserializeOwned + Grows> Deserialize<'de> for Open<T> {
+    /// Reads a case that the program knows, keeps one in the set's form that it does not, and refuses a malformed value.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        match T::deserialize(&value) {
+            Ok(known) => Ok(Self::Known(known)),
+            Err(_) if T::another(&value) => Ok(Self::Unknown(value)),
+            Err(error) => Err(D::Error::custom(error)),
+        }
+    }
+}
+
+/// An open value is published as its set is, which says that any value in the set's form may come.
+impl<T: JsonSchema> JsonSchema for Open<T> {
+    fn inline_schema() -> bool {
+        T::inline_schema()
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        T::schema_name()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        T::schema_id()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        T::json_schema(generator)
+    }
+}
 
 /// Turns the schema of an enum whose cases are texts into one that takes any text, and tells the cases.
 pub(crate) fn open(schema: &mut Schema) {

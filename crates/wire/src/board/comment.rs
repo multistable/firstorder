@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::CommentId;
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// Whom words or an ask are for: who, never where, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -24,6 +25,8 @@ pub enum Addressee {
     DuplicateReporters,
 }
 
+impl Grows for Addressee {}
+
 /// The payload of `comment.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentAdded {
@@ -33,7 +36,7 @@ pub struct CommentAdded {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<CommentId>,
     /// Whom it is for.
-    pub to: Addressee,
+    pub to: Open<Addressee>,
     /// Whether it is for that person alone.
     pub private: bool,
     /// Its words.
@@ -111,7 +114,7 @@ impl Sample for CommentAdded {
         vec![Self {
             comment: CommentId::numbered(22),
             reply_to: Some(CommentId::numbered(21)),
-            to: Addressee::Reporter,
+            to: Addressee::Reporter.into(),
             private: true,
             body: "Which columns does the export need?".to_owned(),
         }]

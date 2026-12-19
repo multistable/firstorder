@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{CommentId, Role};
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// Why the platform moved a card, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -50,11 +51,13 @@ pub enum Why {
     LastMerged,
 }
 
+impl Grows for Why {}
+
 /// What allowed a move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Grounds {
     /// The platform moved the card, for this reason.
-    Platform(Why),
+    Platform(Open<Why>),
     /// The mover moved the card on these cited words of a person.
     Cited(CommentId),
     /// The mover moved the card by its own right.
@@ -82,7 +85,7 @@ struct Moved {
     to: Role,
     /// Why the platform moved the card. Absent from a move that the platform did not make.
     #[serde(skip_serializing_if = "Option::is_none")]
-    why: Option<Why>,
+    why: Option<Open<Why>>,
     /// The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
     #[serde(skip_serializing_if = "Option::is_none")]
     cites: Option<CommentId>,
@@ -188,7 +191,7 @@ impl Sample for CardMoved {
             Self {
                 from: Role::WaitingForYes,
                 to: Role::WaitingToStart,
-                grounds: Grounds::Platform(Why::Accepted),
+                grounds: Grounds::Platform(Why::Accepted.into()),
             },
             Self {
                 from: Role::WaitingForYes,

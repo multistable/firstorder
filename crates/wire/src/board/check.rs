@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{CheckName, CommentId};
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// What a check is said of, from a set that may grow.
 #[derive(
@@ -19,6 +20,8 @@ pub enum Subject {
     /// The card itself.
     Card,
 }
+
+impl Grows for Subject {}
 
 /// Where a check stands, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -39,6 +42,8 @@ pub enum CheckState {
     NotNeeded,
 }
 
+impl Grows for CheckState {}
+
 /// What a check holds up until it passes, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
@@ -56,17 +61,19 @@ pub enum Stage {
     Done,
 }
 
+impl Grows for Stage {}
+
 /// The payload of `check.set`: a check was set, or its state changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckSet {
     /// The check's name.
     pub check: CheckName,
     /// What it is said of.
-    pub subject: Subject,
+    pub subject: Open<Subject>,
     /// What it holds up until it passes.
-    pub stages: Vec<Stage>,
+    pub stages: Vec<Open<Stage>>,
     /// Where it stands.
-    pub state: CheckState,
+    pub state: Open<CheckState>,
     /// Where to read more of it. Absent where there is no such place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -81,7 +88,7 @@ pub struct CheckWaived {
     /// The check's name.
     pub check: CheckName,
     /// What it is said of.
-    pub subject: Subject,
+    pub subject: Open<Subject>,
     /// Why it was waived.
     pub reason: String,
     /// The person's words that waived it, which an agent cited. Absent where a person waived it themself.
@@ -124,9 +131,9 @@ impl Sample for CheckSet {
     fn samples() -> Vec<Self> {
         vec![Self {
             check: CheckName::named("acceptance/1"),
-            subject: Subject::Card,
-            stages: vec![Stage::Landing, Stage::Done],
-            state: CheckState::Pending,
+            subject: Subject::Card.into(),
+            stages: vec![Stage::Landing.into(), Stage::Done.into()],
+            state: CheckState::Pending.into(),
             url: Some("https://example.com/checks/1".to_owned()),
             detail: Some("The export holds every line.".to_owned()),
         }]
@@ -137,7 +144,7 @@ impl Sample for CheckWaived {
     fn samples() -> Vec<Self> {
         vec![Self {
             check: CheckName::named("acceptance/2"),
-            subject: Subject::Card,
+            subject: Subject::Card.into(),
             reason: "No reader needs the policy column.".to_owned(),
             cites: Some(CommentId::numbered(23)),
         }]

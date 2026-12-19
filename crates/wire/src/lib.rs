@@ -24,6 +24,7 @@ pub use envelope::{Answered, Envelope, Refused};
 pub use generated::{Generated, generated};
 pub use layer::Layer;
 pub use next::{NextAction, Param, Scalar};
+pub use open::{Grows, Open};
 pub use refusal::{Class, Code, Refusal};
 pub use row::Row;
 pub use sample::Sample;

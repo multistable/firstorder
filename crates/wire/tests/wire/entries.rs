@@ -5,7 +5,7 @@ use firstorder_wire::Sample;
 use firstorder_wire::board::{CardMoved, Entry, Event};
 use serde_json::{Value, json};
 
-use crate::contracts::{EVENTS, admits, bare, definition, schema};
+use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The kinds of event that the brief of this crate declares, in its order.
 const KINDS: [&str; 26] = [
@@ -256,4 +256,61 @@ fn a_move_is_written_with_its_one_ground() {
         ]
     );
     assert!(serde_json::from_value::<CardMoved>(both).is_err());
+}
+
+/// A reader keeps a value of a set that may grow that it does not know, and writes it back as it came.
+///
+/// Scenario: in each sample entry, each value of a set that may grow, in the entry and in its payload, is in turn replaced by `newer`, which no program knows, and by the number 5; then the entry is read and written again.
+///
+/// Expected behavior:
+/// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
+/// - the schema, or that definition, and the type each refuse each 5, which is no text;
+/// - the samples hold 42 such values: the 30 lines' `via`, and 12 in their payloads.
+#[test]
+fn a_reader_keeps_each_value_that_it_does_not_know() {
+    let root = schema(EVENTS);
+    let mut planted = 0;
+
+    for line in written() {
+        let kind = line["kind"].as_str().unwrap();
+        let fields = open_fields(&root, &root)
+            .into_iter()
+            .map(|field| (false, field))
+            .chain(
+                open_fields(&root, &root["$defs"][kind])
+                    .into_iter()
+                    .map(|field| (true, field)),
+            );
+        for (in_payload, (field, list)) in fields {
+            let plant = |value: Value| {
+                let mut planted = line.clone();
+                let holder = if in_payload {
+                    &mut planted["payload"]
+                } else {
+                    &mut planted
+                };
+                holder.get(&field)?;
+                holder[&field] = if list { json!([value]) } else { value };
+                Some(planted)
+            };
+            let (Some(newer), Some(malformed)) = (plant(json!("newer")), plant(json!(5))) else {
+                continue;
+            };
+            let read: Entry = serde_json::from_value(newer.clone()).unwrap();
+            let held = |line: &Value| {
+                if in_payload {
+                    admits(&definition(&root, kind), &line["payload"])
+                } else {
+                    admits(&root, line)
+                }
+            };
+
+            assert!(held(&newer), "{newer}");
+            assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+            assert!(!held(&malformed), "{malformed}");
+            assert!(serde_json::from_value::<Entry>(malformed).is_err());
+            planted += 1;
+        }
+    }
+    assert_eq!(planted, 42);
 }

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::Time;
 use crate::board::{ActorId, CardId, Event};
 use crate::sample::Sample;
+use crate::{Grows, Open};
 
 /// One line of the log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -25,7 +26,7 @@ pub struct Entry {
     /// Who did what the line says.
     pub actor: ActorId,
     /// Through which door the act came.
-    pub via: Via,
+    pub via: Open<Via>,
     /// What happened: the line's kind and its payload.
     #[serde(flatten)]
     pub event: Event,
@@ -64,7 +65,7 @@ struct Line {
     /// Who did what the line says.
     actor: ActorId,
     /// Through which door the act came.
-    via: Via,
+    via: Open<Via>,
     /// What happened: the line's kind and its payload.
     #[serde(flatten)]
     event: Event,
@@ -172,6 +173,8 @@ pub enum Via {
     Engine,
 }
 
+impl Grows for Via {}
+
 impl Sample for Entry {
     /// Returns one line of each kind, each on a card, the first with no cause.
     fn samples() -> Vec<Self> {
@@ -188,7 +191,7 @@ impl Sample for Entry {
                     }),
                     at: Time::sample(),
                     actor: ActorId::numbered(2),
-                    via: Via::Laptop,
+                    via: Via::Laptop.into(),
                     event,
                     v: NonZeroU16::MIN,
                     policy: PolicyNumber(NonZeroU32::MIN),
