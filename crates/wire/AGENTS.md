@@ -22,7 +22,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/cases.rs`](src/cases.rs): what `dev cases` answers.
 - [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the rows, the contexts and the layers, as the program names them.
-- [`src/open.rs`](src/open.rs): how a set, and a sum, that may grow are published.
+- [`src/open.rs`](src/open.rs): how a set, and a sum, that may grow are published, and how a reader keeps a value of one that it does not know.
 - [`src/generated.rs`](src/generated.rs): the files that are written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
 
 ## Language
