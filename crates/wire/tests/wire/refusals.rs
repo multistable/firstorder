@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The codes and the classes of a refusal against the brief's table of them.
+
+use firstorder_wire::{Class, Code, Refusal};
+use serde_json::Value;
+
+use crate::contracts::{DESCRIBE, schema};
+
+/// Each code, as it is written, with the class that the brief's table gives it.
+const CODES: [(Code, &str, &str); 36] = [
+    (Code::NoCard, "no_card", "not_found"),
+    (Code::NoComment, "no_comment", "not_found"),
+    (Code::NoAsk, "no_ask", "not_found"),
+    (Code::NoLink, "no_link", "not_found"),
+    (Code::NoCheck, "no_check", "not_found"),
+    (Code::TagConflict, "tag_conflict", "conflict"),
+    (Code::Held, "held", "conflict"),
+    (Code::AlreadySettled, "already_settled", "conflict"),
+    (Code::Duplicate, "duplicate", "conflict"),
+    (Code::OverCap, "over_cap", "conflict"),
+    (Code::NotLive, "not_live", "conflict"),
+    (Code::Taken, "taken", "conflict"),
+    (Code::NoBrief, "no_brief", "conflict"),
+    (Code::PersonSignoff, "person_signoff", "conflict"),
+    (Code::ReopenWindow, "reopen_window", "conflict"),
+    (Code::PersonColumn, "person_column", "conflict"),
+    (Code::PersonAcceptance, "person_acceptance", "conflict"),
+    (Code::PlatformColumn, "platform_column", "conflict"),
+    (Code::BeforeAcceptance, "before_acceptance", "conflict"),
+    (Code::NoSuchMove, "no_such_move", "conflict"),
+    (Code::NotYours, "not_yours", "forbidden"),
+    (Code::PersonOnly, "person_only", "forbidden"),
+    (Code::NeverWaivable, "never_waivable", "forbidden"),
+    (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
+    (Code::NotTheReporter, "not_the_reporter", "forbidden"),
+    (Code::NotCitable, "not_citable", "invalid"),
+    (Code::NotOnCard, "not_on_card", "invalid"),
+    (Code::NotAPerson, "not_a_person", "invalid"),
+    (Code::BeforeBrief, "before_brief", "invalid"),
+    (Code::EmptyWords, "empty_words", "invalid"),
+    (Code::TooLong, "too_long", "invalid"),
+    (Code::BadRef, "bad_ref", "invalid"),
+    (Code::NotACase, "not_a_case", "invalid"),
+    (Code::UnknownRule, "unknown_rule", "invalid"),
+    (Code::Bug, "bug", "bug"),
+    (Code::Usage, "usage", "usage"),
+];
+
+/// Each class, as it is written, with the exit status, the HTTP status and whether to retry that the brief's table gives it.
+const CLASSES: [(Class, &str, u8, Option<u16>, bool); 8] = [
+    (Class::NotFound, "not_found", 3, Some(404), false),
+    (Class::Conflict, "conflict", 4, Some(409), false),
+    (Class::Forbidden, "forbidden", 4, Some(403), false),
+    (
+        Class::Unauthenticated,
+        "unauthenticated",
+        5,
+        Some(401),
+        false,
+    ),
+    (Class::Invalid, "invalid", 6, Some(422), false),
+    (Class::Transient, "transient", 7, Some(503), true),
+    (Class::Bug, "bug", 1, Some(500), false),
+    (Class::Usage, "usage", 2, None, false),
+];
+
+/// Each code is written as the brief writes it, a refusal of it says the class that the brief gives it, and the schema knows each code and no other.
+///
+/// Scenario: a refusal of each code of the brief's table is written; the codes that the schema of `describe` knows are read.
+///
+/// Expected behavior:
+/// - each refusal is written with its code and its class;
+/// - the schema knows the table's codes, and no other.
+#[test]
+fn each_code_says_the_class_that_the_brief_gives_it() {
+    let root = schema(DESCRIBE);
+    let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut codes: Vec<&str> = CODES.iter().map(|(_, code, _)| *code).collect();
+    known.sort_unstable();
+    codes.sort_unstable();
+
+    for (code, written, class) in CODES {
+        let refusal = serde_json::to_value(Refusal::new(code, "Refused.")).unwrap();
+
+        assert_eq!(refusal["code"], written, "{written}");
+        assert_eq!(refusal["class"], class, "{written}");
+    }
+    assert_eq!(known, codes);
+}
+
+/// Each class gives the exit status, the HTTP status and the answer to whether to retry that the brief gives it, and so does each code of it.
+///
+/// Scenario: each class of the brief's table is asked for its exit, its HTTP status and whether to retry; each code is asked the same; the classes that the schema of `describe` lists are read.
+///
+/// Expected behavior:
+/// - each class answers as the table says, and is written as it says;
+/// - each code exits and retries as its class does;
+/// - the schema knows the table's classes, in its order.
+#[test]
+fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
+    let root = schema(DESCRIBE);
+    let listed: Vec<&str> = root["$defs"]["Class"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+
+    for (class, written, exit, status, retryable) in CLASSES {
+        assert_eq!(serde_json::to_value(class).unwrap(), written);
+        assert_eq!(
+            (class.exit(), class.status(), class.retryable()),
+            (exit, status, retryable),
+            "{written}"
+        );
+    }
+    for (code, written, _) in CODES {
+        let class = code.class();
+        assert_eq!(
+            (code.exit(), code.retryable()),
+            (class.exit(), class.retryable()),
+            "{written}"
+        );
+    }
+    let names: Vec<&str> = CLASSES.iter().map(|(_, name, ..)| *name).collect();
+    assert_eq!(listed, names);
+}
+
+/// A refusal leaves its class out of what it requires, so that an older program's refusal is still one.
+///
+/// Scenario: the schema of `describe` is read for what a refusal requires.
+///
+/// Expected behavior:
+/// - it requires its code, its message and whether to retry, and not its class.
+#[test]
+fn a_refusal_does_not_require_its_class() {
+    let root = schema(DESCRIBE);
+
+    assert_eq!(
+        root["$defs"]["Refusal"]["required"],
+        Value::from(vec!["code", "message", "retryable"])
+    );
+}

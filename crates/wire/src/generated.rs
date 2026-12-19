@@ -5,7 +5,10 @@
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
+use serde_json::{Map, Value, json};
 
+use crate::board::{Command, Entry};
+use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -29,22 +32,202 @@ impl Generated {
 #[must_use]
 pub fn generated() -> Vec<Generated> {
     vec![
+        // Not bounded: these two published a scalar's whole number with no bounds before the pass came, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
-            text: schema::<Envelope<Description>>(),
+            text: written(said(schema::<Envelope<Description>>(), KEPT)),
         },
         Generated {
             path: "contracts/dev-cases.json",
-            text: schema::<Envelope<CaseAnswers>>(),
+            text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
+        },
+        Generated {
+            path: "contracts/events.json",
+            text: written(entries()),
+        },
+        Generated {
+            path: "contracts/commands.json",
+            text: written(commands()),
         },
     ]
 }
 
-/// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft, as a file holds it.
-fn schema<T: JsonSchema>() -> String {
-    let schema = SchemaSettings::draft2020_12()
+/// What a reader of what the program writes does with a value of a set that may grow that it does not know.
+const KEPT: &str = "A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.";
+
+/// What the program does with a command that holds a value of a set that it does not know.
+const REFUSED: &str =
+    "A command that holds a value that the program does not know is refused as invalid.";
+
+/// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `payload` the definition named for its kind.
+fn entries() -> Map<String, Value> {
+    let mut root = schema::<Entry>();
+    open_tagged(&mut root, "kind", "payload");
+    open_within(&mut root, "Target", "form", "locator");
+    open_inside(&mut root, "Holder", "who");
+    root.values_mut().for_each(bounded);
+    said(root, KEPT)
+}
+
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a command's name is its route.
+fn commands() -> Map<String, Value> {
+    let mut root = schema::<Command>();
+    by_case(&mut root, "command", "args");
+    open_within(&mut root, "Target", "form", "locator");
+    root.values_mut().for_each(bounded);
+    said(root, REFUSED)
+}
+
+/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one before its known values, whose sentences may say it of something else. The sentence goes before the known values.
+fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
+    fn tell(value: &mut Value, unknown: &str) {
+        match value {
+            Value::Object(object) => {
+                if object.contains_key("x-known-values") {
+                    let own = object.get("description").and_then(Value::as_str);
+                    let before =
+                        own.map(|own| own.split_once(KNOWN).map_or(own, |(before, _)| before));
+                    if !before.is_some_and(|before| before.contains("does not know")) {
+                        let sentence = own.map_or_else(
+                            || unknown.to_owned(),
+                            |own| match own.split_once(KNOWN) {
+                                Some((before, known)) => {
+                                    format!("{before}{unknown} {KNOWN}{known}")
+                                }
+                                None => format!("{own} {unknown}"),
+                            },
+                        );
+                        object.insert("description".to_owned(), sentence.into());
+                    }
+                }
+                object.values_mut().for_each(|inner| tell(inner, unknown));
+            }
+            Value::Array(values) => values.iter_mut().for_each(|inner| tell(inner, unknown)),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
+    root.values_mut().for_each(|value| tell(value, unknown));
+    root
+}
+
+/// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft.
+fn schema<T: JsonSchema>() -> Map<String, Value> {
+    let mut root = SchemaSettings::draft2020_12()
         .for_serialize()
         .into_generator()
-        .into_root_schema_for::<T>();
-    format!("{:#}\n", schema.to_value())
+        .into_root_schema_for::<T>()
+        .to_value();
+    absent(&mut root);
+    match root {
+        Value::Object(root) => root,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            Map::new()
+        }
+    }
+}
+
+/// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
+///
+/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does.
+fn bounded(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            if let Some((least, greatest)) =
+                object.get("format").and_then(Value::as_str).and_then(width)
+            {
+                let least = object.shift_remove("minimum").unwrap_or(least);
+                let greatest = object.shift_remove("maximum").unwrap_or(greatest);
+                let mut ordered = Map::new();
+                for (name, field) in std::mem::take(object) {
+                    let format = name == "format";
+                    ordered.insert(name, field);
+                    if format {
+                        ordered.insert("minimum".to_owned(), least.clone());
+                        ordered.insert("maximum".to_owned(), greatest.clone());
+                    }
+                }
+                *object = ordered;
+            }
+            object.values_mut().for_each(bounded);
+        }
+        Value::Array(values) => values.iter_mut().for_each(bounded),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// Returns the least and the greatest whole number of `format`, as the schema names a Rust integer's type; none for a format of another sort.
+fn width(format: &str) -> Option<(Value, Value)> {
+    let bounds = match format {
+        "uint8" => (0.into(), u8::MAX.into()),
+        "uint16" => (0.into(), u16::MAX.into()),
+        "uint32" => (0.into(), u32::MAX.into()),
+        "uint64" => (0.into(), u64::MAX.into()),
+        "int8" => (i8::MIN.into(), i8::MAX.into()),
+        "int16" => (i16::MIN.into(), i16::MAX.into()),
+        "int32" => (i32::MIN.into(), i32::MAX.into()),
+        "int64" => (i64::MIN.into(), i64::MAX.into()),
+        _ => return None,
+    };
+    Some(bounds)
+}
+
+/// Returns the text of a file that holds `schema`.
+fn written(schema: Map<String, Value>) -> String {
+    format!("{:#}\n", Value::Object(schema))
+}
+
+/// Gives each field of `value` that a shape may leave out the schema of its value alone, without null.
+///
+/// This crate leaves out a field that has no value, and never writes it as null, so an optional field's null is no value that a reader meets. A field that the schema requires keeps whatever its type says.
+fn absent(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            let required = object
+                .get("required")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(Value::Object(properties)) = object.get_mut("properties") {
+                for (name, property) in properties.iter_mut() {
+                    if !required.iter().any(|field| field == name.as_str()) {
+                        without_null(property);
+                    }
+                }
+            }
+            for inner in object.values_mut() {
+                absent(inner);
+            }
+        }
+        Value::Array(values) => {
+            for inner in values {
+                absent(inner);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// Takes null out of what the schema `property` admits: from a choice between a schema and null, and from a list of types.
+fn without_null(property: &mut Value) {
+    let Some(schema) = property.as_object_mut() else {
+        return;
+    };
+    let null = json!({ "type": "null" });
+    if let Some(Value::Array(cases)) = schema.get("anyOf")
+        && cases.len() == 2
+        && cases.contains(&null)
+        && let Some(Value::Object(kept)) = cases.iter().find(|case| **case != null).cloned()
+    {
+        schema.remove("anyOf");
+        let mut merged = kept;
+        merged.append(schema);
+        *schema = merged;
+    }
+    if let Some(Value::Array(types)) = schema.get_mut("type") {
+        types.retain(|kind| kind != "null");
+        if let [only] = types.as_slice() {
+            let only = only.clone();
+            schema.insert("type".to_owned(), only);
+        }
+    }
 }

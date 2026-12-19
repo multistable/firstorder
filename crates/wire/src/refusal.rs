@@ -1,30 +1,198 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What went wrong, for a program to branch on and for a person to read.
+//!
+//! A refusal's class follows from its code alone, and the exit status, the HTTP status and whether to retry follow from the class alone, so that no table beside the code can drift from it. Each sentence that words a refusal lives beside the rule that refuses, in the part that judges.
+
+use std::fmt::{self, Display, Formatter};
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-/// What kind of failure it was. A caller branches on it, and never on the message.
+/// What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Code {
-    /// The command line names no command, or gives one what it does not take.
-    Usage,
+    /// No card has this id, key or alias.
+    NoCard,
+    /// The card has no comment with this id.
+    NoComment,
+    /// The card has no ask with this id.
+    NoAsk,
+    /// The card has no link with this id.
+    NoLink,
+    /// The card has no check of this name.
+    NoCheck,
+    /// The tag cannot stand beside a tag that the card already has.
+    TagConflict,
+    /// A hold on the card stops what was asked.
+    Held,
+    /// The ask is settled already: answered, withdrawn or defaulted.
+    AlreadySettled,
+    /// What the command would add is on the card already.
+    Duplicate,
+    /// A limit of the policy is reached.
+    OverCap,
+    /// The agent that asked no longer works on the card.
+    NotLive,
+    /// A person took the card over, and no agent acts on it.
+    Taken,
+    /// The move needs a brief, and the card has none.
+    NoBrief,
+    /// The card's work waits for a sign-off, which only a person gives.
+    PersonSignoff,
+    /// The card closed too long ago to be taken back into work.
+    ReopenWindow,
+    /// A person moves a card into that role, never an agent.
+    PersonColumn,
+    /// A move to waiting to start accepts the card, which only a person does.
+    PersonAcceptance,
+    /// The platform moves a card into that role, never an agent.
+    PlatformColumn,
+    /// No person has accepted the card yet.
+    BeforeAcceptance,
+    /// No move leads from the card's role to that one.
+    NoSuchMove,
+    /// The card, or what was asked of it, is another's.
+    NotYours,
+    /// Only a person may ask this, never an agent.
+    PersonOnly,
+    /// No one may waive this check: continuous integration, a sign-off or an approval.
+    NeverWaivable,
+    /// The cited words are not an engineer's, and only an engineer's accept a card.
+    NotAnEngineer,
+    /// The cited words are not the reporter's, and only the reporter's drop a card.
+    NotTheReporter,
+    /// The move takes no citation.
+    NotCitable,
+    /// The cited words are not on the card.
+    NotOnCard,
+    /// The cited words are no person's.
+    NotAPerson,
+    /// The cited words came before the brief that they would answer.
+    BeforeBrief,
+    /// The words are empty.
+    EmptyWords,
+    /// The words are longer than the program takes.
+    TooLong,
+    /// A reference is malformed, or names something of the wrong sort.
+    BadRef,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
     /// A case names a rule that this program does not know.
     UnknownRule,
+    /// The program failed, and its trace says where.
+    Bug,
+    /// The command line names no command, or gives one what it does not take.
+    Usage,
 }
 
 impl Code {
+    /// Returns the class that the code belongs to.
+    #[must_use]
+    pub const fn class(self) -> Class {
+        match self {
+            Self::NoCard | Self::NoComment | Self::NoAsk | Self::NoLink | Self::NoCheck => {
+                Class::NotFound
+            }
+            Self::TagConflict
+            | Self::Held
+            | Self::AlreadySettled
+            | Self::Duplicate
+            | Self::OverCap
+            | Self::NotLive
+            | Self::Taken
+            | Self::NoBrief
+            | Self::PersonSignoff
+            | Self::ReopenWindow
+            | Self::PersonColumn
+            | Self::PersonAcceptance
+            | Self::PlatformColumn
+            | Self::BeforeAcceptance
+            | Self::NoSuchMove => Class::Conflict,
+            Self::NotYours
+            | Self::PersonOnly
+            | Self::NeverWaivable
+            | Self::NotAnEngineer
+            | Self::NotTheReporter => Class::Forbidden,
+            Self::NotCitable
+            | Self::NotOnCard
+            | Self::NotAPerson
+            | Self::BeforeBrief
+            | Self::EmptyWords
+            | Self::TooLong
+            | Self::BadRef
+            | Self::NotACase
+            | Self::UnknownRule => Class::Invalid,
+            Self::Bug => Class::Bug,
+            Self::Usage => Class::Usage,
+        }
+    }
+
+    /// Returns the status that the program exits with, which its class gives.
+    #[must_use]
+    pub const fn exit(self) -> u8 {
+        self.class().exit()
+    }
+
+    /// Returns whether the same command, run again unchanged, may succeed, which its class gives.
+    #[must_use]
+    pub const fn retryable(self) -> bool {
+        self.class().retryable()
+    }
+}
+
+/// The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know keeps it as it came, as a case of its own, never as a known class: the command line exits 1 for it, as for a bug, and retries only where `retryable` says so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Class {
+    /// What was named does not exist.
+    NotFound,
+    /// What was asked does not fit the card as it stands.
+    Conflict,
+    /// The caller may not ask this.
+    Forbidden,
+    /// The caller is not signed in.
+    Unauthenticated,
+    /// What was given is malformed.
+    Invalid,
+    /// The program cannot answer now, and may later.
+    Transient,
+    /// The program failed.
+    Bug,
+    /// The command line is wrong. Only the command line says so, before it asks a server anything.
+    Usage,
+}
+
+impl Class {
     /// Returns the status that the program exits with.
     #[must_use]
     pub const fn exit(self) -> u8 {
         match self {
+            Self::Bug => 1,
             Self::Usage => 2,
-            Self::NotACase | Self::UnknownRule => 6,
+            Self::NotFound => 3,
+            Self::Conflict | Self::Forbidden => 4,
+            Self::Unauthenticated => 5,
+            Self::Invalid => 6,
+            Self::Transient => 7,
+        }
+    }
+
+    /// Returns the HTTP status that a server answers with, or none for a class that no server sends.
+    #[must_use]
+    pub const fn status(self) -> Option<u16> {
+        match self {
+            Self::NotFound => Some(404),
+            Self::Conflict => Some(409),
+            Self::Forbidden => Some(403),
+            Self::Unauthenticated => Some(401),
+            Self::Invalid => Some(422),
+            Self::Transient => Some(503),
+            Self::Bug => Some(500),
+            Self::Usage => None,
         }
     }
 
@@ -32,15 +200,25 @@ impl Code {
     #[must_use]
     pub const fn retryable(self) -> bool {
         match self {
-            Self::Usage | Self::NotACase | Self::UnknownRule => false,
+            Self::Transient => true,
+            Self::NotFound
+            | Self::Conflict
+            | Self::Forbidden
+            | Self::Unauthenticated
+            | Self::Invalid
+            | Self::Bug
+            | Self::Usage => false,
         }
     }
 }
 
-/// One failure. Whether to retry follows from its code, and is never said apart from it.
+/// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Refusal {
     code: Code,
+    /// The class of the code. Absent from the refusal of an older program.
+    #[serde(skip_serializing_if = "unsaid")]
+    class: Class,
     /// What went wrong, in a sentence.
     message: String,
     /// Whether the same command, run again unchanged, may succeed.
@@ -61,6 +239,7 @@ impl Refusal {
     pub fn new(code: Code, message: &str) -> Self {
         Self {
             code,
+            class: code.class(),
             message: message.to_owned(),
             retryable: code.retryable(),
             reason: None,
@@ -73,4 +252,20 @@ impl Refusal {
     pub const fn code(&self) -> Code {
         self.code
     }
+}
+
+impl Display for Refusal {
+    /// Writes the refusal's message.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+/// Returns false, since this program writes every refusal's class. Serde asks it, so that the schema leaves `class` out of what a refusal requires: an older program's refusal has none.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde hands a field to its predicate by reference"
+)]
+const fn unsaid(_: &Class) -> bool {
+    false
 }

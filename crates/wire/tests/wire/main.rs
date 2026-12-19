@@ -2,8 +2,24 @@
 //! The published language against the files that state the same things.
 
 #[cfg(test)]
+mod commands;
+#[cfg(test)]
+mod contracts;
+#[cfg(test)]
+mod entries;
+#[cfg(test)]
 mod envelopes;
 #[cfg(test)]
 mod files;
 #[cfg(test)]
+mod holders;
+#[cfg(test)]
+mod ids;
+#[cfg(test)]
 mod map;
+#[cfg(test)]
+mod open;
+#[cfg(test)]
+mod refusals;
+#[cfg(test)]
+mod samples;

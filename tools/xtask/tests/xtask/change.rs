@@ -33,7 +33,12 @@ const SCHEMA: &str = r##"{
   "required": ["name", "kind"],
   "additionalProperties": false,
   "$defs": {
-    "Kind": { "type": "string", "x-known-values": { "a": "One.", "b": "Two." } }
+    "Kind": {
+      "type": "string",
+      "description": "A kind. Known values: `a`: One. `b`: Two.",
+      "examples": ["a", "b"],
+      "x-known-values": { "a": "One.", "b": "Two." }
+    }
   }
 }
 "##;
@@ -163,7 +168,7 @@ fn a_test_that_is_commented_out_gated_or_unplanted_is_found() {
 
 /// A published shape may gain, and may not lose.
 ///
-/// Scenario: a schema is changed in one way at a time: a field, a known value and a sentence are added; then a field is taken away, one is given another type, one is no longer always there, a known value is taken away, other fields are let in; and then the file is deleted.
+/// Scenario: a schema is changed in one way at a time: a field is added, and a known value with its example and its sentence, and a known value's sentence is changed; then a field is taken away, one is given another type, one is no longer always there, a known value is taken away, other fields are let in; and then the file is deleted.
 ///
 /// Expected behavior:
 /// - what is added is no finding;
@@ -174,6 +179,8 @@ fn a_published_shape_only_grows() {
     let tree = branch("grown", &[(path, SCHEMA)]);
     let more = SCHEMA
         .replace("\"b\": \"Two.\"", "\"b\": \"Second.\", \"c\": \"Three.\"")
+        .replace("[\"a\", \"b\"]", "[\"a\", \"b\", \"c\"]")
+        .replace("`b`: Two.", "`b`: Second. `c`: Three.")
         .replace(
             "\"name\": {",
             "\"more\": { \"type\": \"string\" }, \"name\": {",
