@@ -67,7 +67,7 @@ curl -fsSO "https://static.rust-lang.org/dist/channel-rust-$rust.toml"
 
 ## A development build
 
-A development build is the three wheels of one commit of `main`, kept on GitHub as the pre-release `dev-<commit>`, with their sums and the attestation of their build. No registry receives anything. [`dev-build.yml`](../.github/workflows/dev-build.yml) makes it, started by hand:
+A development build is the three wheels of one commit of `main`, kept on GitHub as the pre-release `dev-<commit>`, with their sums and the attestation of their build. PyPI receives the same wheels when the maintainer approves their upload ([below](#on-pypi)). [`dev-build.yml`](../.github/workflows/dev-build.yml) makes it, started by hand:
 
 ```sh
 gh workflow run dev-build.yml --ref main -f publish=nothing       # a dry run
@@ -85,9 +85,24 @@ The pre-release `dev-<commit>` holds five files:
 
 | File | What it is |
 |---|---|
-| `firstorder_cli-<version>-py3-none-<tags>.whl`, three | The wheel of each platform. The version is the workspace's, as PyPI spells it, so two builds differ by their address and their bytes, not by their version. |
+| `firstorder_cli-<version>-py3-none-<tags>.whl`, three | The wheel of each platform. The version is the workspace's, as PyPI spells it. Two builds of one version differ by their address and their bytes, and PyPI takes one of them alone. |
 | `SHA256SUMS` | The SHA-256 of each wheel. |
 | `provenance.sigstore.json` | The attestation of the wheels' build, as a bundle, for a check with no network. |
+
+### On PyPI
+
+PyPI holds a development build as its pre-release holds it, byte for byte: the three wheels of `firstorder-cli`, at the version that the commit states, in PyPI's spelling (`0.1.0-alpha.0` is `0.1.0a0`). [`release.yml`](../.github/workflows/release.yml) uploads them, started by hand from `main` and approved by the maintainer in the environment `release`:
+
+```sh
+gh workflow run release.yml --ref main -f publish=nothing -f commit=<commit>                  # a dry run
+gh workflow run release.yml --ref main -f publish=pypi/development-build -f commit=<commit>   # the upload
+```
+
+- **One version, one upload.** Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, make the development build of its commit, then upload that commit.
+- **Nothing is built again.** The run fetches the pre-release's files, holds the wheels to `SHA256SUMS`, checks the attestation against `dev-build.yml`, `main` and the commit, writes the notices at the commit and checks each wheel against the commit's list of what it may hold.
+- **What PyPI holds.** The run then reads what PyPI holds of the version. A version held with any file that this build did not make is refused, with the move above. One held with every wheel of this build says so and uploads nothing. Otherwise the upload passes over each wheel that PyPI holds, so a run cut short is run again and uploads the rest.
+- **A dry run** (`publish=nothing`) does all of that and lists what it would upload, in a run in which no job can publish. It may start from another ref, to try a change to the workflow.
+- **Two attestations.** The one that PyPI shows names `release.yml`, the workflow that uploaded the wheels; the one on the pre-release names `dev-build.yml`, the workflow that built them.
 
 ### Checking a file
 
@@ -114,6 +129,8 @@ dev = [
 ```
 
 `uv lock` writes one entry for each address, with its hash and its marker, and `uv sync` refuses a file of other bytes. Every line carries a marker and none names the package alone: a bare `firstorder-cli` is asked of the registry, which holds a placeholder under that name.
+
+A development build that PyPI holds is taken by its exact version instead, `"firstorder-cli==<version>"`, in PyPI's spelling: `uv lock` writes each wheel's hash, and an exact pre-release version is taken where a bare name would resolve to the placeholder.
 
 ## On a laptop
 

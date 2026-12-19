@@ -2,9 +2,9 @@
 # A development build: the program, built once for each platform of
 # `packaging/release.toml` and packed into the wheel that carries it. Nothing is
 # released yet, so this is how a project takes the program before the first
-# release: from a pre-release on GitHub, by each file's address and hash. No
-# registry receives anything. `packaging/README.md` says how to check a file and
-# how to take one.
+# release: from a pre-release on GitHub, by each file's address and hash, or from
+# PyPI, where `release.yml` uploads the same wheels on the maintainer's
+# approval. `packaging/README.md` says how to check a file and how to take one.
 #
 # Started by hand alone. A run builds the commit that its ref stood at when it
 # started, and no other commit can be chosen.

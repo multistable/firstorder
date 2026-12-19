@@ -13,6 +13,20 @@
 # thing, from `main` alone, after the approval that the environment `release`
 # asks for.
 #
+# `pypi/development-build` uploads to PyPI the development build of `commit`, a
+# commit of `main`, as its pre-release `dev-<commit>` holds it: the wheels of
+# `firstorder-cli`, byte for byte, at the version that the commit states, as
+# PyPI spells it. Nothing is built again. The first job fetches the
+# pre-release's files, holds them to its `SHA256SUMS`, checks the attestation
+# against `dev-build.yml`, `main` and the commit, checks each wheel against the
+# commit's own list of what it may hold, and reads what PyPI holds of the
+# version (`packaging/package.py left`): a version held with any file of other
+# bytes is refused, and one that holds every wheel with these bytes is not
+# uploaded again. The upload passes over a wheel that PyPI holds.
+# The second job uploads the rest, in the environment `release`. With
+# `nothing` chosen and `commit` given, the first job runs whole and the upload
+# does not: it is the dry run of a development build's upload.
+#
 # How each registry takes a name's first version:
 #   PyPI       by trusted publishing, with no stored token. A pending publisher
 #              is registered beforehand. PyPI holds one at a time for one
@@ -40,6 +54,11 @@ on:
           - pypi/firstorder-cli
           - pypi/firstorder-claude
           - crates
+          - pypi/development-build
+      commit:
+        description: The commit of main whose development build `pypi/development-build` uploads, in full. With `nothing`, its upload is tried and not made.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -93,7 +112,7 @@ jobs:
 
   pypi:
     name: publish ${{ inputs.publish }}
-    if: ${{ startsWith(inputs.publish, 'pypi/') && github.ref == 'refs/heads/main' }}
+    if: ${{ startsWith(inputs.publish, 'pypi/') && inputs.publish != 'pypi/development-build' && github.ref == 'refs/heads/main' }}
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -137,3 +156,119 @@ jobs:
             echo "Not published: ${refused[*]}. The lines above say why: one whose version 0.0.1 is already uploaded is held."
             exit 1
           fi
+
+  # What a development build's upload takes, read and checked with nothing that
+  # could publish: the files are the pre-release's, and the checks are the
+  # commit's own.
+  development-build:
+    name: check the development build of ${{ inputs.commit }}
+    if: ${{ inputs.commit != '' && (inputs.publish == 'nothing' || inputs.publish == 'pypi/development-build') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      upload: ${{ steps.left.outputs.upload }}
+    steps:
+      - name: Refuse a commit that is not named in full, and an upload from any ref but main
+        env:
+          COMMIT: ${{ inputs.commit }}
+          PUBLISH: ${{ inputs.publish }}
+          REF: ${{ github.ref }}
+        run: |
+          printf '%s\n' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::\`commit\` is \`$COMMIT\`, and a commit is named by its 40 characters: give the commit whose pre-release dev-<commit> stands."; exit 1; }
+          if [ "$PUBLISH" != nothing ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::An upload is started from main alone, and this run is of $REF. Start it again with --ref main, or with publish=nothing, which tries the upload and makes none."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Fetch the pre-release's files, and hold the wheels to its sums, each one and no other
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          gh release download "dev-$COMMIT" --dir "$RUNNER_TEMP/files"
+          cd "$RUNNER_TEMP/files"
+          sha256sum --check --strict SHA256SUMS
+          diff <(ls -1 -- *.whl | LC_ALL=C sort) <(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort)
+      - name: Check the attestation against each wheel, dev-build.yml, main and the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/dev-build.yml
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          for wheel in "$RUNNER_TEMP"/files/*.whl; do
+            gh attestation verify "$wheel" --bundle "$RUNNER_TEMP/files/provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$COMMIT" --signer-digest "$COMMIT" --predicate-type https://slsa.dev/provenance/v1
+          done
+      # The list of what a wheel may hold holds its notices byte for byte, so
+      # they are written again here, at the commit, as `dev-build.yml` wrote
+      # them.
+      - name: Install the toolchain that rust-toolchain.toml names, and the tools that tools/xtask/tools.toml pins
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo xtask doctor --install
+      - name: Check each wheel against the commit's list of what it may hold, its name and its version
+        run: |
+          python3 -I packaging/package.py version
+          python3 -I packaging/package.py notices --out "$RUNNER_TEMP/notices"
+          diff <(python3 -I packaging/package.py files) <(cd "$RUNNER_TEMP/files" && ls -1 -- *.whl | LC_ALL=C sort)
+          python3 -I packaging/package.py check-wheel --notices "$RUNNER_TEMP/notices" "$RUNNER_TEMP"/files/*.whl
+      - id: left
+        name: Read what PyPI holds of the version, and refuse it held with other bytes
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          python3 -I packaging/package.py left --sums "$RUNNER_TEMP/files/SHA256SUMS" > "$RUNNER_TEMP/left"
+          mkdir "$RUNNER_TEMP/upload"
+          cp "$RUNNER_TEMP"/files/*.whl "$RUNNER_TEMP/upload/"
+          if [ -s "$RUNNER_TEMP/left" ]; then echo "upload=true" >> "$GITHUB_OUTPUT"; else echo "upload=false" >> "$GITHUB_OUTPUT"; fi
+          {
+            echo "## Development build"
+            echo
+            if [ -s "$RUNNER_TEMP/left" ]; then
+              echo "Left to upload:"
+              echo
+              sed 's/.*/- `&`/' "$RUNNER_TEMP/left"
+            else
+              echo "PyPI holds every wheel of this build with its bytes: nothing is left to upload."
+            fi
+            echo
+            if [ "$PUBLISH" = nothing ]; then
+              echo "A dry run: nothing is uploaded."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.left.outputs.upload == 'true' }}
+        with:
+          name: development-build
+          path: ${{ runner.temp }}/upload
+          if-no-files-found: error
+          retention-days: 1
+
+  # The upload, of the bytes that the job before checked and no other. A wheel
+  # that PyPI holds is passed over: the job before refused the version where
+  # PyPI holds any file with other bytes, so one passed over is this build's
+  # own, and a run cut short is run again and uploads the rest.
+  pypi-development-build:
+    name: upload the development build of ${{ inputs.commit }}
+    if: ${{ inputs.publish == 'pypi/development-build' && github.ref == 'refs/heads/main' && needs.development-build.outputs.upload == 'true' }}
+    needs: [development-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write # to exchange the run's identity for a short-lived publishing credential
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-build
+          path: upload
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: upload/
+          skip-existing: true
