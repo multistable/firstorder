@@ -63,7 +63,7 @@ pub struct LinkRemoved {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Link {
     /// The new link's id, which the caller makes.
-    pub id: LinkId,
+    pub link: LinkId,
     /// What sort of thing it ties the card to.
     pub kind: LinkKind,
     /// What it points at.
@@ -109,7 +109,7 @@ impl Sample for LinkRemoved {
 impl Sample for Link {
     fn samples() -> Vec<Self> {
         vec![Self {
-            id: LinkId::numbered(31),
+            link: LinkId::numbered(31),
             kind: LinkKind::named("related"),
             target: Target::Card(CardId::numbered(10)),
         }]

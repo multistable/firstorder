@@ -31,10 +31,40 @@ const NAMES: [&str; 26] = [
     "attach",
     "ask",
     "answer",
-    "withdraw",
-    "shown",
+    "withdraw-ask",
+    "confirm-shown",
     "check",
     "waive",
+];
+
+/// Each command, with the kind of the event that it writes.
+const WRITES: [(&str, &str); 26] = [
+    ("file", "card.filed"),
+    ("edit", "card.edited"),
+    ("move", "card.moved"),
+    ("accept", "card.accepted"),
+    ("decline", "card.declined"),
+    ("close", "card.closed"),
+    ("reopen", "card.reopened"),
+    ("split", "card.split"),
+    ("take", "card.taken"),
+    ("hand-back", "card.handed_back"),
+    ("assign", "card.assigned"),
+    ("comment", "comment.added"),
+    ("edit-comment", "comment.edited"),
+    ("withdraw-comment", "comment.withdrawn"),
+    ("note", "note.added"),
+    ("tag", "tag.added"),
+    ("untag", "tag.removed"),
+    ("link", "link.added"),
+    ("unlink", "link.removed"),
+    ("attach", "file.attached"),
+    ("ask", "ask.put"),
+    ("answer", "ask.answered"),
+    ("withdraw-ask", "ask.withdrawn"),
+    ("confirm-shown", "ask.shown"),
+    ("check", "check.set"),
+    ("waive", "check.waived"),
 ];
 
 /// Returns each sample command as it is written, as its name and its arguments.
@@ -95,6 +125,41 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
     }
     assert_eq!(root.get("oneOf"), None);
     assert_eq!(root.get("properties"), None);
+}
+
+/// A command names each thing by the field that the event it writes names it by, so that a value copied from the one into the other keeps its name.
+///
+/// Scenario: for each command and the kind of the event that it writes, each argument that holds an id or a name of the board is looked up in the definition of the kind.
+///
+/// Expected behavior:
+/// - the kind has a field of the same name, of the same definition;
+/// - every command is paired, in the order of the brief, and 23 such arguments are found.
+#[test]
+fn a_command_names_each_thing_as_its_event_does() {
+    let commands = schema(COMMANDS);
+    let events = schema(EVENTS);
+    let mut named = 0;
+
+    assert_eq!(WRITES.map(|(command, _)| command), NAMES);
+    for (command, kind) in WRITES {
+        let of = &commands["$defs"][command]["properties"];
+        let payload = &events["$defs"][kind]["properties"];
+        for (field, argument) in of.as_object().into_iter().flatten() {
+            let Some(reference) = argument["$ref"].as_str() else {
+                continue;
+            };
+            if !(reference.ends_with("Id") || reference.ends_with("Name")) {
+                continue;
+            }
+            assert_eq!(
+                payload[field]["$ref"].as_str(),
+                Some(reference),
+                "{command}.{field} against {kind}"
+            );
+            named += 1;
+        }
+    }
+    assert_eq!(named, 23);
 }
 
 /// A command with every argument that it may leave out left out is written with none of them.
@@ -183,7 +248,7 @@ fn an_asks_wait_is_whole_seconds_from_1() {
 ///
 /// Expected behavior:
 /// - the definition of each admits it, and the type refuses each;
-/// - the samples hold 12 such values: `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+/// - the samples hold 12 such values: `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
 #[test]
 fn a_command_refuses_a_value_that_it_does_not_know() {
     let root = schema(COMMANDS);

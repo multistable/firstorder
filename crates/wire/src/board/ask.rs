@@ -151,7 +151,7 @@ pub struct AskWithdrawn {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Ask {
     /// The new ask's id, which the caller makes.
-    pub id: AskId,
+    pub ask: AskId,
     /// What sort of question it is.
     pub kind: AskKind,
     /// Whom it is for.
@@ -192,18 +192,18 @@ pub struct Answer {
     pub words: Option<String>,
 }
 
-/// What `withdraw` takes.
+/// What `withdraw-ask` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Withdraw {
+pub struct WithdrawAsk {
     /// The ask.
     pub ask: AskId,
     /// Why it is withdrawn, in words.
     pub reason: String,
 }
 
-/// What `shown` takes: an ask reached its addressee.
+/// What `confirm-shown` takes: an ask reached its addressee.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Shown {
+pub struct ConfirmShown {
     /// The ask.
     pub ask: AskId,
     /// Through which door it reached them.
@@ -307,7 +307,7 @@ impl Sample for Ask {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                id: AskId::numbered(51),
+                ask: AskId::numbered(51),
                 kind: AskKind::Question,
                 to: Addressee::Reporter,
                 private: Some(true),
@@ -320,7 +320,7 @@ impl Sample for Ask {
                 need: Need::MissingContext,
             },
             Self {
-                id: AskId::numbered(52),
+                ask: AskId::numbered(52),
                 kind: AskKind::Signoff,
                 to: Addressee::Engineer,
                 private: None,
@@ -354,7 +354,7 @@ impl Sample for Answer {
     }
 }
 
-impl Sample for Withdraw {
+impl Sample for WithdrawAsk {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),
@@ -363,7 +363,7 @@ impl Sample for Withdraw {
     }
 }
 
-impl Sample for Shown {
+impl Sample for ConfirmShown {
     fn samples() -> Vec<Self> {
         vec![Self {
             ask: AskId::numbered(51),

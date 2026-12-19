@@ -482,7 +482,7 @@
     "comment": {
       "type": "object",
       "properties": {
-        "id": {
+        "comment": {
           "$ref": "#/$defs/CommentId",
           "description": "The new comment's id, which the caller makes."
         },
@@ -504,7 +504,7 @@
         }
       },
       "required": [
-        "id",
+        "comment",
         "body"
       ],
       "description": "What `comment` takes."
@@ -582,7 +582,7 @@
     "link": {
       "type": "object",
       "properties": {
-        "id": {
+        "link": {
           "$ref": "#/$defs/LinkId",
           "description": "The new link's id, which the caller makes."
         },
@@ -596,7 +596,7 @@
         }
       },
       "required": [
-        "id",
+        "link",
         "kind",
         "target"
       ],
@@ -636,7 +636,7 @@
     "ask": {
       "type": "object",
       "properties": {
-        "id": {
+        "ask": {
           "$ref": "#/$defs/AskId",
           "description": "The new ask's id, which the caller makes."
         },
@@ -685,7 +685,7 @@
         }
       },
       "required": [
-        "id",
+        "ask",
         "kind",
         "to",
         "question",
@@ -715,7 +715,7 @@
       ],
       "description": "What `answer` takes: an option, words, or both."
     },
-    "withdraw": {
+    "withdraw-ask": {
       "type": "object",
       "properties": {
         "ask": {
@@ -731,9 +731,9 @@
         "ask",
         "reason"
       ],
-      "description": "What `withdraw` takes."
+      "description": "What `withdraw-ask` takes."
     },
-    "shown": {
+    "confirm-shown": {
       "type": "object",
       "properties": {
         "ask": {
@@ -749,12 +749,12 @@
         "ask",
         "where"
       ],
-      "description": "What `shown` takes: an ask reached its addressee."
+      "description": "What `confirm-shown` takes: an ask reached its addressee."
     },
     "check": {
       "type": "object",
       "properties": {
-        "name": {
+        "check": {
           "$ref": "#/$defs/CheckName",
           "description": "The check's name."
         },
@@ -776,7 +776,7 @@
         }
       },
       "required": [
-        "name",
+        "check",
         "subject",
         "state"
       ],
@@ -785,7 +785,7 @@
     "waive": {
       "type": "object",
       "properties": {
-        "name": {
+        "check": {
           "$ref": "#/$defs/CheckName",
           "description": "The check's name."
         },
@@ -803,7 +803,7 @@
         }
       },
       "required": [
-        "name",
+        "check",
         "subject",
         "reason"
       ],

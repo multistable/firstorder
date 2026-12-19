@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands: what a caller asks of a card, which the board judges, and the platform's own, which no caller can send.
 //!
-//! A command's name is its route, so no union of them is published: the schema gives one definition of each command's arguments, named for the command, written from this one list by [`by_case`](crate::open::by_case). A command that makes something carries the new thing's id, which the caller makes.
+//! A command's name is its route, so no union of them is published: the schema gives one definition of each command's arguments, named for the command, written from this one list by [`by_case`](crate::open::by_case). A command that makes something carries the new thing's id, which the caller makes. A command names each thing by the field that its events name it by, so that a value copied from an event into a command keeps its name.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{
-    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, Decline, Edit, EditComment, Filing,
-    HandBack, Link, Move, Note, Reopen, Role, Shown, Split, Tag, Take, Unlink, Untag, Waive, Why,
-    Withdraw, WithdrawComment,
+    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Decline, Edit,
+    EditComment, Filing, HandBack, Link, Move, Note, Reopen, Role, Split, Tag, Take, Unlink, Untag,
+    Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::sample::Sample;
 
@@ -62,9 +62,9 @@ pub enum Command {
     /// Answers an ask.
     Answer(Answer),
     /// Withdraws an ask.
-    Withdraw(Withdraw),
-    /// Says that an ask reached its addressee.
-    Shown(Shown),
+    WithdrawAsk(WithdrawAsk),
+    /// Confirms that an ask reached its addressee.
+    ConfirmShown(ConfirmShown),
     /// Sets the state of a check.
     Check(Check),
     /// Waives a check.
@@ -113,8 +113,8 @@ impl Sample for Command {
         all.extend(Attach::samples().into_iter().map(Self::Attach));
         all.extend(Ask::samples().into_iter().map(Self::Ask));
         all.extend(Answer::samples().into_iter().map(Self::Answer));
-        all.extend(Withdraw::samples().into_iter().map(Self::Withdraw));
-        all.extend(Shown::samples().into_iter().map(Self::Shown));
+        all.extend(WithdrawAsk::samples().into_iter().map(Self::WithdrawAsk));
+        all.extend(ConfirmShown::samples().into_iter().map(Self::ConfirmShown));
         all.extend(Check::samples().into_iter().map(Self::Check));
         all.extend(Waive::samples().into_iter().map(Self::Waive));
         all

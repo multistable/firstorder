@@ -72,7 +72,7 @@ pub struct NoteAdded {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Comment {
     /// The new comment's id, which the caller makes.
-    pub id: CommentId,
+    pub comment: CommentId,
     /// Its words.
     pub body: String,
     /// Whom it is for. Absent where it is for everyone on the card.
@@ -162,14 +162,14 @@ impl Sample for Comment {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                id: CommentId::numbered(22),
+                comment: CommentId::numbered(22),
                 body: "Which columns does the export need?".to_owned(),
                 to: Some(Addressee::DuplicateReporters),
                 private: Some(false),
                 reply_to: None,
             },
             Self {
-                id: CommentId::numbered(24),
+                comment: CommentId::numbered(24),
                 body: "The export runs each night.".to_owned(),
                 to: None,
                 private: None,

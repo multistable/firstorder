@@ -25,7 +25,7 @@ Owns:
 - **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right. `why` is said of the platform's moves alone.
 - **reason**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
-- **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes. The platform's own commands are its acts on a card, which no caller can send.
+- **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which no caller can send.
 - **event**: what happened on a card, one of a set of kinds that may grow, each with fields of its own; each command that the board takes writes one or more.
 - **kind (of an entry, an ask or a link)**: which sort a thing is: an entry's kind says what happened, from a set that may grow; an ask's is a plain question, an acceptance, a sign-off or a trial; a link's names what sort of thing it ties the card to. A session's kind is access's.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
