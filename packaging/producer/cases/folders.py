@@ -15,6 +15,7 @@ from producer.notices import (
     crates_file,
     keep,
     kept_records,
+    library_record,
     packing_notices,
     read_notices,
 )
@@ -42,7 +43,8 @@ def folder_cases(release: Release) -> Cases:
         results.append(
             (
                 "the folder of the notices is read as the notices and each platform's crates",
-                from_lock[0].endswith("  Cargo.lock\n") and read_notices(whole, release) == notices,
+                from_lock[0].endswith("  Cargo.lock\n") and read_notices(whole, release)
+                == Notices(notices.text, notices.linked, library_record()["sha256"]),
             )
         )
         results.append(

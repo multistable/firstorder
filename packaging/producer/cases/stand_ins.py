@@ -3,11 +3,18 @@
 and cargo-about, as a function that runs a command, and cargo as a program
 that a command of `package.py` finds."""
 
+import hashlib
+import shutil
 import subprocess
 from pathlib import Path
 
 from producer.files import write_bytes
-from producer.notices import Notices, Run
+from producer.notices import LINKED, WRITTEN_FROM, Notices, Run
+from producer.release import PROGRAM_CRATE, ROOT
+
+# What a command of `package.py` that checks a wheel reads of a checkout,
+# besides `packaging/`.
+CHECKED = ("Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "rust-toolchain.toml")
 
 
 def listing(crates: frozenset[str]) -> list[str]:
@@ -55,3 +62,28 @@ esac
 """
     write_bytes(tools / "cargo", script.encode(), 0o755)
     return tools
+
+
+def stand_in_checkout(folder: Path, notices: Notices, held: Path) -> Path:
+    """A checkout in `folder`, which it returns: this one's `packaging/` and
+    the files beside it that a wheel is checked by, but with `linked.toml`
+    recording the standard library's account of `notices`. The account is
+    read from no toolchain where a wheel is checked, so the cases check a
+    wheel that carries a stand-in for it against a checkout that records the
+    stand-in's sum. The folder of notices `held` is held to that checkout."""
+    skipped = shutil.ignore_patterns("names")
+    shutil.copytree(ROOT / "packaging", folder / "packaging", ignore=skipped)
+    for name in CHECKED:
+        shutil.copyfile(ROOT / name, folder / name)
+    crate = PROGRAM_CRATE.relative_to(ROOT) / "Cargo.toml"
+    write_bytes(folder / crate, (ROOT / crate).read_bytes())
+    linked = folder / LINKED.relative_to(ROOT)
+    record = LINKED.read_text(encoding="utf-8").rpartition('sha256 = "')[2].partition('"')[0]
+    text = linked.read_text(encoding="utf-8").replace(record, notices.library_sha256)
+    linked.write_text(text, encoding="utf-8")
+    ours = LINKED.relative_to(ROOT).as_posix()
+    sums = (held / WRITTEN_FROM).read_text(encoding="utf-8").splitlines(keepends=True)
+    theirs = f"{hashlib.sha256(text.encode()).hexdigest()}  {ours}\n"
+    lines = [theirs if line.endswith(f"  {ours}\n") else line for line in sums]
+    (held / WRITTEN_FROM).write_text("".join(lines), encoding="utf-8")
+    return folder

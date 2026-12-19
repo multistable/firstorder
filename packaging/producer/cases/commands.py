@@ -11,7 +11,7 @@ from pathlib import Path
 from producer.binaries import stand_in_binary
 from producer.cases.outcomes import Cases, command
 from producer.cases.planted import laid_out, of_system, recorded, stand_in_notices
-from producer.cases.stand_ins import stand_in_cargo
+from producer.cases.stand_ins import stand_in_cargo, stand_in_checkout
 from producer.files import write_zip
 from producer.notices import WRITTEN_FROM, keep
 from producer.release import PROGRAM, ROOT, Release
@@ -34,14 +34,15 @@ def command_cases(release: Release) -> Cases:
         unnamed = Path(folder) / "another-1.0-py3-none-any.whl"
         wrong.write_bytes(good.read_bytes())
         unnamed.write_bytes(good.read_bytes())
-        ran = command("check-wheel", "--notices", held, str(good))
+        checkout = stand_in_checkout(Path(folder) / "checkout", notices, Path(held))
+        ran = command("check-wheel", "--notices", held, str(good), root=checkout)
         results.append(
             (
                 "`check-wheel` exits 0 on a good wheel, and says what it holds",
                 ran.returncode == 0 and ran.stdout.startswith(f"{good}: holds a program of"),
             )
         )
-        ran = command("check-wheel", "--notices", held, str(good), str(wrong))
+        ran = command("check-wheel", "--notices", held, str(good), str(wrong), root=checkout)
         said = ran.stdout.splitlines()
         results.append(
             (
@@ -53,7 +54,7 @@ def command_cases(release: Release) -> Cases:
                 and "is not a 64-bit little-endian ELF file" in said[1],
             )
         )
-        ran = command("check-wheel", "--notices", held, str(unnamed))
+        ran = command("check-wheel", "--notices", held, str(unnamed), root=checkout)
         results.append(
             (
                 "`check-wheel` exits 1 on a wheel that no platform of `release.toml` names",
@@ -73,14 +74,14 @@ def command_cases(release: Release) -> Cases:
         wider = stand_in_cargo(Path(folder) / "wider", crates | {"tokio 1.0.0"})
         none = Path(folder) / "none"
         none.mkdir()
-        ran = command("platform", "--target", "no-such", *given)
+        ran = command("platform", "--target", "no-such", *given, root=checkout)
         results.append(
             (
                 "`platform` refuses a target that `release.toml` does not name",
                 ran.returncode == 1 and "`no-such` is no target of" in ran.stderr,
             )
         )
-        ran = command("platform", "--target", linux["target"], *given, tools=same)
+        ran = command("platform", "--target", linux["target"], *given, tools=same, root=checkout)
         results.append(
             (
                 "`platform` refuses a binary of another system, and writes nothing",
@@ -89,7 +90,7 @@ def command_cases(release: Release) -> Cases:
                 and not out.exists(),
             )
         )
-        ran = command("platform", "--target", mac["target"], *given, tools=wider)
+        ran = command("platform", "--target", mac["target"], *given, tools=wider, root=checkout)
         results.append(
             (
                 "`platform` refuses a folder of notices written when cargo listed other crates "
@@ -101,7 +102,7 @@ def command_cases(release: Release) -> Cases:
                 and not out.exists(),
             )
         )
-        ran = command("platform", "--target", mac["target"], *given, tools=none)
+        ran = command("platform", "--target", mac["target"], *given, tools=none, root=checkout)
         results.append(
             (
                 "`platform` refuses, on a machine that finds no cargo, to pack a wheel, and "
@@ -113,7 +114,7 @@ def command_cases(release: Release) -> Cases:
             )
         )
         (Path(held) / WRITTEN_FROM).write_text(f"{'0' * 64}  Cargo.lock\n", encoding="utf-8")
-        ran = command("platform", "--target", mac["target"], *given, tools=same)
+        ran = command("platform", "--target", mac["target"], *given, tools=same, root=checkout)
         results.append(
             (
                 "`platform` refuses a folder of notices written from another lock, and writes "
