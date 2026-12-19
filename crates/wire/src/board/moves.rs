@@ -56,7 +56,7 @@ impl Grows for Why {}
 /// What allowed a move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Grounds {
-    /// The platform moved the card, for this reason.
+    /// The platform moved the card, for this code.
     Platform(Open<Why>),
     /// The mover moved the card on these cited words of a person.
     Cited(CommentId),

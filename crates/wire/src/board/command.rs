@@ -74,7 +74,7 @@ pub enum Command {
 /// What the platform itself does to a card, inside its own unit of work. No caller can send one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformCommand {
-    /// Moves a card to another role, for a reason of the platform's.
+    /// Moves a card to another role, for one of the platform's codes, its `why`.
     Move {
         /// The role to move the card to.
         to: Role,
