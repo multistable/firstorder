@@ -10,7 +10,7 @@ Owns:
 - **title**: a card's name, in one line, above its body.
 - **number (of a card)**: a card's number on its board, from 1, which its key is written with.
 - **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said, never that a card is the most urgent.
-- **reporter**: who asked for a card: a person, whatever their role (of a person).
+- **reporter (of a card)**: who asked for a card: a person, whatever their role (of a person).
 - **create**: to put a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
 - **accept**: a person's yes to a card, after which its work may begin; a move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
@@ -23,9 +23,9 @@ Owns:
 - **role (of a column)**: what a column means to the program, whatever an install names it, from a set that may grow: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
 - **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
 - **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right. `why` is said of the platform's moves alone.
-- **reason**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
+- **reason (in words)**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
-- **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which no caller can send.
+- **command (to the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which no caller can send.
 - **event**: what happened on a card, one of a set of kinds that may grow, each with fields of its own; each command that the board takes writes one or more.
 - **kind (of an entry, an ask or a link)**: which sort a thing is: an entry's kind says what happened, from a set that may grow; an ask's is a plain question, an acceptance, a sign-off or a trial; a link's names what sort of thing it ties the card to. A session's kind is access's.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
