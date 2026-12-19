@@ -70,3 +70,26 @@ fn a_holder_of_another_sort_is_kept_and_a_malformed_one_is_refused() {
     }
     assert_eq!(planted, 5);
 }
+
+/// A holder of a sort that the program knows is refused without the fields of its sort.
+///
+/// Scenario: a sample card taken from a person is given a person with no `actor`, and is read; the definition of a person is given the same.
+///
+/// Expected behavior:
+/// - the type refuses the line, and does not keep the person as a holder of another sort;
+/// - the definition `Holder.person` refuses it.
+#[test]
+fn a_known_holder_without_its_fields_is_refused() {
+    let root = schema(EVENTS);
+    let mut line = written()
+        .into_iter()
+        .find(|line| line["kind"] == "card.taken" && line["payload"]["from"]["who"] == "person")
+        .unwrap();
+    line["payload"]["from"] = json!({"who": "person"});
+
+    assert!(serde_json::from_value::<Entry>(line.clone()).is_err());
+    assert!(!admits(
+        &definition(&root, "Holder.person"),
+        &line["payload"]["from"]
+    ));
+}
