@@ -11,7 +11,7 @@ The specification is the pages of [`docs/spec/`](../../../docs/spec/contexts.md)
 
 ## Before you change what a page states
 
-1. **Ask whether the change brings a word.** A type, a field, a command and a concept each have a name, and the name is a word that its part states, or becomes one first: a context on its page until its hub arrives, and a part that is no context in its hub, its `AGENTS.md`: [`a-word.md`](references/a-word.md).
+1. **Ask whether the change brings a word.** A type, a field, a command and a concept each have a name, and the name is a word that its part states, or becomes one first: a context on its page, and a part that is no context in its hub, its `AGENTS.md`: [`a-word.md`](references/a-word.md).
 2. **Search before you coin:** the `## Language` of the four contexts' pages and of the hubs, and the table of the words that change meaning.
 3. **Find the page and the statement.** A behaviour that a page states changes there first. A law enters its context's page with the test that holds it.
 4. **Write the statement in the page's form:** [`a-page.md`](references/a-page.md).
@@ -48,7 +48,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 
 | Rule | Held by |
 |---|---|
-| A word is stated in the `## Language` of the part that uses it before the code says it: a context's in its hub, or on its page until the hub arrives, and a part that is no context's in its hub | review |
+| A word is stated in the `## Language` of the part that uses it before the code says it: a context's on its page, which a hub reads and never restates, and a part that is no context's in its hub | review |
 | A context's page states its words in four parts: what it owns, what it reads from below, where it translates, and what it never says | review |
 | A word has one meaning inside a context, and where two contexts mean two things by it, each owns its sense under a qualifier, or one takes another word | review |
 | A word of a page is the name of its type, and a word that a page never says is in no name | review |

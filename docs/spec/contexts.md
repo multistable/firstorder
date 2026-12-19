@@ -55,7 +55,7 @@ Two words are said by no context. **lane** reads as a group of cards to one read
 ## 5. What this page does not state
 
 - The layers inside a context, and what each may import: [`crates/map.toml`](../../crates/map.toml) states them.
-- A context's words: each context's page states its own until the context has a hub, and then the hub does, and the page links to it.
+- A context's words: each context's page states its own, and a hub reads them from it and never restates them.
 - A context's laws: a law stands on its context's page, with the test that holds it.
 
 ## 6. What holds this page

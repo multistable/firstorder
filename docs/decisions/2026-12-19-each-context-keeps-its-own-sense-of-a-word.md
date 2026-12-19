@@ -19,7 +19,7 @@ Until this record, the guides said that a word has one owner across the reposito
 
 ### One home for a context's words
 
-A context's words have one home, its hub's `## Language`. Until the context has a hub, its page of `docs/spec/` holds them. When the hub arrives with the context's first crate, the words move there, and the page keeps its laws and a link, never a copy. The guides had asked a hub to repeat its page's words; a second home is refused, since two copies drift and a reader does not know which one holds.
+A context's words are stated once, on its page of `docs/spec/`, because the specification is the project's published language and what an outside reader reads. A hub that needs them reads them from the page, with a link, and never restates a definition; a context's own hub, when it arrives, owns only the words of its code that the page does not state, and names the page under `Reads from`. A part that is no context keeps its words in its hub. The guides had asked a context's hub to repeat its page's words; a second home, meaning any copy of a definition, is refused, since two copies drift and a reader does not know which one holds.
 
 ## Alternatives
 
