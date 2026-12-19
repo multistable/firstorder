@@ -2,7 +2,7 @@
 //! The ids, the names and the priority, as each is read from text.
 
 use firstorder_wire::Code;
-use firstorder_wire::board::{CardId, Priority, TagName};
+use firstorder_wire::board::{CardId, LinkKind, Priority, TagName};
 use serde_json::json;
 
 use crate::contracts::{COMMANDS, admits, definition, schema};
@@ -43,6 +43,24 @@ fn a_name_is_any_text_but_the_empty_one() {
     assert_eq!("".parse::<TagName>().unwrap_err().code(), Code::BadRef);
     assert!(serde_json::from_value::<TagName>(json!("channel:slack")).is_ok());
     assert!(serde_json::from_value::<TagName>(json!("")).is_err());
+}
+
+/// The one kind of link that a rule judges is `duplicate`, and any other kind is read as written.
+///
+/// Scenario: the kind of a link to the card that a card duplicates is asked for, and a kind that no rule judges is read from JSON.
+///
+/// Expected behavior:
+/// - the kind is written `duplicate`;
+/// - the other kind is read as written.
+#[test]
+fn a_duplicate_is_the_one_judged_kind_of_link() {
+    assert_eq!(LinkKind::duplicate().as_str(), "duplicate");
+    assert_eq!(
+        serde_json::from_value::<LinkKind>(json!("thread"))
+            .unwrap()
+            .as_str(),
+        "thread"
+    );
 }
 
 /// A priority is a whole number from 0 to 4.

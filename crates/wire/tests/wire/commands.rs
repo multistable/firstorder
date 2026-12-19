@@ -242,23 +242,38 @@ fn an_asks_wait_is_whole_seconds_from_1() {
     }
 }
 
-/// A command refuses a value of a set that may grow that the program does not know, which its definition admits.
+/// Returns whether the definition `name` of `root` says that its field `field`, of a set that may grow, refuses a value that the program does not know, as each such set but a name says.
+fn refuses_newer(root: &Value, name: &str, field: &str) -> bool {
+    let of = &root["$defs"][name]["properties"][field];
+    let set = of["$ref"].as_str().or_else(|| of["items"]["$ref"].as_str());
+    set.and_then(|reference| root.pointer(reference.trim_start_matches('#')))
+        .and_then(|set| set["description"].as_str())
+        .is_some_and(|said| said.contains("is refused as invalid"))
+}
+
+/// A command refuses a value of a set that may grow that the program does not know, which its definition admits, wherever the set says so.
 ///
-/// Scenario: in each sample command, each value of a set that may grow is in turn replaced by `newer`, which no program knows; then the command is read.
+/// Scenario: in each sample command, each value of a set that may grow that says it refuses one is in turn replaced by `newer`, which no program knows; then the command is read.
 ///
 /// Expected behavior:
 /// - the definition of each admits it, and the type refuses each;
-/// - the samples hold 13 such values: `move`'s `to`, `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+/// - the samples hold 13 such values: `move`'s `to`, `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`;
+/// - the one such value left out, `link`'s `kind`, is a name, and its set says that it takes a kind that the program does not know.
 #[test]
 fn a_command_refuses_a_value_that_it_does_not_know() {
     let root = schema(COMMANDS);
     let mut planted = 0;
+    let mut taken = Vec::new();
 
     for command in written() {
         let name = command["command"].as_str().unwrap();
         for (field, list) in open_fields(&root, &root["$defs"][name]) {
             let mut newer = command.clone();
             if newer["args"].get(&field).is_none() {
+                continue;
+            }
+            if !refuses_newer(&root, name, &field) {
+                taken.push(format!("{name}.{field}"));
                 continue;
             }
             newer["args"][&field] = if list {
@@ -276,6 +291,35 @@ fn a_command_refuses_a_value_that_it_does_not_know() {
         }
     }
     assert_eq!(planted, 13);
+    assert_eq!(taken, ["link.kind"]);
+}
+
+/// A link of a kind that no rule judges is taken, as its definition says, and the one judged kind is told.
+///
+/// Scenario: the sample `link` is given a kind that no program knows, and read; the definition of a link's kind is read for its known values.
+///
+/// Expected behavior:
+/// - the definition of `link` admits the kind, and the type reads it as written;
+/// - the kind's definition says that a kind the program does not know is taken, and gives `duplicate` as its one known value.
+#[test]
+fn a_link_of_a_kind_that_no_rule_judges_is_taken() {
+    let root = schema(COMMANDS);
+    let mut link = written()
+        .into_iter()
+        .find(|command| command["command"] == "link")
+        .unwrap();
+    link["args"]["kind"] = json!("newer");
+    let kind = &root["$defs"]["LinkKind"];
+
+    assert!(admits(&definition(&root, "link"), &link["args"]));
+    assert!(serde_json::from_value::<Command>(link).is_ok());
+    assert!(
+        kind["description"]
+            .as_str()
+            .unwrap()
+            .contains("A kind that the program does not know is taken and kept")
+    );
+    assert_eq!(kind["examples"], json!(["duplicate"]));
 }
 
 /// A link's target of a form that the program does not know is refused by `link`, which its definition admits.

@@ -96,6 +96,17 @@ pub(crate) fn open(schema: &mut Schema) {
     }
 }
 
+/// Tells the schema of a set of names, which takes any name, the names that the program knows, `named`, each with its sentence.
+pub(crate) fn known(schema: &mut Schema, named: &[(&str, &str)]) {
+    let named: Map<String, Value> = named
+        .iter()
+        .map(|(value, sentence)| ((*value).to_owned(), Value::from(*sentence)))
+        .collect();
+    if let Some(object) = schema.as_object_mut() {
+        tell(object, named);
+    }
+}
+
 /// What comes before the known values in a set's description.
 pub(crate) const KNOWN: &str = "Known values: ";
 

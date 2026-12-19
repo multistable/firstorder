@@ -145,9 +145,10 @@ name!(
     "tag's name"
 );
 name!(
-    /// What sort of thing a link ties a card to.
+    /// What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it.
     LinkKind,
-    "link's kind"
+    "link's kind",
+    #[schemars(transform = crate::board::link::kinds)]
 );
 name!(
     /// A check's name, which is its id among the checks of one subject.
