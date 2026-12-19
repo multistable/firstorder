@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `WORD-002` and `WORD-003`: the words of a `## Language`, in each hub and each page of `docs/`.
 //!
-//! A section says what its part owns in one form: a paragraph `Owns:` and, after it, a list whose items each open with the owned word in bold and a colon, or the paragraph `Owns: no word.`. The word is the bold run's text, with the marks of code dropped, compared in small letters with each run of white space one space; a qualifier in brackets is part of it, so `role (of a column)` and `role (of a person)` are two words. `WORD-003` holds that a word has one owner, and that a section is in that form. `WORD-002` holds that a code span of the section with a code name's form, one identifier that holds a capital or a `_`, is an identifier of the sources that its statement names: under `Owns`, or no statement, a hub's own Rust and Python files; under `Reads from` or `Translates at`, and on a page of `docs/`, any in the repository; under `Never says`, none, since the part keeps it out. The parts are `Owns`, `Reads from`, `Translates at` and `Never says`, each a paragraph that opens with its words, in that order; a paragraph that opens none is out of the form. A context's page of `docs/spec/` and the hub of its folder under `crates/contexts/` are one owner. Tests are no sources, and a line that is a comment is not read.
+//! A section says what its part owns in one form: a paragraph `Owns:` and, after it, a list whose items each open with the owned word in bold and a colon, or the paragraph `Owns: no word.`. An item is in the form where it opens with a run in bold that holds a word, and a colon follows the run; a qualifier in brackets is part of the word. `WORD-003` holds that a section is in that form, and no more: two parts may each own one word, and what a word means is a reader's. `WORD-002` holds that a code span of the section with a code name's form, one identifier that holds a capital or a `_`, is an identifier of the sources that its statement names: under `Owns`, or no statement, a hub's own Rust and Python files; under `Reads from` or `Translates at`, and on a page of `docs/`, any in the repository; under `Never says`, none, since the part keeps it out. The parts are `Owns`, `Reads from`, `Translates at` and `Never says`, each a paragraph that opens with its words, in that order; a paragraph that opens none is out of the form. Tests are no sources, and a line that is a comment is not read.
 //!
 //! The forms and the ids are those of <https://github.com/multistable/ordy> at decee970da9a4dbe318b07f5bfa0e2aabfc1d071, by The ordy Authors.
 
@@ -10,7 +10,7 @@ use std::path::Path;
 
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
-use super::{HUB, Kind, Tree, finding, folder_of, markdown};
+use super::{Kind, Tree, finding, folder_of, markdown};
 use crate::finding::Finding;
 
 /// How a section states what it owns, as a fix says it.
@@ -42,8 +42,6 @@ enum Stands {
 /// What a `## Language` says.
 #[derive(Default)]
 struct Language {
-    /// Each owned word, as it is compared, with its line.
-    owned: Vec<(String, u32)>,
     /// Each form that cannot be read: what it is, and its line.
     unread: Vec<(&'static str, u32)>,
     /// Each code span, with the statement that it stands in, and its line.
@@ -245,10 +243,7 @@ impl Reader {
         let line = self.text.1;
         match std::mem::take(&mut self.opening) {
             Opening::Closed(word)
-                if self.text.0.trim_start().starts_with(':') && !compared(&word).is_empty() =>
-            {
-                self.read.owned.push((compared(&word), line));
-            }
+                if self.text.0.trim_start().starts_with(':') && !compared(&word).is_empty() => {}
             Opening::Waiting | Opening::Bold(_) | Opening::Closed(_) | Opening::Plain => {
                 self.read.unread.push(("This item of an `Owns` list does not open with a word in bold and a colon after it, so the word that it owns is unknown.", line));
             }
@@ -294,11 +289,9 @@ fn compared(word: &str) -> String {
         .join(" ")
 }
 
-/// Returns a finding for each word owned twice and each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`).
+/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`).
 pub(super) fn check(root: &Path, tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
-    let contexts = contexts(root);
-    let mut owners: BTreeMap<String, Vec<(String, String, u32)>> = BTreeMap::new();
     let mut sources = Sources::default();
     for guide in tree
         .guides
@@ -308,13 +301,6 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Vec<Finding> {
         let Some(read) = language(&guide.text) else {
             continue;
         };
-        let owner = owner(&guide.path, &contexts);
-        for (word, line) in read.owned {
-            owners
-                .entry(word)
-                .or_default()
-                .push((owner.clone(), guide.path.clone(), line));
-        }
         for (what, line) in read.unread {
             found.push(finding("WORD-003", &guide.path, line, what, FORM));
         }
@@ -349,48 +335,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Vec<Finding> {
             }
         }
     }
-    for (word, places) in &owners {
-        for (owner, path, line) in places {
-            let others: Vec<String> = places
-                .iter()
-                .filter(|(other, _, _)| other != owner)
-                .map(|(_, one, at)| format!("`{one}`:{at}"))
-                .collect();
-            if others.is_empty() {
-                continue;
-            }
-            let what = format!(
-                "The word `{word}` is owned here and at {}, and a word has one owner.",
-                others.join(" and ")
-            );
-            found.push(finding("WORD-003", path, *line, &what, "Keep the word with one owner: a part that means the same reads it from its owner, and one that means something else takes another word, or the word with a qualifier in brackets."));
-        }
-    }
     found
-}
-
-/// Returns the contexts that `crates/map.toml` names, or none where it cannot be read.
-fn contexts(root: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(root.join("crates/map.toml")).unwrap_or_default();
-    let table: toml::Table = toml::from_str(&text).unwrap_or_default();
-    table
-        .get("context")
-        .and_then(toml::Value::as_table)
-        .map_or_else(Vec::new, |contexts| contexts.keys().cloned().collect())
-}
-
-/// Returns who owns the words of the guide at `path`: a context, for its page of `docs/spec/` and its hub, or else the guide itself.
-fn owner(path: &str, contexts: &[String]) -> String {
-    contexts
-        .iter()
-        .find(|context| {
-            path == format!("docs/spec/{context}.md")
-                || path == format!("crates/contexts/{context}/{HUB}")
-        })
-        .map_or_else(
-            || path.to_owned(),
-            |context| format!("the context `{context}`"),
-        )
 }
 
 /// The sources of the tree, read once for each folder that they are asked under.

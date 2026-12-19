@@ -94,12 +94,12 @@ case = "tools/xtask/tests/xtask/guides/words.rs::a_code_name_is_the_codes"
 unseen = "Sources are read as lines of text, so a name that only an inline test module, a string or a comment after code holds is held; a plain word in small letters, a path and a name with `::` are not judged. Tests are no sources, so a test named under `## Language` is a finding."
 
 [WORD-003]
-rule = "A word that one `## Language` owns, in a hub or a page of `docs/`, is owned by no other, a context's page of `docs/spec/` and the hub of its folder being one owner; and each section is in the one form that is read: the parts `Owns`, `Reads from`, `Translates at` and `Never says`, in that order, each a paragraph that opens with its words, and the words owned in a list after `Owns:`; a qualifier in brackets is part of the word."
-because = "so that one concept has one word and one home"
-fix = "Keep the word with one owner: a part that means the same reads it from its owner, and one that means something else takes another word, or the word with a qualifier in brackets."
+rule = "Each `## Language`, in a hub or a page of `docs/`, is in the one form that is read: the parts `Owns`, `Reads from`, `Translates at` and `Never says`, in that order, each a paragraph that opens with its words, and the words owned in a list after `Owns:`; a qualifier in brackets is part of the word."
+because = "so that a reader, and the check of code names, find a part's words where the form puts them"
+fix = "Write the section in the form: the four parts in their order, each a paragraph that opens with its words, and each word the part states as a bold item of the list after `Owns:`, or `Owns: no word.` where the part states none."
 held = ["tools/xtask/src/checks/guides/words.rs", "tools/xtask/src/checks/guides.rs"]
-case = "tools/xtask/tests/xtask/guides/words.rs::a_word_has_one_owner"
-unseen = "Whether two words mean one thing, which is review's; a plural is another word. A list in the form of an `Owns` list under another paragraph is not read."
+case = "tools/xtask/tests/xtask/guides/words.rs::two_parts_may_own_one_word_and_a_section_out_of_form_is_refused"
+unseen = "What a word means: whether a part uses a word in the sense its own `## Language` states, and whether two words mean one thing, are a reader's. Two parts may each own one word in their own sense. A list in the form of an `Owns` list under another paragraph is not read."
 
 [LAND-001]
 rule = "A pull request lands by `cargo xtask land`, run from `main` as GitHub has it, clean, on the branch `main` or detached at it: open against `main`, opened by an owner, a member or Dependabot, no draft, each section of the template filled (Dependabot's description is its own), a record of its review naming its head (two where a file of a held path, by either of its names, changes), where Dependabot changes a held path, approved on its head by an owner or a member, in that reviewer's last review; the newest `ci-ok` of GitHub Actions passed on its head, not behind `main`, every thread resolved, and GitHub's own verdict that it merges; each list read whole; then squashed at that head, which the merge names, with its commits' trailers, each once, and with the signed-in account's no-reply address as its author's, so that landing publishes no address that the account keeps to itself."

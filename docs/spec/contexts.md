@@ -6,7 +6,8 @@ The page of the program's contexts: what a context is, which four there are, the
 
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
-3. A word has one meaning inside a context. Where two contexts mean two things by one word, each owns its sense under a qualifier, or one of the two takes another word. The same holds between a context and the map of the workspace. Section 4 lists every such word.
+3. No longer held: statement 1.4 says how a word that two contexts use is treated.
+4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 lists every such word.
 
 ## 2. The four
 
@@ -44,7 +45,7 @@ Two words are said by no context. **lane** reads as a group of cards to one read
 ## 5. What this page does not state
 
 - The layers inside a context, and what each may import: [`crates/map.toml`](../../crates/map.toml) states them.
-- A context's words: each context's page states its own.
+- A context's words: each context's page states its own, and a hub reads them from it and never restates them.
 - A context's laws: a law stands on its context's page, with the test that holds it.
 
 ## 6. What holds this page
