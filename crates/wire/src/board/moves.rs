@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's moves, and the acceptance and the decline that a move to waiting to start or to dropped means.
 //!
-//! What allowed a move is one value of [`Grounds`]: the platform's reason, a person's cited words, or the mover's own right. Outside it is written as two fields that are never both there, `why` and `cites`.
+//! What allowed a move is one value of [`Grounds`]: the platform's code (`why`), a person's cited words, or the mover's own right. Outside it is written as two fields that are never both there, `why` and `cites`.
 
 use std::num::NonZeroU32;
 
@@ -117,7 +117,7 @@ impl TryFrom<Moved> for CardMoved {
             (None, Some(comment)) => Grounds::Cited(comment),
             (None, None) => Grounds::Own,
             (Some(_), Some(_)) => {
-                return Err("a move has the platform's reason or a citation, never both");
+                return Err("a move has the platform's code or a citation, never both");
             }
         };
         Ok(Self {

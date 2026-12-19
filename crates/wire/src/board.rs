@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's shapes: the log's entries and their events, the commands that a caller asks of a card, and the ids, names and values that both refer to.
 //!
-//! Each file holds one concept: its values, the bodies of its events, the arguments of its commands, and their samples.
+//! Each file holds one concept: its values, the payloads of its events, the arguments of its commands, and their samples.
 
 mod ask;
 mod card;

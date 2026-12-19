@@ -230,7 +230,7 @@ fn a_line_has_a_whole_spot_or_none() {
     assert_eq!(serde_json::to_value(&read).unwrap(), install);
 }
 
-/// A move is written with the platform's reason, with a citation, or with neither, and one with both is refused when it is read.
+/// A move is written with the platform's code, with a citation, or with neither, and one with both is refused when it is read.
 ///
 /// Scenario: the three sample moves are written, one on each ground; then a move with both a reason and a citation is read.
 ///
