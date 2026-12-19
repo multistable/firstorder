@@ -19,11 +19,11 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 <!-- begin generated map -->
 <!-- end generated map -->
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): an answer's shapes, with a refusal's code and class.
-- [`src/board.rs`](src/board.rs): the board's shapes: the log's entries and their events, the commands (to the board), and the ids, names, values and instants that they refer to.
+- [`src/board.rs`](src/board.rs): the board's shapes: the log's entries and their events, the commands (to the board), and the ids, names and values that they refer to.
 - [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy's files, as read.
-- [`src/sample.rs`](src/sample.rs): the samples of the shapes.
+- [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/cases.rs`](src/cases.rs): what `dev cases` answers.
-- [`src/row.rs`](src/row.rs), [`src/context.rs`](src/context.rs) and [`src/layer.rs`](src/layer.rs): the map's parts, as the program names them.
+- [`src/map.rs`](src/map.rs): the map's rows, contexts and layers, as the program names them.
 - [`src/open.rs`](src/open.rs): how a set or a sum that may grow is published, and how a reader keeps a value of one that it does not know.
 - [`src/generated.rs`](src/generated.rs): the files written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
 

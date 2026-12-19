@@ -20,7 +20,7 @@ Held by `unreachable_pub`.
 
 **A file is named for the one thing that it holds,** and its first line of `//!` says what that is.
 
-Exemplar: [`crates/wire/src/`](../../../../crates/wire/src/lib.rs) holds `envelope.rs`, `refusal.rs`, `next.rs`, `description.rs`, `context.rs`, `row.rs`, `open.rs` and `generated.rs`, each for the one shape or the one act of its name.
+Exemplar: [`crates/wire/src/`](../../../../crates/wire/src/lib.rs) holds `envelope.rs`, `refusal.rs`, `next.rs`, `description.rs`, `open.rs` and `generated.rs`, each for the one shape or the one act of its name; its folder `map/` holds `row.rs`, `context.rs` and `layer.rs`, the parts of one map.
 
 **No file and no folder gathers a kind of code across concepts:** no `utils`, `helpers`, `common`, `misc`, `models` or `handlers` inside a crate. A helper lives in the file of the concept that it serves, and one that two files share lives in the lower of the two. The row `utils` is another thing: each of its crates does one thing, for two crates that use it.
 

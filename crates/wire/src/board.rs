@@ -17,7 +17,6 @@ mod link;
 mod moves;
 mod role;
 mod tag;
-mod time;
 
 pub use ask::{
     Answer, Ask, AskAnswered, AskDefault, AskKind, AskOption, AskPut, AskShown, AskWithdrawn,
@@ -48,4 +47,3 @@ pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
-pub use time::Time;

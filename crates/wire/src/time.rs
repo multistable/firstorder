@@ -23,7 +23,7 @@ impl Time {
     /// # Examples
     ///
     /// ```
-    /// use firstorder_wire::board::Time;
+    /// use firstorder_wire::Time;
     /// use jiff::Timestamp;
     ///
     /// let closed = Time::from(Timestamp::constant(1_797_667_200, 0));

@@ -8,9 +8,9 @@ use std::num::{NonZeroU32, NonZeroU64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{ActorId, CardId, Event, Time};
+use crate::board::{ActorId, CardId, Event};
 use crate::sample::Sample;
-use crate::{Grows, Open};
+use crate::{Grows, Open, Time};
 
 /// One line of the log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

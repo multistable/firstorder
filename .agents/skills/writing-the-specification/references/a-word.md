@@ -55,7 +55,7 @@ Held by review.
 
 ## A word in the code
 
-A word of a page is the name of its type. The page of the contexts says **context**, and the type is `Context`, in [`crates/wire/src/context.rs`](../../../../crates/wire/src/context.rs). No second name stands for the same thing in a field, a function or a message.
+A word of a page is the name of its type. The page of the contexts says **context**, and the type is `Context`, in [`crates/wire/src/map/context.rs`](../../../../crates/wire/src/map/context.rs). No second name stands for the same thing in a field, a function or a message.
 
 - **An outside system's word stops at the place that the page names under Translates at.** Past it, the code says ours.
 - **A word that the page lists under Never says is in no name:** not in a type, a field, a command or a message.
