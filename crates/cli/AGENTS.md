@@ -17,6 +17,7 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 <!-- end generated map -->
 - [`cli/src/commands.rs`](cli/src/commands.rs): the list of commands, each with its words, its sentence and its effect.
 - [`cli/src/answers.rs`](cli/src/answers.rs): `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
+- [`cli/src/cases.rs`](cli/src/cases.rs): what `dev cases` answers, and `Rules`, the value by which the program hands it its rules.
 - [`cli/tests/cli/census.rs`](cli/tests/cli/census.rs): the census.
 
 ## Language
@@ -24,11 +25,13 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 Owns:
 
 - **command**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect.
-- **`describe`**: the command that says what the program is, and the parts that it is made of. It is the one command today.
+- **`describe`**: the command that says what the program is, and the parts that it is made of.
+- **`dev cases`**: the command that answers each case of standard input, one a line, by the rule that it names, and gives the answers in their order; one line that cannot be answered refuses all of them, with its number. It knows no rule: the program hands it its rules, as one value.
+- **case**: one recorded call of a function of the program, as one line of JSON: the name of its rule, `rule`; the values it was given, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may also carry `stays`, where it may not leave the place it was recorded in. No rule reads `defaults` or `stays` yet. A value is written in place, its bytes as text, or as `{"$base64": …}` where they are no UTF-8.
 - **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
 - **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 
-Reads from below: from `wire`, envelope, refusal, code, next action and description (of the program). Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program) and case answer. Each keeps its owner's sense.
 
 Never says: lane; ledger.
 

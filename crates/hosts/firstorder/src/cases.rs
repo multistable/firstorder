@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The rules that `dev cases` answers recorded cases by: for each, how a case's values are read into the rule's types, and how its answer is written in the case's own form.
+//!
+//! One row for each rule, with its function. A case writes bytes as their text where they are UTF-8, and otherwise as `{"$base64": …}`; a value kept apart, `{"$value": …}`, is not read, since a line carries its values in place.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use cli::{Ruled, Rules};
+use serde_json::{Value, json};
+use wire::Outcome;
+
+/// The program's own rules.
+pub(crate) struct Recorded;
+
+impl Rules for Recorded {
+    fn answer(&self, rule: &str, case: &Value) -> Ruled {
+        RULES
+            .iter()
+            .find(|row| row.name == rule)
+            .map_or(Ruled::NoSuchRule, |row| (row.answer)(case))
+    }
+}
+
+/// A rule, by the name that a case gives it.
+struct Rule {
+    /// The rule's name.
+    name: &'static str,
+    /// Reads a case's values, asks the rule, and writes its answer.
+    answer: fn(&Value) -> Ruled,
+}
+
+/// Every rule that a case may name.
+const RULES: &[Rule] = &[Rule {
+    name: "diffs.patch_ids",
+    answer: patch_ids,
+}];
+
+/// A diff's patch ids, written as a case writes them: both ids under the type's name, or null where the diff has none.
+fn patch_ids(case: &Value) -> Ruled {
+    let diff = match bytes(case, "diff") {
+        Ok(diff) => diff,
+        Err(why) => return Ruled::Unreadable(why),
+    };
+    let answer = diffs::patch_ids(&diff).map_or(Value::Null, |ids| {
+        json!({
+            "$type": "PatchIds",
+            "stable": ids.stable.to_string(),
+            "verbatim": ids.verbatim.to_string(),
+        })
+    });
+    Ruled::Outcome(Outcome::Ok(answer))
+}
+
+/// Reads the argument `name` of `case` as bytes: its text, or what its `$base64` holds.
+fn bytes(case: &Value, name: &str) -> Result<Vec<u8>, String> {
+    let Some(args) = case.get("args").and_then(Value::as_object) else {
+        return Err("gives `args` as no object.".to_owned());
+    };
+    let Some(value) = args.get(name) else {
+        return Err(format!("gives no argument `{name}`."));
+    };
+    if let Some(text) = value.as_str() {
+        return Ok(text.as_bytes().to_vec());
+    }
+    let Some(only) = value.as_object().filter(|object| object.len() == 1) else {
+        return Err(format!("gives `{name}` as neither text nor bytes."));
+    };
+    if only.contains_key("$value") {
+        return Err(format!(
+            "holds `{name}` by reference, where a line carries every value in place."
+        ));
+    }
+    let Some(encoded) = only.get("$base64").and_then(Value::as_str) else {
+        return Err(format!("gives `{name}` as neither text nor bytes."));
+    };
+    STANDARD
+        .decode(encoded)
+        .map_err(|_| format!("gives `{name}` as base64 that does not decode."))
+}

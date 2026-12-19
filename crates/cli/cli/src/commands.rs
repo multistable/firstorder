@@ -24,11 +24,18 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told.
-pub const COMMANDS: &[Command] = &[DESCRIBE];
+pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
     words: "describe",
     says: "Say what the program is, and the parts that it is made of.",
+    effect: Effect::Reads,
+};
+
+/// The recorded cases, answered by the program's own rules.
+pub(crate) const DEV_CASES: Command = Command {
+    words: "dev cases",
+    says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
     effect: Effect::Reads,
 };
