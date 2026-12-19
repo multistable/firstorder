@@ -162,7 +162,7 @@ jobs:
   # commit's own.
   development-build:
     name: check the development build of ${{ inputs.commit }}
-    if: ${{ inputs.commit != '' && (inputs.publish == 'nothing' || inputs.publish == 'pypi/development-build') }}
+    if: ${{ inputs.publish == 'pypi/development-build' || (inputs.publish == 'nothing' && inputs.commit != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -176,7 +176,11 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
           REF: ${{ github.ref }}
         run: |
-          printf '%s\n' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::\`commit\` is \`$COMMIT\`, and a commit is named by its 40 characters: give the commit whose pre-release dev-<commit> stands."; exit 1; }
+          if [ -z "$COMMIT" ]; then
+            echo "::error::No \`commit\` was given. Give, in its 40 characters, the commit of main whose pre-release dev-<commit> stands: -f commit=<commit>."
+            exit 1
+          fi
+          printf '%s\n' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::\`commit\` is \`$COMMIT\`, and a commit is named by its 40 characters: give the commit of main whose pre-release dev-<commit> stands."; exit 1; }
           if [ "$PUBLISH" != nothing ] && [ "$REF" != refs/heads/main ]; then
             echo "::error::An upload is started from main alone, and this run is of $REF. Start it again with --ref main, or with publish=nothing, which tries the upload and makes none."
             exit 1
@@ -204,6 +208,15 @@ jobs:
           for wheel in "$RUNNER_TEMP"/files/*.whl; do
             gh attestation verify "$wheel" --bundle "$RUNNER_TEMP/files/provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$COMMIT" --signer-digest "$COMMIT" --predicate-type https://slsa.dev/provenance/v1
           done
+      # The wheels are kept for the upload here, the bytes that the sums and the
+      # attestation were just checked against, before any code of the commit
+      # runs. What follows decides only whether the upload runs.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: development-build
+          path: ${{ runner.temp }}/files/*.whl
+          if-no-files-found: error
+          retention-days: 1
       # The list of what a wheel may hold holds its notices byte for byte, so
       # they are written again here, at the commit, as `dev-build.yml` wrote
       # them.
@@ -224,8 +237,6 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
         run: |
           python3 -I packaging/package.py left --sums "$RUNNER_TEMP/files/SHA256SUMS" > "$RUNNER_TEMP/left"
-          mkdir "$RUNNER_TEMP/upload"
-          cp "$RUNNER_TEMP"/files/*.whl "$RUNNER_TEMP/upload/"
           if [ -s "$RUNNER_TEMP/left" ]; then echo "upload=true" >> "$GITHUB_OUTPUT"; else echo "upload=false" >> "$GITHUB_OUTPUT"; fi
           {
             echo "## Development build"
@@ -242,15 +253,10 @@ jobs:
               echo "A dry run: nothing is uploaded."
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ steps.left.outputs.upload == 'true' }}
-        with:
-          name: development-build
-          path: ${{ runner.temp }}/upload
-          if-no-files-found: error
-          retention-days: 1
 
-  # The upload, of the bytes that the job before checked and no other. A wheel
+  # The upload, of the wheels that the job before kept right after it checked
+  # them against the pre-release's sums and its attestation, before any code
+  # of the commit ran. A wheel
   # that PyPI holds is passed over: the job before refused the version where
   # PyPI holds any file with other bytes, so one passed over is this build's
   # own, and a run cut short is run again and uploads the rest.

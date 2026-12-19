@@ -15,7 +15,9 @@ import json
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
 
 from producer.release import Release
 
@@ -34,6 +36,9 @@ BUMP = (
 Sums = dict[str, str]
 """Each file by its name, and its SHA-256."""
 
+Fetch = Callable[[str], bytes]
+"""What reads the body that an address answers: PyPI, or a case's stand-in."""
+
 
 def read_sums(text: str) -> Sums:
     """The files and their SHA-256 that `SHA256SUMS` lists, as `sha256sum`
@@ -49,12 +54,20 @@ def read_sums(text: str) -> Sums:
     return sums
 
 
-def held_sums(answer: dict[str, object]) -> Sums:
-    """The files and their SHA-256 that PyPI's JSON API answers for a version."""
-    files = answer.get("urls")
-    if not isinstance(files, list):
-        sys.exit("package.py: PyPI's answer for the version lists no files (`urls`).")
-    return {str(file["filename"]): str(file["digests"]["sha256"]) for file in files}
+def unread(address: str, why: str) -> NoReturn:
+    """Stops: PyPI could not be read at `address`, for the reason `why`."""
+    sys.exit(f"package.py: PyPI could not be read at `{address}`: {why}. Run it again.")
+
+
+def held_sums(body: bytes, address: str) -> Sums:
+    """The files and their SHA-256 that PyPI's JSON API answers for a
+    version, in `body`, read from `address`. A body that is not what PyPI
+    sends is refused as PyPI that could not be read."""
+    try:
+        files = json.loads(body)["urls"]
+        return {str(file["filename"]): str(file["digests"]["sha256"]) for file in files}
+    except (ValueError, KeyError, TypeError):
+        unread(address, "its answer is not the JSON of a version, with each file's digests")
 
 
 def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
@@ -79,20 +92,28 @@ def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
     return [name for name in wanted if name not in held]
 
 
-def read_pypi(release: Release) -> Sums:
-    """What PyPI holds of the workspace's version: nothing where it answers
-    that it holds no such version. Any other failure stops."""
-    address = PYPI.format(project=release.project, version=release.python_version)
+def fetch(address: str) -> bytes:
+    """The body that `address` answers, read with the one client name. Raises
+    `urllib.error.HTTPError` for a status that is not a success."""
     request = urllib.request.Request(address, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(request, timeout=WAIT) as response:
+        return response.read()
+
+
+def read_pypi(release: Release, get: Fetch = fetch) -> Sums:
+    """What PyPI holds of the workspace's version, read by `get`: nothing
+    where PyPI answers 404, that it holds no such version. Any other status,
+    no answer, or a body that is not what PyPI sends is refused."""
+    address = PYPI.format(project=release.project, version=release.python_version)
     try:
-        with urllib.request.urlopen(request, timeout=WAIT) as response:
-            return held_sums(json.load(response))
+        body = get(address)
     except urllib.error.HTTPError as failed:
         if failed.code == 404:
             return {}
-        sys.exit(f"package.py: PyPI answered {failed.code} for `{address}`. Run it again.")
+        unread(address, f"it answered {failed.code}")
     except (urllib.error.URLError, TimeoutError) as failed:
-        sys.exit(f"package.py: PyPI was not reached at `{address}`: {failed}. Run it again.")
+        unread(address, f"it did not answer ({failed})")
+    return held_sums(body, address)
 
 
 def upload_plan(release: Release, sums: Path) -> list[str]:
