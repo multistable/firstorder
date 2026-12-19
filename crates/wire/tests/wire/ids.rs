@@ -5,13 +5,15 @@ use firstorder_wire::Code;
 use firstorder_wire::board::{CardId, Priority, TagName};
 use serde_json::json;
 
+use crate::contracts::{COMMANDS, admits, definition, schema};
+
 /// An id is read from a UUID, and from nothing else.
 ///
 /// Scenario: a card's id is read from a UUID, and from a card's name in words; then each is read from JSON.
 ///
 /// Expected behavior:
 /// - the UUID is read, and written back as it was;
-/// - the name is refused with `bad_ref`, from text and from JSON.
+/// - the name is refused with `bad_ref` from text, and refused from JSON.
 #[test]
 fn an_id_is_read_from_a_uuid_alone() {
     let uuid = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
@@ -31,7 +33,7 @@ fn an_id_is_read_from_a_uuid_alone() {
 ///
 /// Expected behavior:
 /// - the text is read as it is;
-/// - the empty text is refused with `bad_ref`, from text and from JSON.
+/// - the empty text is refused with `bad_ref` from text, and refused from JSON.
 #[test]
 fn a_name_is_any_text_but_the_empty_one() {
     assert_eq!(
@@ -58,4 +60,32 @@ fn a_priority_is_from_0_to_4() {
         assert_eq!(serde_json::to_value(priority).unwrap(), json!(n));
     }
     assert!(serde_json::from_value::<Priority>(json!(5)).is_err());
+}
+
+/// Each name's and the priority's published definition refuses what the type refuses, and admits what it reads.
+///
+/// Scenario: each name's definition in the commands' contract is given a text and the empty text; the arguments of `file` are given a priority at its upper bound and past it.
+///
+/// Expected behavior:
+/// - each name's definition admits the text and refuses the empty one;
+/// - the arguments admit the priority 4 and refuse 5.
+#[test]
+fn each_name_and_the_priority_are_published_as_they_are_read() {
+    let root = schema(COMMANDS);
+    let names = [
+        "BoardId",
+        "CardType",
+        "TagName",
+        "LinkKind",
+        "CheckName",
+        "OptionKey",
+    ];
+
+    for name in names {
+        assert!(admits(&definition(&root, name), &json!("x")), "{name}");
+        assert!(!admits(&definition(&root, name), &json!("")), "{name}");
+    }
+    let file = |priority| json!({"id": "00000000-0000-0000-0000-000000000001", "title": "Export", "tags": [], "priority": priority});
+    assert!(admits(&definition(&root, "file"), &file(4)));
+    assert!(!admits(&definition(&root, "file"), &file(5)));
 }

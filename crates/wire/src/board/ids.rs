@@ -52,7 +52,7 @@ macro_rules! name {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
         #[serde(try_from = "String")]
-        pub struct $name(String);
+        pub struct $name(#[schemars(length(min = 1))] String);
 
         impl $name {
             /// Returns the name `text`, for the samples.
