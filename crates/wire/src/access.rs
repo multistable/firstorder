@@ -17,7 +17,7 @@ pub enum Caller {
         /// What the person may do.
         role: Role,
         /// Where the person sends the command from.
-        through: Door,
+        surface: Surface,
     },
     /// An agent on a person's own machine, which acts as that person.
     Laptop {
@@ -57,7 +57,7 @@ impl Caller {
             Self::Person {
                 actor,
                 role: _,
-                through: _,
+                surface: _,
             }
             | Self::Laptop { actor, role: _ }
             | Self::Extension { actor }
@@ -83,12 +83,12 @@ impl Caller {
             Self::Person {
                 actor: _,
                 role: _,
-                through: Door::Page,
+                surface: Surface::Page,
             } => Via::Page,
             Self::Person {
                 actor: _,
                 role: _,
-                through: Door::CommandLine,
+                surface: Surface::CommandLine,
             } => Via::Cli,
             Self::Laptop { actor: _, role: _ } => Via::Laptop,
             Self::Turn(_) => Via::Turn,
@@ -144,9 +144,9 @@ pub enum Kind {
     Investigate,
 }
 
-/// Where a person sends a command from.
+/// Where a person sends a command from, of the program's own two. Each gives its via.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Door {
+pub enum Surface {
     /// The program's page.
     Page,
     /// The program's command line.

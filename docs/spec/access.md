@@ -15,7 +15,8 @@ Owns:
 - **role (of a person)**: what a person may do: an owner's, an engineer's, a reporter's or a guest's part.
 - **reporter (a role)**: the role whose holder may only create cards, comment, and answer what is asked of them. Board owns **reporter (of a card)**, the person who asked for one, whatever their role.
 - **sign-in**: a person signed in to the web pages.
-- **caller**: who sends a command, as access knows them, one sort at a time: a person with their role (of a person), on the page or at the command line; a person's laptop, which acts as them; a turn of a kind of session, for one card, and whether its attempt is still live; an extension; a connector, acting for a person whom it identified; or the platform. The door that the act comes through, its via, follows from the caller.
+- **caller**: who sends a command, as access knows them, one sort at a time: a person with their role (of a person), on a surface; a person's laptop, which acts as them; a turn of a kind of session, for one card, and whether its attempt is still live; an extension; a connector, acting for a person whom it identified; or the platform. The door that the act comes through, its via, follows from the caller.
+- **surface**: where a person sends a command from, of the program's own two: the page or the command line.
 
 Reads from below: nothing. access is the lowest context.
 

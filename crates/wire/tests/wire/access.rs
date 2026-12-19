@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The caller, and the door that an entry writes of it.
 
-use firstorder_wire::access::{Caller, Connector, Door, Kind, Role, Turn};
+use firstorder_wire::access::{Caller, Connector, Kind, Role, Surface, Turn};
 use firstorder_wire::board::{ActorId, CardId, Via};
 
 /// Returns the actor whose id is `last` in its final group.
@@ -25,12 +25,12 @@ fn each_sort_of_caller_comes_through_one_door() {
         Caller::Person {
             actor: actor("1"),
             role: Role::Engineer,
-            through: Door::Page,
+            surface: Surface::Page,
         },
         Caller::Person {
             actor: actor("2"),
             role: Role::Reporter,
-            through: Door::CommandLine,
+            surface: Surface::CommandLine,
         },
         Caller::Laptop {
             actor: actor("3"),
