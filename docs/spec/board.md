@@ -13,7 +13,7 @@ Owns:
 - **reporter (of a card)**: who asked for a card: a person, whatever their role (of a person).
 - **create**: to put a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
-- **accept**: a person's yes to a card, after which its work may begin; a move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
+- **accept**: to say yes to a card, after which its work may begin: a person's yes, or the creating of the card where one of its tags' acceptance names its creator, a person or an extension. A move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
 - **close**: to end a card, saying how: as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that is not planned, which ends it with nothing done.
 - **words**: what a person says in their own words beside a fixed part: of a closing, beside how the card was closed; of an answer, beside the option chosen.
 - **split**: to share a card's work out among new cards, its pieces, each with the id that the caller makes for it.
