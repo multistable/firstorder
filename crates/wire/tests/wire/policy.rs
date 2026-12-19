@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The policy's files, as a person writes them in TOML.
+
+use firstorder_wire::access::Kind;
+use firstorder_wire::policy::{
+    Acceptance, ActorName, Boards, People, Prefix, Requirement, Setter, Tags,
+};
+use firstorder_wire::{Code, Sample};
+use serde::de::DeserializeOwned;
+use toml::{Table, Value};
+
+/// The board file that the sample of [`Boards`] is.
+const BOARDS: &str = r#"
+[[board]]
+id = "main"
+prefix = "FO"
+reopen_within_days = 14
+columns = [
+  { name = "Triage", role = "intake" },
+  { name = "Backlog", role = "waiting_for_yes" },
+  { name = "Todo", role = "waiting_to_start" },
+  { name = "In Progress", role = "working" },
+  { name = "Needs Input", role = "needs_person" },
+  { name = "Awaiting Sign-off", role = "awaiting_signoff" },
+  { name = "Releasing", role = "landing" },
+  { name = "Done", role = "done" },
+  { name = "Canceled", role = "dropped" },
+]
+
+[board.types]
+bug = { gated = true }
+feature = { gated = true }
+question = { gated = false }
+"#;
+
+/// The people file that the sample of [`People`] is.
+const PEOPLE: &str = r#"
+[[person]]
+email = "grace@example.com"
+name = "Grace"
+role = "owner"
+
+[[person]]
+email = "ada@example.com"
+name = "Ada"
+role = "engineer"
+github = "ada-l"
+slack = "U0ADA"
+linear = "ada-in-linear"
+
+[[person]]
+email = "alan@example.com"
+name = "Alan"
+role = "reporter"
+
+[working]
+days = ["monday", "tuesday", "wednesday", "thursday", "friday"]
+zone = "Europe/London"
+
+[reminders]
+remind_after_working_days = 1
+lead_after_working_days = 2
+someone_else_after_working_days = 3
+unseen_after_hours = 24
+"#;
+
+/// The tags file that the sample of [`Tags`] is.
+const TAGS: &str = r#"
+[tag."channel:night"]
+means = "Created by last night's run, which went red."
+group = "channel"
+set_by = ["kind:investigate", "actor:night"]
+route = { lead = "ada@example.com", cap_per_day = 5 }
+type = { is = "bug", gated = false }
+accept = { by = "creator", actors = ["night"] }
+hold = { what = "writes" }
+runner = { model = "a-model", fallback = "another-model", effort = "high", steps = 200, fake = true, runs_as = "tracker-writer" }
+scope = { repos = ["website"], paths = ["docs/**"] }
+require = [
+  { check = "mockups", before = "brief" },
+  { status = "design-review", before = "merge" },
+]
+
+[tag."channel:manual"]
+means = "Created by a person by hand."
+group = "channel"
+accept = { by = "engineer" }
+
+[tag.product]
+means = "Created for the product, and accepted once it is handed over."
+accept = { by = "nobody" }
+
+[tag.good-first]
+means = "A small change for a newcomer."
+"#;
+
+/// Returns the refusal's message of reading `text` as a `T`, which must be refused.
+fn refused<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
+    toml::from_str::<T>(text).unwrap_err().message().to_owned()
+}
+
+/// The places of a policy file whose keys are names that a person chooses, which no type refuses: a board's types and the declared tags. `*` stands for any entry of a list.
+const KEYED_BY_NAME: [&[&str]; 2] = [&["board", "*", "types"], &["tag"]];
+
+/// Returns the path of each table at or below `value`, which is at `path`, an entry of a list by its index, but the tables whose keys are names.
+fn tables(value: &Value, path: &[String]) -> Vec<Vec<String>> {
+    let below = |key: String, inner: &Value| {
+        let mut deeper = path.to_vec();
+        deeper.push(key);
+        tables(inner, &deeper)
+    };
+    match value {
+        Value::Table(table) => {
+            let named = KEYED_BY_NAME.iter().any(|keyed| {
+                keyed.len() == path.len()
+                    && keyed
+                        .iter()
+                        .zip(path)
+                        .all(|(key, step)| *key == "*" || key == step)
+            });
+            let own = (!named).then(|| path.to_vec());
+            own.into_iter()
+                .chain(
+                    table
+                        .iter()
+                        .flat_map(|(key, inner)| below(key.clone(), inner)),
+                )
+                .collect()
+        }
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .flat_map(|(index, inner)| below(index.to_string(), inner))
+            .collect(),
+        Value::String(_)
+        | Value::Integer(_)
+        | Value::Float(_)
+        | Value::Boolean(_)
+        | Value::Datetime(_) => Vec::new(),
+    }
+}
+
+/// Returns `root` with the key `key` planted in its table at `path`.
+fn planted(root: &Value, path: &[String], key: &str) -> Value {
+    let mut planted = root.clone();
+    let mut at = &mut planted;
+    for step in path {
+        at = match at {
+            Value::Table(table) => table.get_mut(step).unwrap(),
+            Value::Array(items) => items.get_mut(step.parse::<usize>().unwrap()).unwrap(),
+            Value::String(_)
+            | Value::Integer(_)
+            | Value::Float(_)
+            | Value::Boolean(_)
+            | Value::Datetime(_) => panic!("{step} is in no table or list"),
+        };
+    }
+    at.as_table_mut()
+        .unwrap()
+        .insert(key.to_owned(), Value::Boolean(true));
+    planted
+}
+
+/// Plants, in turn, a key of its own that no type knows in each table of `text` but those keyed by name, asserts that each planting refuses the file as a `T` for its own key, and returns how many there were.
+fn plant_in_each_table<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> usize {
+    let root = Value::Table(toml::from_str::<Table>(text).unwrap());
+    let found = tables(&root, &[]);
+    for (n, path) in found.iter().enumerate() {
+        let key = format!("planted_{n}");
+        let refusal = planted(&root, path, &key).try_into::<T>().unwrap_err();
+        assert!(
+            refusal.message().contains(&format!("`{key}`")),
+            "{path:?}: {}",
+            refusal.message()
+        );
+    }
+    found.len()
+}
+
+/// Returns a tags file whose one tag is `means` and `line`.
+fn one_tag(line: &str) -> String {
+    format!("[tag.t]\nmeans = \"m\"\n{line}\n")
+}
+
+/// Each file of the policy reads as written, and a key left out means what its type says.
+///
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, and a tags file in which one tag has every effect and the others leave them out, are each read.
+///
+/// Expected behavior:
+/// - each reads as its type's sample, the board shown and the tags that leave out `set_by`, `require` and `fake` with none.
+#[test]
+fn each_file_reads_as_written() {
+    assert_eq!(
+        toml::from_str::<Boards>(BOARDS).unwrap(),
+        Boards::samples()[0]
+    );
+    assert_eq!(
+        toml::from_str::<People>(PEOPLE).unwrap(),
+        People::samples()[0]
+    );
+    assert_eq!(toml::from_str::<Tags>(TAGS).unwrap(), Tags::samples()[0]);
+}
+
+/// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
+///
+/// Scenario: each file is read with one key misspelt: the board's reopen window, a person's email, the working week's zone, a tag's route's cap, a tag's requirement's stage, and a runner's steps.
+///
+/// Expected behavior:
+/// - each file is refused, and the refusal names the misspelt key.
+#[test]
+fn a_misspelt_key_refuses_its_whole_file() {
+    let misspelt = [
+        (
+            refused::<Boards>(&BOARDS.replace("reopen_within_days", "reopen_in_days")),
+            "reopen_in_days",
+        ),
+        (
+            refused::<People>(&PEOPLE.replace("email", "e_mail")),
+            "e_mail",
+        ),
+        (
+            refused::<People>(&PEOPLE.replace("zone", "timezone")),
+            "timezone",
+        ),
+        (refused::<Tags>(&TAGS.replace("cap_per_day", "cap")), "cap"),
+        (refused::<Tags>(&TAGS.replace("steps", "turns")), "turns"),
+    ];
+
+    for (message, key) in misspelt {
+        assert!(message.contains(&format!("`{key}`")), "{key}: {message}");
+    }
+    assert!(
+        toml::from_str::<Tags>(&TAGS.replace("before = \"brief\"", "befor = \"brief\"")).is_err()
+    );
+}
+
+/// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
+///
+/// Scenario: in each table of the three sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
+///
+/// Expected behavior:
+/// - each planting is refused, and its refusal names the planted key;
+/// - the board file holds 14 such tables, the people file 6 and the tags file 15.
+#[test]
+fn a_key_planted_in_any_table_refuses_its_file() {
+    assert_eq!(
+        [
+            plant_in_each_table::<Boards>(BOARDS),
+            plant_in_each_table::<People>(PEOPLE),
+            plant_in_each_table::<Tags>(TAGS),
+        ],
+        [14, 6, 15]
+    );
+}
+
+/// A board's prefix is one or more capitals from A to Z.
+///
+/// Scenario: a prefix is read from capitals, from small letters, from a capital and a digit, from capitals with a dash, and from the empty text.
+///
+/// Expected behavior:
+/// - the capitals are read as written;
+/// - each other is refused with `bad_ref`, and its refusal says what a prefix is.
+#[test]
+fn a_prefix_is_capitals_alone() {
+    assert_eq!(Prefix::try_from("FO".to_owned()).unwrap().as_str(), "FO");
+    for text in ["fo", "F1", "F-O", ""] {
+        let refusal = Prefix::try_from(text.to_owned()).unwrap_err();
+        assert_eq!(refusal.code(), Code::BadRef, "{text}");
+        assert_eq!(
+            refusal.to_string(),
+            "A board's prefix is one or more capitals from A to Z.",
+            "{text}"
+        );
+    }
+}
+
+/// Who may set a tag is a kind of session or an actor, each written with its own word before a colon.
+///
+/// Scenario: who may set a tag is read from each kind of session, from an actor's name with a colon in it, and from texts that are neither.
+///
+/// Expected behavior:
+/// - `kind:build` and `kind:investigate` are the two kinds, and `actor:a:b` is the actor `a:b`;
+/// - a kind that is not one, an actor with no name, another word, and a bare kind are each refused.
+#[test]
+fn who_may_set_a_tag_is_a_kind_or_an_actor() {
+    let read = |text: &str| Setter::try_from(text.to_owned()).ok();
+
+    assert_eq!(read("kind:build"), Some(Setter::Kind(Kind::Build)));
+    assert_eq!(
+        read("kind:investigate"),
+        Some(Setter::Kind(Kind::Investigate))
+    );
+    assert_eq!(
+        read("actor:a:b"),
+        ActorName::try_from("a:b".to_owned())
+            .ok()
+            .map(Setter::Actor)
+    );
+    for text in ["kind:plan", "actor:", "person:ada", "build"] {
+        assert_eq!(read(text), None, "{text}");
+    }
+}
+
+/// A requirement is a check or a status, never both, before a stage that the board knows.
+///
+/// Scenario: a tag requires a check and a status at once, neither, and a check before a stage that is not one.
+///
+/// Expected behavior:
+/// - each file is refused.
+#[test]
+fn a_requirement_is_a_check_or_a_status() {
+    for line in [
+        r#"require = [{ check = "c", status = "s", before = "brief" }]"#,
+        r#"require = [{ before = "brief" }]"#,
+        r#"require = [{ check = "c", before = "lunch" }]"#,
+    ] {
+        assert!(toml::from_str::<Tags>(&one_tag(line)).is_err(), "{line}");
+    }
+    let read: Tags = toml::from_str(&one_tag(
+        r#"require = [{ status = "s", before = "landing" }]"#,
+    ))
+    .unwrap();
+    assert!(matches!(
+        read.tag.values().next().map(|tag| tag.require.as_slice()),
+        Some([Requirement::Status { .. }])
+    ));
+}
+
+/// Who may accept names its actors where creating the card accepts it, and only there.
+///
+/// Scenario: a tag's acceptance is read as by its creator with no actors, and as by the engineer with actors.
+///
+/// Expected behavior:
+/// - each is refused;
+/// - by its creator with one actor is read with that actor.
+#[test]
+fn only_acceptance_by_the_creator_names_actors() {
+    for line in [
+        r#"accept = { by = "creator" }"#,
+        r#"accept = { by = "engineer", actors = ["night"] }"#,
+    ] {
+        assert!(toml::from_str::<Tags>(&one_tag(line)).is_err(), "{line}");
+    }
+    let read: Tags = toml::from_str(&one_tag(
+        r#"accept = { by = "creator", actors = ["night"] }"#,
+    ))
+    .unwrap();
+    assert_eq!(
+        read.tag.values().next().and_then(|tag| tag.accept.clone()),
+        Some(Acceptance::Creator {
+            actors: vec![ActorName::try_from("night".to_owned()).unwrap()]
+        })
+    );
+}

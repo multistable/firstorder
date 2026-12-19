@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-[`crates/map.toml`](../../crates/map.toml) listed a row `pages`, between `connectors` and `cli`, which said "The web pages: a person's way to the same commands." and could import `cli`, `mechanisms`, `wire` and `utils`. No crate stood in it. `firstorder describe` listed it among its rows ([`crates/wire/src/row.rs`](../../crates/wire/src/row.rs)), and the schema of that answer published it as a known value of the set `Row` ([`contracts/describe.json`](../../contracts/describe.json)).
+[`crates/map.toml`](../../crates/map.toml) listed a row `pages`, between `connectors` and `cli`, which said "The web pages: a person's way to the same commands." and could import `cli`, `mechanisms`, `wire` and `utils`. No crate stood in it. `firstorder describe` listed it among its rows ([`crates/wire/src/map/row.rs`](../../crates/wire/src/map/row.rs)), and the schema of that answer published it as a known value of the set `Row` ([`contracts/describe.json`](../../contracts/describe.json)).
 
 The maintainer, who approves the project's public contracts ([`GOVERNANCE.md`](../../GOVERNANCE.md)), decided that no crate of the workspace draws the screens that a person uses. The project is to have one front end, in a folder of its own at the top, which reaches the program as any client does.
 

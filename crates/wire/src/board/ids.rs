@@ -46,12 +46,13 @@ macro_rules! id {
     };
 }
 
-/// Declares a name: a text of one sort that is not empty, which `parse` reads and nothing else builds.
+/// Declares a name: a text of one sort that is not empty, which `parse` reads and nothing else builds. Its paths are whole, so that any module of the crate may declare one. Attributes after the sort go below the derives, as a schema's transform must.
 macro_rules! name {
-    ($(#[$doc:meta])* $name:ident, $sort:literal) => {
+    ($(#[$doc:meta])* $name:ident, $sort:literal $(, #[$after:meta])*) => {
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
         #[serde(try_from = "String")]
+        $(#[$after])*
         pub struct $name(#[schemars(length(min = 1))] String);
 
         impl $name {
@@ -68,32 +69,34 @@ macro_rules! name {
         }
 
         impl TryFrom<String> for $name {
-            type Error = Refusal;
+            type Error = $crate::Refusal;
 
             /// Reads the name, which is any text but the empty one.
-            fn try_from(text: String) -> Result<Self, Refusal> {
+            fn try_from(text: String) -> Result<Self, $crate::Refusal> {
                 if text.is_empty() {
-                    return Err(Refusal::new(Code::BadRef, &format!("A {} is never empty.", $sort)));
+                    return Err($crate::Refusal::new($crate::Code::BadRef, &format!("A {} is never empty.", $sort)));
                 }
                 Ok(Self(text))
             }
         }
 
-        impl FromStr for $name {
-            type Err = Refusal;
+        impl ::std::str::FromStr for $name {
+            type Err = $crate::Refusal;
 
-            fn from_str(text: &str) -> Result<Self, Refusal> {
+            fn from_str(text: &str) -> Result<Self, $crate::Refusal> {
                 Self::try_from(text.to_owned())
             }
         }
 
-        impl Display for $name {
-            fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 formatter.write_str(&self.0)
             }
         }
     };
 }
+
+pub(crate) use name;
 
 id!(
     /// A card's id.
@@ -142,9 +145,10 @@ name!(
     "tag's name"
 );
 name!(
-    /// What sort of thing a link ties a card to.
+    /// What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it.
     LinkKind,
-    "link's kind"
+    "link's kind",
+    #[schemars(transform = crate::board::link::kinds)]
 );
 name!(
     /// A check's name, which is its id among the checks of one subject.

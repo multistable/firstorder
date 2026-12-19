@@ -133,7 +133,13 @@
     "LinkKind": {
       "type": "string",
       "minLength": 1,
-      "description": "What sort of thing a link ties a card to."
+      "description": "What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on.",
+      "examples": [
+        "duplicate"
+      ],
+      "x-known-values": {
+        "duplicate": "The card asks what the card that the link points at asks, and that card is the one that goes on."
+      }
     },
     "Target": {
       "description": "What a link points at, in one of a set of forms that may grow.",

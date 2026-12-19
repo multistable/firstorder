@@ -38,6 +38,7 @@ pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{
     Assign, Assignment, CardAssigned, CardHandedBack, CardTaken, HandBack, Holder, Take,
 };
+pub(crate) use ids::name;
 pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, CheckName, CommentId, FileId, LinkId, LinkKind,
     OptionKey, TagName,
