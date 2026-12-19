@@ -71,7 +71,7 @@ pub struct AskDefault {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(transparent)]
-pub struct Seconds(#[schemars(range(min = 1, max = 4_294_967_295_u32))] NonZeroU32);
+pub struct Seconds(NonZeroU32);
 
 impl Seconds {
     /// Returns the wait of `seconds`.
