@@ -59,6 +59,7 @@ Owns:
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
+- **hidden (of a board)**: left out of the lists that show every board. A board is shown unless its policy says otherwise.
 - **gated (of a type)**: what a board says of a type whose cards wait for a person's yes before their work begins. A tag that gives the type may say otherwise.
 - **reopen window**: how many whole days after its close a card may be taken back into work.
 - **group (of tags)**: tags of which a card carries one at most.
