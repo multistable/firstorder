@@ -42,6 +42,12 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `runtime python` prints the exact Python that `release.toml` pins to build the
   wheel with.
 - `pin TOOL` prints the one version that `tools/xtask/tools.toml` pins a tool at.
+- `left --sums S` reads what PyPI holds of the workspace's version and prints
+  each wheel of the development build whose sums are S that is left to
+  upload, one a line, after a sentence on standard error that says what PyPI
+  holds. A build whose wheels are not this checkout's, of its version, is
+  refused, and so is a version that PyPI holds with any file that the build
+  did not make.
 - `check` runs the producer's own cases, and prints a line for each. With
   `--format json` it prints only the cases that fail, each as a finding in
   the form of `cargo xtask verify`.
@@ -94,6 +100,7 @@ own("producer")
 from producer.cases.run import self_check
 from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
+from producer.pypi import upload_plan
 from producer.release import Release
 from producer.wheels import check_wheels, wheel
 
@@ -113,6 +120,7 @@ def main() -> None:
     check_wheel.add_argument("files", nargs="+", type=Path)
     commands.add_parser("notices").add_argument("--out", required=True, type=Path)
     commands.add_parser("pin").add_argument("tool")
+    commands.add_parser("left").add_argument("--sums", required=True, type=Path)
     check = commands.add_parser("check")
     check.add_argument("--format", choices=["text", "json"], default="text")
     commands.add_parser("files")
@@ -128,6 +136,9 @@ def main() -> None:
         write_notices(release, args.out)
     elif args.command == "pin":
         print(pin(pinned_tools(), args.tool))
+    elif args.command == "left":
+        for name in upload_plan(release, args.sums):
+            print(name)
     elif args.command == "check":
         self_check(release, findings=args.format == "json")
     elif args.command == "files":

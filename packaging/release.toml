@@ -3,7 +3,8 @@
 # is not here: every wheel takes `version` of `[workspace.package]` in the root
 # `Cargo.toml`. `package.py` reads this file, and `.github/workflows/dev-build.yml`
 # builds each platform that it lists. Nothing is released yet: what is built from
-# here is a development build, which no registry receives.
+# here is a development build, which `.github/workflows/release.yml` uploads to
+# PyPI, as its pre-release holds it, on the maintainer's approval.
 
 # The project on PyPI whose name the program's wheels carry.
 pypi-project = "firstorder-cli"

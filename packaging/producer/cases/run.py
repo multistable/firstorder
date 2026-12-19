@@ -9,6 +9,7 @@ from producer.cases.folders import folder_cases
 from producer.cases.names import name_cases, tag_cases
 from producer.cases.notices import kept_cases, making_cases, notice_cases, writing_cases
 from producer.cases.pins import pin_cases
+from producer.cases.pypi import pypi_cases
 from producer.cases.programs import binary_cases, program_cases
 from producer.cases.wheels import build_cases, fault_cases
 from producer.cases.zips import zip_cases
@@ -43,6 +44,7 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += writing_cases(release)
     results += folder_cases(release)
     results += pin_cases()
+    results += pypi_cases(release)
     results += name_cases()
     results += door_case(release)
     results += loading()
