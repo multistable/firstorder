@@ -6,7 +6,8 @@ The page of the program's contexts: what a context is, which four there are, the
 
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
-3. A word has one meaning inside a context. Each context keeps its own sense of a word that another also uses, and no part holds a word for the whole program; where one part must speak of two senses side by side, it writes each with a qualifier in brackets. The same holds between a context and the parts that are no context. Section 4 lists every such word.
+3. No longer held: statement 1.4 says how a word that two contexts use is treated.
+4. A word has one meaning inside a context. Each context keeps its own sense of a word that another also uses, and no part holds a word for the whole program; where one part must speak of two senses side by side, it writes each with a qualifier in brackets. The same holds between a context and the parts that are no context. Section 4 lists words whose meaning changes from one context to the next.
 
 ## 2. The four
 
@@ -29,28 +30,15 @@ A core context is what the program is for. A generic one answers a question that
 
 ## 4. Where a word changes meaning
 
-Each sense of a word whose meaning changes from one part to the next has a row, and so has the word one part says in place of another's. A word with one sense everywhere is stated in its part's `## Language` alone.
-
-| Word | Part | What it means there |
+| Word | Its meanings | What is said |
 |---|---|---|
-| role | the context board | what a column means to the program, written **role (of a column)** where both senses meet |
-| role | the context access | what a person may do, written **role (of a person)** where both senses meet |
-| effect | the context board | what a tag makes the program do, written **effect (of a tag)** where senses meet |
-| effect | the context flow | an act that the program owes the outside, written **effect (an act owed outside)** where senses meet |
-| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys |
-| check | the context board | a condition of the program's own on a card or on its change |
-| check | the repository's tools, in [`members.toml`](../../members.toml) | a command that a change to a member owes |
-| status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull: what the forge itself calls a check |
-| hold | the context flow | a tag's effect that stops turns, writes or landing |
-| mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
-| session | the context flow | an agent's conversation |
-| sign-in | the context access | a person signed in to the web pages, where another might say session |
-| kind | the context access | of a session, where it carries rules; of an event, a link, an ask or a comment it only names a field, and kind alone means a session's |
-| type | the context board | what a tag gives a card, where another might say kind |
-| rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
-| rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
-| driver | the context flow | what wakes flow for a card that is due, written **driver (of the engine)** where both senses meet; the engine is flow at work, what takes a card from one step to the next |
-| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, written **driver (of an outside system)** where both senses meet |
+| role | what a column means to the program; what a person may do | board owns **role (of a column)**, and access **role (of a person)** |
+| effect | what a tag makes the program do; an act that the program owes the outside | board owns **effect (of a tag)**, and flow **effect (an act owed outside)** |
+| check | a condition of the program's own on a card or on its change; a result that the forge, the service that holds the repositories, reports on a pull | **check** is board's. landing says **status** for the forge's |
+| hold | a tag's effect that stops turns, writes or landing; what keeps a merged change from production | **hold** is flow's. The second is a **mark**, `prod-hold`, and landing's |
+| session | an agent's conversation; a person signed in to the web pages | **session** is flow's. access says **sign-in** for the second |
+| kind | of a session, where it carries rules; of an event, a link, an ask or a comment, where it only names a field | **kind** alone means a session's, and is access's. A tag gives a card its **type**, which is board's |
+| driver | what wakes flow for a card that is due; a library that speaks to an outside system | flow owns **driver (of the engine)**, where the engine is flow at work: what takes a card from one step to the next. **driver (of an outside system)** is the map's |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 

@@ -7,7 +7,7 @@
 
 ## The scope
 
-<!-- What it changes, and what it leaves alone. Name each word the change adds or gives a new sense, and the `## Language` that states it. -->
+<!-- What it changes, and what it leaves alone. -->
 
 ## The gates
 

@@ -12,7 +12,7 @@ The parts that are no context each state their words in a hub: the workspace in 
 
 1. **Search before you coin.** Read the `## Language` of the four contexts' pages and of the hubs, and section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md). A word already stated is not coined again for the same thing: read it in the sense its part states. Where this part means something else, it keeps its own sense in its own `## Language`.
 2. **Find its home:** the context that decides the thing, or the part that is no context and holds it. A word that is said of the workspace and not of the program, as row, layer and crate are, is no context's: the hub of the workspace owns those, and [`crates/map.toml`](../../../../crates/map.toml) lists what each one names.
-3. **Define it where its owner states its words,** under Owns, in one sentence.
+3. **Define it in its home's `## Language`,** under Owns, in one sentence.
 4. **Spell it the same everywhere:** in a type's name, in a message, in a test's three parts and in a hub.
 
 Held by review.
@@ -47,7 +47,7 @@ Held by review.
 | one sense has a plain word of its own | that context takes the other word, and lists the first under Never says | landing says **status** for what the forge calls a check |
 | the word reads two ways to any reader | no context says it | lane |
 
-Then the word gains a row for each sense in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md): the word, the part, and what it means there. The same holds between a context and the map of the workspace.
+Then the word gains its row in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md): the word, its meanings, and what is said. The same holds between a context and the map of the workspace.
 
 That table, the contexts and their order change only in a pull request of their own: [`a-change.md`](a-change.md#the-contexts-their-order-and-the-word-table).
 
