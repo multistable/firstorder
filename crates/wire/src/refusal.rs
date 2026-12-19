@@ -37,17 +37,17 @@ pub enum Code {
     /// The agent that asked no longer works on the card.
     NotLive,
     /// A person took the card over, and no agent acts on it.
-    TakenOver,
+    Taken,
     /// The move needs a brief, and the card has none.
     NoBrief,
     /// The card's work waits for a sign-off, which only a person gives.
-    HumanSignoff,
+    PersonSignoff,
     /// The card closed too long ago to be taken back into work.
     ReopenWindow,
     /// A person moves a card into that role, never an agent.
-    HumanColumn,
+    PersonColumn,
     /// A move to waiting to start accepts the card, which only a person does.
-    HumanAcceptance,
+    PersonAcceptance,
     /// The platform moves a card into that role, never an agent.
     PlatformColumn,
     /// No person has accepted the card yet.
@@ -102,12 +102,12 @@ impl Code {
             | Self::Duplicate
             | Self::OverCap
             | Self::NotLive
-            | Self::TakenOver
+            | Self::Taken
             | Self::NoBrief
-            | Self::HumanSignoff
+            | Self::PersonSignoff
             | Self::ReopenWindow
-            | Self::HumanColumn
-            | Self::HumanAcceptance
+            | Self::PersonColumn
+            | Self::PersonAcceptance
             | Self::PlatformColumn
             | Self::BeforeAcceptance
             | Self::NoSuchMove => Class::Conflict,
