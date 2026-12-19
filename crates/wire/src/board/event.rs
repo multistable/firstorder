@@ -134,46 +134,45 @@ impl Event {
     /// Returns the event's kind, as it is written.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
-        match self {
-            Self::CardFiled(_) => "card.filed",
-            Self::CardEdited(_) => "card.edited",
-            Self::CardMoved(_) => "card.moved",
-            Self::CardAccepted(_) => "card.accepted",
-            Self::CardDeclined(_) => "card.declined",
-            Self::CardClosed(_) => "card.closed",
-            Self::CardReopened(_) => "card.reopened",
-            Self::CardSplit(_) => "card.split",
-            Self::CardTaken(_) => "card.taken",
-            Self::CardHandedBack(_) => "card.handed_back",
-            Self::CardAssigned(_) => "card.assigned",
-            Self::CommentAdded(_) => "comment.added",
-            Self::CommentEdited(_) => "comment.edited",
-            Self::CommentWithdrawn(_) => "comment.withdrawn",
-            Self::NoteAdded(_) => "note.added",
-            Self::TagAdded(_) => "tag.added",
-            Self::TagRemoved(_) => "tag.removed",
-            Self::LinkAdded(_) => "link.added",
-            Self::LinkRemoved(_) => "link.removed",
-            Self::FileAttached(_) => "file.attached",
-            Self::AskPut(_) => "ask.put",
-            Self::AskShown(_) => "ask.shown",
-            Self::AskAnswered(_) => "ask.answered",
-            Self::AskWithdrawn(_) => "ask.withdrawn",
-            Self::CheckSet(_) => "check.set",
-            Self::CheckWaived(_) => "check.waived",
-        }
+        self.listed().0
     }
 
-    /// Returns the shape of the event's payload that this program writes, `v`, as `KINDS` gives it for the event's kind.
-    ///
-    /// `KINDS` lists every kind, which the test of the kinds holds, so the 1 for a kind that it does not list is never given.
+    /// Returns the shape of the event's payload that this program writes, `v`, from 1.
     #[must_use]
-    pub fn v(&self) -> NonZeroU16 {
-        let kind = self.kind();
-        Self::KINDS
-            .iter()
-            .find_map(|(listed, v)| (*listed == kind).then_some(*v))
-            .unwrap_or(NonZeroU16::MIN)
+    pub const fn v(&self) -> NonZeroU16 {
+        self.listed().1
+    }
+
+    /// Returns the event's kind and its `v`, as `KINDS` lists them: each case names its place there, and a new case has no answer until it names one.
+    const fn listed(&self) -> (&'static str, NonZeroU16) {
+        match self {
+            Self::CardFiled(_) => Self::KINDS[0],
+            Self::CardEdited(_) => Self::KINDS[1],
+            Self::CardMoved(_) => Self::KINDS[2],
+            Self::CardAccepted(_) => Self::KINDS[3],
+            Self::CardDeclined(_) => Self::KINDS[4],
+            Self::CardClosed(_) => Self::KINDS[5],
+            Self::CardReopened(_) => Self::KINDS[6],
+            Self::CardSplit(_) => Self::KINDS[7],
+            Self::CardTaken(_) => Self::KINDS[8],
+            Self::CardHandedBack(_) => Self::KINDS[9],
+            Self::CardAssigned(_) => Self::KINDS[10],
+            Self::CommentAdded(_) => Self::KINDS[11],
+            Self::CommentEdited(_) => Self::KINDS[12],
+            Self::CommentWithdrawn(_) => Self::KINDS[13],
+            Self::NoteAdded(_) => Self::KINDS[14],
+            Self::TagAdded(_) => Self::KINDS[15],
+            Self::TagRemoved(_) => Self::KINDS[16],
+            Self::LinkAdded(_) => Self::KINDS[17],
+            Self::LinkRemoved(_) => Self::KINDS[18],
+            Self::FileAttached(_) => Self::KINDS[19],
+            Self::AskPut(_) => Self::KINDS[20],
+            Self::AskShown(_) => Self::KINDS[21],
+            Self::AskAnswered(_) => Self::KINDS[22],
+            Self::AskWithdrawn(_) => Self::KINDS[23],
+            Self::CheckSet(_) => Self::KINDS[24],
+            Self::CheckWaived(_) => Self::KINDS[25],
+        }
     }
 }
 
