@@ -183,7 +183,7 @@ fn an_asks_wait_is_whole_seconds_from_1() {
 ///
 /// Expected behavior:
 /// - the definition of each admits it, and the type refuses each;
-/// - the samples hold 12 such values: `close`'s `as`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
+/// - the samples hold 12 such values: `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`.
 #[test]
 fn a_command_refuses_a_value_that_it_does_not_know() {
     let root = schema(COMMANDS);

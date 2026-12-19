@@ -281,15 +281,15 @@
       "format": "uuid",
       "description": "A comment's id."
     },
-    "ClosedAs": {
-      "description": "Why a card was closed, from a set that may grow.",
+    "Closing": {
+      "description": "How a card was closed, from a set that may grow.",
       "type": "string",
       "x-known-values": {
         "merged": "Its work merged.",
         "data": "Its work was done to data, outside any repository.",
         "answer": "It was answered, in words.",
         "duplicate": "It asks what another card asks, and that one goes on.",
-        "none": "It ended with nothing done."
+        "not_planned": "It ended with nothing done, since no one plans its work."
       }
     },
     "Piece": {
@@ -647,9 +647,9 @@
     "card.closed": {
       "type": "object",
       "properties": {
-        "as": {
-          "$ref": "#/$defs/ClosedAs",
-          "description": "Why it was closed."
+        "how": {
+          "$ref": "#/$defs/Closing",
+          "description": "How it was closed."
         },
         "words": {
           "type": "string",
@@ -657,7 +657,7 @@
         }
       },
       "required": [
-        "as"
+        "how"
       ],
       "description": "The payload of `card.closed`."
     },

@@ -14,8 +14,8 @@ Owns:
 - **filing**: putting a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
 - **accept**: a person's yes to a card, after which its work may begin; a move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
-- **close**: to end a card, as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that ended with nothing done.
-- **words**: what a person says in their own words beside a fixed part: of a closing, beside why the card was closed; of an answer, beside the option chosen.
+- **close**: to end a card, saying how: as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that is not planned, which ends it with nothing done.
+- **words**: what a person says in their own words beside a fixed part: of a closing, beside how the card was closed; of an answer, beside the option chosen.
 - **split**: to share a card's work out among new cards, its pieces, each with the id that the caller makes for it.
 - **take**: a person's act of holding a card, after which the program stops acting on it; **hand back** gives it back to the program.
 - **assignment**: how a card got its engineer, who answers for its work: by the round robin over the policy's engineers, as the engineer who moved it, or named by a person.

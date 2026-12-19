@@ -35,11 +35,11 @@ impl TryFrom<u8> for Priority {
     }
 }
 
-/// Why a card was closed, from a set that may grow.
+/// How a card was closed, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
-pub enum ClosedAs {
+pub enum Closing {
     /// Its work merged.
     Merged,
     /// Its work was done to data, outside any repository.
@@ -48,11 +48,11 @@ pub enum ClosedAs {
     Answer,
     /// It asks what another card asks, and that one goes on.
     Duplicate,
-    /// It ended with nothing done.
-    None,
+    /// It ended with nothing done, since no one plans its work.
+    NotPlanned,
 }
 
-impl Grows for ClosedAs {}
+impl Grows for Closing {}
 
 /// One new card that a split makes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -115,8 +115,8 @@ pub struct CardEdited {
 /// The payload of `card.closed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardClosed {
-    /// Why it was closed.
-    pub r#as: Open<ClosedAs>,
+    /// How it was closed.
+    pub how: Open<Closing>,
     /// What its closer said of it. Absent where they said nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
@@ -185,8 +185,8 @@ pub struct Edit {
 /// What `close` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Close {
-    /// Why it is closed.
-    pub r#as: ClosedAs,
+    /// How it is closed.
+    pub how: Closing,
     /// What the closer says of it. Absent where they say nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
@@ -281,11 +281,11 @@ impl Sample for CardClosed {
     fn samples() -> Vec<Self> {
         vec![
             Self {
-                r#as: ClosedAs::Merged.into(),
+                how: Closing::Merged.into(),
                 words: Some("Merged, and the export runs.".to_owned()),
             },
             Self {
-                r#as: ClosedAs::Duplicate.into(),
+                how: Closing::Duplicate.into(),
                 words: None,
             },
         ]
@@ -359,7 +359,7 @@ impl Sample for Edit {
 impl Sample for Close {
     fn samples() -> Vec<Self> {
         vec![Self {
-            r#as: ClosedAs::Answer,
+            how: Closing::Answer,
             words: None,
         }]
     }
