@@ -13,7 +13,7 @@ Owns:
 - **scope**: what a piece of work may reach: the repositories to clone, and the paths that it may change.
 - **read class**: how restricted a piece of data is, which decides who may read it.
 - **role (of a person)**: what a person may do: an owner's, an engineer's, a reporter's or a guest's part.
-- **sign-in**: a person signed in to the program.
+- **sign-in**: a person signed in to the web pages.
 
 Reads from below: nothing. access is the lowest context.
 
