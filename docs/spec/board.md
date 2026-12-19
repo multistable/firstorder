@@ -43,7 +43,7 @@ Owns:
 - **target (of a link)**: what a link points at, in one of a set of forms that may grow: another card, by its id, or a thing outside the board, by its address. It is written as its **form**, which says which sort of target it is, and its **locator**, which says where it is: the card's id, or the address.
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
 - **question (of an ask)**: what an ask asks, in words.
-- **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds, counted from when the ask was **shown**, which is when it reached its addressee.
+- **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds (`after_seconds`, the unit in the name), counted from when the ask was **shown**, which is when it reached its addressee.
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
 - **need (of an ask)**: what an agent needs of a person, which makes it ask, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, a way past the program's tools, a person whom a rule asks for, or a confirmation of what it could have found.
 - **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.

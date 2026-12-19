@@ -150,7 +150,7 @@ fn a_command_reads_past_a_field_that_it_does_not_know() {
 /// - each refuses 0, 4294967296, -1, 1.5 and `PT1H`.
 #[test]
 fn an_asks_wait_is_whole_seconds_from_1() {
-    let default = |after: Value| json!({"option": "keep", "after": after});
+    let default = |after: Value| json!({"option": "keep", "after_seconds": after});
     let read = [json!(1), json!(4_294_967_295_u32)];
     let refused = [
         json!(0),

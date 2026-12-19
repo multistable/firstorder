@@ -415,14 +415,14 @@
           "$ref": "#/$defs/OptionKey",
           "description": "The option taken."
         },
-        "after": {
+        "after_seconds": {
           "$ref": "#/$defs/Seconds",
-          "description": "How long after the ask was shown it is taken."
+          "description": "How long after the ask was shown it is taken, in whole seconds: the unit is in the name, so that no caller sends minutes."
         }
       },
       "required": [
         "option",
-        "after"
+        "after_seconds"
       ],
       "description": "The option that an ask takes when no one answers it in time."
     },

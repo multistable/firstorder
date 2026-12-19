@@ -62,8 +62,8 @@ pub struct AskOption {
 pub struct AskDefault {
     /// The option taken.
     pub option: OptionKey,
-    /// How long after the ask was shown it is taken.
-    pub after: Seconds,
+    /// How long after the ask was shown it is taken, in whole seconds: the unit is in the name, so that no caller sends minutes.
+    pub after_seconds: Seconds,
 }
 
 /// A wait, in whole seconds, from 1.
@@ -238,7 +238,7 @@ impl Sample for AskPut {
                 recommend: Some(OptionKey::named("keep")),
                 default: Some(AskDefault {
                     option: OptionKey::named("keep"),
-                    after: Seconds(NonZeroU32::MIN.saturating_add(4 * 60 * 60 - 1)),
+                    after_seconds: Seconds(NonZeroU32::MIN.saturating_add(4 * 60 * 60 - 1)),
                 }),
                 reversible: true,
                 blocking: false,
