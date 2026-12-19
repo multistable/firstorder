@@ -533,9 +533,9 @@
           "$ref": "#/$defs/Holder",
           "description": "Who may act on it."
         },
-        "column": {
+        "role": {
           "$ref": "#/$defs/Role",
-          "description": "The role of the column that it stands in."
+          "description": "The role of the column that it stands in: a role, never the name that an install gives the column."
         },
         "from": {
           "$ref": "#/$defs/CardId",
@@ -551,7 +551,7 @@
         "priority",
         "reporter",
         "holder",
-        "column"
+        "role"
       ],
       "description": "The payload of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own."
     },
