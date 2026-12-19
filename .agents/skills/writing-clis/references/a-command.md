@@ -59,11 +59,11 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 
 Exemplar: `DESCRIBE`, in the same file as the list.
 
-The second command changes three places that were written for one, all in the crate of the list:
+A new command changes the places that name the commands there are, all in the crate of the list:
 
-- the fix of the `usage` refusal, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), whose text says that `describe` is the only command there is;
-- the type that `answer` returns, in the same file: the envelope of one result, `Description`;
-- the first lines of the crate's root, which say that there is one command.
+- the fix of the `usage` refusal, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), whose text names each command that a caller may give;
+- `run`, in the same file, which hands each command the answer of its own result's type;
+- the first lines of the crate's root, which name the commands.
 
 ## What a command never does
 

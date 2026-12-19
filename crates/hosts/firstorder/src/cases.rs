@@ -53,7 +53,10 @@ fn patch_ids(case: &Value) -> Ruled {
 
 /// Reads the argument `name` of `case` as bytes: its text, or what its `$base64` holds.
 fn bytes(case: &Value, name: &str) -> Result<Vec<u8>, String> {
-    let Some(value) = case.get("args").and_then(|args| args.get(name)) else {
+    let Some(args) = case.get("args").and_then(Value::as_object) else {
+        return Err("gives `args` as no object.".to_owned());
+    };
+    let Some(value) = args.get(name) else {
         return Err(format!("gives no argument `{name}`."));
     };
     if let Some(text) = value.as_str() {

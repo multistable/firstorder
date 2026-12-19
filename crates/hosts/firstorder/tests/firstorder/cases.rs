@@ -43,7 +43,8 @@ fn cases(input: &str) -> (Option<i32>, Value) {
 #[test]
 fn each_case_is_answered_by_its_rule() {
     let as_text = json!({"rule": "diffs.patch_ids", "args": {"diff": DIFF}, "defaults": {}});
-    let as_bytes = json!({"rule": "diffs.patch_ids", "args": {"diff": {"$base64": base64(DIFF)}}});
+    let as_bytes =
+        json!({"rule": "diffs.patch_ids", "args": {"diff": {"$base64": base64(DIFF.as_bytes())}}});
     let no_diff = json!({"rule": "diffs.patch_ids", "args": {"diff": "no diff\n"}});
     let ids = json!({
         "$type": "PatchIds",
@@ -86,11 +87,65 @@ fn a_value_by_reference_is_refused() {
     );
 }
 
+/// Bytes that are no UTF-8 reach the rule whole, through `$base64`.
+///
+/// Scenario: a diff whose added line holds the byte 0xE9 alone, which is no UTF-8, sent as base64. git 2.50 printed its ids when the test was written.
+///
+/// Expected behavior:
+/// - it is answered with those ids, and the exit is 0.
+#[test]
+fn bytes_that_are_no_text_are_read_through_base64() {
+    let diff = DIFF.replace("+there", "+th\u{0}re");
+    let mut bytes = diff.into_bytes();
+    let at = bytes.iter().position(|byte| *byte == 0).unwrap();
+    bytes[at] = 0xE9;
+    let case = json!({"rule": "diffs.patch_ids", "args": {"diff": {"$base64": base64(&bytes)}}});
+
+    let (exit, said) = cases(&format!("{case}\n"));
+
+    assert_eq!(exit, Some(0));
+    assert_eq!(
+        said["result"][0]["ok"],
+        json!({
+            "$type": "PatchIds",
+            "stable": "9d5e20b227ea0b0f65b08a4e701a6941ac5febfb",
+            "verbatim": "f601ced05240fbb84fc33eecd4819c8e3e855962",
+        })
+    );
+}
+
+/// A case whose values cannot be read is refused with what is wrong.
+///
+/// Scenario: a case whose base64 does not decode, and one whose `args` is no object.
+///
+/// Expected behavior:
+/// - each is the refusal `not_a_case`, whose sentence names the line and what is wrong, and the exit is 6.
+#[test]
+fn values_that_cannot_be_read_are_refused() {
+    let refused = [
+        (
+            json!({"rule": "diffs.patch_ids", "args": {"diff": {"$base64": "not base64!"}}}),
+            "Line 1 gives `diff` as base64 that does not decode.",
+        ),
+        (
+            json!({"rule": "diffs.patch_ids", "args": ["diff"]}),
+            "Line 1 gives `args` as no object.",
+        ),
+    ];
+    for (case, message) in refused {
+        let (exit, said) = cases(&format!("{case}\n"));
+
+        assert_eq!(exit, Some(6), "{case}");
+        assert_eq!(said["error"]["code"], json!("not_a_case"), "{case}");
+        assert_eq!(said["error"]["message"], json!(message), "{case}");
+    }
+}
+
 /// Returns `text` in standard base64, with its padding: three bytes to four letters.
-fn base64(text: &str) -> String {
+fn base64(text: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
-    for chunk in text.as_bytes().chunks(3) {
+    for chunk in text.chunks(3) {
         let bits = chunk.iter().enumerate().fold(0_u32, |bits, (at, byte)| {
             bits | u32::from(*byte) << (16 - 8 * at)
         });

@@ -3,7 +3,7 @@
 //!
 //! git reads the diff line by line, as `builtin/patch-id.c` does (git 2.50):
 //!
-//! - Lines before the first `diff ` line, such as a commit's message, are not hashed. Nor are `index` lines and hunk headers, so a line's number never counts.
+//! - Lines before the first `diff ` line, such as a commit's message, are not hashed, but for the no-newline marker below. Nor are `index` lines and hunk headers, so a line's number never counts.
 //! - Every other line is hashed. The stable id hashes it with git's whitespace removed (space, tab, carriage return, newline); the verbatim id hashes it whole, newline included, so an indent is a change.
 //! - The marker `\ No newline at end of file` is hashed whole by the verbatim id and not at all by the stable one.
 //! - A binary file is hashed by the two blob ids of its `index` line, never by its bytes, and the `diff ` line after it is not hashed.
@@ -21,6 +21,9 @@ const ID_BYTES: usize = 20;
 
 /// What git's `isspace` holds: no vertical tab and no form feed.
 const SPACE: &[u8] = b" \t\n\r";
+
+/// What C's `isspace` holds, which `atoi` skips: git's own [`SPACE`] with vertical tab and form feed.
+const C_SPACE: &[u8] = b" \t\n\x0b\x0c\r";
 
 /// How the marker `\ No newline at end of file` opens.
 const NO_NEWLINE: &[u8] = b"\\ ";
@@ -349,9 +352,13 @@ fn digits(line: &[u8], at: usize) -> usize {
         .count()
 }
 
-/// C's `atoi`: whitespace, a sign and digits; 0 where there are no digits.
+/// C's `atoi`: what C's `isspace` skips (vertical tab and form feed among it), a sign and digits; 0 where there are no digits.
 fn atoi(text: &[u8]) -> i64 {
-    let text = text.trim_ascii_start();
+    let skipped = text
+        .iter()
+        .take_while(|byte| C_SPACE.contains(byte))
+        .count();
+    let text = text.get(skipped..).unwrap_or_default();
     let (negative, unsigned) = match text.split_first() {
         Some((b'-', rest)) => (true, rest),
         Some((b'+', rest)) => (false, rest),
