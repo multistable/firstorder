@@ -24,3 +24,9 @@ impl From<Timestamp> for Time {
         Self(at)
     }
 }
+
+impl From<Time> for Timestamp {
+    fn from(at: Time) -> Self {
+        at.0
+    }
+}

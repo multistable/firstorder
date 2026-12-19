@@ -50,13 +50,14 @@ fn a_name_is_any_text_but_the_empty_one() {
 /// Scenario: a priority is read from JSON at each bound and past the upper one.
 ///
 /// Expected behavior:
-/// - 0 and 4 are read, and written back as they were;
+/// - 0 and 4 are read, say their value, and are written back as they were;
 /// - 5 is refused.
 #[test]
 fn a_priority_is_from_0_to_4() {
     for n in [0, 4] {
         let priority: Priority = serde_json::from_value(json!(n)).unwrap();
 
+        assert_eq!(priority.get(), n);
         assert_eq!(serde_json::to_value(priority).unwrap(), json!(n));
     }
     assert!(serde_json::from_value::<Priority>(json!(5)).is_err());

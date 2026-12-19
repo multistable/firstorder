@@ -129,6 +129,23 @@ impl TryFrom<Line> for Entry {
 #[serde(transparent)]
 pub struct Seq(NonZeroU64);
 
+impl Seq {
+    /// Returns the line's number `n`, which is none where `n` is 0.
+    #[must_use]
+    pub const fn new(n: u64) -> Option<Self> {
+        match NonZeroU64::new(n) {
+            Some(n) => Some(Self(n)),
+            None => None,
+        }
+    }
+
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU64 {
+        self.0
+    }
+}
+
 /// The number of a policy that the install took, from 1. A policy with a greater number was taken later.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,

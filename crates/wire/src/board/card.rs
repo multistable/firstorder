@@ -11,11 +11,17 @@ use crate::sample::Sample;
 use crate::{Grows, Open};
 
 /// How urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "u8")]
 pub struct Priority(#[schemars(range(max = 4))] u8);
+
+impl Priority {
+    /// Returns the priority as a whole number: 0 where no one has said, else from 1, the most urgent, to 4.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
 
 impl TryFrom<u8> for Priority {
     type Error = String;

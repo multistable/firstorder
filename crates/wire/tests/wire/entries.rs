@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The log's entries and their events against `contracts/events.json`.
 
-use firstorder_wire::Sample;
-use firstorder_wire::board::{CardMoved, Entry, Event};
+use std::num::{NonZeroU16, NonZeroU64};
+
+use firstorder_wire::board::{CardMoved, Entry, Event, Seq};
+use firstorder_wire::{Sample, Time};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
@@ -370,4 +373,54 @@ fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
         &no_text["payload"]
     ));
     assert!(serde_json::from_value::<Entry>(no_text).is_err());
+}
+
+/// The program says each kind that it writes, with its `v`, as the schema knows them, and each event says its own kind and `v`.
+///
+/// Scenario: the program's list of kinds is compared with the schema's known kinds; then each sample event is asked its kind and its `v`, and is written.
+///
+/// Expected behavior:
+/// - the list names the schema's kinds, in its order, each with `v` 1;
+/// - each sample event's kind is the one that it is written with, and its `v` is its kind's in the list.
+#[test]
+fn each_kind_is_said_with_its_v_as_the_schema_knows_it() {
+    let root = schema(EVENTS);
+    let known: Vec<&str> = root["properties"]["kind"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let listed: Vec<&str> = Event::KINDS.iter().map(|(kind, _)| *kind).collect();
+
+    assert_eq!(listed, known);
+    assert!(Event::KINDS.iter().all(|(_, v)| *v == NonZeroU16::MIN));
+    for event in Event::samples() {
+        let written = serde_json::to_value(&event).unwrap();
+        assert_eq!(event.kind(), written["kind"], "{written}");
+        assert_eq!(event.v(), NonZeroU16::MIN, "{written}");
+    }
+}
+
+/// A line's number is made from 1, and an instant passes to and from jiff's.
+///
+/// Scenario: a line's number is made from 0 and from 3; an instant is made from jiff's instant and turned back.
+///
+/// Expected behavior:
+/// - 0 makes none, and 3 makes the number 3, which is written `3`;
+/// - the instant comes back as it went, and is written `2026-12-19T08:00:00Z`.
+#[test]
+fn a_seq_is_made_from_1_and_a_time_passes_to_and_from_jiff() {
+    let at = Timestamp::constant(1_797_667_200, 0);
+    let seq = Seq::new(3).unwrap();
+    let time = Time::from(at);
+
+    assert_eq!(Seq::new(0), None);
+    assert_eq!(seq.get(), NonZeroU64::new(3).unwrap());
+    assert_eq!(serde_json::to_value(seq).unwrap(), json!(3));
+    assert_eq!(Timestamp::from(time), at);
+    assert_eq!(
+        serde_json::to_value(time).unwrap(),
+        json!("2026-12-19T08:00:00Z")
+    );
 }

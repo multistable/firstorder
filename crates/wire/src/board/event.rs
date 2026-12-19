@@ -3,6 +3,8 @@
 //!
 //! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
 
+use std::num::NonZeroU16;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -96,6 +98,104 @@ pub enum Event {
     /// A check was waived.
     #[serde(rename = "check.waived")]
     CheckWaived(CheckWaived),
+}
+
+impl Event {
+    /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
+    pub const KINDS: [(&'static str, NonZeroU16); 26] = [
+        ("card.filed", NonZeroU16::MIN),
+        ("card.edited", NonZeroU16::MIN),
+        ("card.moved", NonZeroU16::MIN),
+        ("card.accepted", NonZeroU16::MIN),
+        ("card.declined", NonZeroU16::MIN),
+        ("card.closed", NonZeroU16::MIN),
+        ("card.reopened", NonZeroU16::MIN),
+        ("card.split", NonZeroU16::MIN),
+        ("card.taken", NonZeroU16::MIN),
+        ("card.handed_back", NonZeroU16::MIN),
+        ("card.assigned", NonZeroU16::MIN),
+        ("comment.added", NonZeroU16::MIN),
+        ("comment.edited", NonZeroU16::MIN),
+        ("comment.withdrawn", NonZeroU16::MIN),
+        ("note.added", NonZeroU16::MIN),
+        ("tag.added", NonZeroU16::MIN),
+        ("tag.removed", NonZeroU16::MIN),
+        ("link.added", NonZeroU16::MIN),
+        ("link.removed", NonZeroU16::MIN),
+        ("file.attached", NonZeroU16::MIN),
+        ("ask.put", NonZeroU16::MIN),
+        ("ask.shown", NonZeroU16::MIN),
+        ("ask.answered", NonZeroU16::MIN),
+        ("ask.withdrawn", NonZeroU16::MIN),
+        ("check.set", NonZeroU16::MIN),
+        ("check.waived", NonZeroU16::MIN),
+    ];
+
+    /// Returns the event's kind, as it is written.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::CardFiled(_) => "card.filed",
+            Self::CardEdited(_) => "card.edited",
+            Self::CardMoved(_) => "card.moved",
+            Self::CardAccepted(_) => "card.accepted",
+            Self::CardDeclined(_) => "card.declined",
+            Self::CardClosed(_) => "card.closed",
+            Self::CardReopened(_) => "card.reopened",
+            Self::CardSplit(_) => "card.split",
+            Self::CardTaken(_) => "card.taken",
+            Self::CardHandedBack(_) => "card.handed_back",
+            Self::CardAssigned(_) => "card.assigned",
+            Self::CommentAdded(_) => "comment.added",
+            Self::CommentEdited(_) => "comment.edited",
+            Self::CommentWithdrawn(_) => "comment.withdrawn",
+            Self::NoteAdded(_) => "note.added",
+            Self::TagAdded(_) => "tag.added",
+            Self::TagRemoved(_) => "tag.removed",
+            Self::LinkAdded(_) => "link.added",
+            Self::LinkRemoved(_) => "link.removed",
+            Self::FileAttached(_) => "file.attached",
+            Self::AskPut(_) => "ask.put",
+            Self::AskShown(_) => "ask.shown",
+            Self::AskAnswered(_) => "ask.answered",
+            Self::AskWithdrawn(_) => "ask.withdrawn",
+            Self::CheckSet(_) => "check.set",
+            Self::CheckWaived(_) => "check.waived",
+        }
+    }
+
+    /// Returns the shape of the event's payload that this program writes, `v`, from 1.
+    #[must_use]
+    pub const fn v(&self) -> NonZeroU16 {
+        match self {
+            Self::CardFiled(_)
+            | Self::CardEdited(_)
+            | Self::CardMoved(_)
+            | Self::CardAccepted(_)
+            | Self::CardDeclined(_)
+            | Self::CardClosed(_)
+            | Self::CardReopened(_)
+            | Self::CardSplit(_)
+            | Self::CardTaken(_)
+            | Self::CardHandedBack(_)
+            | Self::CardAssigned(_)
+            | Self::CommentAdded(_)
+            | Self::CommentEdited(_)
+            | Self::CommentWithdrawn(_)
+            | Self::NoteAdded(_)
+            | Self::TagAdded(_)
+            | Self::TagRemoved(_)
+            | Self::LinkAdded(_)
+            | Self::LinkRemoved(_)
+            | Self::FileAttached(_)
+            | Self::AskPut(_)
+            | Self::AskShown(_)
+            | Self::AskAnswered(_)
+            | Self::AskWithdrawn(_)
+            | Self::CheckSet(_)
+            | Self::CheckWaived(_) => NonZeroU16::MIN,
+        }
+    }
 }
 
 impl Sample for Event {
