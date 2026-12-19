@@ -7,16 +7,40 @@ What the work is, and what people decided about it. board is a core context, and
 Owns:
 
 - **card**: the unit of work: what is asked, where it stands and who may act on it.
+- **number (of a card)**: a card's number on its board, from 1, which its key is written with.
+- **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
+- **reporter**: who asked for a card: a person, whatever their role (of a person).
+- **filing**: putting a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
+- **file**: a document attached to a card, with a name, a media type, a size and a digest.
+- **accept**: a person's yes to a card, after which its work may begin; a move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
+- **close**: to end a card, as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that ended with nothing done.
+- **split**: to share a card's work out among new cards, its pieces, each with the id that the caller makes for it.
+- **take**: a person's act of holding a card, after which the program stops acting on it; **hand back** gives it back to the program.
+- **assignment**: how a card got its engineer, who answers for its work: by the round robin over the policy's engineers, as the engineer who moved it, or named by a person.
 - **column**: where a card stands on its board, under the name that an install gives it. An install is one running set-up of the program, with its own policy.
 - **role (of a column)**: what a column means to the program, whatever an install names it, from a closed set: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
 - **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
+- **grounds (of a move)**: what allowed a move: the platform's reason, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right.
+- **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
+- **command (of the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes. The platform's own commands are its acts on a card, which no caller can send.
+- **event**: what happened on a card, one of a set of kinds that may grow, each with a body of its own; each command that the board takes writes one or more.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
+- **version (of a comment)**: which writing of a comment, from 1; a brief's version is its comment's.
+- **addressee**: whom words or an ask are for, never where: everyone on the card, its reporter, its engineer, or the reporters of the cards closed as its duplicates. Words that are **private** are for that person alone.
+- **note**: a step that an agent took, put on a card for people to see.
 - **tag**: a word on a card. One that the policy declares has a meaning in words and effects; any other is plain information.
+- **plain (of a tag)**: a tag that the policy did not declare when it was added, so that it had no effect then, and keeps none.
 - **effect (of a tag)**: what a declared tag makes the program do, from a closed set. An effect's meaning belongs to the context that judges it, as hold does to flow.
 - **type (of a card)**: what sort of work a card is. A tag gives it.
 - **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card it was split from.
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
+- **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time, counted from when the ask was **shown**, which is when it reached its addressee.
+- **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
+- **reason (of an ask)**: why an agent asks, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, the program's tools in its way, a rule that asks for a person, or a confirmation of what it could have found.
 - **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.
+- **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
+- **state (of a check)**: where a check stands: pending, passed, failed (the agent looks), rejected (a person looks), waived, or not needed.
+- **waive**: to let a check go, with a reason. No one may waive continuous integration, a sign-off or an approval.
 - **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
 - **holder**: who may act on a card: the program, a person, or no one.
 - **log**: the record of what happened, in the order it happened: the truth of it.
