@@ -24,7 +24,7 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 
 Owns:
 
-- **command**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect.
+- **command (of the command line)**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect. In this row command alone means this one; board owns **command (to the board)**.
 - **`describe`**: the command that says what the program is, and the parts that it is made of.
 - **`dev cases`**: the command that answers each case of standard input, one a line, by the rule that it names, and gives the answers in their order; one line that cannot be answered refuses all of them, with its number. It knows no rule: the program hands it its rules, as one value.
 - **case**: one recorded call of a function of the program, as one line of JSON: the name of its rule, `rule`; the values it was given, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may also carry `stays`, where it may not leave the place it was recorded in. No rule reads `defaults` or `stays` yet. A value is written in place, its bytes as text, or as `{"$base64": …}` where they are no UTF-8.
