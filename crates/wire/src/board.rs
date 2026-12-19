@@ -42,7 +42,7 @@ pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, CheckName, CommentId, FileId, LinkId, LinkKind,
     OptionKey, TagName,
 };
-pub use link::{Link, LinkAdded, LinkRemoved, Unlink};
+pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};

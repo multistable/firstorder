@@ -3,9 +3,41 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::board::{LinkId, LinkKind};
+use crate::board::{CardId, LinkId, LinkKind};
 use crate::sample::Sample;
+use crate::{Grows, Open};
+
+/// What a link points at, in one of a set of forms that may grow.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "form", content = "at", rename_all = "snake_case")]
+pub enum Target {
+    /// Another card, by its id.
+    Card(CardId),
+    /// A thing outside the board, by its address.
+    Address(String),
+}
+
+/// The forms of a target that this program knows, by their names alone.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Form {
+    /// Another card.
+    Card,
+    /// A thing outside the board.
+    Address,
+}
+
+/// A target that this program cannot read is one of another form where its form is a text that names none that it knows, and it says where the target is.
+impl Grows for Target {
+    fn another(value: &Value) -> bool {
+        value.get("at").is_some()
+            && value
+                .get("form")
+                .is_some_and(|form| form.is_string() && Form::deserialize(form).is_err())
+    }
+}
 
 /// The payload of `link.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -14,8 +46,8 @@ pub struct LinkAdded {
     pub link: LinkId,
     /// What sort of thing it ties the card to.
     pub kind: LinkKind,
-    /// The thing: its address, or the card's id.
-    pub target: String,
+    /// What it points at.
+    pub target: Open<Target>,
 }
 
 /// The payload of `link.removed`.
@@ -34,8 +66,8 @@ pub struct Link {
     pub id: LinkId,
     /// What sort of thing it ties the card to.
     pub kind: LinkKind,
-    /// The thing: its address, or the card's id.
-    pub target: String,
+    /// What it points at.
+    pub target: Target,
 }
 
 /// What `unlink` takes.
@@ -48,12 +80,20 @@ pub struct Unlink {
 }
 
 impl Sample for LinkAdded {
+    /// Returns a link of each form: to a card, and to a thing outside the board.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            link: LinkId::numbered(31),
-            kind: LinkKind::named("related"),
-            target: "00000000-0000-0000-0000-00000000000a".to_owned(),
-        }]
+        vec![
+            Self {
+                link: LinkId::numbered(31),
+                kind: LinkKind::named("related"),
+                target: Target::Card(CardId::numbered(10)).into(),
+            },
+            Self {
+                link: LinkId::numbered(32),
+                kind: LinkKind::named("thread"),
+                target: Target::Address("https://example.com/threads/1".to_owned()).into(),
+            },
+        ]
     }
 }
 
@@ -71,7 +111,7 @@ impl Sample for Link {
         vec![Self {
             id: LinkId::numbered(31),
             kind: LinkKind::named("related"),
-            target: "00000000-0000-0000-0000-00000000000a".to_owned(),
+            target: Target::Card(CardId::numbered(10)),
         }]
     }
 }

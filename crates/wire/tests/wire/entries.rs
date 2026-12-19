@@ -265,7 +265,7 @@ fn a_move_is_written_with_its_one_ground() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 42 such values: the 30 lines' `via`, and 12 in their payloads.
+/// - the samples hold 43 such values: the 31 lines' `via`, and 12 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -312,5 +312,62 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 42);
+    assert_eq!(planted, 43);
+}
+
+/// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.
+///
+/// Scenario: the two sample links are written; then the first is given a target of a form that no program knows, a card whose `at` is no id, and a form that is no text, and each is read.
+///
+/// Expected behavior:
+/// - the two targets are written with their forms, and the definition named for each form admits its `at`;
+/// - the target of a newer form is admitted, read, and written back as it came;
+/// - the definition `Target.card` and the type each refuse the card that is no id, and the schema and the type each refuse the form that is no text.
+#[test]
+fn a_link_points_at_a_card_or_an_address_and_a_newer_form_is_kept() {
+    let root = schema(EVENTS);
+    let links: Vec<Value> = written()
+        .into_iter()
+        .filter(|line| line["kind"] == "link.added")
+        .collect();
+    let targeted = |target: Value| {
+        let mut line = links[0].clone();
+        line["payload"]["target"] = target;
+        line
+    };
+    let newer = targeted(json!({"form": "pull", "at": {"number": 7}}));
+    let not_an_id = targeted(json!({"form": "card", "at": "card twelve"}));
+    let no_text = targeted(json!({"form": 5, "at": "x"}));
+
+    assert_eq!(
+        links
+            .iter()
+            .map(|line| line["payload"]["target"].clone())
+            .collect::<Vec<_>>(),
+        [
+            json!({"form": "card", "at": "00000000-0000-0000-0000-00000000000a"}),
+            json!({"form": "address", "at": "https://example.com/threads/1"}),
+        ]
+    );
+    for line in &links {
+        let target = &line["payload"]["target"];
+        let form = target["form"].as_str().unwrap();
+        assert!(admits(
+            &definition(&root, &format!("Target.{form}")),
+            &target["at"]
+        ));
+    }
+    let read: Entry = serde_json::from_value(newer.clone()).unwrap();
+    assert!(admits(&definition(&root, "link.added"), &newer["payload"]));
+    assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+    assert!(!admits(
+        &definition(&root, "Target.card"),
+        &json!("card twelve")
+    ));
+    assert!(serde_json::from_value::<Entry>(not_an_id).is_err());
+    assert!(!admits(
+        &definition(&root, "link.added"),
+        &no_text["payload"]
+    ));
+    assert!(serde_json::from_value::<Entry>(no_text).is_err());
 }

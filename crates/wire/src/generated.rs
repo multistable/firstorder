@@ -8,7 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::board::{Command, Entry};
-use crate::open::{by_case, open_tagged};
+use crate::open::{by_case, open_tagged, open_within};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -55,6 +55,7 @@ pub fn generated() -> Vec<Generated> {
 fn entries() -> Map<String, Value> {
     let mut root = schema::<Entry>();
     open_tagged(&mut root, "kind", "payload");
+    open_within(&mut root, "Target", "form", "at");
     root
 }
 
@@ -62,6 +63,7 @@ fn entries() -> Map<String, Value> {
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
+    open_within(&mut root, "Target", "form", "at");
     root
 }
 

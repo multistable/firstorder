@@ -139,6 +139,27 @@
       "minLength": 1,
       "description": "What sort of thing a link ties a card to."
     },
+    "Target": {
+      "description": "What a link points at, in one of a set of forms that may grow.",
+      "type": "object",
+      "properties": {
+        "form": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `Target.` and the case is what `at` holds.",
+          "x-known-values": {
+            "card": "Another card, by its id.",
+            "address": "A thing outside the board, by its address."
+          }
+        },
+        "at": {
+          "description": "The case's own value, as the definition named for the sum and its `form` says."
+        }
+      },
+      "required": [
+        "form",
+        "at"
+      ]
+    },
     "FileId": {
       "type": "string",
       "format": "uuid",
@@ -568,8 +589,8 @@
           "description": "What sort of thing it ties the card to."
         },
         "target": {
-          "type": "string",
-          "description": "The thing: its address, or the card's id."
+          "$ref": "#/$defs/Target",
+          "description": "What it points at."
         }
       },
       "required": [
@@ -785,6 +806,12 @@
         "reason"
       ],
       "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
+    },
+    "Target.card": {
+      "$ref": "#/$defs/CardId"
+    },
+    "Target.address": {
+      "type": "string"
     }
   }
 }

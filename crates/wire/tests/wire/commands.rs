@@ -208,3 +208,22 @@ fn a_command_refuses_a_value_that_it_does_not_know() {
     }
     assert_eq!(planted, 9);
 }
+
+/// A link's target of a form that the program does not know is refused by `link`, which its definition admits.
+///
+/// Scenario: the sample `link` is given a target whose form no program knows, and read.
+///
+/// Expected behavior:
+/// - the definition of `link` admits it, and the type refuses it.
+#[test]
+fn a_link_to_a_form_that_the_program_does_not_know_is_refused() {
+    let root = schema(COMMANDS);
+    let mut link = written()
+        .into_iter()
+        .find(|command| command["command"] == "link")
+        .unwrap();
+    link["args"]["target"] = json!({"form": "pull", "at": {"number": 7}});
+
+    assert!(admits(&definition(&root, "link"), &link["args"]));
+    assert!(serde_json::from_value::<Command>(link).is_err());
+}

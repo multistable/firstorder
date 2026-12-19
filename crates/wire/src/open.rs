@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 /// A value of a set that may grow, as a reader keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,6 +120,56 @@ pub(crate) fn open_tagged(root: &mut Map<String, Value>, tag: &str, content: &st
     if let Some(Value::Array(required)) = root.get_mut("required") {
         required.extend([Value::from(tag), Value::from(content)]);
     }
+}
+
+/// Turns the definition `name` of `root`, a sum tagged by the field `tag` with each case's value under `content`, into one object whose `tag` is any text and whose `content` may be any value, and tells the cases. Each case's value gets a definition named for the sum and the case, as `Target.card`.
+///
+/// A case's value is copied, not moved, since a definition that it refers to may be another shape's too.
+pub(crate) fn open_within(root: &mut Map<String, Value>, name: &str, tag: &str, content: &str) {
+    let Some(definitions) = root.get_mut("$defs").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let Some(mut sum) = definitions.get(name).and_then(Value::as_object).cloned() else {
+        return;
+    };
+    let Some(serde_json::Value::Array(cases)) = sum.shift_remove("oneOf") else {
+        return;
+    };
+    let mut known = Map::new();
+    for case in cases {
+        let Some(form) = case
+            .pointer(&format!("/properties/{tag}/const"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        known.insert(
+            form.to_owned(),
+            case.get("description").cloned().unwrap_or_default(),
+        );
+        let value = case
+            .pointer(&format!("/properties/{content}"))
+            .cloned()
+            .unwrap_or_default();
+        definitions.insert(format!("{name}.{form}"), value);
+    }
+    let mut properties = Map::new();
+    properties.insert(
+        tag.to_owned(),
+        json!({
+            "type": "string",
+            "description": format!("Which case this is, from a set that may grow. The definition named `{name}.` and the case is what `{content}` holds."),
+            "x-known-values": known,
+        }),
+    );
+    properties.insert(
+        content.to_owned(),
+        json!({ "description": format!("The case's own value, as the definition named for the sum and its `{tag}` says.") }),
+    );
+    sum.insert("type".to_owned(), "object".into());
+    sum.insert("properties".to_owned(), properties.into());
+    sum.insert("required".to_owned(), json!([tag, content]));
+    definitions.insert(name.to_owned(), sum.into());
 }
 
 /// Takes the union at the top of `root` away, gives the shape of each of its cases a definition named for the case, and returns the cases, each with its sentence.
