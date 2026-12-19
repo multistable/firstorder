@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A card's own fields, and the events and commands that file, edit, close, reopen and split it.
+
+use std::num::NonZeroU32;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagName};
+use crate::sample::Sample;
+
+/// How urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "u8")]
+pub struct Priority(#[schemars(range(max = 4))] u8);
+
+impl TryFrom<u8> for Priority {
+    type Error = String;
+
+    /// Reads a priority, which is a whole number from 0 to 4.
+    fn try_from(n: u8) -> Result<Self, String> {
+        if n > 4 {
+            return Err(format!("{n} is no priority: a priority is from 0 to 4."));
+        }
+        Ok(Self(n))
+    }
+}
+
+/// Why a card was closed, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosedAs {
+    /// Its work merged.
+    Merged,
+    /// Its work was done to data, outside any repository.
+    Data,
+    /// It was answered, in words.
+    Answer,
+    /// It asks what another card asks, and that one goes on.
+    Duplicate,
+    /// It ended with nothing done.
+    None,
+}
+
+/// One new card that a split makes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Piece {
+    /// The new card's id.
+    pub card: CardId,
+    /// The new card's title.
+    pub title: String,
+}
+
+/// The body of `card.filed`: the card as it was filed. Its tags and links follow in lines of their own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardFiled {
+    /// The card's id.
+    pub id: CardId,
+    /// The board that it is on.
+    pub board: BoardId,
+    /// Its number on its board, which its key is written with.
+    pub number: NonZeroU32,
+    /// Its title.
+    pub title: String,
+    /// What it asks, in words.
+    pub body: String,
+    /// Its type. Absent while it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<CardType>,
+    /// Its priority.
+    pub priority: Priority,
+    /// Who asked for it.
+    pub reporter: ActorId,
+    /// The engineer who answers for it. Absent while it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engineer: Option<ActorId>,
+    /// Who may act on it.
+    pub holder: Holder,
+    /// The role of the column that it stands in.
+    pub column: Role,
+    /// The card that it grew out of. Absent from a card that grew out of none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<CardId>,
+}
+
+/// The body of `card.edited`: each field that changed, at its new value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardEdited {
+    /// The new title. Absent where it did not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The new body. Absent where it did not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// The new type. Absent where it did not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<CardType>,
+    /// The new priority. Absent where it did not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+}
+
+/// The body of `card.closed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardClosed {
+    /// Why it was closed.
+    pub r#as: ClosedAs,
+    /// What its closer said of it. Absent where they said nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// The body of `card.reopened`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardReopened {
+    /// Why it was opened again.
+    pub reason: String,
+}
+
+/// The body of `card.split`: the new cards that take the card's work over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardSplit {
+    /// The new cards.
+    pub pieces: Vec<Piece>,
+}
+
+/// What `file` takes: a new card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct File {
+    /// The new card's id, which the caller makes, or which a connector takes from the outside thing that the card stands for.
+    pub id: CardId,
+    /// Its title.
+    pub title: String,
+    /// What it asks, in words. Absent where it says no more than its title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Its type. Absent where its tags give it one, or nothing does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<CardType>,
+    /// Its priority. Absent where no one says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// Its tags.
+    pub tags: Vec<TagName>,
+    /// The board to file it on. Absent where the install has one board.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardId>,
+    /// The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<CardId>,
+    /// Whether the caller takes it at once, so that no agent starts on it. Absent where they do not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub take: Option<bool>,
+}
+
+/// What `edit` takes: each field to change, at its new value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Edit {
+    /// The new title. Absent where it does not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The new body. Absent where it does not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// The new type. Absent where it does not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<CardType>,
+    /// The new priority. Absent where it does not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+}
+
+/// What `close` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Close {
+    /// Why it is closed.
+    pub r#as: ClosedAs,
+    /// What the closer says of it. Absent where they say nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// What `reopen` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reopen {
+    /// Why the card opens again.
+    pub reason: String,
+}
+
+/// What `split` takes: the new cards that take the card's work over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Split {
+    /// The new cards, each with the id that the caller makes for it.
+    pub pieces: Vec<Piece>,
+}
+
+/// Returns the pieces of a split into two, for the samples.
+fn pieces() -> Vec<Piece> {
+    vec![
+        Piece {
+            card: CardId::numbered(11),
+            title: "Read the new export".to_owned(),
+        },
+        Piece {
+            card: CardId::numbered(12),
+            title: "Write the new export".to_owned(),
+        },
+    ]
+}
+
+impl Sample for CardFiled {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            id: CardId::numbered(1),
+            board: BoardId::named("factory"),
+            number: NonZeroU32::MIN,
+            title: "Export the log".to_owned(),
+            body: "Write the whole log to a file.".to_owned(),
+            r#type: Some(CardType::named("feature")),
+            priority: Priority(2),
+            reporter: ActorId::numbered(3),
+            engineer: Some(ActorId::numbered(4)),
+            holder: Holder::Program,
+            column: Role::Intake,
+            from: Some(CardId::numbered(10)),
+        }]
+    }
+}
+
+impl Sample for CardEdited {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            title: Some("Export the whole log".to_owned()),
+            body: None,
+            r#type: Some(CardType::named("bug")),
+            priority: Some(Priority(1)),
+        }]
+    }
+}
+
+impl Sample for CardClosed {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            r#as: ClosedAs::Merged,
+            words: Some("Merged, and the export runs.".to_owned()),
+        }]
+    }
+}
+
+impl Sample for CardReopened {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            reason: "The export drops the last line.".to_owned(),
+        }]
+    }
+}
+
+impl Sample for CardSplit {
+    fn samples() -> Vec<Self> {
+        vec![Self { pieces: pieces() }]
+    }
+}
+
+impl Sample for File {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            id: CardId::numbered(1),
+            title: "Export the log".to_owned(),
+            body: Some("Write the whole log to a file.".to_owned()),
+            r#type: None,
+            priority: Some(Priority(0)),
+            tags: vec![TagName::named("channel:manual")],
+            board: Some(BoardId::named("factory")),
+            from: None,
+            take: Some(false),
+        }]
+    }
+}
+
+impl Sample for Edit {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            title: None,
+            body: Some("Write the whole log to one file.".to_owned()),
+            r#type: None,
+            priority: Some(Priority(4)),
+        }]
+    }
+}
+
+impl Sample for Close {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            r#as: ClosedAs::Answer,
+            words: None,
+        }]
+    }
+}
+
+impl Sample for Reopen {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            reason: "The export drops the last line.".to_owned(),
+        }]
+    }
+}
+
+impl Sample for Split {
+    fn samples() -> Vec<Self> {
+        vec![Self { pieces: pieces() }]
+    }
+}

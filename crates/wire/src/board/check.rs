@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Checks: a named condition on a card, and the events and commands that set one and waive one.
+//!
+//! A check is named by its subject and its name, and has no other id.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::Time;
+use crate::board::{CheckName, CommentId};
+use crate::sample::Sample;
+
+/// What a check is said of, from a set that may grow.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Subject {
+    /// The card itself.
+    Card,
+}
+
+/// Where a check stands, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    /// It is not judged yet.
+    Pending,
+    /// It holds.
+    Passed,
+    /// It does not hold, and the agent looks.
+    Failed,
+    /// It does not hold, and a person looks.
+    Rejected,
+    /// A person let it go.
+    Waived,
+    /// The card does not need it.
+    NotNeeded,
+}
+
+/// What a check holds up until it passes, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    /// Handing in the brief.
+    Brief,
+    /// The first build.
+    Build,
+    /// The move into landing.
+    Landing,
+    /// Every merge.
+    Merge,
+    /// Closing the card.
+    Done,
+}
+
+/// The body of `check.set`: a check was set, or its state changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckSet {
+    /// The check's name.
+    pub check: CheckName,
+    /// What it is said of.
+    pub subject: Subject,
+    /// What it holds up until it passes.
+    pub stages: Vec<Stage>,
+    /// Where it stands.
+    pub state: CheckState,
+    /// When it is due. Absent where it has no time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<Time>,
+    /// Where to read more of it. Absent where there is no such place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// What its owner says of its state. Absent where they say nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The body of `check.waived`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckWaived {
+    /// The check's name.
+    pub check: CheckName,
+    /// What it is said of.
+    pub subject: Subject,
+    /// Why it was waived.
+    pub reason: String,
+    /// The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cites: Option<CommentId>,
+}
+
+/// What `check` takes: the state of a check that the caller owns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Check {
+    /// The check's name.
+    pub name: CheckName,
+    /// What it is said of.
+    pub subject: Subject,
+    /// Where it stands.
+    pub state: CheckState,
+    /// What its owner says of its state. Absent where they say nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Where to read more of it. Absent where there is no such place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// What `waive` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Waive {
+    /// The check's name.
+    pub name: CheckName,
+    /// Why it is waived.
+    pub reason: String,
+    /// A person's words that waive it, which an agent cites. Absent where a person waives it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cites: Option<CommentId>,
+}
+
+impl Sample for CheckSet {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            check: CheckName::named("acceptance/1"),
+            subject: Subject::Card,
+            stages: vec![Stage::Landing, Stage::Done],
+            state: CheckState::Pending,
+            due_at: Some(Time::sample()),
+            url: Some("https://example.com/checks/1".to_owned()),
+            detail: Some("The export holds every line.".to_owned()),
+        }]
+    }
+}
+
+impl Sample for CheckWaived {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            check: CheckName::named("acceptance/2"),
+            subject: Subject::Card,
+            reason: "No reader needs the policy column.".to_owned(),
+            cites: Some(CommentId::numbered(23)),
+        }]
+    }
+}
+
+impl Sample for Check {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            name: CheckName::named("acceptance/1"),
+            subject: Subject::Card,
+            state: CheckState::Passed,
+            detail: None,
+            url: None,
+        }]
+    }
+}
+
+impl Sample for Waive {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            name: CheckName::named("acceptance/2"),
+            reason: "No reader needs the policy column.".to_owned(),
+            cites: None,
+        }]
+    }
+}

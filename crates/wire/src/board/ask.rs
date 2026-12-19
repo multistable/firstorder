@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Asks: a question put to a person, and the events and commands that put, show, answer and withdraw one.
+
+use jiff::SignedDuration;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::board::{Addressee, AskId, OptionKey, Via};
+use crate::sample::Sample;
+
+/// What sort of question an ask is, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum AskKind {
+    /// A plain question, which words answer.
+    Question,
+    /// Whether to accept a card's brief.
+    Acceptance,
+    /// Whether to sign a card's work off.
+    Signoff,
+    /// Whether what a person tried out does what they asked.
+    Trial,
+}
+
+/// Why an agent asks a person, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum AskReason {
+    /// Business, scope or behaviour that only a person may decide.
+    ProductDecision,
+    /// A fact that only a person knows or can reach.
+    MissingContext,
+    /// The agent cannot act or check: it lacks a place, an account or a right.
+    MissingAccess,
+    /// The program's own tools got in the agent's way.
+    Friction,
+    /// A rule asks for a person: a sign-off, an approval or a decision that someone must own.
+    Governance,
+    /// The agent could have found the answer itself, and chose to confirm it.
+    Findable,
+}
+
+/// One answer that an ask offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskOption {
+    /// The option's key, which an answer names.
+    pub key: OptionKey,
+    /// What the option says.
+    pub text: String,
+}
+
+/// The option that an ask takes when no one answers it in time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskDefault {
+    /// The option taken.
+    pub option: OptionKey,
+    /// How long after the ask was shown it is taken, in ISO 8601.
+    #[schemars(with = "String", extend("format" = "duration"))]
+    pub after: SignedDuration,
+}
+
+/// The body of `ask.put`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskPut {
+    /// The ask's id.
+    pub ask: AskId,
+    /// What sort of question it is.
+    pub kind: AskKind,
+    /// Whom it is for.
+    pub to: Addressee,
+    /// Whether it is for that person alone.
+    pub private: bool,
+    /// The question, in words.
+    pub question: String,
+    /// The answers that it offers. Empty where words answer it.
+    pub options: Vec<AskOption>,
+    /// The option that the asker recommends. Absent where it recommends none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<OptionKey>,
+    /// The option that it takes when no one answers in time. Absent where it waits for an answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<AskDefault>,
+    /// Whether what its answer decides can be undone.
+    pub reversible: bool,
+    /// Whether the card waits on it.
+    pub blocking: bool,
+    /// Why it was asked.
+    pub reason: AskReason,
+}
+
+/// The body of `ask.shown`: the ask reached its addressee.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskShown {
+    /// The ask.
+    pub ask: AskId,
+    /// Through which door it reached them.
+    pub r#where: Via,
+}
+
+/// The body of `ask.answered`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskAnswered {
+    /// The ask.
+    pub ask: AskId,
+    /// The option chosen. Absent where words alone answered it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionKey>,
+    /// The words of the answer. Absent where an option alone answered it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// The body of `ask.withdrawn`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AskWithdrawn {
+    /// The ask.
+    pub ask: AskId,
+    /// Why it was withdrawn.
+    pub why: String,
+}
+
+/// What `ask` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Ask {
+    /// The new ask's id, which the caller makes.
+    pub id: AskId,
+    /// What sort of question it is.
+    pub kind: AskKind,
+    /// Whom it is for.
+    pub to: Addressee,
+    /// The question, in words.
+    pub question: String,
+    /// The answers that it offers. Empty where words answer it.
+    pub options: Vec<AskOption>,
+    /// The option that the asker recommends. Absent where it recommends none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<OptionKey>,
+    /// The option that it takes when no one answers in time. Absent where it waits for an answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<AskDefault>,
+    /// Whether what its answer decides can be undone. Absent where the policy says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reversible: Option<bool>,
+    /// Whether the card waits on it. Absent where the policy says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocking: Option<bool>,
+    /// Why it is asked.
+    pub reason: AskReason,
+}
+
+/// What `answer` takes: an option, words, or both.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Answer {
+    /// The ask.
+    pub ask: AskId,
+    /// The option chosen. Absent where words alone answer it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionKey>,
+    /// The words of the answer. Absent where an option alone answers it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// What `withdraw` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Withdraw {
+    /// The ask.
+    pub ask: AskId,
+    /// Why it is withdrawn.
+    pub why: String,
+}
+
+/// What `shown` takes: an ask reached its addressee.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Shown {
+    /// The ask.
+    pub ask: AskId,
+    /// Through which door it reached them.
+    pub r#where: Via,
+}
+
+/// Returns the options of an ask whether to keep a column, for the samples.
+fn options() -> Vec<AskOption> {
+    vec![
+        AskOption {
+            key: OptionKey::named("keep"),
+            text: "Keep the column".to_owned(),
+        },
+        AskOption {
+            key: OptionKey::named("drop"),
+            text: "Drop the column".to_owned(),
+        },
+    ]
+}
+
+impl Sample for AskPut {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            kind: AskKind::Question,
+            to: Addressee::Reporter,
+            private: false,
+            question: "Does the export keep the policy column?".to_owned(),
+            options: options(),
+            recommend: Some(OptionKey::named("keep")),
+            default: Some(AskDefault {
+                option: OptionKey::named("keep"),
+                after: SignedDuration::from_hours(4),
+            }),
+            reversible: true,
+            blocking: false,
+            reason: AskReason::ProductDecision,
+        }]
+    }
+}
+
+impl Sample for AskShown {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            r#where: Via::Slack,
+        }]
+    }
+}
+
+impl Sample for AskAnswered {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            option: Some(OptionKey::named("drop")),
+            words: Some("No reader needs it.".to_owned()),
+        }]
+    }
+}
+
+impl Sample for AskWithdrawn {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            why: "The schema answers it.".to_owned(),
+        }]
+    }
+}
+
+impl Sample for Ask {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            id: AskId::numbered(51),
+            kind: AskKind::Question,
+            to: Addressee::Reporter,
+            question: "Does the export keep the policy column?".to_owned(),
+            options: options(),
+            recommend: None,
+            default: None,
+            reversible: Some(true),
+            blocking: None,
+            reason: AskReason::MissingContext,
+        }]
+    }
+}
+
+impl Sample for Answer {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            option: None,
+            words: Some("Keep it.".to_owned()),
+        }]
+    }
+}
+
+impl Sample for Withdraw {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            why: "The schema answers it.".to_owned(),
+        }]
+    }
+}
+
+impl Sample for Shown {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            ask: AskId::numbered(51),
+            r#where: Via::Page,
+        }]
+    }
+}

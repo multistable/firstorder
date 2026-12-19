@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The commands: what a caller asks of a card, which the board judges, and the platform's own, which no caller can send.
+//!
+//! A command's name is its route, so no union of them is published: the schema gives one definition of each command's arguments, named for the command, written from this one list by [`by_case`](crate::open::by_case). A command that makes something carries the new thing's id, which the caller makes.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::board::{
+    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, Decline, Edit, EditComment, File,
+    HandBack, Link, Move, Note, Reopen, Role, Shown, Split, Tag, Take, Unlink, Untag, Waive, Why,
+    Withdraw, WithdrawComment,
+};
+use crate::sample::Sample;
+
+/// What a caller asks of a card, with its arguments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "command", content = "args", rename_all = "kebab-case")]
+pub enum Command {
+    /// Files a new card.
+    File(File),
+    /// Changes a card's title, body, type or priority.
+    Edit(Edit),
+    /// Moves a card to another role.
+    Move(Move),
+    /// Accepts a card, so that its work may begin.
+    Accept(Accept),
+    /// Declines a card.
+    Decline(Decline),
+    /// Closes a card.
+    Close(Close),
+    /// Opens a closed card again.
+    Reopen(Reopen),
+    /// Splits a card's work among new cards.
+    Split(Split),
+    /// Takes a card, so that the program stops acting on it.
+    Take(Take),
+    /// Hands a card back to the program.
+    HandBack(HandBack),
+    /// Gives a card an engineer.
+    Assign(Assign),
+    /// Adds words to a card.
+    Comment(Comment),
+    /// Writes a comment again.
+    EditComment(EditComment),
+    /// Withdraws a comment.
+    WithdrawComment(WithdrawComment),
+    /// Notes a step that an agent took, for people to see.
+    Note(Note),
+    /// Adds a tag to a card.
+    Tag(Tag),
+    /// Takes a tag away from a card.
+    Untag(Untag),
+    /// Ties a card to a thing outside it, or to another card.
+    Link(Link),
+    /// Takes a link away.
+    Unlink(Unlink),
+    /// Attaches a file to a card.
+    Attach(Attach),
+    /// Puts an ask to a person.
+    Ask(Ask),
+    /// Answers an ask.
+    Answer(Answer),
+    /// Withdraws an ask.
+    Withdraw(Withdraw),
+    /// Says that an ask reached its addressee.
+    Shown(Shown),
+    /// Sets the state of a check.
+    Check(Check),
+    /// Waives a check.
+    Waive(Waive),
+}
+
+/// What the platform itself does to a card, inside its own unit of work. No caller can send one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformCommand {
+    /// Moves a card to another role, for a reason of the platform's.
+    Move {
+        /// The role to move the card to.
+        to: Role,
+        /// Why.
+        why: Why,
+    },
+}
+
+impl Sample for Command {
+    /// Returns the samples of each command's arguments, in the order of the commands.
+    fn samples() -> Vec<Self> {
+        let mut all = Vec::new();
+        all.extend(File::samples().into_iter().map(Self::File));
+        all.extend(Edit::samples().into_iter().map(Self::Edit));
+        all.extend(Move::samples().into_iter().map(Self::Move));
+        all.extend(Accept::samples().into_iter().map(Self::Accept));
+        all.extend(Decline::samples().into_iter().map(Self::Decline));
+        all.extend(Close::samples().into_iter().map(Self::Close));
+        all.extend(Reopen::samples().into_iter().map(Self::Reopen));
+        all.extend(Split::samples().into_iter().map(Self::Split));
+        all.extend(Take::samples().into_iter().map(Self::Take));
+        all.extend(HandBack::samples().into_iter().map(Self::HandBack));
+        all.extend(Assign::samples().into_iter().map(Self::Assign));
+        all.extend(Comment::samples().into_iter().map(Self::Comment));
+        all.extend(EditComment::samples().into_iter().map(Self::EditComment));
+        all.extend(
+            WithdrawComment::samples()
+                .into_iter()
+                .map(Self::WithdrawComment),
+        );
+        all.extend(Note::samples().into_iter().map(Self::Note));
+        all.extend(Tag::samples().into_iter().map(Self::Tag));
+        all.extend(Untag::samples().into_iter().map(Self::Untag));
+        all.extend(Link::samples().into_iter().map(Self::Link));
+        all.extend(Unlink::samples().into_iter().map(Self::Unlink));
+        all.extend(Attach::samples().into_iter().map(Self::Attach));
+        all.extend(Ask::samples().into_iter().map(Self::Ask));
+        all.extend(Answer::samples().into_iter().map(Self::Answer));
+        all.extend(Withdraw::samples().into_iter().map(Self::Withdraw));
+        all.extend(Shown::samples().into_iter().map(Self::Shown));
+        all.extend(Check::samples().into_iter().map(Self::Check));
+        all.extend(Waive::samples().into_iter().map(Self::Waive));
+        all
+    }
+}

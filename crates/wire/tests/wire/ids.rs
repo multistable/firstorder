@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The ids, the names and the priority, as each is read from text.
+
+use firstorder_wire::Code;
+use firstorder_wire::board::{CardId, Priority, TagName};
+use serde_json::json;
+
+/// An id is read from a UUID, and from nothing else.
+///
+/// Scenario: a card's id is read from a UUID, and from a card's name in words; then each is read from JSON.
+///
+/// Expected behavior:
+/// - the UUID is read, and written back as it was;
+/// - the name is refused with `bad_ref`, from text and from JSON.
+#[test]
+fn an_id_is_read_from_a_uuid_alone() {
+    let uuid = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
+
+    assert_eq!(uuid.parse::<CardId>().unwrap().to_string(), uuid);
+    assert_eq!("card twelve".parse::<CardId>().unwrap_err().code(), Code::BadRef);
+    assert!(serde_json::from_value::<CardId>(json!(uuid)).is_ok());
+    assert!(serde_json::from_value::<CardId>(json!("card twelve")).is_err());
+}
+
+/// A name is any text but the empty one.
+///
+/// Scenario: a tag's name is read from a text with a colon in it, and from the empty text; then each is read from JSON.
+///
+/// Expected behavior:
+/// - the text is read as it is;
+/// - the empty text is refused with `bad_ref`, from text and from JSON.
+#[test]
+fn a_name_is_any_text_but_the_empty_one() {
+    assert_eq!(
+        "channel:slack".parse::<TagName>().unwrap().as_str(),
+        "channel:slack"
+    );
+    assert_eq!("".parse::<TagName>().unwrap_err().code(), Code::BadRef);
+    assert!(serde_json::from_value::<TagName>(json!("channel:slack")).is_ok());
+    assert!(serde_json::from_value::<TagName>(json!("")).is_err());
+}
+
+/// A priority is a whole number from 0 to 4.
+///
+/// Scenario: a priority is read from JSON at each bound and past the upper one.
+///
+/// Expected behavior:
+/// - 0 and 4 are read, and written back as they were;
+/// - 5 is refused.
+#[test]
+fn a_priority_is_from_0_to_4() {
+    for n in [0, 4] {
+        let priority: Priority = serde_json::from_value(json!(n)).unwrap();
+
+        assert_eq!(serde_json::to_value(priority).unwrap(), json!(n));
+    }
+    assert!(serde_json::from_value::<Priority>(json!(5)).is_err());
+}

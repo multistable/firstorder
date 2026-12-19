@@ -5,7 +5,10 @@
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
+use serde_json::{Map, Value, json};
 
+use crate::board::{Command, Entry};
+use crate::open::{by_case, open_tagged};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -31,20 +34,110 @@ pub fn generated() -> Vec<Generated> {
     vec![
         Generated {
             path: "contracts/describe.json",
-            text: schema::<Envelope<Description>>(),
+            text: written(schema::<Envelope<Description>>()),
         },
         Generated {
             path: "contracts/dev-cases.json",
-            text: schema::<Envelope<CaseAnswers>>(),
+            text: written(schema::<Envelope<CaseAnswers>>()),
+        },
+        Generated {
+            path: "contracts/events.json",
+            text: written(entries()),
+        },
+        Generated {
+            path: "contracts/commands.json",
+            text: written(commands()),
         },
     ]
 }
 
-/// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft, as a file holds it.
-fn schema<T: JsonSchema>() -> String {
-    let schema = SchemaSettings::draft2020_12()
+/// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `body` the definition named for its kind.
+fn entries() -> Map<String, Value> {
+    let mut root = schema::<Entry>();
+    open_tagged(&mut root, "kind", "body");
+    root
+}
+
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a command's name is its route.
+fn commands() -> Map<String, Value> {
+    let mut root = schema::<Command>();
+    by_case(&mut root, "command", "args");
+    root
+}
+
+/// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft.
+fn schema<T: JsonSchema>() -> Map<String, Value> {
+    let mut root = SchemaSettings::draft2020_12()
         .for_serialize()
         .into_generator()
-        .into_root_schema_for::<T>();
-    format!("{:#}\n", schema.to_value())
+        .into_root_schema_for::<T>()
+        .to_value();
+    absent(&mut root);
+    match root {
+        Value::Object(root) => root,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            Map::new()
+        }
+    }
+}
+
+/// Returns the text of a file that holds `schema`.
+fn written(schema: Map<String, Value>) -> String {
+    format!("{:#}\n", Value::Object(schema))
+}
+
+/// Gives each field of `value` that a shape may leave out the schema of its value alone, without null.
+///
+/// This crate leaves out a field that has no value, and never writes it as null, so an optional field's null is no value that a reader meets. A field that the schema requires keeps whatever its type says.
+fn absent(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            let required = object
+                .get("required")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(Value::Object(properties)) = object.get_mut("properties") {
+                for (name, property) in properties.iter_mut() {
+                    if !required.iter().any(|field| field == name.as_str()) {
+                        without_null(property);
+                    }
+                }
+            }
+            for inner in object.values_mut() {
+                absent(inner);
+            }
+        }
+        Value::Array(values) => {
+            for inner in values {
+                absent(inner);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// Takes null out of what the schema `property` admits: from a choice between a schema and null, and from a list of types.
+fn without_null(property: &mut Value) {
+    let Some(schema) = property.as_object_mut() else {
+        return;
+    };
+    let null = json!({ "type": "null" });
+    if let Some(Value::Array(cases)) = schema.get("anyOf")
+        && cases.len() == 2
+        && cases.contains(&null)
+        && let Some(Value::Object(kept)) = cases.iter().find(|case| **case != null).cloned()
+    {
+        schema.remove("anyOf");
+        let mut merged = kept;
+        merged.append(schema);
+        *schema = merged;
+    }
+    if let Some(Value::Array(types)) = schema.get_mut("type") {
+        types.retain(|kind| kind != "null");
+        if let [only] = types.as_slice() {
+            let only = only.clone();
+            schema.insert("type".to_owned(), only);
+        }
+    }
 }

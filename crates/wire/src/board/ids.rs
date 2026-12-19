@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The ids and the names by which the board's shapes refer to things.
+//!
+//! An id is a UUID that whoever makes the thing gives it, so that no rule makes one, and a retry names the same thing. A name is a text that the policy or a person gives. Each is a type of its own, read from text by one function, which refuses a malformed one.
+
+use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{Code, Refusal};
+
+/// Declares an id: a UUID of one sort, which `parse` reads and nothing else builds.
+macro_rules! id {
+    ($(#[$doc:meta])* $name:ident, $sort:literal) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+        #[serde(transparent)]
+        pub struct $name(Uuid);
+
+        impl $name {
+            /// Returns the id whose UUID is the number `n`, for the samples.
+            pub(crate) const fn numbered(n: u128) -> Self {
+                Self(Uuid::from_u128(n))
+            }
+        }
+
+        impl FromStr for $name {
+            type Err = Refusal;
+
+            /// Reads the id from its UUID, written in any of its usual forms.
+            fn from_str(text: &str) -> Result<Self, Refusal> {
+                Uuid::try_parse(text).map(Self).map_err(|_| {
+                    Refusal::new(Code::BadRef, &format!("`{text}` is no {}'s id: an id is a UUID.", $sort))
+                })
+            }
+        }
+
+        impl Display for $name {
+            fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+                Display::fmt(&self.0, formatter)
+            }
+        }
+    };
+}
+
+/// Declares a name: a text of one sort that is not empty, which `parse` reads and nothing else builds.
+macro_rules! name {
+    ($(#[$doc:meta])* $name:ident, $sort:literal) => {
+        $(#[$doc])*
+        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+        #[serde(try_from = "String")]
+        pub struct $name(String);
+
+        impl $name {
+            /// Returns the name `text`, for the samples.
+            pub(crate) fn named(text: &str) -> Self {
+                Self(text.to_owned())
+            }
+
+            /// Returns the name as it is written.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = Refusal;
+
+            /// Reads the name, which is any text but the empty one.
+            fn try_from(text: String) -> Result<Self, Refusal> {
+                if text.is_empty() {
+                    return Err(Refusal::new(Code::BadRef, &format!("A {} is never empty.", $sort)));
+                }
+                Ok(Self(text))
+            }
+        }
+
+        impl FromStr for $name {
+            type Err = Refusal;
+
+            fn from_str(text: &str) -> Result<Self, Refusal> {
+                Self::try_from(text.to_owned())
+            }
+        }
+
+        impl Display for $name {
+            fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+                formatter.write_str(&self.0)
+            }
+        }
+    };
+}
+
+id!(
+    /// A card's id.
+    CardId,
+    "card"
+);
+id!(
+    /// A comment's id.
+    CommentId,
+    "comment"
+);
+id!(
+    /// An ask's id.
+    AskId,
+    "ask"
+);
+id!(
+    /// A link's id.
+    LinkId,
+    "link"
+);
+id!(
+    /// A file's id.
+    FileId,
+    "file"
+);
+id!(
+    /// An actor's id: a person's, an agent's or the platform's.
+    ActorId,
+    "actor"
+);
+
+name!(
+    /// A board's id, which its policy gives it.
+    BoardId,
+    "board's id"
+);
+name!(
+    /// The name of a type of card, which a board's policy declares.
+    CardType,
+    "card's type"
+);
+name!(
+    /// A tag's name.
+    TagName,
+    "tag's name"
+);
+name!(
+    /// What sort of thing a link ties a card to.
+    LinkKind,
+    "link's kind"
+);
+name!(
+    /// A check's name, which is its id among the checks of one subject.
+    CheckName,
+    "check's name"
+);
+name!(
+    /// The key of one option of an ask, which an answer names.
+    OptionKey,
+    "option's key"
+);

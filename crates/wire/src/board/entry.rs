@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An entry: one line of the log, as it leaves the program.
+//!
+//! Inside the program a stored body is read into today's type of its kind where it is read. Outside, a kind's body has one definition, which only grows, so a reader of an older shape still reads a newer entry, and `v` says only which shape the writer stored.
+
+use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::Time;
+use crate::board::{ActorId, CardId, Event};
+use crate::sample::Sample;
+
+/// One line of the log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Entry {
+    /// The line's number in the whole log, which orders every line.
+    pub seq: Seq,
+    /// Where on a card the line stands. Absent from a line about the install.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+    /// When the line was written, by the database's clock.
+    pub at: Time,
+    /// Who did what the line says.
+    pub actor: ActorId,
+    /// Through which door the act came.
+    pub via: Via,
+    /// What happened: the line's kind and its body.
+    #[serde(flatten)]
+    pub event: Event,
+    /// Which shape of its kind the writer stored the body in, from 1.
+    pub v: NonZeroU16,
+    /// The number of the policy that judged the act.
+    pub policy: NonZeroU32,
+    /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Seq>,
+}
+
+/// Where a line stands on a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Place {
+    /// The card that the line is about.
+    pub card: CardId,
+    /// The line's number among the card's lines, from 1.
+    pub n: NonZeroU32,
+}
+
+/// A line's number in the whole log, from 1. A line with a greater number was written later.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct Seq(NonZeroU64);
+
+/// The door through which an act came, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Via {
+    /// The web page.
+    Page,
+    /// A person's command line.
+    Cli,
+    /// An agent on a person's own machine.
+    Laptop,
+    /// An agent that the program started, in a pod of its own.
+    Turn,
+    /// The connector to Linear, for the person it heard.
+    Linear,
+    /// The connector to Slack, for the person it heard.
+    Slack,
+    /// An extension.
+    Extension,
+    /// The program itself, on its own account.
+    Engine,
+}
+
+impl Sample for Entry {
+    /// Returns one line of each kind, each on a card, the first with no cause.
+    fn samples() -> Vec<Self> {
+        Event::samples()
+            .into_iter()
+            .zip(1_u64..)
+            .filter_map(|(event, n)| {
+                let seq = NonZeroU64::new(n)?;
+                Some(Self {
+                    seq: Seq(seq),
+                    place: Some(Place {
+                        card: CardId::numbered(1),
+                        n: NonZeroU32::new(u32::try_from(n).ok()?)?,
+                    }),
+                    at: Time::sample(),
+                    actor: ActorId::numbered(2),
+                    via: Via::Laptop,
+                    event,
+                    v: NonZeroU16::MIN,
+                    policy: NonZeroU32::MIN,
+                    cause: NonZeroU64::new(n - 1).map(Seq),
+                })
+            })
+            .collect()
+    }
+}

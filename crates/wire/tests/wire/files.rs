@@ -3,8 +3,10 @@
 
 use firstorder_wire::{Generated, generated};
 
-/// The schema of `describe`, as the repository holds it.
-const DESCRIBE: &str = include_str!("../../../../contracts/describe.json");
+use crate::contracts::{COMMANDS, DESCRIBE, EVENTS};
+
+/// The schema of `dev cases`, as the repository holds it.
+const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
 fn describe() -> Option<Generated> {
@@ -44,4 +46,30 @@ fn a_planted_schema_is_stale() {
     assert!(file.stale(Some(&renamed)));
     assert!(file.stale(Some(DESCRIBE.trim_end())));
     assert!(file.stale(None));
+}
+
+/// Each committed contract is what its type writes now.
+///
+/// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
+///
+/// Expected behavior:
+/// - the crate generates the four contracts, at their paths;
+/// - no committed one is stale.
+#[test]
+fn each_committed_contract_is_what_its_type_writes() {
+    let committed = [
+        ("contracts/describe.json", DESCRIBE),
+        ("contracts/dev-cases.json", DEV_CASES),
+        ("contracts/events.json", EVENTS),
+        ("contracts/commands.json", COMMANDS),
+    ];
+    let files = generated();
+
+    assert_eq!(
+        files.iter().map(|file| file.path).collect::<Vec<_>>(),
+        committed.map(|(path, _)| path)
+    );
+    for (file, (_, text)) in files.iter().zip(committed) {
+        assert!(!file.stale(Some(text)), "{} is stale", file.path);
+    }
 }

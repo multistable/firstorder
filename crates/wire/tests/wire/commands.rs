@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The commands against `contracts/commands.json`.
+
+use firstorder_wire::Sample;
+use firstorder_wire::board::Command;
+use serde_json::{Value, json};
+
+use crate::contracts::{COMMANDS, admits, bare, definition, schema};
+
+/// The commands that the brief of this crate declares, in its order.
+const NAMES: [&str; 26] = [
+    "file",
+    "edit",
+    "move",
+    "accept",
+    "decline",
+    "close",
+    "reopen",
+    "split",
+    "take",
+    "hand-back",
+    "assign",
+    "comment",
+    "edit-comment",
+    "withdraw-comment",
+    "note",
+    "tag",
+    "untag",
+    "link",
+    "unlink",
+    "attach",
+    "ask",
+    "answer",
+    "withdraw",
+    "shown",
+    "check",
+    "waive",
+];
+
+/// Returns each sample command as it is written, as its name and its arguments.
+fn written() -> Vec<Value> {
+    Command::samples()
+        .iter()
+        .map(|command| serde_json::to_value(command).unwrap())
+        .collect()
+}
+
+/// Each sample command's arguments are admitted by the definition named for the command, and the command reads back as it was.
+///
+/// Scenario: every sample command, one of each, is written as its name and its arguments, the arguments are held to the committed definition of its name, and the command is read again.
+///
+/// Expected behavior:
+/// - the definition admits the arguments;
+/// - read back, it is the sample.
+#[test]
+fn each_sample_command_is_admitted_and_reads_back() {
+    let root = schema(COMMANDS);
+    let samples = Command::samples();
+    assert_ne!(samples.len(), 0);
+
+    for (command, written) in samples.iter().zip(written()) {
+        let name = written["command"].as_str().unwrap();
+
+        assert!(
+            admits(&definition(&root, name), &written["args"]),
+            "{written}"
+        );
+        assert_eq!(
+            &serde_json::from_value::<Command>(written.clone()).unwrap(),
+            command
+        );
+    }
+}
+
+/// The commands are the brief's, each with a definition, and no union of them is published.
+///
+/// Scenario: the names of the sample commands are compared with the brief's list, and the committed file is read for a definition of each and for a top that says more.
+///
+/// Expected behavior:
+/// - the samples hold the brief's commands, in its order;
+/// - each has a definition named for it;
+/// - the file's top holds no union and no field.
+#[test]
+fn the_commands_are_the_briefs_each_with_a_definition() {
+    let root = schema(COMMANDS);
+    let names: Vec<String> = written()
+        .iter()
+        .map(|written| written["command"].as_str().unwrap().to_owned())
+        .collect();
+
+    assert_eq!(names, NAMES);
+    for name in NAMES {
+        assert!(root["$defs"].get(name).is_some(), "{name}");
+    }
+    assert_eq!(root.get("oneOf"), None);
+    assert_eq!(root.get("properties"), None);
+}
+
+/// A command with every argument that it may leave out left out is written with none of them.
+///
+/// Scenario: each sample command's arguments are stripped of every field that its definition does not require, read into the command, and written again.
+///
+/// Expected behavior:
+/// - it is written as it was read, with no field written as null;
+/// - its definition admits what is written.
+#[test]
+fn each_command_with_its_optional_arguments_left_out_writes_none_of_them() {
+    let root = schema(COMMANDS);
+
+    for written in written() {
+        let name = written["command"].as_str().unwrap();
+        let args = bare(&written["args"], &root["$defs"][name]);
+        let command = json!({ "command": name, "args": args });
+        let read: Command = serde_json::from_value(command.clone()).unwrap();
+
+        assert_eq!(serde_json::to_value(&read).unwrap(), command, "{name}");
+        assert!(admits(&definition(&root, name), &args), "{name}");
+    }
+}
+
+/// A command reads past a field that it does not know, which a newer caller may send.
+///
+/// Scenario: the sample of `note` is given a field that no program knows yet, and read.
+///
+/// Expected behavior:
+/// - it reads as the sample.
+#[test]
+fn a_command_reads_past_a_field_that_it_does_not_know() {
+    let note = written().remove(14);
+    let mut newer = note.clone();
+    newer["args"]["mood"] = json!("cheerful");
+
+    assert_eq!(note["command"], "note");
+    assert_eq!(
+        serde_json::from_value::<Command>(newer).unwrap(),
+        serde_json::from_value::<Command>(note).unwrap()
+    );
+}

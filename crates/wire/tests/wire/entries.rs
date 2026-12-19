@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The log's entries and their events against `contracts/events.json`.
+
+use firstorder_wire::Sample;
+use firstorder_wire::board::{CardMoved, Entry, Event};
+use serde_json::{Value, json};
+
+use crate::contracts::{EVENTS, admits, bare, definition, schema};
+
+/// The kinds of event that the brief of this crate declares, in its order.
+const KINDS: [&str; 26] = [
+    "card.filed",
+    "card.edited",
+    "card.moved",
+    "card.accepted",
+    "card.declined",
+    "card.closed",
+    "card.reopened",
+    "card.split",
+    "card.taken",
+    "card.handed_back",
+    "card.assigned",
+    "comment.added",
+    "comment.edited",
+    "comment.withdrawn",
+    "note.added",
+    "tag.added",
+    "tag.removed",
+    "link.added",
+    "link.removed",
+    "file.attached",
+    "ask.put",
+    "ask.shown",
+    "ask.answered",
+    "ask.withdrawn",
+    "check.set",
+    "check.waived",
+];
+
+/// Returns each sample entry as it is written.
+fn written() -> Vec<Value> {
+    Entry::samples()
+        .iter()
+        .map(|entry| serde_json::to_value(entry).unwrap())
+        .collect()
+}
+
+/// Each sample entry is admitted by the schema, its body by the definition of its kind, and it reads back as it was.
+///
+/// Scenario: every sample entry, at least one of each kind, is written as JSON, held to the committed schema and to its kind's definition, and read again.
+///
+/// Expected behavior:
+/// - the schema admits the entry;
+/// - the definition named for its kind admits its body;
+/// - read back, it is the sample.
+#[test]
+fn each_sample_entry_is_admitted_and_reads_back() {
+    let root = schema(EVENTS);
+    let samples = Entry::samples();
+    assert_ne!(samples.len(), 0);
+
+    for (entry, line) in samples.iter().zip(written()) {
+        let kind = line["kind"].as_str().unwrap();
+
+        assert!(admits(&root, &line), "{line}");
+        assert!(admits(&definition(&root, kind), &line["body"]), "{line}");
+        assert_eq!(
+            &serde_json::from_value::<Entry>(line.clone()).unwrap(),
+            entry
+        );
+    }
+}
+
+/// The kinds that the schema knows are the brief's, and each has a definition and a sample.
+///
+/// Scenario: the known kinds of the committed schema are compared with the brief's list, with the definitions, and with the kinds of the samples.
+///
+/// Expected behavior:
+/// - the schema knows the brief's kinds, in its order, and no other;
+/// - each has a definition named for it;
+/// - the samples hold each kind, and no other.
+#[test]
+fn the_known_kinds_are_the_briefs_each_with_a_definition_and_a_sample() {
+    let root = schema(EVENTS);
+    let known: Vec<&str> = root["properties"]["kind"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut sampled: Vec<String> = written()
+        .iter()
+        .map(|line| line["kind"].as_str().unwrap().to_owned())
+        .collect();
+    sampled.dedup();
+
+    assert_eq!(known, KINDS);
+    for kind in KINDS {
+        assert!(root["$defs"].get(kind).is_some(), "{kind}");
+    }
+    assert_eq!(sampled, KINDS);
+}
+
+/// An entry of a kind that the schema does not know is admitted, and a kind's body is held to its own definition.
+///
+/// Scenario: the first sample entry is given a kind that no program knows yet; and the body of the sample of `card.filed` is held to the definition of `card.moved`.
+///
+/// Expected behavior:
+/// - the schema admits the entry of the unknown kind;
+/// - the definition of `card.moved` refuses the body of `card.filed`.
+#[test]
+fn a_kind_is_open_and_each_kind_has_its_own_body() {
+    let root = schema(EVENTS);
+    let mut newer = written().remove(0);
+    let filed = newer["body"].clone();
+    newer["kind"] = json!("card.imported");
+
+    assert!(admits(&root, &newer), "{newer}");
+    assert!(!admits(&definition(&root, "card.moved"), &filed));
+}
+
+/// An entry, and each kind's body, with every field that it may leave out left out, is written with none of them.
+///
+/// Scenario: each sample entry, and each sample body, is stripped of every field that its schema does not require, read into its type, and written again.
+///
+/// Expected behavior:
+/// - it is written as it was read, with no field written as null;
+/// - its schema admits what is written.
+#[test]
+fn each_shape_with_its_optional_fields_left_out_writes_none_of_them() {
+    let root = schema(EVENTS);
+
+    for line in written() {
+        let kind = line["kind"].as_str().unwrap();
+        let entry = bare(&line, &root);
+        let body = bare(&line["body"], &root["$defs"][kind]);
+        let event = json!({ "kind": kind, "body": body });
+        let read: Event = serde_json::from_value(event.clone()).unwrap();
+        let entry_read: Entry = serde_json::from_value(entry.clone()).unwrap();
+
+        assert_eq!(serde_json::to_value(&read).unwrap(), event, "{kind}");
+        assert_eq!(serde_json::to_value(&entry_read).unwrap(), entry, "{kind}");
+        assert!(admits(&definition(&root, kind), &body), "{kind}");
+        assert!(admits(&root, &entry), "{kind}");
+    }
+}
+
+/// A field that a shape may leave out is never null.
+///
+/// Scenario: the first sample entry is given a `cause` of null, and so is the sample move that its platform made a `cites`.
+///
+/// Expected behavior:
+/// - the schema refuses the entry;
+/// - the definition of `card.moved` refuses the move.
+#[test]
+fn a_field_that_may_be_left_out_is_never_null() {
+    let root = schema(EVENTS);
+    let mut entry = written().remove(0);
+    entry["cause"] = Value::Null;
+    let mut moved = serde_json::to_value(&CardMoved::samples()[0]).unwrap();
+    moved["cites"] = Value::Null;
+
+    assert!(!admits(&root, &entry), "{entry}");
+    assert!(!admits(&definition(&root, "card.moved"), &moved), "{moved}");
+}
+
+/// An entry whose id or time is malformed is refused.
+///
+/// Scenario: the first sample entry is given an actor that is a name in words, and then a time that is a word.
+///
+/// Expected behavior:
+/// - the schema refuses each.
+#[test]
+fn an_entry_with_a_malformed_id_or_time_is_refused() {
+    let root = schema(EVENTS);
+    let mut named = written().remove(0);
+    named["actor"] = json!("card twelve");
+    let mut worded = written().remove(0);
+    worded["at"] = json!("yesterday");
+
+    assert!(!admits(&root, &named), "{named}");
+    assert!(!admits(&root, &worded), "{worded}");
+}
+
+/// A move is written with the platform's reason, with a citation, or with neither, and one with both is refused when it is read.
+///
+/// Scenario: the three sample moves are written, one on each ground; then a move with both a reason and a citation is read.
+///
+/// Expected behavior:
+/// - the platform's move is written with `why` alone, the cited one with `cites` alone, and the mover's own with neither;
+/// - the move with both is not read.
+#[test]
+fn a_move_is_written_with_its_one_ground() {
+    let written: Vec<String> = CardMoved::samples()
+        .iter()
+        .map(|moved| serde_json::to_string(moved).unwrap())
+        .collect();
+    let both = json!({
+        "from": "working",
+        "to": "needs_person",
+        "why": "handed_on",
+        "cites": "00000000-0000-0000-0000-000000000015",
+    });
+
+    assert_eq!(
+        written,
+        [
+            r#"{"from":"waiting_for_yes","to":"waiting_to_start","why":"accepted"}"#,
+            r#"{"from":"waiting_for_yes","to":"dropped","cites":"00000000-0000-0000-0000-000000000015"}"#,
+            r#"{"from":"working","to":"needs_person"}"#,
+        ]
+    );
+    assert!(serde_json::from_value::<CardMoved>(both).is_err());
+}
