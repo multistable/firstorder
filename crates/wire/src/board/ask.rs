@@ -151,6 +151,9 @@ pub struct Ask {
     pub kind: AskKind,
     /// Whom it is for.
     pub to: Addressee,
+    /// Whether it is for that person alone. Absent where it is not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
     /// The question, in words.
     pub question: String,
     /// The answers that it offers. Empty where words answer it.
@@ -271,6 +274,7 @@ impl Sample for Ask {
             id: AskId::numbered(51),
             kind: AskKind::Question,
             to: Addressee::Reporter,
+            private: Some(true),
             question: "Does the export keep the policy column?".to_owned(),
             options: options(),
             recommend: None,

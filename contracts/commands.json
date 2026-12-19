@@ -625,6 +625,10 @@
           "$ref": "#/$defs/Addressee",
           "description": "Whom it is for."
         },
+        "private": {
+          "type": "boolean",
+          "description": "Whether it is for that person alone. Absent where it is not."
+        },
         "question": {
           "type": "string",
           "description": "The question, in words."
