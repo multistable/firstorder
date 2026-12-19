@@ -46,3 +46,18 @@ pub const fn accepted_work(role: Role) -> bool {
             | Role::Landing
     )
 }
+
+/// Returns the role's name as the published language writes it in words, for a refusal's sentence.
+pub(crate) const fn said(role: Role) -> &'static str {
+    match role {
+        Role::Intake => "intake",
+        Role::WaitingForYes => "waiting for a yes",
+        Role::WaitingToStart => "waiting to start",
+        Role::Working => "working",
+        Role::NeedsPerson => "needs a person",
+        Role::AwaitingSignoff => "awaiting sign-off",
+        Role::Landing => "landing",
+        Role::Done => "done",
+        Role::Dropped => "dropped",
+    }
+}

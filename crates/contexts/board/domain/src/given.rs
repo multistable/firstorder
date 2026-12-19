@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use wire::access::{Kind, Role as PersonRole};
-use wire::board::{ActorId, Bytes, CardType, FileId, TagName};
+use wire::board::{ActorId, Bytes, CardType, CheckName, FileId, Stage, TagName};
 use wire::policy::{Board, GroupName};
 
 /// What a decision reads beside the card, the command and the caller.
@@ -17,6 +17,8 @@ pub struct Given {
     pub board: Board,
     /// The declared tags, each with the effects that the board judges.
     pub tags: BTreeMap<TagName, Declared>,
+    /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
+    pub from_reporter: Option<ActorId>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
     /// How many cards each capped tag has brought today.
@@ -73,6 +75,17 @@ pub struct Declared {
     pub card_type: Option<TagType>,
     /// Who may accept a card that carries it.
     pub acceptance: Option<Acceptance>,
+    /// The checks that it requires to pass, each before a stage. A status that it requires is landing's.
+    pub requires: Vec<Required>,
+}
+
+/// A check that a tag requires to pass before a stage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Required {
+    /// The check.
+    pub check: CheckName,
+    /// The stage that it holds up.
+    pub before: Stage,
 }
 
 /// Who besides an engineer may set a declared tag.

@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again.
+
+use std::num::NonZeroU32;
+
+use wire::Open;
+use wire::board::{
+    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, Entry, Event,
+    Holder, Role,
+};
+
+use crate::card::{Ask, Card, Closed, Comment, Decision, Settled, Standing};
+use crate::moves::awaits_yes;
+
+/// Folds `entry` into `card`: the card that the log's lines before it made, absent before its `card.created`. A line about no card that exists folds into nothing.
+#[must_use]
+pub fn evolve(card: Option<Card>, entry: &Entry) -> Option<Card> {
+    if let Event::CardCreated(created) = &entry.event {
+        return Some(self::created(created, entry.actor));
+    }
+    let mut card = card?;
+    card.revision = card.revision.saturating_add(1);
+    fold(&mut card, entry);
+    Some(card)
+}
+
+/// Folds every line of `entries` in order, from no card.
+#[must_use]
+pub fn replay<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Option<Card> {
+    entries.into_iter().fold(None, evolve)
+}
+
+/// Returns the card that `card.created` makes, which `creator` created.
+pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
+    Card {
+        id: created.id,
+        board: created.board.clone(),
+        number: created.number,
+        title: created.title.clone(),
+        body: created.body.clone(),
+        card_type: created.r#type.clone(),
+        priority: created.priority,
+        reporter: created.reporter,
+        creator,
+        engineer: created.engineer,
+        holder: created.holder.clone(),
+        role: created.role.clone(),
+        from: created.from,
+        revision: NonZeroU32::MIN,
+        decision: Decision::Awaited,
+        closed: None,
+        pieces: Vec::new(),
+        tags: std::collections::BTreeMap::new(),
+        links: std::collections::BTreeMap::new(),
+        comments: std::collections::BTreeMap::new(),
+        files: std::collections::BTreeMap::new(),
+        asks: std::collections::BTreeMap::new(),
+        checks: Vec::new(),
+        brief: None,
+        change_signoff: None,
+    }
+}
+
+/// Folds a line other than `card.created` into the card.
+fn fold(card: &mut Card, entry: &Entry) {
+    match &entry.event {
+        Event::CardCreated(_) | Event::NoteAdded(_) => {}
+        Event::CardEdited(edited) => {
+            if let Some(title) = &edited.title {
+                card.title.clone_from(title);
+            }
+            if let Some(body) = &edited.body {
+                card.body.clone_from(body);
+            }
+            if let Some(card_type) = &edited.r#type {
+                card.card_type = Some(card_type.clone());
+            }
+            if let Some(priority) = edited.priority {
+                card.priority = priority;
+            }
+        }
+        Event::CardMoved(moved) => fold_move(card, moved, entry),
+        Event::CardAccepted(accepted) => {
+            card.decision = Decision::Accepted {
+                brief_revision: accepted.brief_revision,
+            };
+        }
+        Event::CardDeclined(_) => card.decision = Decision::Declined,
+        Event::CardClosed(closed) => fold_close(card, closed, entry),
+        Event::CardReopened(_) => {
+            let back = match card.known_role() {
+                Some(Role::Dropped) => Role::Intake,
+                Some(_) | None => Role::Working,
+            };
+            if back == Role::Intake {
+                card.decision = Decision::Awaited;
+            }
+            card.role = Open::Known(back);
+            card.closed = None;
+        }
+        Event::CardSplit(split) => card
+            .pieces
+            .extend(split.pieces.iter().map(|piece| piece.card)),
+        Event::CardTaken(_) => card.holder = Open::Known(Holder::Person { actor: entry.actor }),
+        Event::CardHandedBack(_) => card.holder = Open::Known(Holder::Program),
+        Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
+        Event::TagAdded(tag) => {
+            card.tags.insert(tag.name.clone(), tag.clone());
+        }
+        Event::TagRemoved(tag) => {
+            card.tags.remove(&tag.name);
+        }
+        Event::LinkAdded(link) => {
+            card.links.insert(link.link, link.clone());
+        }
+        Event::LinkRemoved(link) => {
+            card.links.remove(&link.link);
+        }
+        Event::FileAttached(file) => {
+            card.files.insert(file.file, file.clone());
+        }
+        Event::CheckSet(set) => fold_check(card, set.clone()),
+        Event::CheckWaived(waived) => {
+            let check = card
+                .checks
+                .iter_mut()
+                .find(|check| check.check == waived.check && check.subject == waived.subject);
+            if let Some(check) = check {
+                check.state = Open::Known(CheckState::Waived);
+            }
+        }
+        Event::CommentAdded(_)
+        | Event::CommentEdited(_)
+        | Event::CommentWithdrawn(_)
+        | Event::AskPut(_)
+        | Event::AskShown(_)
+        | Event::AskAnswered(_)
+        | Event::AskWithdrawn(_) => fold_words(card, entry),
+    }
+}
+
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped.
+fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
+    let from = card.known_role();
+    card.role = moved.to.clone();
+    match moved.to {
+        Open::Known(Role::Done | Role::Dropped) => {
+            card.closed = Some(Closed {
+                at: entry.at,
+                how: None,
+            });
+        }
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        )
+        | Open::Unknown(_) => card.closed = None,
+    }
+    let decided = from.is_some_and(awaits_yes) && card.decision == Decision::Awaited;
+    match moved.to {
+        Open::Known(Role::WaitingToStart) if decided => {
+            card.decision = Decision::Accepted {
+                brief_revision: None,
+            };
+        }
+        Open::Known(Role::Dropped) if decided => card.decision = Decision::Declined,
+        Open::Known(_) | Open::Unknown(_) => {}
+    }
+}
+
+/// Folds a close: the card enters the role that its `how` names, done or dropped.
+fn fold_close(card: &mut Card, closed: &CardClosed, entry: &Entry) {
+    if let Open::Known(how) = closed.how {
+        card.role = Open::Known(closing_role(how));
+    }
+    card.closed = Some(Closed {
+        at: entry.at,
+        how: Some(closed.how.clone()),
+    });
+}
+
+/// Returns the role that a card closed so enters: done for work merged, done to data or answered; dropped for a duplicate or work not planned.
+#[must_use]
+pub const fn closing_role(how: Closing) -> Role {
+    match how {
+        Closing::Merged | Closing::Data | Closing::Answer => Role::Done,
+        Closing::Duplicate | Closing::NotPlanned => Role::Dropped,
+    }
+}
+
+/// Folds a check's state, in place of the one of its subject and name.
+fn fold_check(card: &mut Card, set: CheckSet) {
+    let same = card
+        .checks
+        .iter_mut()
+        .find(|check| check.check == set.check && check.subject == set.subject);
+    match same {
+        Some(check) => *check = set,
+        None => card.checks.push(set),
+    }
+}
+
+/// Folds a comment's or an ask's line.
+fn fold_words(card: &mut Card, entry: &Entry) {
+    match &entry.event {
+        Event::CommentAdded(added) => {
+            card.comments.insert(
+                added.comment,
+                Comment {
+                    author: entry.actor,
+                    via: entry.via.clone(),
+                    at: entry.at,
+                    reply_to: added.reply_to,
+                    body: added.body.clone(),
+                    revision: NonZeroU32::MIN,
+                    standing: Standing::Stands,
+                },
+            );
+        }
+        Event::CommentEdited(edited) => {
+            if let Some(comment) = card.comments.get_mut(&edited.comment) {
+                comment.body.clone_from(&edited.body);
+                comment.revision = edited.revision;
+            }
+        }
+        Event::CommentWithdrawn(withdrawn) => {
+            if let Some(comment) = card.comments.get_mut(&withdrawn.comment) {
+                comment.standing = Standing::Withdrawn;
+            }
+        }
+        Event::AskPut(put) => {
+            let ask = Ask {
+                put: put.clone(),
+                asker: entry.actor,
+                shown: None,
+                settled: None,
+            };
+            card.asks.insert(put.ask, ask);
+        }
+        Event::AskShown(shown) => {
+            if let Some(ask) = card.asks.get_mut(&shown.ask) {
+                ask.shown = ask.shown.or(Some(entry.at));
+            }
+        }
+        Event::AskAnswered(answered) => {
+            if let Some(ask) = card.asks.get_mut(&answered.ask) {
+                ask.settled = Some(Settled::Answered {
+                    option: answered.option.clone(),
+                });
+            }
+        }
+        Event::AskWithdrawn(withdrawn) => {
+            if let Some(ask) = card.asks.get_mut(&withdrawn.ask) {
+                ask.settled = Some(Settled::Withdrawn);
+            }
+        }
+        Event::CardCreated(_)
+        | Event::CardEdited(_)
+        | Event::CardMoved(_)
+        | Event::CardAccepted(_)
+        | Event::CardDeclined(_)
+        | Event::CardClosed(_)
+        | Event::CardReopened(_)
+        | Event::CardSplit(_)
+        | Event::CardTaken(_)
+        | Event::CardHandedBack(_)
+        | Event::CardAssigned(_)
+        | Event::NoteAdded(_)
+        | Event::TagAdded(_)
+        | Event::TagRemoved(_)
+        | Event::LinkAdded(_)
+        | Event::LinkRemoved(_)
+        | Event::FileAttached(_)
+        | Event::CheckSet(_)
+        | Event::CheckWaived(_) => {}
+    }
+}

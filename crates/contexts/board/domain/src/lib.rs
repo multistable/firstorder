@@ -5,14 +5,19 @@
 
 mod card;
 mod citation;
+mod decide;
+mod evolve;
 mod given;
 mod moves;
 mod round_robin;
 
 pub use card::{Ask, Brief, Card, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
+pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate};
+pub use evolve::{closing_role, evolve, replay};
 pub use given::{
-    Acceptance, Author, Declared, Engineer, Given, Presence, Route, Setter, Stored, TagType,
+    Acceptance, Author, Declared, Engineer, Given, Presence, Required, Route, Setter, Stored,
+    TagType,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, Held, PLATFORM_MOVES, PlatformRow,
