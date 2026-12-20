@@ -44,7 +44,7 @@ What it costs, what it makes harder, and what holds it: a rule's id, a test, or 
 - **A record names what it reverses.** One that replaces or narrows an earlier record says which, under Context, and the earlier one's status names it in the same change.
 - **A status is one of three:** accepted, replaced by a later record, or narrowed by one. Each of the last two names that record's file. No record on `main` is only proposed.
 - **An accepted record changes in its status alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
-- **A record cites what is in this repository, and a fact of a library from outside by that library's name, version and file,** said to be outside. A published version does not change, so every citation still resolves.
+- **A record cites only what is in this repository, but for a fact of a library from outside,** cited by that library's name, version and file and said to be outside. A published version does not change, so every citation still resolves.
 - **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
 
 ## Who accepts one
