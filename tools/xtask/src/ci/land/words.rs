@@ -31,12 +31,15 @@ pub(super) fn recorded(said: &Said) -> Option<&str> {
         .strip_prefix("Accepted at ")
         .and_then(|rest| rest.split_whitespace().next())
         .map(|id| id.trim_matches('`'))?;
-    // Only an id is given to git, never a name that git would resolve, such as a short id or `<id>~0`.
-    let full = named.len() == FULL
-        && named
+    (ours && unedited && full(named)).then_some(named)
+}
+
+/// Whether `id` is a commit's full id, 40 lowercase hex characters: only an id is given to git, never a name that git would resolve, such as a short id or `<id>~0`.
+pub(crate) fn full(id: &str) -> bool {
+    id.len() == FULL
+        && id
             .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    (ours && unedited && full).then_some(named)
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Returns each section of `template`, by its heading, that `body` leaves empty or does not hold.

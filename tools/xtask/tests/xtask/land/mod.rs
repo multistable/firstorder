@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use crate::tree::Tree;
 
 mod merged;
+mod own;
+mod remainder;
 mod whole;
 
 /// A `gh` that answers each call that `land` makes from a file of `target/gh`, keeps the words of every call, one call a line, and those of a merge, one word a line.
@@ -124,11 +126,22 @@ fn repository(name: &str) -> Tree {
 
 /// Runs `land` with the answers of `pull`, and returns its exit and what it printed.
 fn landed(tree: &Tree, pull: &Pull, words: &str) -> (Option<i32>, String) {
+    landed_with(tree, pull, words, &[])
+}
+
+/// Runs `land` with the answers of `pull` and the variables `with`, and returns its exit and what it printed.
+fn landed_with(
+    tree: &Tree,
+    pull: &Pull,
+    words: &str,
+    with: &[(&str, &str)],
+) -> (Option<i32>, String) {
     tree.run("rm -f target/gh/merged target/gh/refuse target/gh/calls");
     for (name, answer) in &pull.0 {
         tree.write(&format!("target/gh/{name}"), &format!("{answer}\n"));
     }
-    let said = tree.xtask(&format!("land 7{words}"));
+    let line = format!("{} land 7{words}", env!("CARGO_BIN_EXE_xtask"));
+    let said = tree.run_with(&line, with);
     (said.exit, said.out + &said.err)
 }
 
