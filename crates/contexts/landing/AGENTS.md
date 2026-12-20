@@ -1,0 +1,21 @@
+Whether a change may merge, and merging it.
+
+The context `landing`, which holds one crate today: `domain/`, its rules, in the package `firstorder-landing-domain`. What landing does, in its words and its laws, is its page's: [`docs/spec/landing.md`](../../../docs/spec/landing.md). This hub says where the code of it stands. The shapes that its rules read, a pull as read and the policy's `repositories.toml`, are the published language's, in [`crates/wire`](../../wire/AGENTS.md).
+
+## Rules
+
+- **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is landing as it runs. Held by review.
+- **What the program does not know of the forge waits, and never passes:** a state of a status that it does not know is one that runs, and a pull whose read it cannot take is unread. Held by the tests of laws 1 and 4.
+- **A limit is a named constant that the page states,** such as `BEHIND_MOST`, so that a reader finds it in one place. Held by review.
+
+## Map
+
+<!-- begin generated map -->
+- [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
+<!-- end generated map -->
+
+## Commands
+
+```sh
+cargo test --package firstorder-landing-domain  # the crate's tests
+```

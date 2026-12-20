@@ -4,10 +4,12 @@
 //! One row for each rule, with its function. A case writes bytes as their text where they are UTF-8, and otherwise as `{"$base64": …}`; a value kept apart, `{"$value": …}`, is not read, since a line carries its values in place.
 
 mod board;
+mod landing;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cli::{Ruled, Rules};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wire::Outcome;
 
@@ -61,6 +63,14 @@ const RULES: &[Rule] = &[
         name: "diffs.patch_ids",
         answer: patch_ids,
     },
+    Rule {
+        name: "landing.flaws",
+        answer: landing::flaws,
+    },
+    Rule {
+        name: "landing.statuses",
+        answer: landing::statuses,
+    },
 ];
 
 /// A diff's patch ids, written as a case writes them: both ids under the type's name, or null where the diff has none.
@@ -104,4 +114,17 @@ fn bytes(case: &Value, name: &str) -> Result<Vec<u8>, String> {
     STANDARD
         .decode(encoded)
         .map_err(|_| format!("gives `{name}` as base64 that does not decode."))
+}
+
+/// Reads a case's arguments into `T`, and answers with what `rule` makes of them.
+fn answer<T: DeserializeOwned>(case: &Value, rule: impl FnOnce(T) -> Value) -> Ruled {
+    let Some(args) = case.get("args") else {
+        return Ruled::Unreadable("gives no `args`.".to_owned());
+    };
+    match serde_json::from_value::<T>(args.clone()) {
+        Ok(args) => Ruled::Outcome(Outcome::Ok(rule(args))),
+        Err(error) => {
+            Ruled::Unreadable(format!("gives `args` that the rule cannot read: {error}."))
+        }
+    }
 }

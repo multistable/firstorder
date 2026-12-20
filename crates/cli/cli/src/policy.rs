@@ -67,7 +67,10 @@ fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Re
         return Err(Box::new(refused));
     }
     Ok(Checked {
-        read: PolicyFile::ALL.to_vec(),
+        read: PolicyFile::ALL
+            .into_iter()
+            .filter(|file| texts.contains_key(file.name()))
+            .collect(),
         disagreeing: Vec::new(),
     })
 }

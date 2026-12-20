@@ -22,6 +22,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): an answer's shapes, with a refusal's code and class.
 - [`src/board.rs`](src/board.rs): the board's shapes: the log's entries and their events, the commands (to the board), and the ids, names and values that they refer to.
 - [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
+- [`src/landing.rs`](src/landing.rs): landing's shapes: a pull as read, and its names.
 - [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/cases.rs`](src/cases.rs): what `dev cases` answers.
 - [`src/map.rs`](src/map.rs): the map's rows, contexts and layers, as the program names them.
@@ -51,7 +52,7 @@ Owns:
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, policy file, problem (of a policy) and checked (policy), and the words of the board's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) states; caller, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, policy file, problem (of a policy) and checked (policy), and the words of the board's and landing's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) and [`landing.md`](../../docs/spec/landing.md) state; caller, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 

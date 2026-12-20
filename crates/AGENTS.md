@@ -15,6 +15,7 @@ The crates of the program: the program itself, its commands and the published la
 - [`cli/`](cli/AGENTS.md): the commands, and the typed client.
 - [`contexts/`](contexts/): the four contexts: the parts that decide, each with its own words.
 - [`contexts/board/`](contexts/board/AGENTS.md): what the work is, and what people decided about it.
+- [`contexts/landing/`](contexts/landing/AGENTS.md): whether a change may merge, and merging it.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
 - [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words, its rules, its judgements and its input to the commands, and exits with the status that they answer.
 - [`mechanisms/`](mechanisms/AGENTS.md): closed languages and their readers, which know no word of the program.
