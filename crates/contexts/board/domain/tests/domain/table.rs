@@ -5,14 +5,14 @@ use std::num::NonZeroU32;
 
 use firstorder_board_domain::{Attempt, Author, Card, Given, Stored, decide};
 use serde_json::json;
-use wire::Open;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
-    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
-    Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take, Target, Unlink,
-    Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Bytes, Check,
+    CheckState, Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment,
+    Event, HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take,
+    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
+use wire::{Code, Open};
 
 use crate::fixtures::{
     ada, apply, bug, card_id, engineer, given, grace, id, now, person, reporter, turn,
@@ -262,6 +262,11 @@ fn mark_command(name: &str) -> Option<Command> {
 
 /// Returns an ask of id `n` to everyone on the card, offering yes and no.
 pub(crate) fn ask(n: u128) -> Command {
+    ask_to(n, Addressee::Everyone)
+}
+
+/// Returns an ask of id `n` for `to`, offering yes and no.
+fn ask_to(n: u128, to: Addressee) -> Command {
     let option = |key: &str, text: &str| AskOption {
         key: key.parse().unwrap(),
         text: text.to_owned(),
@@ -269,7 +274,7 @@ pub(crate) fn ask(n: u128) -> Command {
     Command::Ask(Ask {
         ask: id(n),
         kind: AskKind::Question,
-        to: Addressee::Everyone,
+        to,
         private: None,
         question: "Does the export keep the header?".to_owned(),
         options: vec![option("yes", "Keep it"), option("no", "Drop it")],
@@ -406,4 +411,74 @@ fn the_command_table_gives_each_command_to_its_callers() {
 
         assert_eq!(met.join(" "), *expected, "{name}");
     }
+}
+
+/// An ask for the reporters of the card's duplicates is answered by an engineer alone, as the `answer` row of the command table says; no one else counts as one whom it is for.
+///
+/// Scenario: an engineer puts ask 52 on the bug of [`marked`], for the reporters of its duplicates; each sort of caller answers it.
+///
+/// Expected behavior:
+/// - an engineer, an owner and a connector for an engineer answer it;
+/// - the card's reporter and a guest are refused `not_yours`, an extension and the platform too;
+/// - every laptop and turn is refused `person_only`.
+#[test]
+fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
+    let put = ask_to(52, Addressee::DuplicateReporters);
+    let mut seq = 30;
+    let card = apply(Some(marked()), &put, &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let answer = Command::Answer(Answer {
+        ask: id(52),
+        option: Some("yes".parse().unwrap()),
+        words: None,
+    });
+
+    let met: Vec<String> = callers()
+        .iter()
+        .map(
+            |caller| match decide(Some(&card), &answer, caller, &given(), now()) {
+                Ok(_) => "ok".to_owned(),
+                Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+            },
+        )
+        .collect();
+
+    assert_eq!(
+        met.join(" "),
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok"
+    );
+}
+
+/// An engineer's laptop withdraws an ask that another engineer put, as the `withdraw-ask` row of the command table says, while a reporter's laptop does not.
+///
+/// Scenario: ada put ask 50 on the bug of [`marked`]; grace's laptop withdraws it, and so does the reporter's laptop.
+///
+/// Expected behavior:
+/// - grace's laptop writes `ask.withdrawn`;
+/// - the reporter's laptop is refused `not_yours`.
+#[test]
+fn an_engineers_laptop_withdraws_another_engineers_ask() {
+    let card = marked();
+    let withdraw = word_command("withdraw_ask").unwrap();
+    let graces = Caller::Laptop {
+        actor: grace(),
+        role: PersonRole::Engineer,
+    };
+    let reporters = Caller::Laptop {
+        actor: reporter(),
+        role: PersonRole::Reporter,
+    };
+
+    let withdrawn = decide(Some(&card), &withdraw, &graces, &given(), now());
+    let refused = decide(Some(&card), &withdraw, &reporters, &given(), now());
+
+    assert_eq!(
+        withdrawn.unwrap()[0].event,
+        Event::AskWithdrawn(AskWithdrawn {
+            ask: id(50),
+            reason: "Answered in a comment.".to_owned(),
+        })
+    );
+    assert_eq!(refused.unwrap_err().code(), Code::NotYours);
 }
