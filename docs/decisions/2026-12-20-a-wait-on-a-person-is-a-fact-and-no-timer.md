@@ -6,7 +6,7 @@ Status: accepted
 
 - **What `people.toml` held.** Its table `[reminders]` held three keys that counted a person's wait in working days: `remind_after_working_days`, `lead_after_working_days` and `someone_else_after_working_days`. At this change's base, each is a required field of `Reminders`, in [`crates/wire/src/policy/people.rs`](../../crates/wire/src/policy/people.rs). A fourth key, `unseen_after_hours`, counts the hours after which a session that no one touches is reminded of.
 - **What the board's page promised.** The row **lead (of a tag's route)** of [`docs/spec/board.md`](../spec/board.md) said that a person who stays quiet on a card that waits on them is reminded in three steps. The first reminds them, the second tells the lead of the route that brought the card, and the third asks another person, each step after the working days that its key counts.
-- **What reads the three keys.** No code. They stand in the type, its sample and the text of two tests, and nowhere else.
+- **What reads the three keys.** No code. They stand in the type, its sample, the text of two tests and the row of the board's page, and nowhere else.
 - **What `wire` holds itself to.** A field enters in the change whose code first answers it, so that nothing is there that no code uses: the hub of [`crates/wire/`](../../crates/wire/AGENTS.md).
 
 ## Decision
