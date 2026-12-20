@@ -31,7 +31,7 @@ Status: accepted
 
 ## Alternatives
 
-- **Another driver, whose queries are not checked when the program is built.** Refused: a query that names a table, a column or a type that the schema lacks would fail only when it runs, in a test at best.
+- **Another driver, whose queries are not checked when the program is built.** Refused: a query that names a table, a column or a type that the schema lacks would fail only when it runs, in a test at best. Two kinds of driver were weighed: one whose queries are text alone, and sqlx, whose macros check them. The other ways to check a query when the program is built, a typed builder of queries and code generated from SQL, were not weighed.
 - **Each `infrastructure` crate with connections of its own, and no shared crate.** Refused in [`2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md`](2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md).
 - **A longer allowance of time for the tests of this crate, in place of the optimised build.** Refused: in an unoptimised build the sign-in's hashing was about half of each test's time against the tests' Postgres, and every later test of a store pays it too, so it is mended where it is made.
 
