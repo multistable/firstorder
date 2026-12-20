@@ -8,7 +8,7 @@ use std::str::FromStr;
 use firstorder_board_domain::{Attempt, Card, Declared, Engineer, Given, Presence, decide, evolve};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
-use wire::board::{ActorId, CardId, Command, Create, Entry, Event};
+use wire::board::{ActorId, CardId, Command, Create, Entry, Event, PolicyNumber, Seq};
 use wire::{Code, Open, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
@@ -104,19 +104,18 @@ pub(crate) fn turn(kind: Kind, attempt: Attempt) -> Caller {
     })
 }
 
-/// Returns the entry that writes `event` about the card, by `caller` at `time`, numbered `seq`.
+/// Returns the entry that writes `event` about the card, by `caller` at `time`, numbered `seq`, under the first policy: built as it is decided, and never through JSON, so that a test that writes it to the store and reads it back sees what the store loses.
 pub(crate) fn entry(seq: u64, caller: &Caller, time: Time, event: &Event) -> Entry {
-    let line = json!({
-        "seq": seq,
-        "at": time,
-        "actor": caller.actor(),
-        "via": caller.via(),
-        "policy": 1,
-    });
-    let mut line = line.as_object().unwrap().clone();
-    let written = serde_json::to_value(event).unwrap();
-    line.extend(written.as_object().unwrap().clone());
-    serde_json::from_value(serde_json::Value::Object(line)).unwrap()
+    Entry {
+        seq: Seq::new(seq).unwrap(),
+        spot: None,
+        at: time,
+        actor: *caller.actor(),
+        via: Open::Known(caller.via()),
+        event: event.clone(),
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+    }
 }
 
 /// Decides `command` by `caller` on `card` at `time`, and folds what it writes about the card, numbering the entries on from `seq`.

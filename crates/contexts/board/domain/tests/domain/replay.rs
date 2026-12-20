@@ -262,7 +262,7 @@ fn logs() -> impl Strategy<Value = Vec<(Command, usize)>> {
     })
 }
 
-/// Decides each command of `log` in turn, skipping each that is refused, and folds each line about the card as it is decided; returns the card and its lines.
+/// Decides each command of `log` in turn, skipping each that is refused, and folds each line about the card as it is decided, never through JSON; returns the card and its lines.
 fn decided(log: &[(Command, usize)]) -> (Option<Card>, Vec<Entry>) {
     let who = callers();
     let given = stored();
@@ -291,7 +291,7 @@ fn kind(line: &Entry) -> String {
 proptest! {
     /// Folding a card's lines as its commands are decided, and replaying them from no card once they are written as JSON and read back, give the same card, whose revision counts its lines.
     ///
-    /// Scenario: a log of a create and up to 60 commands, drawn from every command that writes a line, is sent by the engineer, the reporter, a build's turn or the platform; each line about the card that is not refused is folded as it is decided; then every line is written as JSON, read back, and replayed from no card.
+    /// Scenario: a log of a create and up to 60 commands, drawn from every command that writes a line, is sent by the engineer, the reporter, a build's turn or the platform; each line about the card that is not refused is folded as it is decided, never through JSON; then every line is written as JSON, read back, and replayed from no card.
     ///
     /// Expected behavior:
     /// - the replayed card equals the card folded as the commands were decided;
