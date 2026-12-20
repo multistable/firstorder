@@ -10,7 +10,7 @@ pub enum Failure {
     Busy,
     /// The connection was lost, and with it the unit. Lost before [`Store::finish`](crate::Store::finish), the unit wrote nothing, and the caller may run the command again; lost during it, whether the unit was kept is unknown.
     Lost,
-    /// Another unit kept the same new thing first: the same card, or the same number on a board. The caller runs the command once more, and then finds the card that the other unit kept.
+    /// Another unit kept the same new thing first: the same card, the same number on a board, or a policy. The caller runs the command once more, and then finds what the other unit kept.
     Raced,
     /// The caller broke the port's order, as the sentence says: a lock out of order, a lock after the time was read, or a line on a card that the unit did not lock. The caller refuses with `bug`.
     Misused(&'static str),

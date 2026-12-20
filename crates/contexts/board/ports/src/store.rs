@@ -12,7 +12,7 @@ use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 
 /// The board's store: what keeps the log, the cards and the policies.
 ///
-/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its card's (two cards by ascending id), then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order is refused as [`Failure::Misused`], so that two units never wait on each other.
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its cards', each card that its lines touch by ascending id, then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order is refused as [`Failure::Misused`], so that two units never wait on each other.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`].
 ///
@@ -46,7 +46,7 @@ pub trait Store: Send + Sync {
         board: &BoardId,
     ) -> impl Future<Output = Result<(Self::Unit, NonZeroU32), Failure>> + Send;
 
-    /// Locks `card`'s row, and returns the card folded from its lines, read after the lock. None where the store holds no such card, which locks nothing: a second unit that creates it is turned away by [`Failure::Raced`].
+    /// Locks `card`'s row, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and a second unit that creates it too meets [`Failure::Raced`] at [`Store::append`].
     ///
     /// # Errors
     ///
@@ -82,7 +82,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not locked, or for a card created without its board's lock; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], or for a card created without its board's lock; [`Failure::Raced`] where another unit kept a card or a number first; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn append(
         &self,
         unit: Self::Unit,
@@ -93,7 +93,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after a lock of the unit, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after a lock of the unit, [`Failure::Raced`] where another unit kept a policy first, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_policy(
         &self,
         unit: Self::Unit,
