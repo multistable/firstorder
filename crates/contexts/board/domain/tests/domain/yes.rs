@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A yes and a no, through `decide`: one judgement of a yes or a no, whether a move or `accept` or `decline` brings it, a tag that says that no one accepts, and a person's citation, which only has to stand on the card.
+//! A yes and a no, through `decide`: one judgement of a yes, whether a move or `accept` brings it, a turn that never declines, a tag that says that no one accepts, and a person's citation, which only has to stand on the card.
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Acceptance, Attempt, Author, Card, Declared, Given, decide};
+use firstorder_board_domain::{
+    Acceptance, Attempt, Author, Card, Decision, Declared, Given, decide,
+};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, CardAccepted, CardDeclined, CardMoved, Check, CheckState, CheckWaived, Command,
-    Comment, Decline, Event, Grounds, Holder, Move, Role, Subject, TagAdded, Waive,
+    Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
+    CheckWaived, Command, Comment, CommentId, Decline, Event, Grounds, Holder, Move, Role, Subject,
+    TagAdded, Waive,
 };
 use wire::{Code, Open};
 
 use crate::acts::to;
 use crate::fixtures::{
-    ada, apply, bug, declared, engineer, given, grace, id, now, person, reporter, turn,
+    ada, apply, bug, decided, declared, engineer, given, grace, id, now, person, reporter, turn,
 };
 
 /// One judgement of a yes holds for every caller and both ways of saying it: a tag that says that no one accepts a card refuses a turn's cited move and its `accept`, and a person's drag and `accept`, until a person takes the card over; it refuses no decline.
@@ -107,106 +110,139 @@ fn commented() -> Card {
     card.unwrap()
 }
 
-/// Returns what `command` by `caller`, citing words of the sort `by`, meets on `card`: `ok` where it is written, else its refusal's code.
-fn met(card: &Card, command: &Command, caller: &Caller, by: Author) -> String {
-    let given = Given {
-        cited: Some(by),
-        ..given()
-    };
-    match decide(Some(card), command, caller, &given, now()) {
-        Ok(_) => "ok".to_owned(),
-        Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+/// Returns a move into `to` that cites comment `n`.
+fn cited_move(to: Role, n: u128) -> Command {
+    Command::Move(Move {
+        to,
+        cites: Some(id(n)),
+    })
+}
+
+/// Returns an acceptance at the first revision of the brief that cites comment `n`.
+fn cited_accept(n: u128) -> Command {
+    Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: Some(id(n)),
+    })
+}
+
+/// Returns a decline at the first revision of the brief, citing `cites`, for the reason that the reporter withdrew the card.
+fn turns_decline(cites: Option<CommentId>) -> Command {
+    Command::Decline(Decline {
+        brief_revision: NonZeroU32::MIN,
+        cites,
+        reason: "The reporter withdrew it.".to_owned(),
+    })
+}
+
+/// Returns `card.moved` from intake into `to`, on comment `n`.
+fn moved_on(to: Role, n: u128) -> Event {
+    Event::CardMoved(CardMoved {
+        from: Open::Known(Role::Intake),
+        to: Open::Known(to),
+        grounds: Grounds::Cited(id(n)),
+    })
+}
+
+/// Returns what `command` by `caller`, citing words of the sort `by`, writes on the bug of [`commented`], and the decision of the card that it folds into; or the code of its refusal.
+fn met(command: &Command, caller: &Caller, by: Author) -> Result<(Vec<Event>, Decision), Code> {
+    decided(&commented(), command, caller, by).map(|(events, folded)| (events, folded.decision))
+}
+
+/// Returns an engineer's laptop.
+fn laptop() -> Caller {
+    Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
     }
 }
 
-/// One yes, or one no, is judged alike whether it comes as a move or as `accept` or `decline`: an owner's words count as an engineer's by their role, whether or not the round robin lists them, and a laptop's session never says yes or no, citing or not.
+/// One yes is judged alike whether it comes as a move or as `accept`, and each writes its own event: an owner's words count as an engineer's by their role, whether or not the round robin lists them, and a laptop's session never says yes, citing or not.
 ///
-/// Scenario: the bug in intake carries an owner's comment, the reporter's and an engineer's. A build's turn cites the owner's words, then the reporter's, to accept the card, by a move into waiting to start and by `accept`; it cites the reporter's to decline it, by a move into dropped and by `decline`. An engineer's laptop cites the engineer's words to accept and to decline the card, both ways.
+/// Scenario: the bug in intake carries an owner's comment 31, the reporter's 32 and an engineer's 33. A build's turn cites the owner's words, then the reporter's, to accept the card, by a move into waiting to start and by `accept`; an engineer's laptop cites the engineer's words to accept it, both ways.
 ///
 /// Expected behavior:
-/// - the turn citing the owner accepts, both ways;
-/// - the turn citing the reporter to accept is refused `not_an_engineer`, both ways;
-/// - the turn citing the reporter to decline declines, both ways;
-/// - the laptop is refused `person_only`, all four ways.
+/// - the turn citing the owner by a move writes `card.moved` on comment 31 and `card.assigned` of ada by the round robin; by `accept`, `card.accepted` citing comment 31 at no brief; each folds into a card accepted at no brief;
+/// - the turn citing the reporter is refused `not_an_engineer`, both ways;
+/// - the laptop is refused `person_only`, both ways.
 #[test]
 fn one_yes_is_judged_alike_by_a_move_and_by_accept() {
-    let card = commented();
     let build = turn(Kind::Build, Attempt::Live);
-    let laptop = Caller::Laptop {
-        actor: ada(),
-        role: PersonRole::Engineer,
-    };
-    let first = NonZeroU32::MIN;
-    let moving = |to, n| {
-        Command::Move(Move {
-            to,
-            cites: Some(id(n)),
-        })
-    };
-    let accept = |n| {
-        Command::Accept(Accept {
-            brief_revision: first,
-            cites: Some(id(n)),
-        })
-    };
-    let decline = |n| {
-        Command::Decline(Decline {
-            brief_revision: first,
-            cites: Some(id(n)),
-            reason: "The reporter withdrew it.".to_owned(),
-        })
-    };
     let owner = Author::Person(PersonRole::Owner);
     let reporters = Author::Person(PersonRole::Reporter);
     let engineers = Author::Person(PersonRole::Engineer);
-    let cases = [
-        (
-            &build,
-            moving(Role::WaitingToStart, 31),
-            accept(31),
-            owner,
-            "ok",
-        ),
-        (
-            &build,
-            moving(Role::WaitingToStart, 32),
-            accept(32),
-            reporters,
-            "not_an_engineer",
-        ),
-        (
-            &build,
-            moving(Role::Dropped, 32),
-            decline(32),
-            reporters,
-            "ok",
-        ),
-        (
-            &laptop,
-            moving(Role::WaitingToStart, 33),
-            accept(33),
-            engineers,
-            "person_only",
-        ),
-        (
-            &laptop,
-            moving(Role::Dropped, 33),
-            decline(33),
-            engineers,
-            "person_only",
-        ),
+    let yes = Decision::Accepted {
+        brief_revision: None,
+    };
+    let assigned = Event::CardAssigned(CardAssigned {
+        engineer: ada(),
+        how: Open::Known(Assignment::RoundRobin),
+    });
+    let accepted = Event::CardAccepted(CardAccepted {
+        brief_revision: None,
+        cites: Some(id(31)),
+    });
+
+    let by_a_move = met(&cited_move(Role::WaitingToStart, 31), &build, owner);
+    let by_accept = met(&cited_accept(31), &build, owner);
+    let refused = [
+        met(&cited_move(Role::WaitingToStart, 32), &build, reporters),
+        met(&cited_accept(32), &build, reporters),
+        met(&cited_move(Role::WaitingToStart, 33), &laptop(), engineers),
+        met(&cited_accept(33), &laptop(), engineers),
     ];
 
-    for (caller, as_a_move, as_an_act, by, expected) in cases {
-        let moved = met(&card, &as_a_move, caller, by);
-        let acted = met(&card, &as_an_act, caller, by);
+    assert_eq!(
+        by_a_move,
+        Ok((vec![moved_on(Role::WaitingToStart, 31), assigned], yes))
+    );
+    assert_eq!(by_accept, Ok((vec![accepted], yes)));
+    assert_eq!(
+        refused,
+        [
+            Err(Code::NotAnEngineer),
+            Err(Code::NotAnEngineer),
+            Err(Code::PersonOnly),
+            Err(Code::PersonOnly),
+        ]
+    );
+}
 
-        assert_eq!(
-            (moved.as_str(), acted.as_str()),
-            (expected, expected),
-            "{as_an_act:?}"
-        );
-    }
+/// A turn never declines, citing or not: its move into dropped that cites the reporter's words is their withdrawal, and its `decline` is refused. A laptop's session never declines either.
+///
+/// Scenario: the bug in intake carries the reporter's comment 32 and an engineer's 33. A build's turn moves it into dropped citing the reporter's words, and sends `decline` citing them and citing nothing; an engineer's laptop cites the engineer's words to decline it, by a move into dropped and by `decline`.
+///
+/// Expected behavior:
+/// - the turn's move writes `card.moved` on comment 32 alone, and the card that it folds into still awaits a decision;
+/// - the turn's `decline` is refused `person_only`, both times;
+/// - the laptop is refused `person_only`, both ways.
+#[test]
+fn a_turn_never_declines_and_its_move_on_the_reporters_words_withdraws() {
+    let build = turn(Kind::Build, Attempt::Live);
+    let reporters = Author::Person(PersonRole::Reporter);
+    let engineers = Author::Person(PersonRole::Engineer);
+
+    let withdrawn = met(&cited_move(Role::Dropped, 32), &build, reporters);
+    let refused = [
+        met(&turns_decline(Some(id(32))), &build, reporters),
+        met(&turns_decline(None), &build, reporters),
+        met(&cited_move(Role::Dropped, 33), &laptop(), engineers),
+        met(&turns_decline(Some(id(33))), &laptop(), engineers),
+    ];
+
+    assert_eq!(
+        withdrawn,
+        Ok((vec![moved_on(Role::Dropped, 32)], Decision::Awaited))
+    );
+    assert_eq!(
+        refused,
+        [
+            Err(Code::PersonOnly),
+            Err(Code::PersonOnly),
+            Err(Code::PersonOnly),
+            Err(Code::PersonOnly),
+        ]
+    );
 }
 
 /// Returns the bug of [`commented`], carrying the check `lint` as a build's turn set it, failing.

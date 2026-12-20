@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Decision, Declared, Gate, Given, TagType, Written, decide, evolve, gate,
+    Attempt, Author, Card, Decision, Declared, Gate, TagType, Written, decide, gate,
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
@@ -14,8 +14,8 @@ use wire::board::{
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, declared, engineer, entry, given, id, in_role, now, person, refused, reporter,
-    turn,
+    ada, apply, bug, decided, declared, engineer, given, id, in_role, now, person, refused,
+    reporter, turn,
 };
 
 /// Returns a move into `to`, citing nothing.
@@ -186,29 +186,6 @@ fn with_words() -> Card {
     card.unwrap()
 }
 
-/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that they fold into; or the code of its refusal.
-fn dropped(
-    card: &Card,
-    command: &Command,
-    caller: &Caller,
-    by: Author,
-) -> Result<(Vec<Event>, Card), Code> {
-    let given = Given {
-        cited: Some(by),
-        ..given()
-    };
-    let lines =
-        decide(Some(card), command, caller, &given, now()).map_err(|refusal| refusal.code())?;
-    let events = written(lines);
-    let folded = events
-        .iter()
-        .zip(20_u64..)
-        .fold(card.clone(), |card, (event, seq)| {
-            evolve(Some(card), &entry(seq, caller, now(), event)).unwrap()
-        });
-    Ok((events, folded))
-}
-
 /// A reporter's move of their card into dropped is their withdrawal, never a no, whoever brings it: their own move, or a turn's that cites their words. It writes `card.moved` alone, and the card folds into no decline. A decline is an engineer's no, and no turn declines a card by citing an engineer's words.
 ///
 /// Scenario: the bug carries the reporter's comment 32 and the engineer's comment 33. The reporter drags it into dropped, and sends `decline`; a build's turn moves it into dropped citing comment 32; an engineer sends `decline`; a build's turn moves it into dropped citing comment 33.
@@ -244,11 +221,11 @@ fn a_reporters_drop_of_their_own_card_is_a_withdrawal_and_no_decline() {
         })
     };
 
-    let own = dropped(&card, &to(Role::Dropped), &the_reporter, reporters).unwrap();
-    let relayed = dropped(&card, &citing(32), &build, reporters).unwrap();
-    let refused = dropped(&card, &decline, &the_reporter, reporters);
-    let declined = dropped(&card, &decline, &engineer(), engineers).unwrap();
-    let cited_no = dropped(&card, &citing(33), &build, engineers);
+    let own = decided(&card, &to(Role::Dropped), &the_reporter, reporters).unwrap();
+    let relayed = decided(&card, &citing(32), &build, reporters).unwrap();
+    let refused = decided(&card, &decline, &the_reporter, reporters);
+    let declined = decided(&card, &decline, &engineer(), engineers).unwrap();
+    let cited_no = decided(&card, &citing(33), &build, engineers);
 
     for ((events, folded), grounds) in [(own, Grounds::Own), (relayed, Grounds::Cited(id(32)))] {
         assert_eq!(events, [moved(grounds)]);

@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use firstorder_board_domain::{Attempt, Card, Declared, Engineer, Given, Presence, decide, evolve};
+use firstorder_board_domain::{
+    Attempt, Author, Card, Declared, Engineer, Given, Presence, decide, evolve,
+};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{ActorId, CardId, Command, Create, Entry, Event, PolicyNumber, Seq};
@@ -198,4 +200,27 @@ pub(crate) fn declared() -> Declared {
         acceptance: None,
         requires: Vec::new(),
     }
+}
+
+/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.
+pub(crate) fn decided(
+    card: &Card,
+    command: &Command,
+    caller: &Caller,
+    by: Author,
+) -> Result<(Vec<Event>, Card), Code> {
+    let given = Given {
+        cited: Some(by),
+        ..given()
+    };
+    let lines =
+        decide(Some(card), command, caller, &given, now()).map_err(|refusal| refusal.code())?;
+    let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
+    let folded = events
+        .iter()
+        .zip(20_u64..)
+        .fold(card.clone(), |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, caller, now(), event)).unwrap()
+        });
+    Ok((events, folded))
 }

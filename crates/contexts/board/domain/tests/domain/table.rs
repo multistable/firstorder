@@ -35,7 +35,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "decline",
-        "ok ok not_yours not_yours person_only person_only ok ok not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "close",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's decision: the yes that `accept` gives and the no that `decline` gives, by an engineer, or by a turn that cites a person's words; and the tag that says that no one accepts the card.
+//! A card's decision: the yes that `accept` gives, by an engineer or by a turn that cites an engineer's words, and the no that `decline` gives, by an engineer alone; and the tag that says that no one accepts the card.
 
 use std::num::NonZeroU32;
 
@@ -68,7 +68,7 @@ pub(super) fn decline(
     })])
 }
 
-/// Judges who may say yes or no to the card: an engineer, or a turn that cites a person's words, judged as a turn's move that cites them is; never a laptop's session; and only while the card waits for a yes. Returns the citation that the event records: a turn's; none where a person speaks for themself, though a comment that they cite must be on the card.
+/// Judges who may say yes or no to the card: an engineer; a turn only says yes, citing an engineer's words, judged as a turn's move that cites them is; never a laptop's session; and only while the card waits for a yes. Returns the citation that the event records: a turn's; none where a person speaks for themself, though a comment that they cite must be on the card.
 fn yes_or_no(
     card: &Card,
     caller: &Caller,
@@ -80,10 +80,16 @@ fn yes_or_no(
     let who = Who::of(caller);
     let recorded = match who {
         Who::Build | Who::Investigation => {
+            if to != Role::WaitingToStart {
+                return Err(refuse(
+                    Code::PersonOnly,
+                    "Only an engineer declines a card, never a turn, citing or not: a turn's move into dropped that cites the reporter's words withdraws the card for them.",
+                ));
+            }
             let Some(comment) = cites else {
                 return Err(refuse(
                     Code::PersonOnly,
-                    &format!("Only a person may {act}, or a turn that cites a person's words."),
+                    &format!("Only a person may {act}, or a turn that cites an engineer's words."),
                 ));
             };
             cite(card, comment, to, given)?;
@@ -92,9 +98,7 @@ fn yes_or_no(
         Who::Laptop | Who::ReportersLaptop => {
             return Err(refuse(
                 Code::PersonOnly,
-                &format!(
-                    "A laptop's session may not {act}, citing or not: a person does it, or a turn that cites their words."
-                ),
+                &format!("A laptop's session may not {act}, citing or not: its person does."),
             ));
         }
         Who::Engineer | Who::Reporter | Who::Extension | Who::Platform => {
