@@ -64,14 +64,13 @@ impl TestDatabase {
         &self.database
     }
 
-    /// Closes its connections, and drops it from the server.
+    /// Drops it from the server, which ends every connection to it, one that a transaction of the test still holds among them, so that none is waited for; then lets its connections go.
     ///
     /// # Errors
     ///
     /// The [`Failure`] of the server, where it could not drop it.
     pub async fn remove(self) -> Result<(), Failure> {
         let failed = |error: sqlx::Error| Failure::of(&error);
-        self.database.close().await;
         let mut maintenance = PgConnection::connect_with(&self.server)
             .await
             .map_err(failed)?;

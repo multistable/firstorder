@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::Database;
+use firstorder_pg::{Database, Failure};
 
 use crate::{fresh, kept};
 
@@ -57,4 +57,29 @@ async fn two_test_databases_made_at_once_are_empty_and_apart() {
     }
     assert_eq!((first_tables, second_tables), (1, 0));
     assert_eq!(left, 0);
+}
+
+/// A test database is removed while a transaction of it is still held, and the held transaction is lost.
+///
+/// Scenario: a transaction of a test database is begun and held while the test database is removed; the held transaction then reads.
+///
+/// Expected behavior:
+/// - the test database is removed;
+/// - the held transaction's read fails as `Failure::Lost`.
+#[tokio::test]
+async fn a_test_database_is_removed_while_a_transaction_of_it_is_held() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut held = test.database().begin().await.unwrap();
+
+    let removed = test.remove().await;
+    let read = sqlx::query("SELECT 1")
+        .execute(held.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    drop(held);
+
+    assert_eq!(removed, Ok(()));
+    assert_eq!(read, Some(Failure::Lost));
 }

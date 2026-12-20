@@ -38,9 +38,4 @@ impl Database {
             .map(Transaction::new)
             .map_err(|error| Failure::of(&error))
     }
-
-    /// Closes every connection, once each that a transaction holds is given back.
-    pub(crate) async fn close(&self) {
-        self.pool.close().await;
-    }
 }
