@@ -95,15 +95,17 @@ fn the_remainder_is_what_the_read_did_not_cover() {
     let first = |read: &str, head: &str| {
         format!("remainder: of `{head}`, beside git's own merge of `{read}` with `{main}`")
     };
+    let message = |id: &str| {
+        let subject = origin(&tree, &format!("log -1 --format=%s {id}"));
+        format!("\ncommit {id}\n\n    {subject}\n")
+    };
     let by_hand = remainder(&tree, &commits.by_hand_read, &commits.by_hand, &[]);
     assert!(
         by_hand.exit == Some(0)
             && by_hand
                 .out
                 .starts_with(&first(&commits.by_hand_read, &commits.by_hand))
-            && by_hand
-                .out
-                .contains(&format!("\ncommit {}\n", commits.by_hand))
+            && by_hand.out.contains(&message(&commits.by_hand))
             && by_hand
                 .out
                 .contains("\nremainder: conflicted: crates/m.rs\n")
@@ -127,7 +129,7 @@ fn the_remainder_is_what_the_read_did_not_cover() {
         assert!(
             said.exit == Some(0)
                 && said.out.starts_with(&first(read, head))
-                && said.out.contains(&format!("\ncommit {since}\n"))
+                && said.out.contains(&message(since))
                 && said.out.contains(&format!("+++ b/{file}"))
                 && !said.out.contains(NOTHING)
                 && main_files.iter().all(|of_main| !said.out.contains(of_main)),
@@ -139,7 +141,7 @@ fn the_remainder_is_what_the_read_did_not_cover() {
     assert!(
         behind.exit == Some(0)
             && behind.out.starts_with(&first(read, &commits.once))
-            && behind.out.contains(&format!("\ncommit {}\n", commits.once))
+            && behind.out.contains(&message(&commits.once))
             && behind.out.ends_with(&format!("{NOTHING} The tree of `{}` is git's own merge of the two, with no conflict, and a record of `{read}` counts for it once it holds `main`'s tip.\n", commits.once)),
         "behind: {}",
         shown(&behind)
