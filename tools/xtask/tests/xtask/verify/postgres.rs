@@ -220,7 +220,7 @@ fn a_removal_that_fails_says_to_remove_the_container_by_hand() {
 
 /// A run that is told to end removes the container that it started.
 ///
-/// Scenario: a test check that is given the server waits; the run is interrupted, as by a person's Ctrl-C.
+/// Scenario: a test check that is given the server waits; once it does, however long the run takes to get there, the run is interrupted, as by a person's Ctrl-C. Nextest's limit ends a run that never gets there.
 ///
 /// Expected behavior:
 /// - the run ends by its signal;
@@ -234,7 +234,7 @@ fn a_run_that_is_told_to_end_removes_its_container() {
     );
     tree.write(
         "tells.sh",
-        "\"$1\" verify --member crates &\nfor _ in $(seq 500); do [ -e waits.pid ] && break; sleep 0.02; done\nkill -INT $!\nwait $!\n",
+        "\"$1\" verify --member crates &\nuntil [ -e waits.pid ]; do sleep 0.02; done\nkill -INT $!\nwait $!\n",
     );
 
     let said = tree.run(&format!("sh tells.sh {}", env!("CARGO_BIN_EXE_xtask")));
