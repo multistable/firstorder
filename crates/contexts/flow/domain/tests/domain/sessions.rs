@@ -10,14 +10,14 @@ use wire::flow::Ending;
 
 use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
 
-/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the run keeps each session by its number.
+/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and marks it by its `seq`; the run keeps each session by its number.
 ///
-/// Scenario: an investigation's first turn starts in session 2 and ends stopped; a second turn starts in session 2 again, its start naming a build, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 1.
+/// Scenario: an investigation's first turn starts in session 2 and ends stopped; a second turn starts in session 2 again, at line 3, its start naming a build, and, while it runs, a start of a third turn names session 3, at line 4; the second ends stopped, and a build's turn starts in session 1, at line 6.
 ///
 /// Expected behavior:
 /// - the run keeps two sessions: session 1, a build's, and session 2, an investigation's, each having read nothing;
-/// - session 2 keeps the kind that opened it, whatever a later start names;
-/// - the start that met a running turn opened no session.
+/// - session 2 keeps the kind that opened it, whatever a later start names, and its last start is line 3; session 1's is line 6;
+/// - the start that met a running turn opened no session, and marked none.
 #[test]
 fn a_start_opens_the_session_that_it_names_once() {
     let run = folded(&[
@@ -37,6 +37,7 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Build),
                     read_through: None,
+                    last_start: seq(6),
                 },
             ),
             (
@@ -44,6 +45,7 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Investigate),
                     read_through: None,
+                    last_start: seq(3),
                 },
             ),
         ])
@@ -73,6 +75,7 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
         late.turn,
         Turn::Settled(Some(Ended {
             turn: turn(1),
+            session: session(1),
             how: Open::Known(Ending::Stopped),
         }))
     );

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-domain"
-description = "The flow's rules: how a card's log folds into its run, and what the loss of an attempt makes of its turn."
+description = "The flow's rules: how a card's log folds into its run, what the loss of an attempt makes of its turn, which lines are news, and the step that a card's run and its situation decide next."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

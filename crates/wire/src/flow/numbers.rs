@@ -14,10 +14,19 @@ use serde::{Deserialize, Serialize};
 pub struct TurnNumber(NonZeroU32);
 
 impl TurnNumber {
+    /// The first turn of a card.
+    pub const FIRST: Self = Self(NonZeroU32::MIN);
+
     /// Returns the turn numbered `n`.
     #[must_use]
     pub const fn new(n: NonZeroU32) -> Self {
         Self(n)
+    }
+
+    /// Returns the number of the turn after this one, which stays at the greatest number once it is reached.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.saturating_add(1))
     }
 }
 
@@ -53,9 +62,18 @@ impl AttemptNumber {
 pub struct SessionNumber(NonZeroU32);
 
 impl SessionNumber {
+    /// The first session of a card.
+    pub const FIRST: Self = Self(NonZeroU32::MIN);
+
     /// Returns the session numbered `n`.
     #[must_use]
     pub const fn new(n: NonZeroU32) -> Self {
         Self(n)
+    }
+
+    /// Returns the number of the session after this one, which stays at the greatest number once it is reached.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.saturating_add(1))
     }
 }

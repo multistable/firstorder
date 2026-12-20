@@ -6,18 +6,23 @@ What happens next to a piece of work. flow is a core context, and the topmost of
 
 Owns:
 
-- **run**: what the program keeps of one card's progress, worked out from what the log holds of the card: its sessions, the turn in flight and what its turns have cost. When the card is next due joins it with the step.
+- **run**: what the program keeps of one card's progress, worked out from what the log holds of the card: its sessions, the turn in flight, what its turns have cost, its news that wakes, and what a line still owes it: the platform's move that a yes, a no or a duplicate link calls for, a turn to tell a decline or for its opening again, and the hand-on of a lost turn. When the card is next due joins it with the step.
 - **session**: an agent's conversation on a card, of one kind, which goes on from turn to turn.
 - **turn**: one stretch of an agent's work in a session, which the program starts, and which ends with a result, a stop, a loss or its time running out.
 - **attempt**: one try at a turn, with a token and a spend of its own.
 - **number (of a turn, an attempt or a session)**: a whole number from 1 that names one without an id: a turn's and a session's are counted for their card, and an attempt's for its turn, so that a greater number began later.
-- **occasion**: why a turn began. A turn is begun as the card's first of its kind.
+- **occasion**: why a turn began, from a set that may grow: `first`, the card's first turn of its kind; `declined`, to tell the card's reporter that a person declined it; `reopened`, since the card was opened again; `news`, since news woke its session.
 - **loss (of an attempt)**: what took an attempt without a result: `crashed`, where it ran crashed, which counts against its turn, or `preempted`, where it ran was taken back to make room for other work, which counts nothing. An attempt so taken is **lost**, whatever took it, and its turn goes on with its next, until the loss that ends it.
 - **stopping**: what a turn is once the program has asked it to stop, until it ends. A turn that runs and is not stopping is **going**.
 - **ending**: how a turn ended: `stopped`, its attempt gone once the program asked it to stop, or `lost`, its attempts lost past what a turn survives, counting the crashed ones alone. A turn ends only by its end, `turn.ended`, which settles it.
 - **spend**: what a turn or an attempt is known to have cost, in whole millionths of a US dollar; a turn's is over all of its attempts, and nothing spent is a spend too.
+- **last start (of a session)**: the `seq` of the start of its last turn, which was begun on the lines (of the log) before it.
 - **read through (of a session)**: the `seq` of the last line (of the log) about the card that a session is known to have read, or none where it is known to have read none. An end that names one moves its session's read through to it; an end that names none leaves it where it stood. An end that brought no result names none.
-- **step**: the one thing decided next for a card, from a closed set: begin a turn, stop one, ask a person, move the card, hand it to a person, remind, land, close, or wait until a time.
+- **step**: the one thing decided next for a card, from a closed set: begin a turn, stop one, move the card, hand it on, close its run, or wait, until a time or until a line (of the log) about the card comes. A step is the first row of law 6's table that holds.
+- **situation**: what a step reads of its card besides its run: the card's role and holder, whether a hold of turns stands on it, what was decided of it (a yes, a no, or neither yet; the last stands), its word on the gate, or none where it is untyped, and whether a slot is free for it. Board says each, and flow keeps no copy of how.
+- **news**: a line (of the log) about a card that a person wrote, through the page, the command line, Linear, Slack or a door that the program does not know, as the card's sessions hear it; an agent's line, an extension's and the program's own are none. A line of news **wakes** a session, which then owes a turn, or **rides** to the session's next turn and begins none, as law 9's table says.
+- **gather (of news)**: to wait, before news that wakes begins a turn, for more of it: `GATHERS_FOR_SECONDS`, 10 seconds, after its last line, and never past `GATHERS_AT_MOST_SECONDS`, 30 seconds, after its first.
+- **hand on**: to pass a card to a person, since the program's work on it can go no further, which `card.handed_on` records with its reason in words. A turn that ended lost owes it.
 - **effect (an act owed outside)**: one act that the program owes the outside world, such as starting a turn or merging a pull.
 - **slot**: room for one running turn of a kind of session.
 - **line**: the cards that wait for a slot, in their order.
@@ -29,7 +34,7 @@ Owns:
 - **runner (of a tag)**: a tag's effect on how its card's turns run: the model and the one to fall back on, how hard it works, how many steps a turn may take, whether it is the fake model, and what the turns run as in the cloud.
 - **working day**: a day of the policy's working week, in its time zone. A person's quiet is counted in working days for a reminder, and a session's in hours.
 
-Reads from below: from landing, pull, change and verdict; from board, card, tag, effect (of a tag), check, stage, move, ask, holder, log, line (of the log), event, feed and policy; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
+Reads from below: from landing, pull, change and verdict; from board, card, role (of a column), accept, decline, take, hand back, comment, body, link, kind (of a link), tag, effect (of a tag), check, stage, move, ask, holder, log, line (of the log), event, feed, policy, gate, short of the gate, word on the gate, gated, ungated and untyped; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
 
 Translates at: its infrastructure layer, where a turn is run: what the system that runs a turn reports of it becomes a turn's state.
 
@@ -39,11 +44,18 @@ Never says: lane, for the line or for anything else; ledger, for the log; driver
 
 A law is a statement of this page that code keeps and a named test holds. It enters the page in the change that brings both.
 
-1. A turn moves by the table below and in no other way. A turn's line (of the log) whose cell is –, or that names another turn, or an attempt that is not the one that runs, changes nothing; nor does a line (of the log) of any of the board's kinds. Held by `each_state_of_a_turn_meets_each_event_as_its_table_says` and `an_event_of_the_boards_changes_nothing_of_the_run`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
+1. A turn moves by the table below and in no other way. A turn's line (of the log) whose cell is –, or that names another turn, or an attempt that is not the one that runs, changes nothing of it; nor does a line (of the log) of any other kind change the turn, the sessions or the spend. Held by `each_state_of_a_turn_meets_each_event_as_its_table_says` and `an_event_of_another_kind_changes_nothing_of_the_runs_turn`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
 2. A turn ends only by `turn.ended`: the first end of the attempt that runs settles it, as its `how` says, and an end after it changes nothing; however many of its attempts are lost, it goes on. Held by `the_first_end_settles_the_turn_and_a_later_end_changes_nothing`, in [`sessions.rs`](../../crates/contexts/flow/domain/tests/domain/sessions.rs), and `a_lost_attempt_never_ends_its_turn`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
 3. `judge_loss` says which kind of line (of the log) the loss of a turn's attempt is: a going turn goes on after each of its first three crashed attempts, which is `attempt.lost`, and the fourth crash ends it, lost, which is `turn.ended`; a preempted attempt counts none, nor does one taken in a way that the program does not know. The loss of a stopping turn's attempt ends it, stopped, whatever took the attempt. Held by `a_going_turn_survives_three_crashed_attempts_and_ends_lost_at_the_fourth`, `a_preempted_attempt_never_counts_against_its_turn` and `a_stopping_turn_whose_attempt_goes_ends_stopped`, in [`losses.rs`](../../crates/contexts/flow/domain/tests/domain/losses.rs).
-4. A start that begins a turn opens the session that it names, of the kind that it names, where the run has no session of that number, and the run keeps each session by its number; an end that names a line (of the log) moves its session's read through to it, and an end that names none leaves it where it stood. Held by `a_start_opens_the_session_that_it_names_once`, `the_first_end_settles_the_turn_and_a_later_end_changes_nothing` and `an_end_moves_its_sessions_read_through_only_where_it_names_a_line_of_the_log`, in [`sessions.rs`](../../crates/contexts/flow/domain/tests/domain/sessions.rs).
+4. A start that begins a turn opens the session that it names, of the kind that it names, where the run has no session of that number, and is that session's last start; the run keeps each session by its number; an end that names a line (of the log) moves its session's read through to it, and an end that names none leaves it where it stood. Held by `a_start_opens_the_session_that_it_names_once`, `the_first_end_settles_the_turn_and_a_later_end_changes_nothing` and `an_end_moves_its_sessions_read_through_only_where_it_names_a_line_of_the_log`, in [`sessions.rs`](../../crates/contexts/flow/domain/tests/domain/sessions.rs).
 5. The run keeps what the card's turns have cost: the sum of the spends of the ends that settled them, so an end that changes nothing adds nothing. A turn in flight keeps the occasion that its start names, as it came. Held by `the_run_keeps_the_sum_of_the_spends_of_the_ends_that_settled_its_turns`, in [`spend.rs`](../../crates/contexts/flow/domain/tests/domain/spend.rs), and `a_turn_in_flight_keeps_the_occasion_that_its_start_names`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
+6. The step is the first row of the table of steps below that holds of the card's run, its situation and the time. Held by `each_row_gives_its_step_where_it_is_the_first_that_holds`, in [`steps.rs`](../../crates/contexts/flow/domain/tests/domain/steps.rs).
+7. No build begins on a card that carries no yes where its word on the gate is gated, or where it is untyped; an ungated card is investigated, and never built. Held by `no_build_begins_on_a_card_that_carries_no_yes`, in [`gate.rs`](../../crates/contexts/flow/domain/tests/domain/gate.rs).
+8. A card owes a turn for the first of these that holds: a decline to tell, where a person declined the card after its last turn so told, the card is closed, the program holds it and a turn of a kind that the program knows acted on it last, which the turn is of and runs in; else, of the kind that its role gives, the card's opening again, a first session of that kind, and news that wakes. Intake and waiting for a yes give an investigation; working and landing a build, as law 7 allows; needs a person, the kind that acted last; any other role none. A turn begins in the session of its kind with the greatest number, or in a new one numbered past every session of the card, and is numbered past the card's last turn. A turn that begins for a decline or an opening again pays what its line owed; a declined card that no turn acted on owes none. Held by `each_occasion_begins_the_turn_that_it_owes`, `a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once` and `a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session`, in [`occasions.rs`](../../crates/contexts/flow/domain/tests/domain/occasions.rs).
+9. A line (of the log) is news as the table of news below says, and only where a person wrote it. News that wakes wakes a session only past both its read through and its last start, and gathers before it begins a turn. Held by `each_line_is_news_as_its_row_says`, `news_gathers_ten_seconds_after_its_last_line_and_never_past_thirty_after_its_first` and `a_line_before_the_start_of_its_sessions_last_turn_wakes_it_no_more`, in [`news.rs`](../../crates/contexts/flow/domain/tests/domain/news.rs).
+10. The platform's move that a line calls for follows that line once, while the card stands short of the gate and no person holds it: after `card.accepted`, `accepted`, into waiting to start; after `card.declined`, `declined`, and after a link of the kind `duplicate`, `duplicate`, each into dropped. The card's next move, close or opening again owes it no more. Held by `the_platforms_move_follows_its_line_once`, in [`moves.rs`](../../crates/contexts/flow/domain/tests/domain/moves.rs).
+11. A turn that ended lost owes its card's hand-on once, whoever holds the card: `card.handed_on` pays it, and the next turn that ends lost owes another. Held by `a_lost_turn_hands_its_card_on_once`, in [`moves.rs`](../../crates/contexts/flow/domain/tests/domain/moves.rs).
+12. The step is a function of the run, the situation and the time: the same run, built from its parts in another order, gives the same step. Held by `the_same_inputs_built_in_another_order_give_the_same_step`, in [`steps.rs`](../../crates/contexts/flow/domain/tests/domain/steps.rs).
 
 The turn's table, of law 1. Each row is a state of a card's turn, and each column a kind of line (of the log) that names the turn that runs and its attempt that runs; a cell gives the state after such a line, and – where it changes nothing. A loss gives the turn its next attempt, and counts one where the attempt crashed. The loss of a stopping turn's attempt is never written as `attempt.lost`, since law 3 makes it the turn's end; a reader that meets one reads it as the cell says.
 
@@ -52,3 +64,25 @@ The turn's table, of law 1. Each row is a state of a card's turn, and each colum
 | no turn runs | going, at its first attempt | – | – | – |
 | going | – | going, at the next attempt | stopping | no turn runs, ended as it says |
 | stopping | – | stopping, at the next attempt | – | no turn runs, ended as it says |
+
+The table of steps, of law 6. A row gives its step where it holds and no row above it does.
+
+| | step | where |
+|---|---|---|
+| 1 | stop the turn | a turn is going, and the card is closed and the turn tells no decline, or the program does not hold the card, or the card is open and a hold of turns stands |
+| 2 | wait, for a line | a turn runs |
+| 3 | hand on | the card's last turn ended lost, and the card was not handed on since |
+| 4 | move, as law 10 says | a line calls for the platform's move, the card stands short of the gate, and no person holds it |
+| 5 | wait, for a line | the card is open, and the program does not hold it or a hold of turns stands |
+| 6 | close its run | the card is closed, and owes no decline to tell |
+| 7 | move into working, `begun` | the card waits to start, and a slot is free for it |
+| 8 | begin a turn | the card owes one now, as law 8 says |
+| 9 | wait | until the card's news has gathered, where it gathers; else for a line |
+
+The table of news, of law 9, for a line that a person wrote.
+
+| | kinds |
+|---|---|
+| wakes | `comment.added`, `ask.answered`, `card.handed_back`, `card.moved`, and `card.edited` where it writes a new body |
+| rides | `card.edited` with no new body, `card.assigned`, `card.taken`, `tag.added` and `tag.removed` |
+| no news | every other kind |

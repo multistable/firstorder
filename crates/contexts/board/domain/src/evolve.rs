@@ -70,7 +70,8 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
-        | Event::TurnEnded(_) => {}
+        | Event::TurnEnded(_)
+        | Event::CardHandedOn(_) => {}
         Event::CardEdited(edited) => {
             if let Some(title) = &edited.title {
                 card.title.clone_from(title);
@@ -297,6 +298,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
-        | Event::TurnEnded(_) => {}
+        | Event::TurnEnded(_)
+        | Event::CardHandedOn(_) => {}
     }
 }

@@ -21,6 +21,12 @@ use crate::{Grows, Open};
 pub enum Occasion {
     /// It is the card's first turn of its kind.
     First,
+    /// It tells the card's reporter that a person declined the card.
+    Declined,
+    /// The card was opened again after its close.
+    Reopened,
+    /// News woke its session.
+    News,
 }
 
 impl Grows for Occasion {}

@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The table of steps: each row gives its step where it is the first that holds, and the step is a function of the run, the situation and the time.
+
+use std::collections::BTreeMap;
+
+use firstorder_flow_domain::{Begin, Run, Session, Situation, Step, Wake, next_step};
+use wire::Open;
+use wire::access::Kind;
+use wire::board::{Holder, Role, Why};
+use wire::flow::{Ending, Occasion};
+
+use crate::fixtures::{
+    Log, at, attempt, begun, ended, person, sample, seq, session, situation, started, stopping,
+    turn,
+};
+
+/// One case of the table: its name, its log, its situation, and the step that it expects.
+type Case = (&'static str, Log, Situation, Step);
+
+/// Returns the cases where a turn runs: the first and the second rows.
+fn turns_run() -> Vec<Case> {
+    let going = Log::default().program(started(1, 1, Kind::Build));
+    let stop = Step::Stop {
+        turn: turn(1),
+        attempt: attempt(1),
+    };
+    let held = Situation {
+        turns_held: true,
+        ..situation(Role::Working)
+    };
+    let telling = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Stopped))
+        .person(0, sample("card.declined"))
+        .program(begun(2, 1, Kind::Investigate, Occasion::Declined));
+    vec![
+        (
+            "a going turn on a card that a person took",
+            going.clone(),
+            Situation {
+                holder: Open::Known(person()),
+                ..situation(Role::Working)
+            },
+            stop,
+        ),
+        (
+            "a going turn on a card that no one holds",
+            going.clone(),
+            Situation {
+                holder: Open::Known(Holder::NoOne),
+                ..situation(Role::Working)
+            },
+            stop,
+        ),
+        (
+            "a going turn on a closed card",
+            going.clone(),
+            situation(Role::Done),
+            stop,
+        ),
+        ("a going turn on a held card", going.clone(), held, stop),
+        (
+            "a stopping turn on a card that a person took",
+            going.program(stopping(1, 1)),
+            Situation {
+                holder: Open::Known(person()),
+                ..situation(Role::Working)
+            },
+            Step::Wait { until: None },
+        ),
+        (
+            "a turn that tells a decline, on a dropped card",
+            telling,
+            situation(Role::Dropped),
+            Step::Wait { until: None },
+        ),
+    ]
+}
+
+/// Returns the cases where no turn runs: the third row and those below it.
+fn turns_settled() -> Vec<Case> {
+    let lost = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(ended(1, 1, Ending::Lost));
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Stopped));
+    let held = |role| Situation {
+        turns_held: true,
+        slot_free: true,
+        ..situation(role)
+    };
+    vec![
+        (
+            "a lost turn's card, which a person took",
+            lost,
+            Situation {
+                holder: Open::Known(person()),
+                ..situation(Role::Working)
+            },
+            Step::Hand { turn: turn(1) },
+        ),
+        (
+            "an accepted card short of the gate, held",
+            investigated.clone().person(0, sample("card.accepted")),
+            held(Role::WaitingForYes),
+            Step::Move {
+                to: Role::WaitingToStart,
+                why: Why::Accepted,
+            },
+        ),
+        (
+            "a held card that waits to start, with a free slot",
+            investigated.clone(),
+            held(Role::WaitingToStart),
+            Step::Wait { until: None },
+        ),
+        (
+            "a done card that owes nothing",
+            investigated.clone().person(0, sample("comment.added")),
+            situation(Role::Done),
+            Step::Close,
+        ),
+        (
+            "a card that waits to start, with a free slot",
+            investigated.clone(),
+            Situation {
+                slot_free: true,
+                ..situation(Role::WaitingToStart)
+            },
+            Step::Move {
+                to: Role::Working,
+                why: Why::Begun,
+            },
+        ),
+        (
+            "an accepted card in working with no build session",
+            investigated.clone(),
+            situation(Role::Working),
+            Step::Begin(Begin {
+                turn: turn(2),
+                session: session(2),
+                kind: Kind::Build,
+                occasion: Occasion::First,
+            }),
+        ),
+        (
+            "an investigated card that waits for a yes, with no news",
+            investigated,
+            situation(Role::WaitingForYes),
+            Step::Wait { until: None },
+        ),
+    ]
+}
+
+/// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
+///
+/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
+///
+/// Expected behavior:
+/// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or closes;
+/// - the stopping turn and the decline's telling wait for their ends;
+/// - the lost turn's card is handed on, though a person took it;
+/// - the accepted card is moved into waiting to start, for `accepted`, though it is held;
+/// - the held card that waits to start waits, though a slot is free;
+/// - the done card closes its run, though it heard a comment;
+/// - the card that waits to start moves into working, for `begun`;
+/// - the accepted card in working begins turn 2, a build's first, in session 2;
+/// - the card that waits for a yes waits, for no time.
+#[test]
+fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
+    for (name, log, situation, expected) in turns_run().into_iter().chain(turns_settled()) {
+        assert_eq!(
+            next_step(&log.run(), &situation, at(60)),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+/// Returns a run built from its parts: three sessions, an investigation's and two builds', given in `order`, and lines of news that wake past the last build's start, given in the order of `wakes`.
+fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
+    let session_of = |n: u32| {
+        let kind = if n == 1 {
+            Kind::Investigate
+        } else {
+            Kind::Build
+        };
+        let kept = Session {
+            kind: Open::Known(kind),
+            read_through: None,
+            last_start: seq(u64::from(n) * 2),
+        };
+        (session(n), kept)
+    };
+    let log = Log::default()
+        .program(started(1, 3, Kind::Build))
+        .program(ended(1, 1, Ending::Stopped));
+    Run {
+        sessions: order
+            .into_iter()
+            .map(session_of)
+            .collect::<BTreeMap<_, _>>(),
+        wakes: wakes
+            .into_iter()
+            .map(|(n, s)| Wake {
+                seq: seq(n),
+                at: at(s),
+            })
+            .collect(),
+        ..log.run()
+    }
+}
+
+/// The step is a function of the run, the situation and the time alone: the same run, built from its parts in another order, gives the same step.
+///
+/// Scenario: an accepted card in working whose last turn ran in session 3 is built twice from its parts: its sessions, an investigation's numbered 1 and builds' numbered 2 and 3, in the order 1, 2, 3 and then 3, 2, 1; and its lines of news that wake, two past session 3's last start, written at noon and 8 seconds after, and one before it, written 30 seconds after, in their order and then reversed. Each is asked its step 9 and 15 seconds after noon, and 18.
+///
+/// Expected behavior:
+/// - at 9 seconds, both wait until 18 seconds after noon, ten seconds after the last line that wakes session 3;
+/// - at 15 seconds, both wait the same, and at 18 seconds both begin turn 2, for news, in session 3.
+#[test]
+fn the_same_inputs_built_in_another_order_give_the_same_step() {
+    let forward = built([1, 2, 3], [(5, 30), (7, 0), (8, 8)]);
+    let backward = built([3, 2, 1], [(8, 8), (7, 0), (5, 30)]);
+    let card = situation(Role::Working);
+
+    for now in [9, 15] {
+        assert_eq!(
+            next_step(&forward, &card, at(now)),
+            Step::Wait {
+                until: Some(at(18))
+            }
+        );
+        assert_eq!(
+            next_step(&forward, &card, at(now)),
+            next_step(&backward, &card, at(now))
+        );
+    }
+    let begin = Step::Begin(Begin {
+        turn: turn(2),
+        session: session(3),
+        kind: Kind::Build,
+        occasion: Occasion::News,
+    });
+    assert_eq!(next_step(&forward, &card, at(18)), begin);
+    assert_eq!(next_step(&backward, &card, at(18)), begin);
+}

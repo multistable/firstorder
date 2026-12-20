@@ -7,7 +7,6 @@ use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, TurnEnded, TurnNumber,
     TurnStarted, TurnStopping, UsdMicros,
 };
-use wire::log::Event;
 
 /// A card's turn: one that runs, or how the last one ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +55,8 @@ pub enum Phase {
 pub struct Ended {
     /// The turn.
     pub turn: TurnNumber,
+    /// The session that it ran in.
+    pub session: SessionNumber,
     /// How it ended, as its end says.
     pub how: Open<Ending>,
 }
@@ -71,44 +72,6 @@ pub(crate) enum TurnEvent<'a> {
     Stopping(&'a TurnStopping),
     /// `turn.ended`.
     Ended(&'a TurnEnded),
-}
-
-impl<'a> TurnEvent<'a> {
-    /// Returns the turn's event that `event` is, or none for an event of the board's, which says nothing of a turn.
-    pub(crate) const fn of(event: &'a Event) -> Option<Self> {
-        match event {
-            Event::TurnStarted(started) => Some(Self::Started(started)),
-            Event::AttemptLost(lost) => Some(Self::Lost(lost)),
-            Event::TurnStopping(stopping) => Some(Self::Stopping(stopping)),
-            Event::TurnEnded(ended) => Some(Self::Ended(ended)),
-            Event::CardCreated(_)
-            | Event::CardEdited(_)
-            | Event::CardMoved(_)
-            | Event::CardAccepted(_)
-            | Event::CardDeclined(_)
-            | Event::CardClosed(_)
-            | Event::CardReopened(_)
-            | Event::CardSplit(_)
-            | Event::CardTaken(_)
-            | Event::CardHandedBack(_)
-            | Event::CardAssigned(_)
-            | Event::CommentAdded(_)
-            | Event::CommentEdited(_)
-            | Event::CommentWithdrawn(_)
-            | Event::NoteAdded(_)
-            | Event::TagAdded(_)
-            | Event::TagRemoved(_)
-            | Event::LinkAdded(_)
-            | Event::LinkRemoved(_)
-            | Event::FileAttached(_)
-            | Event::AskPut(_)
-            | Event::AskShown(_)
-            | Event::AskAnswered(_)
-            | Event::AskWithdrawn(_)
-            | Event::CheckSet(_)
-            | Event::CheckWaived(_) => None,
-        }
-    }
 }
 
 /// What an event did to the turn, which the run's sessions follow.
@@ -192,6 +155,7 @@ impl Running {
             TurnEvent::Ended(ended) if self.named(ended.turn, ended.attempt) => (
                 Turn::Settled(Some(Ended {
                     turn: ended.turn,
+                    session: self.session,
                     how: ended.how.clone(),
                 })),
                 Moved::Settled {

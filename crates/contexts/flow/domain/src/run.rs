@@ -3,13 +3,17 @@
 
 use std::collections::BTreeMap;
 
-use wire::flow::{SessionNumber, UsdMicros};
+use wire::Open;
+use wire::board::{Role, Seq, Why};
+use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
+use crate::news::{News, Wake, news};
+use crate::said::Said;
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, and what its turns have cost.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, and what its lines still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
@@ -18,20 +22,123 @@ pub struct Run {
     pub turn: Turn,
     /// What the card's turns are known to have cost: the sum of the spends of the ends that settled them.
     pub spent: UsdMicros,
+    /// The card's lines of news that wake, in the order of the log.
+    pub wakes: Vec<Wake>,
+    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again.
+    pub follows: Option<Follow>,
+    /// The turn that a line owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
+    pub owed: Option<Owed>,
+    /// Whether the card was handed on since its last turn ended.
+    pub handed_on: bool,
 }
 
-/// Folds `entry` into `run`, the run that the card's log made before it. A line (of the log) of the board's kinds changes nothing of the run.
+/// The platform's move that a line calls for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follow {
+    /// `accepted`, into waiting to start, after `card.accepted`.
+    Accepted,
+    /// `declined`, into dropped, after `card.declined`.
+    Declined,
+    /// `duplicate`, into dropped, after a link of the kind `duplicate`.
+    Duplicate,
+}
+
+impl Follow {
+    /// Returns the role that the move puts the card in.
+    #[must_use]
+    pub const fn to(self) -> Role {
+        match self {
+            Self::Accepted => Role::WaitingToStart,
+            Self::Declined | Self::Duplicate => Role::Dropped,
+        }
+    }
+
+    /// Returns the platform's code for the move.
+    #[must_use]
+    pub const fn why(self) -> Why {
+        match self {
+            Self::Accepted => Why::Accepted,
+            Self::Declined => Why::Declined,
+            Self::Duplicate => Why::Duplicate,
+        }
+    }
+}
+
+/// A turn that a line owes a card with no news.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owed {
+    /// `card.declined`: the card owes its reporter the telling of the decline.
+    Declined,
+    /// `card.reopened`: the card owes a turn for its reopen.
+    Reopened,
+}
+
+impl Owed {
+    /// Returns the occasion of the turn that pays it.
+    #[must_use]
+    pub const fn occasion(self) -> Occasion {
+        match self {
+            Self::Declined => Occasion::Declined,
+            Self::Reopened => Occasion::Reopened,
+        }
+    }
+}
+
+/// Folds `entry` into `run`, the run that the card's log made before it.
 #[must_use]
 pub fn fold(run: Run, entry: &Entry) -> Run {
-    let Some(event) = TurnEvent::of(&entry.event) else {
-        return run;
-    };
+    let mut wakes = run.wakes;
+    match news(entry) {
+        Some(News::Wakes) => wakes.push(Wake {
+            seq: entry.seq,
+            at: entry.at,
+        }),
+        Some(News::Rides) | None => {}
+    }
+    let run = Run { wakes, ..run };
+    match Said::of(&entry.event) {
+        Said::Turn(event) => turned(run, event, entry.seq),
+        Said::Accepted => Run {
+            follows: Some(Follow::Accepted),
+            ..run
+        },
+        Said::Declined => Run {
+            follows: Some(Follow::Declined),
+            owed: Some(Owed::Declined),
+            ..run
+        },
+        Said::Duplicate => Run {
+            follows: Some(Follow::Duplicate),
+            ..run
+        },
+        Said::Moved => Run {
+            follows: None,
+            ..run
+        },
+        Said::Reopened => Run {
+            follows: None,
+            owed: Some(Owed::Reopened),
+            ..run
+        },
+        Said::HandedOn => Run {
+            handed_on: true,
+            ..run
+        },
+        Said::Nothing => run,
+    }
+}
+
+/// Folds a turn's `event`, the line (of the log) `seq`, into `run`.
+fn turned(run: Run, event: TurnEvent<'_>, seq: Seq) -> Run {
     let (turn, moved) = run.turn.after(event);
     match moved {
         Moved::Began(started) => Run {
-            sessions: opened(run.sessions, started),
+            sessions: opened(run.sessions, started, seq),
             turn,
-            spent: run.spent,
+            owed: run
+                .owed
+                .filter(|owed| started.occasion != Open::Known(owed.occasion())),
+            ..run
         },
         Moved::Settled {
             session,
@@ -41,11 +148,9 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             sessions: read(run.sessions, session, read_through),
             turn,
             spent: run.spent.saturating_add(spend),
+            handed_on: false,
+            ..run
         },
-        Moved::Within => Run {
-            sessions: run.sessions,
-            turn,
-            spent: run.spent,
-        },
+        Moved::Within => Run { turn, ..run },
     }
 }

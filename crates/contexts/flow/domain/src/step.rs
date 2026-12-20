@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The step: the one thing decided next for a card, as the first row of the flow's page's table of steps that holds of its run, its situation and the time.
+
+use wire::board::{Role, Why};
+use wire::flow::{AttemptNumber, Ending, Occasion, TurnNumber};
+use wire::{Open, Time};
+
+use crate::begin::{Begin, Due, declining, due};
+use crate::run::Run;
+use crate::situation::Situation;
+use crate::turn::{Ended, Phase, Turn};
+
+/// The one thing decided next for a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Stop the turn that runs: the program asks its attempt to stop.
+    Stop {
+        /// The turn.
+        turn: TurnNumber,
+        /// Its attempt that runs.
+        attempt: AttemptNumber,
+    },
+    /// Wait until `until`, or, where it says no time, until a line (of the log) about the card comes.
+    Wait {
+        /// When to look again, with no line.
+        until: Option<Time>,
+    },
+    /// Hand the card on to a person, as the end of `turn`, lost, owes.
+    Hand {
+        /// The turn whose end owes it.
+        turn: TurnNumber,
+    },
+    /// Move the card into `to`, by the platform's move for `why`.
+    Move {
+        /// The role that the card enters.
+        to: Role,
+        /// The platform's code for the move.
+        why: Why,
+    },
+    /// Close the card's run: the card is closed, and nothing is owed on it.
+    Close,
+    /// Begin a turn.
+    Begin(Begin),
+}
+
+/// Returns the step for the card of `run` and `situation` at `now`: the first row of the table of steps that holds.
+#[must_use]
+pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
+    stop(run, situation)
+        .or_else(|| running(run))
+        .or_else(|| hand(run))
+        .or_else(|| follow(run, situation))
+        .or_else(|| standing(situation))
+        .or_else(|| close(run, situation))
+        .or_else(|| begun(situation))
+        .unwrap_or_else(|| match due(run, situation, now) {
+            Due::Begin(begin) => Step::Begin(begin),
+            Due::Gathering(at) => Step::Wait { until: Some(at) },
+            Due::Nothing => Step::Wait { until: None },
+        })
+}
+
+/// The first row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where it is open and a hold of turns stands.
+fn stop(run: &Run, situation: &Situation) -> Option<Step> {
+    match &run.turn {
+        Turn::Running(running) => match running.phase {
+            Phase::Going => {
+                let telling = running.occasion == Open::Known(Occasion::Declined);
+                let stops = (situation.closed() && !telling)
+                    || !situation.program_holds()
+                    || (!situation.closed() && situation.turns_held);
+                stops.then_some(Step::Stop {
+                    turn: running.turn,
+                    attempt: running.attempt,
+                })
+            }
+            Phase::Stopping => None,
+        },
+        Turn::Settled(_) => None,
+    }
+}
+
+/// The second row: a turn runs, and the card waits for its end.
+const fn running(run: &Run) -> Option<Step> {
+    match &run.turn {
+        Turn::Running(_) => Some(Step::Wait { until: None }),
+        Turn::Settled(_) => None,
+    }
+}
+
+/// The third row: the last turn ended lost, and the card was not handed on since.
+fn hand(run: &Run) -> Option<Step> {
+    match &run.turn {
+        Turn::Settled(Some(Ended {
+            turn,
+            session: _,
+            how: Open::Known(Ending::Lost),
+        })) => (!run.handed_on).then_some(Step::Hand { turn: *turn }),
+        Turn::Settled(
+            Some(Ended {
+                turn: _,
+                session: _,
+                how: Open::Known(Ending::Stopped) | Open::Unknown(_),
+            })
+            | None,
+        )
+        | Turn::Running(_) => None,
+    }
+}
+
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it.
+fn follow(run: &Run, situation: &Situation) -> Option<Step> {
+    let follows = run.follows?;
+    (situation.short_of_the_gate() && !situation.person_holds()).then_some(Step::Move {
+        to: follows.to(),
+        why: follows.why(),
+    })
+}
+
+/// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands.
+const fn standing(situation: &Situation) -> Option<Step> {
+    let stands = !situation.closed() && (!situation.program_holds() || situation.turns_held);
+    if stands {
+        Some(Step::Wait { until: None })
+    } else {
+        None
+    }
+}
+
+/// The sixth row: a closed card that owes no decline's telling closes its run.
+fn close(run: &Run, situation: &Situation) -> Option<Step> {
+    (situation.closed() && declining(run, situation).is_none()).then_some(Step::Close)
+}
+
+/// The seventh row: a card that waits to start moves into working, for `begun`, where a slot is free for it.
+const fn begun(situation: &Situation) -> Option<Step> {
+    match &situation.role {
+        Open::Known(Role::WaitingToStart) if situation.slot_free => Some(Step::Move {
+            to: Role::Working,
+            why: Why::Begun,
+        }),
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing
+            | Role::Done
+            | Role::Dropped,
+        )
+        | Open::Unknown(_) => None,
+    }
+}

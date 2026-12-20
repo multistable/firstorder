@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that the board's events move nothing of it.
+//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it.
 
 use std::collections::BTreeSet;
 
@@ -24,10 +24,11 @@ fn running(a: u32, crashes: u32, phase: Phase) -> Turn {
     })
 }
 
-/// Returns the tests' first turn, ended as `how` says.
+/// Returns the tests' first turn, which ran in session 1, ended as `how` says.
 fn settled(how: Ending) -> Turn {
     Turn::Settled(Some(Ended {
         turn: turn(1),
+        session: session(1),
         how: Open::Known(how),
     }))
 }
@@ -161,15 +162,15 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
     }
 }
 
-/// An event of the board's changes nothing of the run.
+/// An event of any kind but a turn's four changes nothing of the run's turn, its sessions or what its turns have cost.
 ///
-/// Scenario: a run whose first turn goes at its second attempt is folded; then each sample event of every kind that is not one of a turn's four is folded into it.
+/// Scenario: a run whose first turn goes at its second attempt is folded; then each sample event of every kind that is not one of a turn's four is folded into it, written by the program.
 ///
 /// Expected behavior:
-/// - the samples hold the board's 26 kinds;
-/// - after each, the run is the one before it.
+/// - the samples hold 27 such kinds: the board's 26 and `card.handed_on`;
+/// - after each, the run's turn, its sessions and what its turns have cost are those before it.
 #[test]
-fn an_event_of_the_boards_changes_nothing_of_the_run() {
+fn an_event_of_another_kind_changes_nothing_of_the_runs_turn() {
     let turns = [
         "turn.started",
         "attempt.lost",
@@ -186,10 +187,12 @@ fn an_event_of_the_boards_changes_nothing_of_the_run() {
         let kind = event.kind();
         let after: Run = fold(before.clone(), &entry(3, event));
 
-        assert_eq!(after, before, "{kind}");
+        assert_eq!(after.turn, before.turn, "{kind}");
+        assert_eq!(after.sessions, before.sessions, "{kind}");
+        assert_eq!(after.spent, before.spent, "{kind}");
         kinds.insert(kind);
     }
-    assert_eq!(kinds.len(), 26);
+    assert_eq!(kinds.len(), 27);
 }
 
 /// A turn in flight keeps the occasion that its start names, as it came, through each event that moves it.
