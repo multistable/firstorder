@@ -72,7 +72,7 @@ pub(super) fn untag(
     may_set(&command.name, given.tags.get(&command.name), caller)?;
     if !card.tags.contains_key(&command.name) {
         return Err(refuse(
-            Code::Duplicate,
+            Code::NoTag,
             &format!(
                 "The card carries no tag `{}`: there is nothing to remove.",
                 command.name

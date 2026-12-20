@@ -9,7 +9,7 @@ use firstorder_board_domain::{
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     CardAccepted, CardCreated, CardMoved, Close, Closing, Command, Comment, Create, Event, Grounds,
-    Holder, Link, LinkKind, Move, Priority, Role, Tag, TagAdded, Target,
+    Holder, Link, LinkKind, Move, Priority, Role, Tag, TagAdded, Target, Untag,
 };
 use wire::{Code, Open};
 
@@ -362,4 +362,22 @@ fn a_command_to_no_card_and_a_second_create_are_refused() {
     assert_eq!(none.code(), Code::NoCard);
     assert_eq!(again.code(), Code::Duplicate);
     assert_eq!(entries.len(), 1);
+}
+
+/// Untagging a tag that the card does not carry is refused `no_tag`, and writes nothing.
+///
+/// Scenario: an engineer untags `flaky` from the bug, which carries no tag.
+///
+/// Expected behavior:
+/// - the untag is refused `no_tag`.
+#[test]
+fn untagging_a_tag_that_the_card_does_not_carry_is_refused_no_tag() {
+    let untag = Command::Untag(Untag {
+        name: "flaky".parse().unwrap(),
+    });
+
+    assert_eq!(
+        refused(&untag, &engineer(), Role::Intake, &given()),
+        Code::NoTag
+    );
 }
