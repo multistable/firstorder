@@ -91,7 +91,7 @@ pub(super) fn move_card(
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
 
-/// Judges a person's move, or their laptop's, with the act that it means. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
+/// Judges a person's move, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
 fn person_move(
     card: &Card,
     command: &Move,
@@ -100,15 +100,27 @@ fn person_move(
 ) -> Result<Grounds, Refused> {
     let to = command.to;
     let who = Who::of(caller);
-    let means_a_yes_or_no = awaits_yes(from) && crate::citation::citable(to);
-    if who.agent() && means_a_yes_or_no {
-        return Err(refuse(
-            Code::PersonOnly,
-            &format!(
-                "A move into {} accepts or declines the card, which only a person does, never a laptop's session.",
-                said(to)
-            ),
-        ));
+    if who.agent() {
+        let withdraws = to == Role::Dropped && actor(caller) == card.reporter;
+        let means = if withdraws {
+            Some("withdraws")
+        } else if awaits_yes(from) && to == Role::WaitingToStart {
+            Some("accepts")
+        } else if awaits_yes(from) && to == Role::Dropped {
+            Some("declines")
+        } else {
+            None
+        };
+        if let Some(act) = means {
+            return Err(refuse(
+                Code::PersonOnly,
+                &format!(
+                    "A move from {} into {} {act} the card, which its person does, never their laptop's session.",
+                    said(from),
+                    said(to)
+                ),
+            ));
+        }
     }
     let role = match who {
         Who::Engineer | Who::Laptop => wire::access::Role::Engineer,

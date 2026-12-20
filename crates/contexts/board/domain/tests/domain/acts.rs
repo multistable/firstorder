@@ -293,3 +293,64 @@ fn a_reporter_who_is_an_engineer_withdraws_by_a_move_and_declines_by_decline() {
     );
     assert_eq!(declined.1.decision, Decision::Declined);
 }
+
+/// A laptop's session never accepts, declines or withdraws a card, which its person does, and its refusal names the act: a move into waiting to start or dropped out of a role that waits for a yes accepts or declines, and any move of its person's own card into dropped withdraws it. Its other moves into dropped are written.
+///
+/// Scenario: an engineer's laptop drags the bug, which the reporter reported, from intake into waiting to start, and into dropped; the reporter's laptop drags it from intake into dropped, and from working into dropped; the engineer's laptop drags it from working into dropped.
+///
+/// Expected behavior:
+/// - the first four are refused `person_only`, each with a sentence that names the move and its act: accepts, declines, withdraws and withdraws;
+/// - the last writes `card.moved` from working into dropped on its own grounds.
+#[test]
+fn a_laptop_never_accepts_declines_or_withdraws() {
+    let laptop = |actor, role| Caller::Laptop { actor, role };
+    let engineers = laptop(ada(), PersonRole::Engineer);
+    let reporters = laptop(reporter(), PersonRole::Reporter);
+    let in_intake = bug().0;
+    let working = in_role(&in_intake, Role::Working);
+    let refusal = |card: &Card, to_role, caller: &Caller| {
+        let refused = decide(Some(card), &to(to_role), caller, &given(), now()).unwrap_err();
+        (refused.code(), refused.to_string())
+    };
+    let sentence = |from, to, act| {
+        (
+            Code::PersonOnly,
+            format!(
+                "A move from {from} into {to} {act} the card, which its person does, never their laptop's session."
+            ),
+        )
+    };
+
+    let refused = [
+        refusal(&in_intake, Role::WaitingToStart, &engineers),
+        refusal(&in_intake, Role::Dropped, &engineers),
+        refusal(&in_intake, Role::Dropped, &reporters),
+        refusal(&working, Role::Dropped, &reporters),
+    ];
+    let engineers_drop = decide(
+        Some(&working),
+        &to(Role::Dropped),
+        &engineers,
+        &given(),
+        now(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        refused,
+        [
+            sentence("intake", "waiting to start", "accepts"),
+            sentence("intake", "dropped", "declines"),
+            sentence("intake", "dropped", "withdraws"),
+            sentence("working", "dropped", "withdraws"),
+        ]
+    );
+    assert_eq!(
+        written(engineers_drop),
+        [Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Working),
+            to: Open::Known(Role::Dropped),
+            grounds: Grounds::Own,
+        })]
+    );
+}
