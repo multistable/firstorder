@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is wrong with a policy, place by place: the file, where in it, and a sentence; and the refusal `bad_policy` that says them.
+//! The problems of a policy, each one thing wrong with it: the file, where in it, and a sentence; and the refusal `bad_policy` that says them.
 //!
-//! The reading of the files says a place for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a place for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
+//! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
 
 use std::num::NonZeroUsize;
 
@@ -9,9 +9,9 @@ use serde_json::{Map, Value};
 
 use crate::{Code, Refusal};
 
-/// One thing wrong with a policy: the file, where in it, and what is wrong.
+/// A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Place {
+pub struct Problem {
     /// The file, by its name.
     pub file: String,
     /// Where in the file.
@@ -37,7 +37,7 @@ pub enum Where {
 }
 
 impl Where {
-    /// Returns the place of the value that `steps` lead to from the top of the file, each a key or the index of an entry of a list, as a JSON pointer.
+    /// Returns where the value is that `steps` lead to from the top of the file, each a key or the index of an entry of a list, as a JSON pointer.
     ///
     /// # Examples
     ///
@@ -73,8 +73,8 @@ impl Where {
     }
 }
 
-impl Place {
-    /// Returns the place that `message` says is wrong in `file`, at `at`.
+impl Problem {
+    /// Returns the problem that `message` says, in `file`, at `at`.
     #[must_use]
     pub fn new(file: &str, at: Where, message: &str) -> Self {
         Self {
@@ -84,7 +84,7 @@ impl Place {
         }
     }
 
-    /// Returns the place as `details` writes it: its `file`; its `line` and `column`, or its `pointer`, or neither for the file as a whole; and its `message`.
+    /// Returns the problem as `details` writes it: its `file`; its `line` and `column`, or its `pointer`, or neither for the file as a whole; and its `message`.
     fn written(&self) -> Value {
         let mut written = Map::new();
         written.insert("file".to_owned(), self.file.clone().into());
@@ -102,7 +102,7 @@ impl Place {
         Value::Object(written)
     }
 
-    /// Returns the place for a person: the file, where in it, and what is wrong.
+    /// Returns the problem for a person: the file, where in it, and what is wrong.
     fn said(&self) -> String {
         let at = match &self.at {
             Where::Whole => String::new(),
@@ -113,32 +113,32 @@ impl Place {
     }
 }
 
-/// Returns the refusal `bad_policy` that says each of `places`, in their order, or none where there is none.
+/// Returns the refusal `bad_policy` that says each of `problems`, in their order, or none where there is none.
 ///
-/// Its message says the first place, for a person, and its `details` hold every one as `places`, for a program.
+/// Its message says the first problem, for a person, and its `details` hold every one as `problems`, for a program.
 #[must_use]
-pub fn refusal(places: &[Place]) -> Option<Refusal> {
-    places
+pub fn refusal(problems: &[Problem]) -> Option<Refusal> {
+    problems
         .split_first()
         .map(|(first, rest)| bad_policy(first, rest))
 }
 
 /// Returns the refusal `bad_policy` that says `first` and then each of `rest`.
-pub(crate) fn bad_policy(first: &Place, rest: &[Place]) -> Refusal {
+pub(crate) fn bad_policy(first: &Problem, rest: &[Problem]) -> Refusal {
     let message = match rest.len() {
-        0 => format!("The policy does not hold {}", first.said()),
+        0 => format!("The policy has a problem {}", first.said()),
         more => format!(
-            "The policy does not hold in {} places, each in `details`; the first is {}",
+            "The policy has {} problems, each in `details`; the first is {}",
             more.saturating_add(1),
             first.said()
         ),
     };
     let mut details = Map::new();
     details.insert(
-        "places".to_owned(),
+        "problems".to_owned(),
         std::iter::once(first)
             .chain(rest)
-            .map(Place::written)
+            .map(Problem::written)
             .collect(),
     );
     Refusal::new(Code::BadPolicy, &message).with_details(details)

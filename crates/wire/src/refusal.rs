@@ -84,7 +84,7 @@ pub enum Code {
     NotACase,
     /// A case names a rule that this program does not know.
     UnknownRule,
-    /// The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` says each place.
+    /// The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
     /// The program failed, and its trace says where.
     Bug,

@@ -10,8 +10,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::Refusal;
-use crate::policy::places::bad_policy;
-use crate::policy::{Boards, People, Place, Tags, Where};
+use crate::policy::problems::bad_policy;
+use crate::policy::{Boards, People, Problem, Tags, Where};
 use crate::sample::Sample;
 
 /// A file of the policy, by its name, from a set that may grow.
@@ -55,15 +55,15 @@ pub struct Policy {
     pub tags: Tags,
 }
 
-/// What is wrong with the files: one place at least, the first and the rest.
-type Wrong = (Place, Vec<Place>);
+/// What is wrong with the files: one problem at least, the first and the rest.
+type Wrong = (Problem, Vec<Problem>);
 
 impl Policy {
     /// Reads the policy from `files`, each file's text under its name.
     ///
     /// # Errors
     ///
-    /// Refuses the policy with `bad_policy`, saying each place, where a file of [`PolicyFile::ALL`] is missing, a name is none of them, or a text is no TOML of its file's shape.
+    /// Refuses the policy with `bad_policy`, saying each problem, where a file of [`PolicyFile::ALL`] is missing, a name is none of them, or a text is no TOML of its file's shape.
     pub fn read(files: &BTreeMap<String, String>) -> Result<Self, Box<Refusal>> {
         let read = all(
             one(files, PolicyFile::Board),
@@ -79,13 +79,13 @@ impl Policy {
             Some((last, before)) => format!("{} and {last}", before.join(", ")),
             None => String::new(),
         };
-        let unknown: Vec<Place> = files
+        let unknown: Vec<Problem> = files
             .keys()
             .filter(|name| PolicyFile::ALL.iter().all(|file| file.name() != *name))
             .map(|name| {
                 let message =
                     format!("No file of the policy has this name: its files are {listed}.");
-                Place::new(name, Where::Whole, &message)
+                Problem::new(name, Where::Whole, &message)
             })
             .collect();
         match read {
@@ -102,11 +102,11 @@ impl Policy {
     }
 }
 
-/// Returns the three files as read, or the place of each that is wrong, in their order.
+/// Returns the three files as read, or the problem of each that is wrong, in their order.
 fn all<A, B, C>(
-    first: Result<A, Place>,
-    second: Result<B, Place>,
-    third: Result<C, Place>,
+    first: Result<A, Problem>,
+    second: Result<B, Problem>,
+    third: Result<C, Problem>,
 ) -> Result<(A, B, C), Wrong> {
     match (first, second, third) {
         (Ok(first), Ok(second), Ok(third)) => Ok((first, second, third)),
@@ -119,14 +119,14 @@ fn all<A, B, C>(
     }
 }
 
-/// Returns the file `file` of `files` read as a `T`, or the place that says what is wrong with it.
+/// Returns the file `file` of `files` read as a `T`, or the problem that says what is wrong with it.
 fn one<T: DeserializeOwned>(
     files: &BTreeMap<String, String>,
     file: PolicyFile,
-) -> Result<T, Place> {
+) -> Result<T, Problem> {
     let name = file.name();
     let Some(text) = files.get(name) else {
-        return Err(Place::new(
+        return Err(Problem::new(
             name,
             Where::Whole,
             "The file is missing, and the policy needs it.",
@@ -137,7 +137,7 @@ fn one<T: DeserializeOwned>(
             .span()
             .and_then(|span| Where::in_text(text, span.start))
             .unwrap_or(Where::Whole);
-        Place::new(name, at, &sentence(error.message()))
+        Problem::new(name, at, &sentence(error.message()))
     })
 }
 

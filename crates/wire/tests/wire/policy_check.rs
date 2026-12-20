@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy as `policy check` reads it and answers it: read whole from its files' texts, refused place by place, and the answer of a policy that holds, against its contract.
+//! The policy as `policy check` reads it and answers it: read whole from its files' texts, refused problem by problem, and the answer of a policy that holds, against its contract.
 
 use std::collections::BTreeMap;
 
-use firstorder_wire::policy::{Checked, Over, Place, Policy, PolicyFile, Where, refusal};
+use firstorder_wire::policy::{Checked, Over, Policy, PolicyFile, Problem, Where, refusal};
 use firstorder_wire::{Envelope, Refusal, Sample};
 use serde_json::{Value, json};
 
@@ -32,7 +32,7 @@ fn written(refusal: &Refusal) -> Value {
     serde_json::to_value(refusal).unwrap()
 }
 
-/// Returns the message of the policy's refusal, after asserting that its code is `bad_policy` and its class `invalid`, and the places that its details hold.
+/// Returns the message of the policy's refusal, after asserting that its code is `bad_policy` and its class `invalid`, and the problems that its details hold.
 fn refused(files: &BTreeMap<String, String>) -> (String, Value) {
     let refusal = written(&Policy::read(files).unwrap_err());
     assert_eq!(
@@ -41,7 +41,7 @@ fn refused(files: &BTreeMap<String, String>) -> (String, Value) {
     );
     (
         refusal["message"].as_str().unwrap().to_owned(),
-        refusal["details"]["places"].clone(),
+        refusal["details"]["problems"].clone(),
     )
 }
 
@@ -59,25 +59,25 @@ fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
     );
 }
 
-/// A file that is missing and a name that is no file of the policy are each a place of the file as a whole.
+/// A file that is missing and a name that is no file of the policy are each a problem of the file as a whole.
 ///
 /// Scenario: the sample policy is read with `tags.toml` left out, and with `README.md` and `kinds.toml` beside its files.
 ///
 /// Expected behavior:
 /// - it is refused with `bad_policy`, of the class `invalid`;
-/// - the places are the missing file first, then each other name in the order of the names, each with no line and no pointer;
-/// - the message counts the places and says the first.
+/// - the problems are the missing file first, then each other name in the order of the names, each with no line and no pointer;
+/// - the message counts the problems and says the first.
 #[test]
-fn a_missing_file_and_a_name_of_no_file_are_each_a_place() {
+fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
     let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
 
-    let (message, places) = refused(&files(
+    let (message, problems) = refused(&files(
         &[("README.md", "# Read me"), ("kinds.toml", "")],
         &["tags.toml"],
     ));
 
     assert_eq!(
-        places,
+        problems,
         json!([
             {"file": "tags.toml", "message": "The file is missing, and the policy needs it."},
             {"file": "README.md", "message": other},
@@ -86,25 +86,25 @@ fn a_missing_file_and_a_name_of_no_file_are_each_a_place() {
     );
     assert_eq!(
         message,
-        "The policy does not hold in 3 places, each in `details`; the first is at `tags.toml`: The file is missing, and the policy needs it."
+        "The policy has 3 problems, each in `details`; the first is at `tags.toml`: The file is missing, and the policy needs it."
     );
 }
 
-/// A text that is no TOML of its file's shape is a place at the line and the column where its reading stopped, the column counted in characters.
+/// A text that is no TOML of its file's shape is a problem at the line and the column where its reading stopped, the column counted in characters.
 ///
 /// Scenario: the board's prefix is written in small letters on the file's fourth line; the working week's `zone` is misspelt `timezone` on the people file's 22nd line; and the tags file is one line whose tag's misspelt key stands after a character of two bytes.
 ///
 /// Expected behavior:
-/// - the board file's place is the prefix's value, at line 4, column 10, with the sentence that says what a prefix is;
-/// - the people file's place is the misspelt key, at line 22, column 1, with the TOML reader's sentence, which names the key and the two that are known;
-/// - the tags file's place is the misspelt key, at line 1, column 24.
+/// - the board file's problem is the prefix's value, at line 4, column 10, with the sentence that says what a prefix is;
+/// - the people file's problem is the misspelt key, at line 22, column 1, with the TOML reader's sentence, which names the key and the two that are known;
+/// - the tags file's problem is the misspelt key, at line 1, column 24.
 #[test]
-fn a_text_of_another_shape_is_a_place_at_its_line_and_column() {
+fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
     let people = PEOPLE.replace("zone", "timezone");
     let tags = "tag.t = { means = \"é\", grop = \"g\" }\n";
 
-    let (_, places) = refused(&files(
+    let (_, problems) = refused(&files(
         &[
             ("board.toml", &boards),
             ("people.toml", &people),
@@ -114,7 +114,7 @@ fn a_text_of_another_shape_is_a_place_at_its_line_and_column() {
     ));
 
     assert_eq!(
-        places,
+        problems,
         json!([
             {"file": "board.toml", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
             {"file": "people.toml", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
@@ -173,22 +173,22 @@ fn the_reading_judges_nothing_across_entries() {
     );
 }
 
-/// A check that says no place refuses nothing, and one place is the refusal's whole message.
+/// A check that says no problem refuses nothing, and one problem is the refusal's whole message.
 ///
-/// Scenario: the refusal is asked of no place, and of one place of a value, which a key with a slash leads to.
+/// Scenario: the refusal is asked of no problem, and of one problem of a value, which a key with a slash leads to.
 ///
 /// Expected behavior:
-/// - no place gives no refusal;
-/// - one place gives `bad_policy`, whose message says the place, and whose details hold it with its pointer, the slash escaped.
+/// - no problem gives no refusal;
+/// - one problem gives `bad_policy`, whose message says the problem, and whose details hold it with its pointer, the slash escaped.
 #[test]
-fn a_check_that_says_no_place_refuses_nothing() {
-    let place = Place::new(
+fn a_check_that_says_no_problem_refuses_nothing() {
+    let problem = Problem::new(
         "tags.toml",
         Where::value(&["tag", "a/b", "route", "lead"]),
         "No person has this email address.",
     );
 
-    let one = written(&refusal(std::slice::from_ref(&place)).unwrap());
+    let one = written(&refusal(std::slice::from_ref(&problem)).unwrap());
 
     assert_eq!(refusal(&[]), None);
     assert_eq!(
@@ -196,9 +196,9 @@ fn a_check_that_says_no_place_refuses_nothing() {
         json!({
             "code": "bad_policy",
             "class": "invalid",
-            "message": "The policy does not hold at `tags.toml`, `/tag/a~1b/route/lead`: No person has this email address.",
+            "message": "The policy has a problem at `tags.toml`, `/tag/a~1b/route/lead`: No person has this email address.",
             "retryable": false,
-            "details": {"places": [
+            "details": {"problems": [
                 {"file": "tags.toml", "pointer": "/tag/a~1b/route/lead", "message": "No person has this email address."}
             ]},
         })
