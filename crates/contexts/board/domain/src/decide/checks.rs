@@ -3,11 +3,11 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Check, CheckName, CheckSet, CheckState, CheckWaived, Event, Role, Stage, Subject, Waive,
+    Check, CheckName, CheckSet, CheckState, CheckWaived, Event, Stage, Subject, Waive,
 };
 use wire::{Code, Open};
 
-use super::citing::{citation_refusal, on_card};
+use super::citing::{on_card, waiver_refusal};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::{Card, Standing};
 use crate::citation::{Cited, judge_waiver_citation};
@@ -166,8 +166,7 @@ pub(super) fn waive(
                 "Only a person waives a check, or a build that cites an engineer's words.",
             ));
         }
-        judge_waiver_citation(cited.as_ref())
-            .map_err(|code| citation_refusal(code, Role::WaitingToStart))?;
+        judge_waiver_citation(cited.as_ref()).map_err(waiver_refusal)?;
         command.cites
     } else {
         may(who, &[Who::Engineer], "waive a check")?;

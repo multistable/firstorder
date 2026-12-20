@@ -127,7 +127,7 @@ pub struct TagType {
 /// Who may accept a card that carries a tag.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Acceptance {
-    /// The card's engineer.
+    /// An engineer or an owner, as anywhere the board judges a role. Whom the ask for a yes is put to is not the board's to judge.
     Engineer,
     /// Creating the card accepts it, where its creator is one of these actors.
     Creator(Vec<ActorId>),

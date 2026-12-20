@@ -3,11 +3,11 @@
 
 use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
 use serde_json::json;
-use wire::Open;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Check, CheckSet, CheckState, CheckWaived, Command, Comment, Event, Subject, Waive,
 };
+use wire::{Code, Open};
 
 use crate::fixtures::{ada, apply, bug, engineer, given, id, now, person, reporter, turn};
 
@@ -204,5 +204,47 @@ fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
             reason: "It runs in the nightly job instead.".to_owned(),
             cites: Some(id(30)),
         })])
+    );
+}
+
+/// A waiver's refusal speaks of waiving a check, never of accepting a card.
+///
+/// Scenario: the reporter comments on the bug of [`checked`], and a build's turn waives `lint`, citing the reporter's words.
+///
+/// Expected behavior:
+/// - the waiver is refused `not_an_engineer`, saying that only an engineer's words waive a check.
+#[test]
+fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
+    let mut seq = 10;
+    let said = Command::Comment(Comment {
+        comment: id(31),
+        body: "Skip lint.".to_owned(),
+        to: None,
+        private: None,
+        reply_to: None,
+    });
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+    let (card, _) = apply(Some(checked()), &said, &the_reporter, now(), &mut seq);
+    let waiver = Command::Waive(Waive {
+        check: "lint".parse().unwrap(),
+        subject: Subject::Card,
+        reason: "It runs in the nightly job instead.".to_owned(),
+        cites: Some(id(31)),
+    });
+    let given = Given {
+        cited: Some(Author::Person(PersonRole::Reporter)),
+        ..given()
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+
+    let refusal = decide(card.as_ref(), &waiver, &build, &given, now()).unwrap_err();
+
+    assert_eq!(
+        (refusal.code(), refusal.to_string()),
+        (
+            Code::NotAnEngineer,
+            "The cited words are not an engineer's, and only an engineer's words waive a check."
+                .to_owned()
+        )
     );
 }

@@ -46,7 +46,7 @@ Owns:
 - **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds (`after_seconds`, the unit in the name), counted from when the ask was **shown**, which is when it reached its addressee.
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
 - **need (of an ask)**: what an agent needs of a person, which makes it ask, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, a way past the program's tools, a person whom a rule asks for, or a confirmation of what it could have found.
-- **check**: a named condition on a card, or on all the pull requests of a card taken together, with the stages that it holds up and a state, set by whoever runs it.
+- **check**: a named condition on a card, or on all the pull requests of a card taken together, with the stages that it holds up and a state, set by whoever runs it. Today an engineer or an owner sets one, as does their laptop's session, a build's turn or the platform; an extension sets none yet, and its own checks arrive with the kit that extensions are written with.
 - **owner (of a check)**: the actor that first set a check on a card, who runs it. Only its owner says that the check is not needed. It is never access's owner, which is a role.
 - **url (of a check)**: where to read more of a check, as whoever sets it gives it. **detail (of a check)** is what they say of its state, in words.
 - **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
@@ -68,7 +68,7 @@ Owns:
 - **route (of a tag)**: the effect that sends the cards that a tag brings to its lead, and its **cap**: how many cards the tag may bring a day.
 - **lead (of a tag's route)**: the person whom the cards that a tag brings go to. A person who stays quiet on a card that waits on them is reminded in three steps, each after the working days that its key of `people.toml` counts: `remind_after_working_days` reminds them, `lead_after_working_days` tells the lead of the route that brought the card, and `someone_else_after_working_days` asks another person. Access's owner is a role, never a lead.
 - **creator (of a card)**: the actor that created a card, who may differ from its reporter: an extension or the platform creates cards that people asked for.
-- **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: its engineer; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
+- **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: an engineer or an owner, as anywhere board judges a role, since whom the ask for a yes is put to is not board's to judge; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
 Reads from below: from access, actor, caller, role (of a person), token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.

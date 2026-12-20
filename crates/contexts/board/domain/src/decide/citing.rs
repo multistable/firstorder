@@ -91,6 +91,17 @@ pub(super) fn citation_refusal(code: Code, to: Role) -> Refused {
     refuse(code, &sentence(code).replace("{to}", said(to)))
 }
 
+/// Returns the refusal of a waiver's citation, with its sentence: a waiver cites an engineer's words, or an owner's, wherever they stand on the card.
+pub(super) fn waiver_refusal(code: Code) -> Refused {
+    if code == Code::NotAnEngineer {
+        return refuse(
+            code,
+            "The cited words are not an engineer's, and only an engineer's words waive a check.",
+        );
+    }
+    refuse(code, sentence(code))
+}
+
 /// Returns the sentence of a citation's refusal of `code`, with `{to}` for the role that the move enters.
 fn sentence(code: Code) -> &'static str {
     CITATION_SENTENCES
