@@ -8,15 +8,15 @@ use std::collections::btree_map::Entry;
 
 use wire::landing::{PullRead, PullRef};
 
-/// The pulls of one change, each once, in the order of their repositories' names and their numbers.
+/// The pulls of one change, each once, in the order of their repositories' names and their numbers: each with its read, or none where the read did not reach it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pulls(BTreeMap<PullRef, Pulled>);
+pub struct Pulls(BTreeMap<PullRef, Option<PullRead>>);
 
 /// What is known of one pull of a change.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Pulled {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pulled<'a> {
     /// It was read.
-    Read(PullRead),
+    Read(&'a PullRead),
     /// The read did not reach it.
     Unread,
 }
@@ -33,12 +33,12 @@ impl Pulls {
     ///
     /// # Errors
     ///
-    /// Refuses a change that names a pull twice, read twice or read and unread, with the first such pull in the order of `reads` and then of `unread`.
+    /// Refuses a change that names a pull twice, read twice or read and unread, with the pull whose second naming comes first, in the order of `reads` and then of `unread`: of `[1, 2, 2, 1]`, pull 2.
     pub fn new(reads: Vec<PullRead>, unread: Vec<PullRef>) -> Result<Self, NamedTwice> {
         let named = reads
             .into_iter()
-            .map(|read| (read.pull().clone(), Pulled::Read(read)))
-            .chain(unread.into_iter().map(|pull| (pull, Pulled::Unread)));
+            .map(|read| (read.pull().clone(), Some(read)))
+            .chain(unread.into_iter().map(|pull| (pull, None)));
         let mut pulls = BTreeMap::new();
         for (pull, pulled) in named {
             match pulls.entry(pull) {
@@ -56,7 +56,9 @@ impl Pulls {
     }
 
     /// Returns each pull with what is known of it, in the order of their repositories' names and their numbers.
-    pub(crate) fn each(&self) -> impl Iterator<Item = (&PullRef, &Pulled)> {
-        self.0.iter()
+    pub(crate) fn each(&self) -> impl Iterator<Item = (&PullRef, Pulled<'_>)> {
+        self.0
+            .iter()
+            .map(|(pull, read)| (pull, read.as_ref().map_or(Pulled::Unread, Pulled::Read)))
     }
 }

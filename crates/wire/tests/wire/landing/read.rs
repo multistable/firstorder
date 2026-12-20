@@ -7,11 +7,11 @@ use serde_json::{Value, json};
 
 /// A pull as read is written in landing's words: its repository and number, its state beside them, and of an open pull each field that a law reads; each sample reads back as it was written.
 ///
-/// Scenario: the samples of a pull as read are written, and read back: an open one whose statuses have each state, with a thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged one; and a closed one.
+/// Scenario: the samples of a pull as read are written, and read back: an open one whose statuses have each state, with a thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged one whose merge's commit reported one status; and a closed one.
 ///
 /// Expected behavior:
-/// - the open one is written as the JSON below, a run that has not finished with no time;
-/// - the one whose dismissal is unsaid writes no `dismissal`, the merged one is its pull and `"state": "merged"`, and the closed one `"state": "closed"`;
+/// - the open one is written as the JSON below, its latest commit by its id, a run that has not finished with no time;
+/// - the one whose dismissal is unsaid writes no `dismissal`, the merged one is its pull, `"state": "merged"` and the statuses of its merge's commit, and the closed one `"state": "closed"`;
 /// - each reads back as the same sample.
 #[test]
 fn a_pull_as_read_is_written_in_landings_words() {
@@ -35,6 +35,7 @@ fn a_pull_as_read_is_written_in_landings_words() {
             "main": "main",
             "behind": 3,
             "conflict": false,
+            "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
             "statuses": [
                 {"name": "ci-ok", "state": "pending"},
                 {"name": "ci-ok", "state": "passed", "at": at},
@@ -55,7 +56,11 @@ fn a_pull_as_read_is_written_in_landings_words() {
     );
     assert_eq!(
         written[2],
-        json!({"pull": {"repository": "multistable/firstorder", "number": 12}, "state": "merged"})
+        json!({
+            "pull": {"repository": "multistable/firstorder", "number": 12},
+            "state": "merged",
+            "statuses": [{"name": "apply/production", "state": "passed", "at": at}],
+        })
     );
     assert_eq!(written[3]["state"], json!("closed"));
     for (sample, value) in samples.iter().zip(written) {
@@ -105,7 +110,7 @@ fn objects(value: &Value, at: &str) -> Vec<String> {
 ///
 /// Expected behavior:
 /// - each planting is refused;
-/// - the four samples hold 16, 12, 2 and 2 such objects.
+/// - the four samples hold 16, 12, 3 and 2 such objects.
 #[test]
 fn each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know() {
     let mut counted = Vec::new();
@@ -129,5 +134,35 @@ fn each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know() {
         counted.push(found.len());
     }
 
-    assert_eq!(counted, [16, 12, 2, 2]);
+    assert_eq!(counted, [16, 12, 3, 2]);
+}
+
+/// An open pull's latest commit and a merged pull's statuses are never left out, so that a read from a reader that did not say them is refused rather than read as a commit unknown or as no status reported.
+///
+/// Scenario: the sample open pull is read without its `commit`; the sample merged pull without its `statuses`; and then the merged pull with no status, written as an empty list.
+///
+/// Expected behavior:
+/// - the first two are refused, each naming the key that is missing;
+/// - the third is read, a merged pull with no status.
+#[test]
+fn an_open_pulls_commit_and_a_merged_pulls_statuses_are_never_left_out() {
+    let samples = PullRead::samples();
+    let mut open = serde_json::to_value(&samples[0]).unwrap();
+    let mut merged = serde_json::to_value(&samples[2]).unwrap();
+    open.as_object_mut().unwrap().remove("commit");
+    merged.as_object_mut().unwrap().remove("statuses");
+    let none = json!({
+        "pull": {"repository": "multistable/firstorder", "number": 12},
+        "state": "merged",
+        "statuses": [],
+    });
+
+    for (read, key) in [(open, "`commit`"), (merged, "`statuses`")] {
+        let refused = serde_json::from_value::<PullRead>(read).unwrap_err();
+        assert!(refused.to_string().contains(key), "{refused}");
+    }
+    assert!(matches!(
+        serde_json::from_value::<PullRead>(none).unwrap(),
+        PullRead::Merged { pull: _, statuses } if statuses.is_empty()
+    ));
 }

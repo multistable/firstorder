@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pull as the forge was read: its state (of a pull), and of an open one what landing judges of it.
 //!
-//! A pull is one value, so that a merged pull carries no statuses and a closed one no reviews. Each field is one that a law of landing's page reads; the forge's own words stop at the reader that fills these types.
+//! A pull is one value, so that a merged pull carries only the named statuses of the commit that its merge made, and a closed one nothing more. Each field is one that a law of landing's page reads; the forge's own words stop at the reader that fills these types.
 //!
 //! A pull as read only enters the program, as a policy file does, so each of its shapes refuses a key that it does not know: a misspelt key never reads as one left out, which could pass a pull that should wait. A sum that its tag sorts carries its shared fields in each case, never in a flattened field, since serde refuses no unknown key beside a flattened one.
 
 use serde::{Deserialize, Serialize};
 
 use crate::Time;
-use crate::landing::{BranchName, Login, PullNumber, PullRef, RepositoryName, StatusName};
+use crate::landing::{BranchName, Commit, Login, PullNumber, PullRef, RepositoryName, StatusName};
 use crate::open::{Grows, Open};
 use crate::sample::Sample;
 
@@ -22,6 +22,8 @@ pub enum PullRead {
     Merged {
         /// The pull.
         pull: PullRef,
+        /// Its named statuses on the commit that its merge made: each run of a name, as the forge reports it. Empty where none has reported.
+        statuses: Vec<StatusRun>,
     },
     /// Closed without merging.
     Closed {
@@ -36,7 +38,7 @@ impl PullRead {
     pub const fn pull(&self) -> &PullRef {
         match self {
             Self::Open(open) => &open.pull,
-            Self::Merged { pull } | Self::Closed { pull } => pull,
+            Self::Merged { pull, statuses: _ } | Self::Closed { pull } => pull,
         }
     }
 }
@@ -61,6 +63,8 @@ pub struct OpenPull {
     pub behind: u32,
     /// Whether it conflicts with its base, so that the forge cannot merge it as it stands.
     pub conflict: bool,
+    /// Its latest commit, at the tip of its branch: the one that its named statuses are reported on, and that a merge of it is pinned to.
+    pub commit: Commit,
     /// Its named statuses at its latest commit: each run of a name, as the forge reports it.
     pub statuses: Vec<StatusRun>,
     /// Its open threads; a thread that was resolved is not read.
@@ -189,18 +193,19 @@ pub enum Rights {
 }
 
 impl Sample for PullRead {
-    /// Returns an open pull of the program's, with a status of each state, an open thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged pull; and a closed one.
+    /// Returns an open pull of the program's, with a status of each state, an open thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged pull whose merge's commit reported one status; and a closed one.
     fn samples() -> Vec<Self> {
         let pull = PullRef {
             repository: RepositoryName::named("multistable/firstorder"),
             number: PullNumber::numbered(12),
         };
         let person = Account::Person(Login::named("ada"));
-        let status = |state: StatusState, at: Option<Time>| StatusRun {
-            name: StatusName::named("ci-ok"),
+        let run = |name: &str, state: StatusState, at: Option<Time>| StatusRun {
+            name: StatusName::named(name),
             state: Open::Known(state),
             at,
         };
+        let status = |state: StatusState, at: Option<Time>| run("ci-ok", state, at);
         let open = OpenPull {
             pull: pull.clone(),
             author: Account::Bot(Login::named("firstorder")),
@@ -210,6 +215,7 @@ impl Sample for PullRead {
             main: BranchName::named("main"),
             behind: 3,
             conflict: false,
+            commit: Commit::named("4b825dc642cb6eb9a060e54bf8d69288fbee4904"),
             statuses: vec![
                 status(StatusState::Pending, None),
                 status(StatusState::Passed, Some(Time::sample())),
@@ -240,7 +246,14 @@ impl Sample for PullRead {
         vec![
             Self::Open(open),
             Self::Open(unsaid),
-            Self::Merged { pull: pull.clone() },
+            Self::Merged {
+                pull: pull.clone(),
+                statuses: vec![run(
+                    "apply/production",
+                    StatusState::Passed,
+                    Some(Time::sample()),
+                )],
+            },
             Self::Closed { pull },
         ]
     }

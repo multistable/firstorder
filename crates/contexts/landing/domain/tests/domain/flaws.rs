@@ -45,18 +45,19 @@ fn fine(repository: &str, at: u32) -> PullRead {
     pull(repository, at, "open", &json!({}))
 }
 
-/// A card with no pull open, none merged and none unread has that one flaw, a person's to act on; a pull closed without merging changes nothing.
+/// A card whose change names no pull has that one flaw, a person's to act on; a change whose only pull closed without merging has a pull, and that pull is its flaw.
 ///
 /// Scenario: the change has no pull; then only a pull closed without merging.
 ///
 /// Expected behavior:
-/// - each has one flaw, no pull, which a person acts on.
+/// - the first has one flaw, no pull, which a person acts on;
+/// - the second has one flaw, its pull, closed.
 #[test]
 fn a_card_with_no_pull_has_that_flaw_alone() {
     assert_eq!(of(&[], &[]), [Flaw::NoPull]);
     assert_eq!(
         of(&[pull(CORE, 4, "closed", &json!({}))], &[]),
-        [Flaw::NoPull]
+        [Flaw::Closed(number(CORE, 4))]
     );
     assert_eq!(Flaw::NoPull.acts(), WhoActs::Person);
 }
@@ -184,37 +185,56 @@ fn an_open_pull_is_flawed_by_each_of_its_marks() {
     assert_eq!(of(&[programs], &[]), []);
 }
 
-/// A pull closed without merging is a flaw where no pull is open and another merged, a person's to act on; beside an open pull it is an earlier attempt, and nothing.
+/// A pull closed without merging is an earlier attempt, and nothing, where another pull of the change in its repository is open, merged or unread; where none is, whatever is open, merged or unread in another repository, it is a flaw, a person's to act on, and each such pull is one.
 ///
-/// Scenario: pull 1 of the first repository merged and pull 2 of the second closed without merging; then the same with pull 3 of the second open; then pull 2 closed beside pull 7 of the first, unread, with none merged; then pull 2 closed beside pull 1 merged and pull 7 unread.
+/// Scenario: pull 1 of the first repository merged and pull 2 of the second closed without merging; then the same with pull 3 of the second open; then pull 2 closed beside pull 1 of the second, merged; then pull 2 closed beside pull 7 of the first, unread, with none merged; then pull 2 closed beside pull 1 of the first merged and pull 7 unread; then pull 2 closed beside pull 4 of the first, open; then pulls 5 and 2 of the second, both closed, alone; then pull 2 closed beside pull 7 of the second, unread.
 ///
 /// Expected behavior:
 /// - the first change's flaw is pull 2, closed;
-/// - the second change has no flaw;
-/// - the third's one flaw is pull 7, unread;
-/// - the fourth's are pull 7, unread, and pull 2, closed, in the order of their repositories.
+/// - the second and the third have no flaw;
+/// - the fourth's and the fifth's are pull 7, unread, and pull 2, closed, in the order of their repositories;
+/// - the sixth's is pull 2, closed;
+/// - the seventh's are pulls 2 and 5, each closed;
+/// - the last's is pull 7, unread, alone, since it may be the pull that makes pull 2 an earlier attempt.
 #[test]
-fn a_pull_closed_without_merging_is_a_flaw_only_beside_a_merged_one() {
+fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_pull() {
     let merged = pull(CORE, 1, "merged", &json!({}));
     let closed = pull(SITE, 2, "closed", &json!({}));
+    let two = Flaw::Closed(number(SITE, 2));
 
     assert_eq!(
         of(&[merged.clone(), closed.clone()], &[]),
-        [Flaw::Closed(number(SITE, 2))]
+        std::slice::from_ref(&two)
     );
     assert_eq!(
         of(&[merged.clone(), closed.clone(), fine(SITE, 3)], &[]),
         []
     );
     assert_eq!(
-        of(std::slice::from_ref(&closed), &[number(CORE, 7)]),
-        [Flaw::Unread(number(CORE, 7))]
+        of(&[pull(SITE, 1, "merged", &json!({})), closed.clone()], &[]),
+        []
     );
     assert_eq!(
-        of(&[merged, closed], &[number(CORE, 7)]),
-        [Flaw::Unread(number(CORE, 7)), Flaw::Closed(number(SITE, 2))]
+        of(std::slice::from_ref(&closed), &[number(CORE, 7)]),
+        [Flaw::Unread(number(CORE, 7)), two.clone()]
     );
-    assert_eq!(Flaw::Closed(number(SITE, 2)).acts(), WhoActs::Person);
+    assert_eq!(
+        of(&[merged, closed.clone()], &[number(CORE, 7)]),
+        [Flaw::Unread(number(CORE, 7)), two.clone()]
+    );
+    assert_eq!(
+        of(&[fine(CORE, 4), closed.clone()], &[]),
+        std::slice::from_ref(&two)
+    );
+    assert_eq!(
+        of(&[pull(SITE, 5, "closed", &json!({})), closed.clone()], &[]),
+        [two.clone(), Flaw::Closed(number(SITE, 5))]
+    );
+    assert_eq!(
+        of(&[closed], &[number(SITE, 7)]),
+        [Flaw::Unread(number(SITE, 7))]
+    );
+    assert_eq!(two.acts(), WhoActs::Person);
 }
 
 /// Two or more pulls open in one named repository are one flaw, their author's to act on, with the pulls from the lowest number.

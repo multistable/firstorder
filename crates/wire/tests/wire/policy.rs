@@ -75,7 +75,7 @@ runner = { model = "a-model", fallback = "another-model", effort = "high", steps
 scope = { repos = ["website"], paths = ["docs/**"] }
 require = [
   { check = "mockups", before = "brief" },
-  { status = "design-review", before = "merge" },
+  { status = "design-review", repository = "multistable/site", before = "merge" },
 ]
 
 [tag."channel:manual"]
@@ -102,6 +102,12 @@ merge = "queue"
 name = "multistable/site"
 required = ["ci-ok", "preview"]
 merge = "direct"
+
+[[repository]]
+name = "multistable/infrastructure"
+required = ["plan"]
+merge = "direct"
+applied_by = "apply/"
 "#;
 
 /// Returns the refusal's message of reading `text` as a `T`, which must be refused.
@@ -194,11 +200,11 @@ fn one_tag(line: &str) -> String {
 
 /// Each file of the policy reads as written, and a key left out means what its type says.
 ///
-/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, and a repositories file of two repositories, are each read; then an empty repositories file.
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, and a repositories file of three repositories, the last of which names its apply, are each read; then an empty repositories file.
 ///
 /// Expected behavior:
 /// - each reads as its type's sample, the board shown and the tags that leave out `set_by`, `require` and `fake` with none;
-/// - the repositories in the file's order, the first merged through a queue; and the empty file as no repository.
+/// - the repositories in the file's order, the first merged through a queue and the last applied by the statuses that begin `apply/`; and the empty file as no repository.
 #[test]
 fn each_file_reads_as_written() {
     assert_eq!(
@@ -259,7 +265,7 @@ fn a_misspelt_key_refuses_its_whole_file() {
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 6, the tags file 15 and the repositories file 3.
+/// - the board file holds 14 such tables, the people file 6, the tags file 15 and the repositories file 4.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -269,7 +275,7 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<Tags>(TAGS),
             plant_in_each_table::<Repositories>(REPOSITORIES),
         ],
-        [14, 6, 15, 3]
+        [14, 6, 15, 4]
     );
 }
 
@@ -321,29 +327,58 @@ fn who_may_set_a_tag_is_a_kind_or_an_actor() {
     }
 }
 
-/// A requirement is a check or a status, never both, before a stage that the board knows.
+/// A requirement is a check or a status, never both, before a stage that the board knows; a status names its repository, and a check never does.
 ///
-/// Scenario: a tag requires a check and a status at once, neither, and a check before a stage that is not one.
+/// Scenario: a tag requires a check and a status at once, neither, a check before a stage that is not one, and a check of a repository; then a status of a repository, and a status of none before `landing`.
 ///
 /// Expected behavior:
-/// - each file is refused.
+/// - the first four files are refused;
+/// - the status of a repository is read with it, and the status of none is read with none, for landing to judge.
 #[test]
 fn a_requirement_is_a_check_or_a_status() {
     for line in [
         r#"require = [{ check = "c", status = "s", before = "brief" }]"#,
         r#"require = [{ before = "brief" }]"#,
         r#"require = [{ check = "c", before = "lunch" }]"#,
+        r#"require = [{ check = "c", repository = "multistable/site", before = "merge" }]"#,
     ] {
         assert!(toml::from_str::<Tags>(&one_tag(line)).is_err(), "{line}");
     }
-    let read: Tags = toml::from_str(&one_tag(
-        r#"require = [{ status = "s", before = "landing" }]"#,
-    ))
-    .unwrap();
+    let requirement = |line: &str| {
+        let read: Tags = toml::from_str(&one_tag(line)).unwrap();
+        read.tag.into_values().next().unwrap().require
+    };
+    let named = requirement(
+        r#"require = [{ status = "s", repository = "multistable/site", before = "merge" }]"#,
+    );
+    let none = requirement(r#"require = [{ status = "s", before = "landing" }]"#);
+
     assert!(matches!(
-        read.tag.values().next().map(|tag| tag.require.as_slice()),
-        Some([Requirement::Status { .. }])
+        named.as_slice(),
+        [Requirement::Status { repository: Some(repository), .. }] if repository.as_str() == "multistable/site"
     ));
+    assert!(matches!(
+        none.as_slice(),
+        [Requirement::Status {
+            repository: None,
+            ..
+        }]
+    ));
+}
+
+/// A repository's apply is named by the beginning of its statuses' names, which is never empty, so that no entry names every status as its apply.
+///
+/// Scenario: the sample's third repository is read with `applied_by` emptied.
+///
+/// Expected behavior:
+/// - the file is refused, the refusal saying that the beginning is never empty.
+#[test]
+fn a_repositorys_apply_is_named_by_a_beginning_that_is_never_empty() {
+    let message = refused::<Repositories>(
+        &REPOSITORIES.replace(r#"applied_by = "apply/""#, r#"applied_by = """#),
+    );
+
+    assert!(message.contains("never empty"), "{message}");
 }
 
 /// Who may accept names its actors where creating the card accepts it, and only there.

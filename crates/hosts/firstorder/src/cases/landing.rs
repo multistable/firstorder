@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, as a pull as read writes them, asks landing's rule, and writes its answer in the same words.
 //!
-//! A status is written as `{"status": …}` and a flaw as `{"flaw": …}`, each with what it says of beside it and who acts on it under `acts`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws`, cannot be read, as one whose arguments are of another shape.
+//! A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
 use cli::Ruled;
-use landing_domain::{Flaw, Pulls, Status, WhoActs};
+use landing_domain::{
+    Apply, Change, Ended, Flaw, Kept, Pulls, Status, Unrequired, Verdict, WhoActs,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use wire::Outcome;
+use wire::board::CheckName;
 use wire::landing::{Login, PullRead, PullRef};
-use wire::policy::{Repositories, Repository};
+use wire::policy::{Repositories, Repository, Requirement};
+use wire::{Outcome, Time};
 
 use super::args;
 
@@ -37,11 +40,33 @@ struct Flaws {
     program: Login,
 }
 
+/// The arguments of `landing.verdict`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Judged {
+    /// The card's pulls that were read.
+    reads: Vec<PullRead>,
+    /// The card's pulls that the read did not reach.
+    unread: Vec<PullRef>,
+    /// The entries of `repositories.toml`, in their order.
+    repositories: Vec<Repository>,
+    /// The program's own login.
+    program: Login,
+    /// The requirements of the tags in effect on the card, as `tags.toml` writes them.
+    require: Vec<Requirement>,
+    /// The checks of the card that hold up `merge`, as the board gives them.
+    checks: Vec<CheckName>,
+    /// When the change's landing began.
+    began: Time,
+    /// The time now.
+    now: Time,
+}
+
 /// What keeps an open pull from merging, of what the forge reports of it.
 pub(super) fn statuses(case: &Value) -> Ruled {
     let judged = args::<Statuses>(case).and_then(|args| match &args.read {
         PullRead::Open(open) => Ok(landing_domain::statuses(open, &args.repository)),
-        PullRead::Merged { pull } | PullRead::Closed { pull } => Err(format!(
+        PullRead::Merged { pull, statuses: _ } | PullRead::Closed { pull } => Err(format!(
             "gives a pull, {pull}, that is not open, and only an open pull is kept from merging."
         )),
     });
@@ -54,12 +79,7 @@ pub(super) fn statuses(case: &Value) -> Ruled {
 /// The flaws of a change.
 pub(super) fn flaws(case: &Value) -> Ruled {
     let judged = args::<Flaws>(case).and_then(|args| {
-        let pulls = Pulls::new(args.reads, args.unread).map_err(|twice| {
-            format!(
-                "names the pull {} twice, and a change's pulls are distinct.",
-                twice.pull
-            )
-        })?;
+        let pulls = distinct(args.reads, args.unread)?;
         let table = Repositories {
             repository: args.repositories,
         };
@@ -69,6 +89,110 @@ pub(super) fn flaws(case: &Value) -> Ruled {
         Ok(found) => Ruled::Outcome(Outcome::Ok(Value::Array(found.iter().map(flaw).collect()))),
         Err(why) => Ruled::Unreadable(why),
     }
+}
+
+/// The verdict on a change.
+pub(super) fn verdict(case: &Value) -> Ruled {
+    let judged = args::<Judged>(case).and_then(|args| {
+        let change = Change {
+            pulls: distinct(args.reads, args.unread)?,
+            require: args.require,
+            checks: args.checks,
+        };
+        let table = Repositories {
+            repository: args.repositories,
+        };
+        Ok(landing_domain::verdict(
+            &change,
+            &table,
+            &args.program,
+            args.began,
+            args.now,
+        ))
+    });
+    match judged {
+        Ok(verdict) => Ruled::Outcome(Outcome::Ok(written(&verdict))),
+        Err(why) => Ruled::Unreadable(why),
+    }
+}
+
+/// Returns the pulls of a change, or says why a change that names one twice cannot be read.
+fn distinct(reads: Vec<PullRead>, unread: Vec<PullRef>) -> Result<Pulls, String> {
+    Pulls::new(reads, unread).map_err(|twice| {
+        format!(
+            "names the pull {} twice, and a change's pulls are distinct.",
+            twice.pull
+        )
+    })
+}
+
+/// Writes a verdict: what it says, and the named statuses that failed and that nothing requires.
+fn written(verdict: &Verdict) -> Value {
+    let named: Vec<Value> = verdict.unrequired().iter().map(unrequired).collect();
+    let all = |kept: &[Kept]| kept.iter().map(keeps).collect::<Vec<_>>();
+    match verdict {
+        Verdict::MayMerge {
+            pull,
+            commit,
+            unrequired: _,
+        } => json!({
+            "verdict": "may_merge", "pull": pull, "commit": commit, "unrequired": named,
+        }),
+        Verdict::Waits {
+            kept,
+            unrequired: _,
+        } => json!({"verdict": "waits", "kept": all(kept), "unrequired": named}),
+        Verdict::Ended {
+            ended: Ended::Merged,
+            unrequired: _,
+        } => json!({"verdict": "ended", "how": "merged", "unrequired": named}),
+        Verdict::Ended {
+            ended: Ended::OutOfTime(kept),
+            unrequired: _,
+        } => json!({
+            "verdict": "ended", "how": "out_of_time", "kept": all(kept), "unrequired": named,
+        }),
+    }
+}
+
+/// Writes one thing that keeps a change: a flaw as [`flaw`] writes it, a status as [`status`] writes it with its pull, an apply with its pull, a person's merge, or a check.
+fn keeps(kept: &Kept) -> Value {
+    match kept {
+        Kept::Flaw(found) => flaw(found),
+        Kept::Status {
+            pull,
+            status: keeping,
+        } => {
+            let mut written = status(keeping);
+            if let Some(fields) = written.as_object_mut() {
+                fields.insert("pull".to_owned(), json!(pull));
+            }
+            written
+        }
+        Kept::PersonMerges(pull) => {
+            json!({"merges": "person", "pull": pull, "acts": acts(WhoActs::Person)})
+        }
+        Kept::Apply { pull, apply } => {
+            let who = acts(apply.acts());
+            match apply {
+                Apply::Unreported(beginning) => json!({
+                    "apply": "unreported", "pull": pull, "beginning": beginning.as_str(), "acts": who,
+                }),
+                Apply::Waiting(name) => json!({
+                    "apply": "waiting", "pull": pull, "name": name.as_str(), "acts": who,
+                }),
+                Apply::Failed(name) => json!({
+                    "apply": "failed", "pull": pull, "name": name.as_str(), "acts": who,
+                }),
+            }
+        }
+        Kept::Check(check) => json!({"check": check}),
+    }
+}
+
+/// Writes a named status that failed and that nothing requires, with its pull.
+fn unrequired(found: &Unrequired) -> Value {
+    json!({"pull": found.pull, "name": found.status.as_str()})
 }
 
 /// Writes a status that keeps a pull, with who acts on it.

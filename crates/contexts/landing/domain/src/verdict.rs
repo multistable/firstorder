@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The verdict on a change, as laws 6 to 10 of landing's page state: it may merge one pull, at the commit that was read; or it waits, on each thing that keeps it; or its landing ended, merged or out of time. Beside each, the named statuses that failed on its open pulls and that nothing requires.
+
+use std::collections::BTreeSet;
+
+use wire::Time;
+use wire::board::{CheckName, Stage};
+use wire::landing::{
+    Account, Commit, Login, OpenPull, PullRead, PullRef, RepositoryName, StatusName,
+};
+use wire::policy::{Repositories, Repository, Requirement};
+
+use crate::flaws::{Flaw, flaws};
+use crate::order::{Apply, First, first};
+use crate::pulls::{Pulled, Pulls};
+use crate::statuses::{Standing, Status, kept, standing};
+use crate::who_acts::WhoActs;
+
+/// The longest that a change waits, in seconds, from when its landing began, before its landing ends out of time: three days.
+pub const WAITS_AT_MOST_SECONDS: u32 = 3 * 24 * 60 * 60;
+
+/// A change as a verdict judges it: its pulls, the requirements of the tags in effect on its card, and the checks of its card that hold up `merge`, as the board gives them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// Its pulls, each named once.
+    pub pulls: Pulls,
+    /// The requirements of the tags in effect on its card, in the order of the tags and of their requirements.
+    pub require: Vec<Requirement>,
+    /// The checks of its card that hold up `merge`, in the order that the board gives them.
+    pub checks: Vec<CheckName>,
+}
+
+/// What judging a change answers, with the named statuses that failed on its open pulls and that nothing requires, which keep nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// The program may merge this pull, its own, at this commit, which is the one that was read.
+    MayMerge {
+        /// The pull.
+        pull: PullRef,
+        /// Its latest commit, as read, which the merge is pinned to.
+        commit: Commit,
+        /// The named statuses that failed and that nothing requires.
+        unrequired: Vec<Unrequired>,
+    },
+    /// The change waits, on each thing that keeps it, in their order.
+    Waits {
+        /// What keeps it, at least one thing.
+        kept: Vec<Kept>,
+        /// The named statuses that failed and that nothing requires.
+        unrequired: Vec<Unrequired>,
+    },
+    /// The change's landing ended.
+    Ended {
+        /// How it ended.
+        ended: Ended,
+        /// The named statuses that failed and that nothing requires.
+        unrequired: Vec<Unrequired>,
+    },
+}
+
+impl Verdict {
+    /// Returns the named statuses that failed on the change's open pulls and that nothing requires.
+    #[must_use]
+    pub fn unrequired(&self) -> &[Unrequired] {
+        match self {
+            Self::MayMerge {
+                pull: _,
+                commit: _,
+                unrequired,
+            }
+            | Self::Waits {
+                kept: _,
+                unrequired,
+            }
+            | Self::Ended {
+                ended: _,
+                unrequired,
+            } => unrequired,
+        }
+    }
+}
+
+/// How a change's landing ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// Each of its repositories landed.
+    Merged,
+    /// It waited [`WAITS_AT_MOST_SECONDS`] from when its landing began, on these things, in their order.
+    OutOfTime(Vec<Kept>),
+}
+
+/// One thing that keeps a change from merging now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// A flaw of the change.
+    Flaw(Flaw),
+    /// A status that keeps the open pull of the change's first repository that has not landed.
+    Status {
+        /// The pull.
+        pull: PullRef,
+        /// The status.
+        status: Status,
+    },
+    /// That open pull is a person's, which the program never merges: a person merges it.
+    PersonMerges(PullRef),
+    /// The apply of a merged pull of the change's first repository that has not landed.
+    Apply {
+        /// The pull.
+        pull: PullRef,
+        /// What keeps its apply.
+        apply: Apply,
+    },
+    /// A check of the card that holds up `merge`, as the board gives it.
+    Check(CheckName),
+}
+
+impl Kept {
+    /// Returns who acts on it, as its flaw, its status or its apply says; a person who may write to the repository, on a person's pull; and none on a check, whose acting the board says.
+    #[must_use]
+    pub const fn acts(&self) -> Option<WhoActs> {
+        match self {
+            Self::Flaw(flaw) => Some(flaw.acts()),
+            Self::Status { pull: _, status } => Some(status.acts()),
+            Self::PersonMerges(_) => Some(WhoActs::Person),
+            Self::Apply { pull: _, apply } => Some(apply.acts()),
+            Self::Check(_) => None,
+        }
+    }
+}
+
+/// A named status that failed on an open pull of the change, and that nothing requires of that pull: it keeps nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unrequired {
+    /// The pull.
+    pub pull: PullRef,
+    /// The named status.
+    pub status: StatusName,
+}
+
+/// Returns the verdict on `change`, under `table`, where the program's own account is `program`, its landing began at `began`, and it is now `now`.
+///
+/// A change with a flaw waits on its flaws alone. Otherwise its landing ended merged where each of its repositories landed. Otherwise the first of its repositories in the table's order that has not landed decides: an open pull there may merge where nothing keeps it; else the change waits on what keeps that pull, or that repository's applies, then on each check of the card that holds up `merge`. A change that waits ended out of time once [`WAITS_AT_MOST_SECONDS`] passed from `began`.
+#[must_use]
+pub fn verdict(
+    change: &Change,
+    table: &Repositories,
+    program: &Login,
+    began: Time,
+    now: Time,
+) -> Verdict {
+    let unrequired = unrequired(&change.pulls, table, &change.require);
+    let found = flaws(&change.pulls, table, program);
+    let checks = change.checks.iter().cloned().map(Kept::Check);
+    let kept: Vec<Kept> = if found.is_empty() {
+        match first(&change.pulls, table) {
+            None => {
+                return Verdict::Ended {
+                    ended: Ended::Merged,
+                    unrequired,
+                };
+            }
+            Some(First::Applying(applying)) => applying
+                .into_iter()
+                .map(|(pull, apply)| Kept::Apply { pull, apply })
+                .chain(checks)
+                .collect(),
+            Some(First::Open { repository, pull }) => {
+                let owed = owed(repository, &change.require);
+                let keeping: Vec<Kept> = kept(pull, &owed, repository.merge)
+                    .into_iter()
+                    .map(|status| Kept::Status {
+                        pull: pull.pull.clone(),
+                        status,
+                    })
+                    .chain((!ours(pull, program)).then(|| Kept::PersonMerges(pull.pull.clone())))
+                    .chain(checks)
+                    .collect();
+                if keeping.is_empty() {
+                    return Verdict::MayMerge {
+                        pull: pull.pull.clone(),
+                        commit: pull.commit.clone(),
+                        unrequired,
+                    };
+                }
+                keeping
+            }
+        }
+    } else {
+        found.into_iter().map(Kept::Flaw).collect()
+    };
+    if now.seconds_since(began) >= i64::from(WAITS_AT_MOST_SECONDS) {
+        Verdict::Ended {
+            ended: Ended::OutOfTime(kept),
+            unrequired,
+        }
+    } else {
+        Verdict::Waits { kept, unrequired }
+    }
+}
+
+/// Returns whether the program merges `pull`: only where its own account, `program`, opened it.
+fn ours(pull: &OpenPull, program: &Login) -> bool {
+    match &pull.author {
+        Account::Bot(login) => login == program,
+        Account::Person(_) => false,
+    }
+}
+
+/// Returns the named statuses that a pull of `repository` owes, in their order: the repository's own required ones, then each that a requirement of `require` names before `merge` of that repository.
+fn owed(repository: &Repository, require: &[Requirement]) -> Vec<StatusName> {
+    repository
+        .required
+        .iter()
+        .cloned()
+        .chain(tagged(&repository.name, require))
+        .collect()
+}
+
+/// Returns the named statuses that a requirement of `require` names before `merge` of `repository`, in their order.
+fn tagged<'a>(
+    repository: &'a RepositoryName,
+    require: &'a [Requirement],
+) -> impl Iterator<Item = StatusName> + 'a {
+    require
+        .iter()
+        .filter_map(move |requirement| match requirement {
+            Requirement::Status {
+                status,
+                repository: Some(named),
+                before: Stage::Merge,
+            } if named == repository => Some(status.clone()),
+            Requirement::Status {
+                status: _,
+                repository: _,
+                before: Stage::Brief | Stage::Build | Stage::Landing | Stage::Merge | Stage::Done,
+            }
+            | Requirement::Check {
+                check: _,
+                before: _,
+            } => None,
+        })
+}
+
+/// Returns, for each open pull of `pulls` in their order, each named status that failed on it and that nothing requires of it, neither its repository's entry in `table` nor a requirement of `require`, once, in the order of its first run.
+fn unrequired(pulls: &Pulls, table: &Repositories, require: &[Requirement]) -> Vec<Unrequired> {
+    pulls
+        .each()
+        .filter_map(|(_, pulled)| match pulled {
+            Pulled::Read(PullRead::Open(open)) => Some(open),
+            Pulled::Read(
+                PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                }
+                | PullRead::Closed { pull: _ },
+            )
+            | Pulled::Unread => None,
+        })
+        .flat_map(|open| {
+            let required: BTreeSet<StatusName> = table
+                .repository
+                .iter()
+                .filter(|repository| repository.name == open.pull.repository)
+                .flat_map(|repository| repository.required.iter().cloned())
+                .chain(tagged(&open.pull.repository, require))
+                .collect();
+            let mut seen = BTreeSet::new();
+            open.statuses
+                .iter()
+                .map(|run| &run.name)
+                .filter(|name| !required.contains(*name) && seen.insert(*name))
+                .filter(|name| standing(name, &open.statuses) == Standing::Failed)
+                .map(|name| Unrequired {
+                    pull: open.pull.clone(),
+                    status: name.clone(),
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
