@@ -17,7 +17,7 @@ Status: accepted
   - `Database`, the connections that transactions take;
   - `Timeouts`, the wait for a lock and the time that a transaction may sit idle, which the caller gives and every connection is set to, in UTC as the driver sets it;
   - `Transaction`, kept by `finish` and lost when it is dropped, the one type that the stores of contexts write in;
-  - `Failure`, a closed set: busy, lost, a unique key already kept, or reported with the server's code;
+  - `Failure`, a closed set: busy, lost, a unique key already kept, or reported, with the server's code where it gave one;
   - `TestDatabase`, an empty database of its own for each test, on the server that `cargo xtask verify` names.
 - **The line of sqlx in `deny.toml` names `firstorder-pg` among its wrappers.**
 - **Out until its first user:** listening (`LISTEN`), a pool's tuning, a role for each context, TLS and the credentials of a deployed server, the migrations' runner, connecting from an address that the host gives, and every other setting of a connection.

@@ -13,7 +13,7 @@ const IDLE_IN_TRANSACTION: &str = "25P03";
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a caller reads it; every other is [`Failure::Reported`] with its code. Its words never hold the database's address.
+/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a caller reads it; every other failure is [`Failure::Reported`], with the server's code where it gave one. Its words never hold the database's address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. Trying again may succeed.
