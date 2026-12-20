@@ -118,6 +118,18 @@ impl Stores for Fresh {
                     .bind(i64::try_from(revision).unwrap())
                     .execute(connection)
             }
+            ByHand::Board(card, board) => {
+                sqlx::query("UPDATE cards SET board = $2 WHERE id = $1::uuid")
+                    .bind(card.to_string())
+                    .bind(board.to_string())
+                    .execute(connection)
+            }
+            ByHand::Number(card, number) => {
+                sqlx::query("UPDATE cards SET number = $2 WHERE id = $1::uuid")
+                    .bind(card.to_string())
+                    .bind(i64::try_from(number).unwrap())
+                    .execute(connection)
+            }
             ByHand::Line { card, kind, v } => sqlx::query(
                 "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
                 card AS (UPDATE cards SET revision = revision + 1 WHERE id = $1::uuid

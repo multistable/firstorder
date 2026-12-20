@@ -45,6 +45,10 @@ pub enum ByHand {
     NextNumber(BoardId, u64),
     /// A card's revision, as the store keeps it beside its lines.
     Revision(CardId, u64),
+    /// A card's board, as the store keeps it beside its lines: a board that a policy kept.
+    Board(CardId, BoardId),
+    /// A card's number on its board, as the store keeps it beside its lines.
+    Number(CardId, u64),
     /// A line on a card, of a kind and a shape that this program may not know, with the next `seq` and the card's next revision, and an empty payload.
     Line {
         /// The card that it is about.

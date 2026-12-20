@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of the log as the source of each card: what `append` returned is what the log holds, each card reads as the fold of its lines, and a replay finds a card as kept that differs from its fold.
+//! The clause of the log as the source of each card: what `append` returned is what the log holds, each card reads as the fold of its lines, and a replay finds each card as kept that differs from its fold.
 
 use std::collections::BTreeSet;
 
@@ -13,16 +13,16 @@ use crate::suite::given::{
 use crate::suite::{ByHand, Stores};
 use crate::{Line, Read, Replayed, Store};
 
-/// The log holds each line as `append` returned it, each card reads as the fold of the lines that `append` returned for it, and a replay finds no drift until a card as kept is moved off its lines.
+/// The log holds each line as `append` returned it, each card reads as the fold of the lines that `append` returned for it, and a replay finds no drift until a card as kept is moved off its lines, in its revision, its board or its number.
 ///
-/// Scenario: the cards 1, 2 and 3 are created. Each sample of the published language's lines, but a card's creation, is written on the three cards in turn, in units of one, two and three lines in turn. The log is followed whole, each card is read, and the log is replayed; then the revision that the store keeps of the card 1 is moved by hand, and the log is replayed again.
+/// Scenario: a policy keeps the boards `main` and `other`, and the cards 1, 2 and 3 are created on `main`. Each sample of the published language's lines, but a card's creation, is written on the three cards in turn, in units of one, two and three lines in turn. The log is followed whole, each card is read, and the log is replayed; then, by hand, the revision that the store keeps of the card 1 is moved, the card 2 is moved to `other`, and the card 3 to the number 1000, and the log is replayed again.
 ///
 /// Expected behavior:
 /// - the samples give more than thirty lines, so that each card holds many kinds;
 /// - the follower reads each line that `append` returned, whole and in its order;
 /// - each card reads as the fold of the lines that `append` returned for it;
 /// - the replay folds three cards, none newer, reads every line, and finds no drift;
-/// - after the revision is moved, the replay finds the card 1 drifted, and it alone.
+/// - after the moves, the replay finds the cards 1, 2 and 3 drifted, each for its own move.
 ///
 /// # Panics
 ///
@@ -30,7 +30,7 @@ use crate::{Line, Read, Replayed, Store};
 pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores>(stores: &S) {
     let store = stores.store();
     let main = board("main");
-    kept_policy(&store, &policy(&["main"])).await;
+    kept_policy(&store, &policy(&["main", "other"])).await;
     let cards = [card(1), card(2), card(3)];
     let made: Vec<_> = cards
         .iter()
@@ -62,6 +62,10 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
     }
     let replayed = sure(store.replay().await, "replay");
     stores.write_by_hand(ByHand::Revision(card(1), 1000)).await;
+    stores
+        .write_by_hand(ByHand::Board(card(2), board("other")))
+        .await;
+    stores.write_by_hand(ByHand::Number(card(3), 1000)).await;
     let moved = sure(store.replay().await, "replay");
 
     assert!(lines.len() > 30, "{} lines", lines.len());
@@ -86,7 +90,7 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
             cards: 3,
             newer: 0,
             lines,
-            drifted: vec![card(1)]
+            drifted: vec![card(1), card(2), card(3)]
         }
     );
 }
