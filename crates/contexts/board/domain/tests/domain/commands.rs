@@ -8,13 +8,14 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    CardAccepted, CardCreated, Close, Closing, Command, Comment, Create, Event, Holder, Link,
-    LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
+    CardAccepted, CardClosed, CardCreated, Close, Closing, Command, Comment, Create, Event, Holder,
+    Link, LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
 };
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, now, refused, turn,
+    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, in_role, now, refused,
+    turn,
 };
 
 /// Returns a comment of id `n`.
@@ -238,7 +239,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
 
 /// Closing puts the card in the role that its `how` names, and a close as a duplicate needs the link to the card that it duplicates.
 ///
-/// Scenario: the bug is closed in each of the five ways; then closed as a duplicate with no link.
+/// Scenario: the bug in working, linked to the card that it duplicates, is closed in each of the five ways; then the bug in working with no link is closed as a duplicate.
 ///
 /// Expected behavior:
 /// - merged, data and answer leave it done, and duplicate and not planned dropped, each with its `how`;
@@ -261,7 +262,8 @@ fn closing_puts_the_card_in_the_role_that_its_how_names() {
 
     for (how, role) in ways {
         let mut seq = 10;
-        let (linked, _) = apply(Some(bug().0), &link, &engineer(), now(), &mut seq);
+        let working = in_role(&bug().0, Role::Working);
+        let (linked, _) = apply(Some(working), &link, &engineer(), now(), &mut seq);
         let (card, _) = apply(linked, &close(how), &engineer(), now(), &mut seq);
         let card = card.unwrap();
 
@@ -277,6 +279,59 @@ fn closing_puts_the_card_in_the_role_that_its_how_names() {
             &given()
         ),
         Code::NoLink
+    );
+}
+
+/// A card that waits for a yes is not closed as not planned: its no is an engineer's decline or drag, or its reporter's withdrawal, and the refusal says so. Once it is out of those roles, it is.
+///
+/// Scenario: an engineer closes the bug as not planned in intake, and in waiting for a yes; then in working.
+///
+/// Expected behavior:
+/// - in intake and in waiting for a yes, the close is refused `before_acceptance`, with a sentence that names `decline` and the reporter's withdrawal;
+/// - in working, it writes `card.closed` as not planned, with no words.
+#[test]
+fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
+    let close = Command::Close(Close {
+        how: Closing::NotPlanned,
+        words: None,
+    });
+    let refusal = |role| {
+        let refused = decide(
+            Some(&in_role(&bug().0, role)),
+            &close,
+            &engineer(),
+            &given(),
+            now(),
+        )
+        .unwrap_err();
+        (refused.code(), refused.to_string())
+    };
+    let sentence = (
+        Code::BeforeAcceptance,
+        "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped."
+            .to_owned(),
+    );
+
+    let refused = [refusal(Role::Intake), refusal(Role::WaitingForYes)];
+    let closed = decide(
+        Some(&in_role(&bug().0, Role::Working)),
+        &close,
+        &engineer(),
+        &given(),
+        now(),
+    )
+    .unwrap();
+
+    assert_eq!(refused, [sentence.clone(), sentence]);
+    assert_eq!(
+        closed
+            .into_iter()
+            .map(|line| line.event)
+            .collect::<Vec<_>>(),
+        [Event::CardClosed(CardClosed {
+            how: Open::Known(Closing::NotPlanned),
+            words: None,
+        })]
     );
 }
 

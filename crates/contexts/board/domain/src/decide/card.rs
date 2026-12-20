@@ -11,6 +11,7 @@ use wire::{Code, Open};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::Card;
 use crate::given::Given;
+use crate::moves::awaits_yes;
 
 /// Who may change a card itself: an engineer, or their laptop.
 const ENGINEERS: &[Who] = &[Who::Engineer, Who::Laptop];
@@ -45,7 +46,7 @@ pub(super) fn edit(card: &Card, command: &Edit, caller: &Caller) -> Result<Vec<E
     Ok(vec![Event::CardEdited(edited)])
 }
 
-/// Decides a close, which puts the card in the role that its `how` names.
+/// Decides a close, which puts the card in the role that its `how` names. A card that waits for a yes is not closed as not planned: its no is an engineer's decline or drag, or its reporter's withdrawal.
 pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), ENGINEERS, "close a card")?;
     if card.closed.is_some() {
@@ -56,6 +57,12 @@ pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec
     }
     if command.how == Closing::Duplicate {
         duplicate_link(card)?;
+    }
+    if command.how == Closing::NotPlanned && card.known_role().is_some_and(awaits_yes) {
+        return Err(refuse(
+            Code::BeforeAcceptance,
+            "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped.",
+        ));
     }
     Ok(vec![Event::CardClosed(CardClosed {
         how: Open::Known(command.how),

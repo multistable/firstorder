@@ -174,7 +174,7 @@ fn card_command(name: &str) -> Option<Command> {
             reason: "The reporter withdrew it.".to_owned(),
         }),
         "close" => Command::Close(Close {
-            how: Closing::NotPlanned,
+            how: Closing::Duplicate,
             words: None,
         }),
         "reopen" => Command::Reopen(Reopen {
