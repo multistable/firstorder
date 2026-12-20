@@ -77,7 +77,9 @@ may_import = []
 # a layer does, the layer's list holds. `reaches` names the layers that it may
 # import of a context that its own may reach. `tests_may_import` names the layers
 # of its own context that its tests alone may import besides, under
-# `[dev-dependencies]`.
+# `[dev-dependencies]`. Cargo gives those to a crate's tests, its examples, its
+# benchmarks and the examples of its docs, and never to its library or its
+# program, so "its tests" here means all four.
 
 [layer.api]
 says = "What callers come in by. It adapts a transport, and never decides."

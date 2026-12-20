@@ -31,7 +31,7 @@ Held by MAP-002, whose finding stands at the manifest's `name`, or at its first 
 
 ## What a crate may import
 
-**Imports run downward only.** The check reads every dependency that a manifest names by a path: for the crate's code, for its build and for its tests. So a test may not import what its crate may not, but for the layers that the map's `tests_may_import` names for its layer. The tests of an `application` may import the `infrastructure` of their own context, under `[dev-dependencies]`, so that a use case is run against the adapter that it will meet: [the record](../../../../docs/decisions/2026-12-20-the-tests-of-an-application-may-import-its-own-infrastructure.md) says why.
+**Imports run downward only.** The check reads every dependency that a manifest names by a path: for the crate's code, for its build and for its tests. So a test may not import what its crate may not, but for the layers that the map's `tests_may_import` names for its layer. The tests of an `application` may import the `infrastructure` of their own context, under `[dev-dependencies]`, so that a use case is run against the adapter that it will meet: [the record](../../../../docs/decisions/2026-12-20-the-tests-of-an-application-may-import-its-own-infrastructure.md) says why, and the comment above the layers in the map says what cargo counts as a crate's tests there.
 
 | From | To | It is allowed where |
 |---|---|---|

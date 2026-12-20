@@ -13,7 +13,7 @@ Status: accepted
 
 A layer of the map may name, in `tests_may_import`, layers of its own context that its tests alone may import besides. The map names one: the tests of an `application` may import `infrastructure`.
 
-- The import stands under `[dev-dependencies]`. A crate that a manifest names for its code as well is an import of the code, and is refused as before.
+- The import stands under `[dev-dependencies]`, which cargo gives to more than a crate's tests, as the comment above the layers in [`crates/map.toml`](../../crates/map.toml) says. A crate that a manifest names for its code as well is an import of the code, and is refused as before.
 - It reaches the crate's own context alone. Of another context, a test imports what the code may: that context's `application`.
 - No other layer gains a list. A `domain` stays pure for its tests as for its code.
 
@@ -28,5 +28,5 @@ A layer of the map may name, in `tests_may_import`, layers of its own context th
 ## Consequences
 
 - A test of an `application` that imports its adapter needs whatever that adapter speaks to, so it is slower than a test of a `domain`. A rule that a fake port shows is still tested with a fake.
-- The code of an `application` still names no adapter: MAP-001 refuses the import outside `[dev-dependencies]`, and its finding says that the tests alone may.
+- The library and the program of an `application` still name no adapter: MAP-001 refuses the import outside `[dev-dependencies]`, and its finding says that the tests alone may.
 - Held by MAP-001, in [`tools/xtask/src/checks/map.rs`](../../tools/xtask/src/checks/map.rs), and by the tests of [`tools/xtask/tests/xtask/map/tests_may_import.rs`](../../tools/xtask/tests/xtask/map/tests_may_import.rs).
