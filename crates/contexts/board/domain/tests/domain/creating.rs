@@ -2,7 +2,7 @@
 //! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces.
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Declared, Given, Route, Setter, TagType, Written, decide,
+    Acceptance, Attempt, Decision, Declared, Given, Route, Setter, TagType, Written, decide, evolve,
 };
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
@@ -13,8 +13,8 @@ use wire::policy::Runner;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, declared, engineer, given, grace, id, in_role, now, person, reporter,
-    turn,
+    ada, apply, bug, card_id, declared, engineer, entry, given, grace, id, in_role, now, person,
+    reporter, turn,
 };
 
 /// Returns the pieces 101 and 102 of a split.
@@ -87,6 +87,91 @@ fn a_split_makes_numbered_pieces_of_an_open_card_alone() {
         ]
     );
     assert_eq!(refused.unwrap_err().code(), Code::NoSuchMove);
+}
+
+/// Returns the `tag.added` of the tags `hold`, `later` and `nobody` about the piece `n`, as the card carries them: `later` plain, the others declared.
+fn tags_on(n: u128) -> [Written; 3] {
+    [("hold", false), ("later", true), ("nobody", false)].map(|(name, plain)| Written {
+        card: id(n),
+        event: Event::TagAdded(TagAdded {
+            name: name.parse().unwrap(),
+            plain,
+        }),
+    })
+}
+
+/// A split is made of a card past the gate alone, and each piece carries its card's tags, so that what a tag carries, a hold or who accepts, stands on every piece; a tag's cap for the day refuses no split, and a piece takes no decision of its own.
+///
+/// Scenario: the bug carries the declared `hold`, which routes with a cap of 1 that today's one card has reached, the declared `nobody`, which says that no one accepts, and the plain `later`. An engineer splits it into pieces 101 and 102, with the number 7 given, in intake, in waiting for a yes and in working; the piece 101 of the split in working is folded.
+///
+/// Expected behavior:
+/// - in intake and in waiting for a yes, the split is refused `before_acceptance`;
+/// - in working, it writes `card.split`, then of each piece its `card.created` and a `tag.added` of `hold`, `later` and `nobody`, each as the card carries it;
+/// - the piece 101 carries the card's three tags, and nothing is decided on it.
+#[test]
+fn a_split_is_made_past_the_gate_and_each_piece_carries_its_cards_tags() {
+    let mut given = given();
+    let hold = Declared {
+        route: Some(Route {
+            lead: ada(),
+            cap_per_day: std::num::NonZeroU32::new(1),
+        }),
+        ..declared()
+    };
+    let nobody = Declared {
+        acceptance: Some(Acceptance::Nobody),
+        ..declared()
+    };
+    given.tags.insert("hold".parse().unwrap(), hold);
+    given.tags.insert("nobody".parse().unwrap(), nobody);
+    given.today.insert("hold".parse().unwrap(), 1);
+    let mut bug = bug().0;
+    for (name, plain) in [("hold", false), ("later", true), ("nobody", false)] {
+        let name: wire::board::TagName = name.parse().unwrap();
+        bug.tags.insert(name.clone(), TagAdded { name, plain });
+    }
+    let split = Command::Split(Split { pieces: pieces() });
+    let refused = [Role::Intake, Role::WaitingForYes].map(|role| {
+        decide(
+            Some(&in_role(&bug, role)),
+            &split,
+            &engineer(),
+            &given,
+            now(),
+        )
+        .unwrap_err()
+        .code()
+    });
+
+    let written = decide(
+        Some(&in_role(&bug, Role::Working)),
+        &split,
+        &engineer(),
+        &given,
+        now(),
+    )
+    .unwrap();
+    let piece_101 = written
+        .iter()
+        .filter(|line| line.card == id(101))
+        .zip(1_u64..)
+        .fold(None, |card, (line, seq)| {
+            evolve(card, &entry(seq, &engineer(), now(), &line.event))
+        })
+        .unwrap();
+
+    let mut expected = vec![Written {
+        card: card_id(),
+        event: Event::CardSplit(CardSplit { pieces: pieces() }),
+    }];
+    expected.push(piece(101, "Read the export", 7));
+    expected.extend(tags_on(101));
+    expected.push(piece(102, "Write the export", 8));
+    expected.extend(tags_on(102));
+    assert_eq!(refused, [Code::BeforeAcceptance, Code::BeforeAcceptance]);
+    assert_eq!(written, expected);
+    assert_eq!(piece_101.tags, bug.tags);
+    assert_eq!(piece_101.decision, Decision::Awaited);
 }
 
 /// Returns a create of the card of the tests that names `tags`.

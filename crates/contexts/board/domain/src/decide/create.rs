@@ -16,6 +16,7 @@ use super::moving::gate_of;
 use super::who::{Refused, Who, actor, live, may, refuse, words};
 use crate::card::Card;
 use crate::given::{Acceptance, Declared, Given};
+use crate::moves::awaits_yes;
 use crate::round_robin::{Entering, engineer_for};
 
 /// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
@@ -194,7 +195,7 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`, of an open card alone; its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is accepted first, and the yes covers its pieces. Its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
@@ -205,6 +206,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
         return Err(refuse(
             Code::NoSuchMove,
             "The card is closed: only an open card is split, so reopen it first.",
+        ));
+    }
+    if card.known_role().is_some_and(awaits_yes) {
+        return Err(refuse(
+            Code::BeforeAcceptance,
+            "A card in a role that waits for a yes is not split: it is accepted first, and the yes covers its pieces.",
         ));
     }
     if command.pieces.is_empty() {
@@ -228,13 +235,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
     })])
 }
 
-/// Returns the `card.created` of each piece of a split: numbered from the given number in their order, with the card's board, type, priority, reporter, engineer, holder and role.
+/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, type, priority, reporter, engineer, holder and role; then a `tag.added` of each of the card's tags, as the card carries it, so that what a tag carries stands on every piece. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
 pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written> {
     (0_u32..)
         .zip(&command.pieces)
-        .map(|(offset, piece)| Written {
-            card: piece.card,
-            event: Event::CardCreated(CardCreated {
+        .flat_map(|(offset, piece)| {
+            let created = Event::CardCreated(CardCreated {
                 id: piece.card,
                 board: card.board.clone(),
                 number: given.number.saturating_add(offset),
@@ -247,7 +253,13 @@ pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written
                 holder: card.holder.clone(),
                 role: card.role.clone(),
                 from: Some(card.id),
-            }),
+            });
+            std::iter::once(created)
+                .chain(card.tags.values().cloned().map(Event::TagAdded))
+                .map(|event| Written {
+                    card: piece.card,
+                    event,
+                })
         })
         .collect()
 }
