@@ -113,7 +113,7 @@ fn tag(name: &str) -> TagName {
     name.parse().unwrap()
 }
 
-/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `note`, with no effect.
+/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `memo`, with no effect, whose name falls between `manual` and `night`.
 fn tags() -> BTreeMap<TagName, Declared> {
     let channel = || Some("channel".parse().unwrap());
     let route = |lead| Declared {
@@ -142,7 +142,7 @@ fn tags() -> BTreeMap<TagName, Declared> {
         ),
         (tag("to-ada"), route(ada())),
         (tag("to-grace"), route(grace())),
-        (tag("note"), declared()),
+        (tag("memo"), declared()),
     ])
 }
 
@@ -175,11 +175,11 @@ fn entry(n: u128, pair: [&str; 2], over: &[Over]) -> Disagreeing {
 
 /// The open cards whose tags in effect disagree are listed pair by pair, each with every key that its two tags disagree over.
 ///
-/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `note`, which says nothing.
+/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `memo`, which says nothing and stands between `manual` and `night` by name.
 ///
 /// Expected behavior:
 /// - the card is listed twice: `manual` and `night` over their group and their acceptance, in that order, and `to-ada` and `to-grace` over their route;
-/// - no pair with `note`, and none of two tags that speak of different keys, is listed.
+/// - no pair with `memo`, and none of two tags that speak of different keys, is listed.
 #[test]
 fn the_open_cards_whose_tags_disagree_are_listed_pair_by_pair() {
     let carrying = card(
@@ -188,7 +188,7 @@ fn the_open_cards_whose_tags_disagree_are_listed_pair_by_pair() {
         &[
             ("manual", false),
             ("night", false),
-            ("note", false),
+            ("memo", false),
             ("to-ada", false),
             ("to-grace", false),
         ],
