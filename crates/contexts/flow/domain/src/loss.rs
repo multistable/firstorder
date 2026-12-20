@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the loss of an attempt makes of its turn, which says which line the loss is: `attempt.lost`, where the turn goes on, or `turn.ended`, where it ends.
+//! What the loss of an attempt makes of its turn, which says which kind of line (of the log) the loss is: `attempt.lost`, where the turn goes on, or `turn.ended`, where it ends.
 
 use wire::flow::{Ending, Loss};
 

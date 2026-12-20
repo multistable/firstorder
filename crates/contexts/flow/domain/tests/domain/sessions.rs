@@ -6,23 +6,24 @@ use std::collections::BTreeMap;
 use firstorder_flow_domain::{Ended, Session, Turn};
 use wire::Open;
 use wire::access::Kind;
-use wire::flow::Ending;
+use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
 
-/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the run keeps each session by its number.
+/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and marks it by its `seq`; the run keeps each session by its number.
 ///
-/// Scenario: an investigation's first turn starts in session 2 and ends stopped; its second starts in session 2 again, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 1.
+/// Scenario: an investigation's first turn starts in session 2 and ends stopped; a second turn starts in session 2 again, at `seq` 3, its start naming a build, and, while it runs, a start of a third turn names session 3, at `seq` 4; the second ends stopped, and a build's turn starts in session 1, at `seq` 6.
 ///
 /// Expected behavior:
 /// - the run keeps two sessions: session 1, a build's, and session 2, an investigation's, each having read nothing;
-/// - the start that met a running turn opened no session.
+/// - session 2 keeps the kind that opened it, whatever a later start names, and its last start is `seq` 3; session 1's is `seq` 6;
+/// - the start that met a running turn opened no session, and marked none.
 #[test]
 fn a_start_opens_the_session_that_it_names_once() {
     let run = folded(&[
         started(1, 2, Kind::Investigate),
         ended(1, 1, Ending::Stopped),
-        started(2, 2, Kind::Investigate),
+        started(2, 2, Kind::Build),
         started(3, 3, Kind::Investigate),
         ended(2, 1, Ending::Stopped),
         started(4, 1, Kind::Build),
@@ -36,6 +37,7 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Build),
                     read_through: None,
+                    last_start: seq(6),
                 },
             ),
             (
@@ -43,6 +45,7 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Investigate),
                     read_through: None,
+                    last_start: seq(3),
                 },
             ),
         ])
@@ -51,7 +54,7 @@ fn a_start_opens_the_session_that_it_names_once() {
 
 /// The first end of the running attempt settles its turn, and no end after it changes the turn or its session.
 ///
-/// Scenario: a turn starts in session 1; an end of an attempt that never ran comes, with a result that read through line 3; then the running attempt's end, as stopped, which names no line; then a second end of the same attempt, with a result that read through line 9.
+/// Scenario: a turn starts in session 1; an end of an attempt that never ran comes, with a result that read through `seq` 3; then the running attempt's end, as stopped, which names no line (of the log); then a second end of the same attempt, with a result that read through `seq` 9.
 ///
 /// Expected behavior:
 /// - the end of the attempt that never ran leaves the turn running, and the session having read nothing;
@@ -72,22 +75,24 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
         late.turn,
         Turn::Settled(Some(Ended {
             turn: turn(1),
+            session: session(1),
+            occasion: Open::Known(Occasion::First),
             how: Open::Known(Ending::Stopped),
         }))
     );
     assert_eq!(late.sessions[&session(1)].read_through, None);
 }
 
-/// An end moves its session's read through only where it names a line, and an end that names none leaves it where it stood.
+/// An end moves its session's read through only where it names a line (of the log), and an end that names none leaves it where it stood.
 ///
-/// Scenario: a session's first turn ends stopped, naming no line; its second ends with a result that read through line 4; its third ends stopped, naming none.
+/// Scenario: a session's first turn ends stopped, naming no line (of the log); its second ends with a result that read through `seq` 4; its third ends stopped, naming none.
 ///
 /// Expected behavior:
 /// - after the first end, the session has read nothing;
-/// - after the second, it has read through line 4;
+/// - after the second, it has read through `seq` 4;
 /// - after the third, it still has.
 #[test]
-fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
+fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line_of_the_log() {
     let first = [started(1, 1, Kind::Build), ended(1, 1, Ending::Stopped)];
     let second = [started(2, 1, Kind::Build), newer_end(2, 1, 4)];
     let third = [started(3, 1, Kind::Build), ended(3, 1, Ending::Stopped)];

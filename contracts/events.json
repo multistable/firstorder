@@ -38,7 +38,7 @@
     },
     "kind": {
       "type": "string",
-      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended.",
+      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further.",
       "examples": [
         "card.created",
         "card.edited",
@@ -69,7 +69,8 @@
         "turn.started",
         "attempt.lost",
         "turn.stopping",
-        "turn.ended"
+        "turn.ended",
+        "card.handed_on"
       ],
       "x-known-values": {
         "card.created": "A card was created.",
@@ -101,7 +102,8 @@
         "turn.started": "A turn began, in a session of its card.",
         "attempt.lost": "An attempt of a turn went without a result, and the turn goes on with its next.",
         "turn.stopping": "The program asked a turn to stop.",
-        "turn.ended": "A turn ended."
+        "turn.ended": "A turn ended.",
+        "card.handed_on": "The program handed a card to a person, since its work on it could go no further."
       }
     },
     "payload": {
@@ -587,13 +589,19 @@
       }
     },
     "Occasion": {
-      "description": "Why a turn began, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind.",
+      "description": "Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.",
       "type": "string",
       "examples": [
-        "first"
+        "first",
+        "declined",
+        "reopened",
+        "news"
       ],
       "x-known-values": {
-        "first": "It is the card's first turn of its kind."
+        "first": "It is the card's first turn of its kind.",
+        "declined": "It tells the card's reporter that a person declined the card.",
+        "reopened": "The card was opened again after its close.",
+        "news": "News woke its session."
       }
     },
     "AttemptNumber": {
@@ -616,15 +624,17 @@
       }
     },
     "Ending": {
-      "description": "How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives.",
+      "description": "How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives. `completed`: It did its work, and ended by itself.",
       "type": "string",
       "examples": [
         "stopped",
-        "lost"
+        "lost",
+        "completed"
       ],
       "x-known-values": {
         "stopped": "The program asked it to stop, and its attempt is gone.",
-        "lost": "Its attempts were lost past what a turn survives."
+        "lost": "Its attempts were lost past what a turn survives.",
+        "completed": "It did its work, and ended by itself."
       }
     },
     "Spend": {
@@ -1335,7 +1345,7 @@
         "turn",
         "attempt"
       ],
-      "description": "The payload of `turn.stopping`: the program asked a turn to stop. The line that led to it is the entry's `cause`."
+      "description": "The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it."
     },
     "turn.ended": {
       "type": "object",
@@ -1358,7 +1368,7 @@
         },
         "read_through": {
           "$ref": "#/$defs/Seq",
-          "description": "The `seq` of a line that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none."
+          "description": "The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none."
         }
       },
       "required": [
@@ -1368,6 +1378,19 @@
         "spend"
       ],
       "description": "The payload of `turn.ended`: a turn ended."
+    },
+    "card.handed_on": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why, in words."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "description": "The payload of `card.handed_on`: the program handed the card to a person."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"

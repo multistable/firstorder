@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's lines name, as each is made and read.
+//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::num::NonZeroU32;
 
 use firstorder_wire::Code;
 use firstorder_wire::board::{CardId, GREATEST_EXACT, LinkKind, Priority, TagName};
-use firstorder_wire::flow::{AttemptNumber, TurnNumber, UsdMicros};
+use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
 use serde_json::json;
 
 use crate::contracts::{COMMANDS, admits, definition, schema};
@@ -187,4 +187,29 @@ fn a_turn_is_numbered_from_1_and_an_attempts_next_stops_at_the_greatest() {
         AttemptNumber::new(NonZeroU32::new(2).unwrap())
     );
     assert_eq!(greatest.next(), greatest);
+}
+
+/// A card's first turn and first session are numbered 1, and the next of each is the number after it, which stays at the greatest number once it is reached.
+///
+/// Scenario: the first turn and the first session are asked, and the next after each, and after the turn and the session of the greatest number.
+///
+/// Expected behavior:
+/// - the first turn and the first session are numbered 1, and the next after each is numbered 2;
+/// - the next after the greatest is the greatest.
+#[test]
+fn a_first_turn_and_session_are_numbered_1_and_the_next_stops_at_the_greatest() {
+    let two = NonZeroU32::new(2).unwrap();
+
+    assert_eq!(TurnNumber::FIRST, TurnNumber::new(NonZeroU32::MIN));
+    assert_eq!(SessionNumber::FIRST, SessionNumber::new(NonZeroU32::MIN));
+    assert_eq!(TurnNumber::FIRST.next(), TurnNumber::new(two));
+    assert_eq!(SessionNumber::FIRST.next(), SessionNumber::new(two));
+    assert_eq!(
+        TurnNumber::new(NonZeroU32::MAX).next(),
+        TurnNumber::new(NonZeroU32::MAX)
+    );
+    assert_eq!(
+        SessionNumber::new(NonZeroU32::MAX).next(),
+        SessionNumber::new(NonZeroU32::MAX)
+    );
 }

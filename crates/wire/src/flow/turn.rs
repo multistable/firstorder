@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines: its start, the loss of an attempt, the stop that the program asked of it, and its end.
+//! A turn's events: its start, the loss of an attempt, the stop that the program asked of it, and its end.
 //!
 //! A turn ends only by `turn.ended`: an attempt that is lost leaves its turn going on with the next, and the loss that ends a turn is said by its end.
 
@@ -14,13 +14,19 @@ use crate::flow::{AttemptNumber, SessionNumber, Spend, TurnNumber, UsdMicros};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
-/// Why a turn began, from a set that may grow.
+/// Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Occasion {
     /// It is the card's first turn of its kind.
     First,
+    /// It tells the card's reporter that a person declined the card.
+    Declined,
+    /// The card was opened again after its close.
+    Reopened,
+    /// News woke its session.
+    News,
 }
 
 impl Grows for Occasion {}
@@ -47,6 +53,8 @@ pub enum Ending {
     Stopped,
     /// Its attempts were lost past what a turn survives.
     Lost,
+    /// It did its work, and ended by itself.
+    Completed,
 }
 
 impl Grows for Ending {}
@@ -75,7 +83,7 @@ pub struct AttemptLost {
     pub how: Open<Loss>,
 }
 
-/// The payload of `turn.stopping`: the program asked a turn to stop. The line that led to it is the entry's `cause`.
+/// The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnStopping {
     /// The turn.
@@ -95,7 +103,7 @@ pub struct TurnEnded {
     pub how: Open<Ending>,
     /// What it cost.
     pub spend: Spend,
-    /// The `seq` of a line that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+    /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_through: Option<Seq>,
 }
@@ -131,7 +139,7 @@ impl Sample for TurnStopping {
 }
 
 impl Sample for TurnEnded {
-    /// Returns a stopped end, which names no line, and an end of a way that a newer program writes, with a result that read through line 3.
+    /// Returns a stopped end, which names no line (of the log), and an end of a way that a newer program writes, with a result that read through `seq` 3.
     fn samples() -> Vec<Self> {
         let turn = TurnNumber::new(NonZeroU32::MIN);
         let attempt = AttemptNumber::FIRST.next();

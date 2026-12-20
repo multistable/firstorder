@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An instant, as the published language writes it.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,27 @@ impl Time {
     #[must_use]
     pub fn seconds_since(self, earlier: Self) -> i64 {
         self.0.duration_since(earlier.0).as_secs()
+    }
+
+    /// Returns the instant `seconds` whole seconds after this one, or the greatest instant that jiff holds where that one is past it, so that a rule names a time ahead without naming jiff.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::Time;
+    /// use jiff::Timestamp;
+    ///
+    /// let heard = Time::from(Timestamp::constant(1_797_667_200, 0));
+    /// assert_eq!(heard.plus_seconds(10).seconds_since(heard), 10);
+    /// assert_eq!(Time::from(Timestamp::MAX).plus_seconds(10), Time::from(Timestamp::MAX));
+    /// ```
+    #[must_use]
+    pub fn plus_seconds(self, seconds: u32) -> Self {
+        Self(
+            self.0
+                .checked_add(SignedDuration::from_secs(i64::from(seconds)))
+                .unwrap_or(Timestamp::MAX),
+        )
     }
 }
 
