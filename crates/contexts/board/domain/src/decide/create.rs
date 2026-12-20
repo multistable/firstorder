@@ -146,7 +146,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
                     Code::TagConflict,
                     &match (first, declared.group.as_ref()) {
                         (Over::Group, Some(group)) => format!(
-                            "Two tags of the group `{group}` are named, and a card carries one at most."
+                            "The tags `{other}` and `{name}` are both of the group `{group}`, and a card carries one at most."
                         ),
                         (key, _) => format!(
                             "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
