@@ -58,9 +58,6 @@ days = ["monday", "tuesday", "wednesday", "thursday", "friday"]
 zone = "Europe/London"
 
 [reminders]
-remind_after_working_days = 1
-lead_after_working_days = 2
-someone_else_after_working_days = 3
 unseen_after_hours = 24
 "#;
 
