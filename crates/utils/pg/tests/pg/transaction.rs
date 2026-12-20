@@ -181,3 +181,148 @@ async fn a_commit_that_itself_fails_keeps_nothing_and_finish_answers_its_failure
     );
     assert_eq!(rows, [1]);
 }
+
+/// A step back is refused, and changes nothing: ranks rise, and within one rank keys rise.
+///
+/// Scenario: a transaction takes the step of key `b` at rank 2; then asks for the step of key `z` at rank 1 and of key `a` at rank 2; then takes the step of key `c` at rank 2 and of key `a` at rank 3.
+///
+/// Expected behavior:
+/// - both asks fail as `Failure::OutOfOrder`, and neither step is taken;
+/// - the steps of `c` at rank 2 and of `a` at rank 3 are taken, since each comes after the last one taken;
+/// - the key `a`, taken at rank 3 alone, is not taken at rank 2.
+#[tokio::test]
+async fn a_step_back_is_refused_and_changes_nothing() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut transaction = test.database().begin().await.unwrap();
+
+    let first = transaction.take(2, b"b");
+    let back = [transaction.take(1, b"z"), transaction.take(2, b"a")];
+    let refused_taken = [transaction.taken(1, b"z"), transaction.taken(2, b"a")];
+    let forward = [transaction.take(2, b"c"), transaction.take(3, b"a")];
+    let ranked = [transaction.taken(3, b"a"), transaction.taken(2, b"a")];
+    drop(transaction);
+    test.remove().await.unwrap();
+
+    assert_eq!(first, Ok(()));
+    assert_eq!(back, [Err(Failure::OutOfOrder), Err(Failure::OutOfOrder)]);
+    assert_eq!(refused_taken, [false, false]);
+    assert_eq!(forward, [Ok(()), Ok(())]);
+    assert_eq!(ranked, [true, false]);
+}
+
+/// The last step taken, taken again, is no step back; an earlier one taken again is.
+///
+/// Scenario: a transaction takes the step of key `a` at rank 1 twice, then the step of key `b` at rank 1, then the step of key `a` at rank 1 once more.
+///
+/// Expected behavior:
+/// - the first three are taken;
+/// - the last fails as `Failure::OutOfOrder`, though that step was taken before, since `b` was taken after it;
+/// - the steps of `a` and of `b` at rank 1 are each taken.
+#[tokio::test]
+async fn the_same_step_twice_is_taken_and_an_earlier_one_again_is_refused() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut transaction = test.database().begin().await.unwrap();
+
+    let taken = [
+        transaction.take(1, b"a"),
+        transaction.take(1, b"a"),
+        transaction.take(1, b"b"),
+    ];
+    let again = transaction.take(1, b"a");
+    let kept = [transaction.taken(1, b"a"), transaction.taken(1, b"b")];
+    drop(transaction);
+    test.remove().await.unwrap();
+
+    assert_eq!(taken, [Ok(()), Ok(()), Ok(())]);
+    assert_eq!(again, Err(Failure::OutOfOrder));
+    assert_eq!(kept, [true, true]);
+}
+
+/// A transaction's time is read from the server's clock when it is first asked, never when the transaction began, and is the same however often it is asked.
+///
+/// Scenario: a transaction reads the server's time at its start, waits 20 ms on the server, asks its time three times, and reads the server's clock again.
+///
+/// Expected behavior:
+/// - the three answers are one value;
+/// - it is at least 20 ms after the transaction's start, and no later than the server's clock read after it.
+#[tokio::test]
+async fn a_transactions_time_is_read_once_from_the_servers_clock() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut transaction = test.database().begin().await.unwrap();
+    let started: i64 = sqlx::query_scalar("SELECT (extract(epoch FROM now()) * 1000000)::bigint")
+        .fetch_one(transaction.connection())
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_sleep(0.02)")
+        .execute(transaction.connection())
+        .await
+        .unwrap();
+
+    let asked = [
+        transaction.time().await.unwrap(),
+        transaction.time().await.unwrap(),
+        transaction.time().await.unwrap(),
+    ];
+    let later: i64 =
+        sqlx::query_scalar("SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint")
+            .fetch_one(transaction.connection())
+            .await
+            .unwrap();
+    drop(transaction);
+    test.remove().await.unwrap();
+
+    assert_eq!(asked, [asked[0]; 3]);
+    assert!(asked[0] - started >= 20_000, "{asked:?} {started}");
+    assert!(asked[0] <= later, "{asked:?} {later}");
+}
+
+/// A transaction in which Postgres failed a statement keeps its steps and its time in the program, and only the server refuses.
+///
+/// Scenario: one transaction takes the step of key `a` at rank 1 and reads its time; a statement divides by zero; then it asks its time again, whether that step was taken, for the step of key `z` at rank 0 and of key `b` at rank 2, and is finished. Another transaction divides by zero before it first asks its time.
+///
+/// Expected behavior:
+/// - the first transaction answers the same time, the step taken, `Failure::OutOfOrder` for the step back and the step forward taken;
+/// - its `finish` fails as `Failure::Reported` with `25P02`;
+/// - the other transaction's time fails as `Failure::Reported` with `25P02`, since its first ask goes to the server.
+#[tokio::test]
+async fn a_failed_transaction_keeps_its_steps_and_time_and_the_server_refuses() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    let divide = "SELECT 1 / 0";
+
+    let mut failed = database.begin().await.unwrap();
+    failed.take(1, b"a").unwrap();
+    let time = failed.time().await.unwrap();
+    sqlx::query(divide)
+        .execute(failed.connection())
+        .await
+        .unwrap_err();
+    let after = (
+        failed.time().await,
+        failed.taken(1, b"a"),
+        failed.take(0, b"z"),
+        failed.take(2, b"b"),
+    );
+    let finished = failed.finish().await;
+    let mut unread = database.begin().await.unwrap();
+    sqlx::query(divide)
+        .execute(unread.connection())
+        .await
+        .unwrap_err();
+    let unread_time = unread.time().await;
+    drop(unread);
+    test.remove().await.unwrap();
+
+    let aborted = Failure::Reported {
+        code: Some("25P02".to_owned()),
+        words: "current transaction is aborted, commands ignored until end of transaction block"
+            .to_owned(),
+    };
+    assert_eq!(after, (Ok(time), true, Err(Failure::OutOfOrder), Ok(())));
+    assert_eq!(finished, Err(aborted.clone()));
+    assert_eq!(unread_time, Err(aborted));
+}

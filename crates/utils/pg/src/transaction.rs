@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One transaction, whose writes are kept together or lost together.
 
+use std::collections::BTreeSet;
+
 use sqlx::{PgConnection, Postgres};
 
 use crate::Failure;
@@ -9,16 +11,69 @@ use crate::Failure;
 ///
 /// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
 ///
+/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read answer as before, and a time first asked then fails, as the statements and [`Transaction::finish`] do.
+///
 /// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
     /// The driver's transaction, which rolls back when it is dropped.
     inner: sqlx::Transaction<'static, Postgres>,
+    /// The steps taken, each a rank and a key; the last one taken is the greatest.
+    steps: BTreeSet<(u16, Vec<u8>)>,
+    /// Its one time, in microseconds since the Unix epoch, once it has been read.
+    time: Option<i64>,
 }
 
 impl Transaction {
-    /// Returns the transaction that the driver began.
+    /// Returns the transaction that the driver began, with no step taken and no time read.
     pub(crate) const fn new(inner: sqlx::Transaction<'static, Postgres>) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            steps: BTreeSet::new(),
+            time: None,
+        }
+    }
+
+    /// Takes the step of `key` at `rank`: ranks rise, and within one rank keys rise, compared byte by byte. The last step taken, taken again, is already taken and is no step back.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::OutOfOrder`] where the step comes before the last one taken, though it was taken itself before that one; the server is asked nothing, and no step is taken.
+    pub fn take(&mut self, rank: u16, key: &[u8]) -> Result<(), Failure> {
+        let back = self
+            .steps
+            .last()
+            .is_some_and(|(last_rank, last_key)| (rank, key) < (*last_rank, last_key.as_slice()));
+        if back {
+            return Err(Failure::OutOfOrder);
+        }
+        self.steps.insert((rank, key.to_vec()));
+        Ok(())
+    }
+
+    /// Returns whether the step of `key` at `rank` was taken.
+    #[must_use]
+    pub fn taken(&self, rank: u16, key: &[u8]) -> bool {
+        self.steps
+            .iter()
+            .any(|(taken_rank, taken_key)| *taken_rank == rank && taken_key == key)
+    }
+
+    /// Returns its one time, in microseconds since the Unix epoch. The first call reads the server's clock as it is then, not as it was when the transaction began; each later call answers the same, and asks the server nothing.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the first read: where a statement of the transaction failed before it, [`Failure::Reported`] with `25P02`.
+    pub async fn time(&mut self) -> Result<i64, Failure> {
+        if let Some(time) = self.time {
+            return Ok(time);
+        }
+        let time =
+            sqlx::query_scalar("SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint")
+                .fetch_one(self.connection())
+                .await
+                .map_err(|error| Failure::of(&error))?;
+        self.time = Some(time);
+        Ok(time)
     }
 
     /// Returns the connection that its statements run on: the driver's own, one of the two types of the driver that this crate hands on, so that a store runs its queries in the transaction.
@@ -26,7 +81,7 @@ impl Transaction {
         &mut self.inner
     }
 
-    /// Keeps all that it wrote, and answers once the server has. It first runs one statement, which shows whether Postgres failed a statement of the transaction, since Postgres answers a commit of such a transaction with no error: one round trip more than the commit. It shows no more than that: a caller who ends the transaction by hand through its connection gets no such answer, and `finish` then answers `Ok` with nothing kept.
+    /// Keeps all that it wrote, and answers once the server has. It first runs one statement, which shows whether Postgres failed a statement of the transaction, since Postgres answers a commit of such a transaction with no error: one round trip more than the commit. It shows no more than that: a caller who ends the transaction by hand through its connection gets no such answer, and `finish` then answers `Ok`, whatever the hand ending kept.
     ///
     /// # Errors
     ///
