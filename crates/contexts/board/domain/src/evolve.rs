@@ -92,9 +92,6 @@ fn fold(card: &mut Card, entry: &Entry) {
                 Some(Role::Dropped) => Role::Intake,
                 Some(_) | None => Role::Working,
             };
-            if back == Role::Intake {
-                card.decision = Decision::Awaited;
-            }
             card.role = Open::Known(back);
             card.closed = None;
         }

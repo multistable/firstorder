@@ -13,15 +13,15 @@ use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
-    CheckWaived, Command, Comment, CommentId, Decline, Event, Grounds, Holder, Move, Role, Subject,
-    Tag, TagAdded, Waive,
+    CheckWaived, Command, Comment, CommentId, Decline, Event, Grounds, Holder, Move, Reopen, Role,
+    Subject, Tag, TagAdded, Waive, Why,
 };
 use wire::{Code, Open};
 
 use crate::acts::to;
 use crate::fixtures::{
-    ada, apply, bug, decided, declared, engineer, entry, given, grace, id, now, person, reporter,
-    turn,
+    ada, apply, bug, decided, declared, engineer, entry, given, grace, id, now, person,
+    platform_decided, reporter, turn,
 };
 
 /// One judgement of a yes holds for every caller and both ways of saying it: a tag that says that no one accepts a card refuses a turn's cited move and its `accept`, and a person's drag and `accept`, until a person takes the card over; it refuses no decline.
@@ -425,4 +425,81 @@ fn a_tags_setter_sets_its_word_on_the_gate_and_on_who_accepts() {
     );
     assert_eq!(stopped, ["tag.added"]);
     assert_eq!(accepted, Err(Code::NotYours));
+}
+
+/// A reopen unsets nothing: a card that comes back from dropped carries what was decided, by a reopen as by a drag, so after a no a person alone says yes, and a turn citing an engineer's words from before the no is refused on both paths.
+///
+/// Scenario: ada declines the bug of [`commented`], and the platform's `declined` move takes it into dropped. Ada reopens one copy and drags another back into intake. On each, a build's turn cites ada's comment 33 to accept the card, by a move into waiting to start and by `accept`; then ada accepts it.
+///
+/// Expected behavior:
+/// - each card is in intake and still declined;
+/// - the turn is refused `person_acceptance` by the move and `person_only` by `accept`, on both;
+/// - ada's `accept` writes `card.accepted` and folds into a card accepted at no brief, on both.
+#[test]
+fn a_reopen_unsets_nothing_so_a_turn_never_accepts_a_card_back_from_a_no() {
+    let mut seq = 10;
+    let declined = apply(
+        Some(commented()),
+        &turns_decline(None),
+        &engineer(),
+        now(),
+        &mut seq,
+    )
+    .0
+    .unwrap();
+    let dropped = platform_decided(&declined, Role::Dropped, Why::Declined)
+        .unwrap()
+        .1;
+    let reopen = Command::Reopen(Reopen {
+        reason: "It came back.".to_owned(),
+    });
+    let back = Command::Move(Move {
+        to: Role::Intake,
+        cites: None,
+    });
+    let cards = [reopen, back].map(|command| {
+        apply(
+            Some(dropped.clone()),
+            &command,
+            &engineer(),
+            now(),
+            &mut seq,
+        )
+        .0
+        .unwrap()
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    let by = Author::Person(PersonRole::Engineer);
+    let yes = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
+
+    let met: Vec<_> = cards
+        .iter()
+        .map(|card| {
+            (
+                (card.known_role(), card.decision),
+                decided(card, &cited_move(Role::WaitingToStart, 33), &build, by).err(),
+                decided(card, &cited_accept(33), &build, by).err(),
+                decided(card, &yes, &engineer(), by).map(|(events, folded)| {
+                    let kinds: Vec<&str> = events.iter().map(Event::kind).collect();
+                    (kinds, folded.decision)
+                }),
+            )
+        })
+        .collect();
+
+    let after = (
+        (Some(Role::Intake), Decision::Declined),
+        Some(Code::PersonAcceptance),
+        Some(Code::PersonOnly),
+        Ok((
+            vec!["card.accepted"],
+            Decision::Accepted {
+                brief_revision: None,
+            },
+        )),
+    );
+    assert_eq!(met, [after.clone(), after]);
 }

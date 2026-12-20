@@ -228,13 +228,13 @@ fn card_closed_enters_the_role_that_its_how_names() {
     }
 }
 
-/// `card.reopened` takes a card that was done back to working, keeping its decision, and one that was dropped back to intake, where its decision is unset; both are open again.
+/// `card.reopened` takes a card that was done back to working, and one that was dropped back to intake; each keeps its decision, since a reopen unsets nothing, and both are open again.
 ///
 /// Scenario: an accepted card closed in done is reopened; a declined card closed in dropped is reopened.
 ///
 /// Expected behavior:
 /// - the first is in working, open and still accepted;
-/// - the second is in intake, open and awaits a decision;
+/// - the second is in intake, open and still declined;
 /// - each is at revision 2.
 #[test]
 fn card_reopened_takes_done_to_working_and_dropped_to_intake() {
@@ -255,7 +255,7 @@ fn card_reopened_takes_done_to_working_and_dropped_to_intake() {
         ),
         (
             standing(Role::Dropped, Decision::Declined, closed),
-            standing(Role::Intake, Decision::Awaited, None),
+            standing(Role::Intake, Decision::Declined, None),
         ),
     ];
 

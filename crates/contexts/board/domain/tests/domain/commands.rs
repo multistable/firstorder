@@ -443,13 +443,13 @@ fn untagging_a_tag_that_the_card_does_not_carry_is_refused_no_tag() {
     );
 }
 
-/// A reopen takes a card that was done back to working, and one that was dropped back to intake, where its decision is unset again.
+/// A reopen takes a card that was done back to working, and one that was dropped back to intake, and unsets nothing: the card carries what was decided.
 ///
 /// Scenario: an engineer closes the bug in working as merged and reopens it; the engineer drags another copy of the bug from intake into dropped, which declines it, and reopens it.
 ///
 /// Expected behavior:
 /// - the merged card is working again, and no longer closed;
-/// - the dropped card is in intake again, no longer closed, and awaits a decision.
+/// - the dropped card is in intake again, no longer closed, and still declined.
 #[test]
 fn a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake() {
     let reopen = Command::Reopen(Reopen {
@@ -479,5 +479,5 @@ fn a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake()
     assert_eq!(declined, Decision::Declined);
     assert_eq!(back.role, Open::Known(Role::Intake));
     assert_eq!(back.closed, None);
-    assert_eq!(back.decision, Decision::Awaited);
+    assert_eq!(back.decision, Decision::Declined);
 }
