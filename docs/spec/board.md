@@ -25,7 +25,7 @@ Owns:
 - **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that the mover `cites`; or the mover's own right. `why` is said of the platform's moves alone.
 - **reason (in words)**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows an agent's act: an acceptance, a decline, a waiver or a move.
-- **command (to the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which only the platform sends.
+- **command (to the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which only the platform sends. Access says who the caller is and what its token may send at all; board says what that caller may do to a card, by its sort, as it decides the command. What a build's turn and an investigation's turn may send are the lists of those two built-in kinds of session, held here until access reads the policy's list for each kind; a turn's guards, the agent's table and citations are board's.
 - **event**: what happened on a card, one of a set of kinds that may grow, each with fields of its own; each command that the board takes writes one or more.
 - **kind (of an entry, an ask or a link)**: which sort a thing is: an entry's kind says what happened, from a set that may grow; an ask's is a plain question, an acceptance, a sign-off or a trial; a link's names what sort of thing it ties the card to. A session's kind is access's.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
@@ -70,7 +70,7 @@ Owns:
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: its engineer; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, caller, role (of a person), token, sign-in and kind (of session), and its answer to who may. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, caller, role (of a person), token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 

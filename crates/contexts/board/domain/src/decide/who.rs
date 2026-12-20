@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who may send each command: the sort of caller, as the command table names it, and the guards that hold for an agent's turn.
+//! What a caller may do to a card: the sort of caller, as the command table names it, and the guards that hold for an agent's turn. Access says who the caller is and what its token may send at all.
+//!
+//! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
 use wire::access::{Caller, Kind, Role as PersonRole, Turn};
 use wire::board::ActorId;
