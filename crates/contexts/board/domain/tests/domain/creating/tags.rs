@@ -322,14 +322,15 @@ fn a_create_writes_a_tag_plain_where_the_policy_does_not_declare_it() {
     assert_eq!(backs, [Ok(vec![added("back")]), Err(Code::TagConflict)]);
 }
 
-/// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its name now, since removing it changes no effect.
+/// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its name now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares of its name, and only then refused `no_tag`.
 ///
-/// Scenario: the policy declares `front` and `aside`, as [`declaring`] says, and no longer declares `gone`. The bug carries `front` plain, added before the policy declared it; `aside` declared; and `gone`, declared when it was added. Ada's laptop and a build's turn, which is no setter, each untag the three; ada untags `aside`.
+/// Scenario: the policy declares `front`, `back` and `aside`, as [`declaring`] says, and no longer declares `gone`. The bug carries `front` plain, added before the policy declared it; `aside` declared; and `gone`, declared when it was added. Ada's laptop and a build's turn, which is no setter, each untag the three; ada untags `aside`. Ada's laptop untags `back`, which the bug does not carry, and `never`, which the policy does not declare and the bug does not carry.
 ///
 /// Expected behavior:
 /// - the laptop's and the turn's untags of `front` and of `gone` each write `tag.removed` of the tag;
 /// - the laptop's untag of `aside` is refused `person_only`, and the turn's `not_yours`;
-/// - ada's untag of `aside` writes `tag.removed` of `aside`.
+/// - ada's untag of `aside` writes `tag.removed` of `aside`;
+/// - the laptop's untag of `back` is refused `person_only`, as a declared tag's is, and its untag of `never` `no_tag`.
 #[test]
 fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
     let given = declaring();
@@ -354,6 +355,7 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
         ["front", "gone", "aside"].map(|name| decided(&bug, &untag(name), caller, &given))
     });
     let by_ada = decided(&bug, &untag("aside"), &engineer(), &given);
+    let not_carried = ["back", "never"].map(|name| decided(&bug, &untag(name), &laptop, &given));
 
     assert_eq!(
         met,
@@ -363,16 +365,18 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
         ]
     );
     assert_eq!(by_ada, removed("aside"));
+    assert_eq!(not_carried, [Err(Code::PersonOnly), Err(Code::NoTag)]);
 }
 
 /// One judgement says whether a card may carry two declared tags, and what they disagree over where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect disagrees with none over it.
 ///
-/// Scenario: for each of the four effects, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`; then one of `side` beside one of `side` that routes elsewhere; then two tags that differ in their route and their type.
+/// Scenario: for each of the four effects, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`; then one of `side` beside one of `side` that routes elsewhere; then two tags that differ in their route and their type; then two tags that give the type bug, one saying that it waits for a yes and the other that it does not.
 ///
 /// Expected behavior:
 /// - each pair of two values disagrees over its effect, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, disagrees over nothing;
 /// - the two tags of `side` disagree over `side`, and the tags of `side` and `other` over nothing;
-/// - the tags of `side` that route apart disagree over `side`, and the tags that differ in route and type disagree over `route`.
+/// - the tags of `side` that route apart disagree over `side`, and the tags that differ in route and type disagree over `route`;
+/// - the two tags of the type bug disagree over `type`, since a type is given with its word on the gate.
 #[test]
 fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_one_value() {
     let values: Vec<_> = two_values()
@@ -405,6 +409,13 @@ fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_
         card_type: typed.2.card_type.clone(),
         ..declared()
     };
+    let gated = |waits| Declared {
+        card_type: Some(TagType {
+            is: "bug".parse().unwrap(),
+            gated: Some(waits),
+        }),
+        ..declared()
+    };
     let grouped = [
         disagreement(&of("side"), &of("side")),
         disagreement(&of("side"), &of("other")),
@@ -416,6 +427,7 @@ fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_
             &routed_apart,
         ),
         disagreement(&one_way, &other_way),
+        disagreement(&gated(true), &gated(false)),
     ];
 
     let disagree = |effect| Some(Disagreement::Value(effect));
@@ -430,6 +442,12 @@ fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_
     let side = Some(Disagreement::Group("side".parse().unwrap()));
     assert_eq!(
         grouped,
-        [side.clone(), None, side, disagree(OneValue::Route)]
+        [
+            side.clone(),
+            None,
+            side,
+            disagree(OneValue::Route),
+            disagree(OneValue::Type)
+        ]
     );
 }
