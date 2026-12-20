@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The gate, as the step reads it: no build begins on a card that carries no yes where its type waits for one, and an ungated card is investigated and never built, in working, landing and needs a person alike.
+//! The gate, as the step reads it: no build begins on a card that carries no yes where its type waits for one or says neither, nor ever on an ungated card, in working, landing and needs a person alike; in working and landing an ungated card is investigated. A decline's telling is the one exception, of the kind that acted last.
 
 use firstorder_flow_domain::{Begin, Decided, Gate, Situation, Step, next_step};
 use wire::access::Kind;
@@ -63,7 +63,7 @@ fn no_build_begins_on_a_card_that_carries_no_yes() {
     }
 }
 
-/// Needs a person gives the kind that acted last, and a build only where working would give one; a decline's telling is the one exception, of the kind that acted last, and builds nothing.
+/// Needs a person gives the kind that acted last, and a build only where working would give one; a decline's telling is the one exception: it is of the kind that acted last, and is begun for the occasion `declined`.
 ///
 /// Scenario: a card's investigation ran in session 1 and its build in session 2. A person then commented on it, and it needs a person, of each word on the gate, with each of no decision, a yes and a no. Instead, a person declined it, and it is dropped, gated. Each is asked its step a minute after noon.
 ///
@@ -71,7 +71,7 @@ fn no_build_begins_on_a_card_that_carries_no_yes() {
 /// - the card that needs a person begins a build's turn 3 for the news, in session 2, only where it is gated or untyped and carries a yes, and else waits for no time;
 /// - the dropped card begins turn 3 in session 2 to tell the decline, of the kind that acted last, a build.
 #[test]
-fn needs_a_person_builds_only_where_working_would_and_a_telling_builds_nothing() {
+fn needs_a_person_builds_only_where_working_would_and_a_telling_is_of_the_kind_that_acted_last() {
     let built = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
