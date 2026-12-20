@@ -78,7 +78,7 @@ pub trait Store: Send + Sync {
         wanted: &Wanted,
     ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
 
-    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks; gives each line the next `seq` from the head, the next revision of its card and the unit's time; folds each card that the lines touch and keeps its row; moves each board's next number on by the cards that the lines create; and tells the followers that the log has grown.
+    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; folds each card that the lines touch and keeps its row; and moves each board's next number on by the cards that the lines create.
     ///
     /// # Errors
     ///
@@ -118,7 +118,7 @@ pub trait Store: Send + Sync {
     fn read_card(&self, card: CardId)
     -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
-    /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. A follower keeps its own place.
+    /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A follower keeps its own place, and asks again for more.
     ///
     /// # Errors
     ///

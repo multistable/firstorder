@@ -44,7 +44,7 @@ pub enum Read {
 pub struct Followed {
     /// The lines after the place that the follower named, in `seq` order, no more than it asked for.
     pub lines: Vec<Fed>,
-    /// The `seq` of the log's last line when the lines were read. Absent while the log is empty.
+    /// The `seq` of the log's last kept line when the lines were read. Absent while the log is empty.
     pub head: Option<Seq>,
 }
 
