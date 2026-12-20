@@ -29,7 +29,7 @@ pub enum Failure {
     Reported {
         /// The server's code for it, where the server reported it.
         code: Option<String>,
-        /// What the server or the driver said of it.
+        /// What the server or the driver said of it, for a person who reads why it failed: a caller decides on the case and the code alone.
         words: String,
     },
 }

@@ -109,3 +109,18 @@ missing_crate_level_docs = "deny"
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"
+
+# A sign-in to Postgres hashes the password 4096 times, which an unoptimised build makes
+# half of each test of a store's time: the crates that hash are built optimised in a
+# development build too.
+[profile.dev.package.sqlx-postgres]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
