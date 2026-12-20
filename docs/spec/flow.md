@@ -29,12 +29,12 @@ Owns:
 - **budget**: what may be spent, by one card and by the whole install. An install is one running set-up of the program, with its own policy.
 - **reminder**: a wake at a set time that a session asked for.
 - **driver (of the engine)**: what wakes flow for a card that is due. The engine is flow at work: what takes a card from one step to the next.
-- **extension**: a separate program that follows the feed and acts through the same commands as everyone: it creates cards and adds what it knows. It sets no check yet: the checks that it runs arrive with the kit that extensions are written with, as board's page says.
+- **extension**: a separate program, a follower of the feed, that acts through the same commands as everyone: it creates cards and adds what it knows. It sets no check yet: the checks that it runs arrive with the kit that extensions are written with, as board's page says.
 - **hold**: a tag's effect that stops turns, writes or landing on its card.
 - **runner (of a tag)**: a tag's effect on how its card's turns run: the model and the one to fall back on, how hard it works, how many steps a turn may take, whether it is the fake model, and what the turns run as in the cloud.
 - **working day**: a day of the policy's working week, in its time zone.
 
-Reads from below: from landing, pull, change and verdict; from board, card, reporter (of a card), role (of a column), accept, decline, close, withdrawal, grounds (of a move), cite, reason (in words), take, hand back, comment, body, link, kind (of a link), tag, effect (of a tag), check, stage, move, ask, holder, log, line (of the log), event, feed, policy, gate, short of the gate, past the gate, word on the gate, gated, ungated and untyped; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
+Reads from below: from landing, pull, change and verdict; from board, card, reporter (of a card), role (of a column), accept, decline, close, withdrawal, grounds (of a move), cite, reason (in words), take, hand back, comment, body, link, kind (of a link), tag, effect (of a tag), check, stage, move, ask, holder, log, line (of the log), event, feed, follower, policy, gate, short of the gate, past the gate, word on the gate, gated, ungated and untyped; from access, actor, token and kind (of session). Each keeps its owner's sense, and reaches flow in the published language.
 
 Translates at: its infrastructure layer, where a turn is run: what the system that runs a turn reports of it becomes a turn's state.
 

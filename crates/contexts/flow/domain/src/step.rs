@@ -37,7 +37,7 @@ pub enum Step {
         /// The platform's code for the move.
         why: Why,
     },
-    /// Retire the card's run: the card is closed, and owes nothing.
+    /// Retire the card's run: the card is closed, and owes nothing. A retired run is not done for good: a line (of the log) about its card may wake it, as a hand-back that begins a decline's telling does.
     Retire,
     /// Begin a turn.
     Begin(Begin),
