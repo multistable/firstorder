@@ -143,6 +143,40 @@ fn no_server_is_started_where_none_is_needed_or_one_is_given() {
     }
 }
 
+/// An empty variable is an unset one: the run starts its own server, as a workflow that sets the variable from a secret that is not there would want.
+///
+/// Scenario: the members are checked with the variable set to nothing.
+///
+/// Expected behavior:
+/// - the run starts a container and exits 0, and its note says that `verify` started it;
+/// - the test checks of `crates` are given its address, and that of `other` is given none.
+#[test]
+fn an_empty_variable_is_an_unset_one() {
+    let tree = needing("postgres-empty");
+
+    let said = tree.run_with(
+        &format!("{} verify", env!("CARGO_BIN_EXE_xtask")),
+        &[("FIRSTORDER_TEST_POSTGRES_URL", "")],
+    );
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert!(
+        said.err
+            .contains("which `verify` started and then removed\n"),
+        "{}",
+        said.err
+    );
+    let given = given(&tree);
+    assert!(
+        given.iter().any(|line| line.starts_with("run ")),
+        "{given:?}"
+    );
+    let password = passwords(&tree).concat();
+    let url = format!("postgresql://firstorder:{password}@127.0.0.1:49153/postgres");
+    let seen = ["test", "examples", "other"].map(|check| tree.read(&format!("{check}.seen")));
+    assert_eq!(seen, [url.as_str(), url.as_str(), ""]);
+}
+
 /// A run that is told to end removes the container that it started.
 ///
 /// Scenario: a test check that is given the server waits; the run is interrupted, as by a person's Ctrl-C.
