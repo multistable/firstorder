@@ -71,6 +71,8 @@ pub enum Fed {
 pub struct Replayed {
     /// How many cards it folded.
     pub cards: u64,
+    /// How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.
+    pub newer: u64,
     /// How many lines it read.
     pub lines: u64,
     /// The cards whose kept row differs from the fold of their lines, by id.

@@ -129,10 +129,10 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card's kept row.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card's kept row, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replayed, Failure>> + Send;
 }
