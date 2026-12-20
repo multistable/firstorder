@@ -99,11 +99,11 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
 ///
-/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it; the table is dropped, and the migrations run again.
+/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
 ///
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
-/// - after it, no session holds a lock of the advisory kind on the database;
+/// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
 /// - the second run ends well, and the history holds the first migration.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
@@ -112,8 +112,12 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
 
     let failed = migrate(fresh.database()).await;
     let mut reading = fresh.database().begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('board_migrations'))")
+        .execute(reading.connection())
+        .await
+        .unwrap();
     let held: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
     )
     .fetch_one(reading.connection())
