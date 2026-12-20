@@ -123,14 +123,15 @@ fn each_name_and_the_priority_are_published_as_they_are_read() {
     }
 }
 
-/// An amount is made and read from 0 to 2^53 − 1, and refused past it.
+/// An amount is made and read from 0 to 2^53 − 1, and refused past it; a sum of two stays at the greatest.
 ///
-/// Scenario: an amount is made of 0, of 2^53 − 1 and of 2^53, and each of the last two is read from its JSON.
+/// Scenario: an amount is made of 0, of 2^53 − 1 and of 2^53, and each of the last two is read from its JSON; 1 and 2 are added, and 1 and 2^53 − 1.
 ///
 /// Expected behavior:
 /// - 0 and 2^53 − 1 make an amount, written as the number that made it;
 /// - 2^53 makes none, and its JSON is refused;
-/// - 2^53 − 1 is read back from its JSON.
+/// - 2^53 − 1 is read back from its JSON;
+/// - 1 and 2 make 3, and 1 and 2^53 − 1 make 2^53 − 1.
 #[test]
 fn an_amount_is_made_up_to_its_bound_and_refused_past_it() {
     let greatest = UsdMicros::new(GREATEST_EXACT).unwrap();
@@ -147,6 +148,16 @@ fn an_amount_is_made_up_to_its_bound_and_refused_past_it() {
     assert!(serde_json::from_value::<UsdMicros>(json!(9_007_199_254_740_992_u64)).is_err());
     assert_eq!(
         serde_json::from_value::<UsdMicros>(json!(9_007_199_254_740_991_u64)).unwrap(),
+        greatest
+    );
+    assert_eq!(
+        UsdMicros::new(1)
+            .unwrap()
+            .saturating_add(UsdMicros::new(2).unwrap()),
+        UsdMicros::new(3).unwrap()
+    );
+    assert_eq!(
+        UsdMicros::new(1).unwrap().saturating_add(greatest),
         greatest
     );
 }

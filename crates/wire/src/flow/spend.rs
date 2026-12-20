@@ -8,7 +8,18 @@ use crate::board::GREATEST_EXACT;
 
 /// An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
 )]
 #[serde(try_from = "u64")]
 pub struct UsdMicros(#[schemars(range(max = 9_007_199_254_740_991_u64))] u64);
@@ -21,6 +32,16 @@ impl UsdMicros {
             return None;
         }
         Some(Self(n))
+    }
+
+    /// Returns the sum of this amount and `other`, which stays at the greatest amount once it reaches it.
+    #[must_use]
+    pub const fn saturating_add(self, other: Self) -> Self {
+        let sum = self.0.saturating_add(other.0);
+        if sum > GREATEST_EXACT {
+            return Self(GREATEST_EXACT);
+        }
+        Self(sum)
     }
 }
 

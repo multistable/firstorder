@@ -4,8 +4,8 @@
 use wire::Open;
 use wire::board::Seq;
 use wire::flow::{
-    AttemptLost, AttemptNumber, Ending, Loss, SessionNumber, TurnEnded, TurnNumber, TurnStarted,
-    TurnStopping,
+    AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, TurnEnded, TurnNumber,
+    TurnStarted, TurnStopping, UsdMicros,
 };
 use wire::log::Event;
 
@@ -34,6 +34,8 @@ pub struct Running {
     pub attempt: AttemptNumber,
     /// The session that it runs in.
     pub session: SessionNumber,
+    /// Why it began, as its start says.
+    pub occasion: Open<Occasion>,
     /// How many of its attempts were lost with their pods. A preempted attempt, and one lost in a way that this program does not know, is not counted.
     pub lost: u32,
     /// Whether the program asked it to stop.
@@ -120,6 +122,8 @@ pub(crate) enum Moved<'a> {
         session: SessionNumber,
         /// The line that its end says that the session read through, or none where the end names none.
         read_through: Option<Seq>,
+        /// What its end says that it cost.
+        spend: UsdMicros,
     },
     /// The line moved the turn within its run, or not at all.
     Within,
@@ -135,6 +139,7 @@ impl Turn {
                         turn: started.turn,
                         attempt: AttemptNumber::FIRST,
                         session: started.session,
+                        occasion: started.occasion.clone(),
                         lost: 0,
                         phase: Phase::Working,
                     }),
@@ -167,6 +172,7 @@ impl Running {
                     turn: self.turn,
                     attempt: self.attempt.next(),
                     session: self.session,
+                    occasion: self.occasion,
                     lost: self.lost.saturating_add(counts),
                     phase: self.phase,
                 };
@@ -177,6 +183,7 @@ impl Running {
                     turn: self.turn,
                     attempt: self.attempt,
                     session: self.session,
+                    occasion: self.occasion,
                     lost: self.lost,
                     phase: Phase::Stopping,
                 };
@@ -190,6 +197,7 @@ impl Running {
                 Moved::Settled {
                     session: self.session,
                     read_through: ended.read_through,
+                    spend: ended.spend.usd_micros,
                 },
             ),
             TurnLine::Started(_)

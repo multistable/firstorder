@@ -6,7 +6,7 @@ What happens next to a piece of work. flow is a core context, and the topmost of
 
 Owns:
 
-- **run**: what the program keeps of one card's progress, worked out from what the log holds of the card: its sessions, the turn in flight, what was spent and when the card is next due.
+- **run**: what the program keeps of one card's progress, worked out from what the log holds of the card: its sessions, the turn in flight and what its turns have cost. When the card is next due joins it with the step.
 - **session**: an agent's conversation on a card, of one kind, which goes on from turn to turn.
 - **turn**: one stretch of an agent's work in a session, which the program starts, and which ends with a result, a stop, a loss or its time running out.
 - **attempt**: one try at a turn, with a token and a spend of its own.
@@ -43,6 +43,8 @@ A law is a statement of this page that code keeps and a named test holds. It ent
 2. A turn ends only by `turn.ended`: the first end of the attempt that runs settles it, as its `how` says, and an end after it changes nothing; however many of its attempts are lost, it goes on. Held by `the_first_end_settles_the_turn_and_a_later_end_changes_nothing` and `a_lost_attempt_never_ends_its_turn`, in [`sessions.rs`](../../crates/contexts/flow/domain/tests/domain/sessions.rs).
 3. The loss of a turn's attempt is judged before it is written. A working turn goes on after each of its first three attempts lost with their pods, so the program writes `attempt.lost`, and the fourth ends it, lost, so the program writes `turn.ended`; a preempted attempt counts none, nor does one lost in a way that the program does not know. The loss of a stopping turn's attempt ends it, stopped, whatever took the attempt. Held by `a_working_turn_survives_three_lost_attempts_and_ends_lost_at_the_fourth`, `a_preempted_attempt_never_counts_against_its_turn` and `a_stopping_turn_whose_attempt_goes_ends_stopped`, in [`losses.rs`](../../crates/contexts/flow/domain/tests/domain/losses.rs).
 4. A start that begins a turn opens the session that it names, of the kind that it names, where the run has no session of that number, and the run keeps its sessions in the order in which they opened; an end that names a line moves its session's read through to it, and an end that names none leaves it where it stood. Held by `a_start_opens_the_session_that_it_names_once`, `the_first_end_settles_the_turn_and_a_later_end_changes_nothing` and `an_end_moves_its_sessions_read_through_only_where_it_names_a_line`, in [`sessions.rs`](../../crates/contexts/flow/domain/tests/domain/sessions.rs).
+
+5. The run keeps what the card's turns have cost: the sum of the spends of the ends that settled them, so an end that changes nothing adds nothing. A turn in flight keeps the occasion that its start names, as it came. Held by `the_run_keeps_the_sum_of_the_spends_of_the_ends_that_settled_its_turns`, in [`spend.rs`](../../crates/contexts/flow/domain/tests/domain/spend.rs), and `a_turn_in_flight_keeps_the_occasion_that_its_start_names`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
 
 The turn's table, of law 1. Each row is a state of a card's turn, and each column a line of a turn that names the turn that runs and its attempt that runs; a cell gives the state after the line, and – where the line changes nothing. A loss gives the turn its next attempt, and counts one where its pod was lost.
 

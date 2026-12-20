@@ -7,7 +7,7 @@ use firstorder_flow_domain::{Ended, Phase, Run, Running, Turn, fold};
 use wire::Open;
 use wire::Sample;
 use wire::access::Kind;
-use wire::flow::{Ending, Loss};
+use wire::flow::{Ending, Loss, Occasion, TurnStarted};
 use wire::log::Event;
 
 use crate::fixtures::{attempt, ended, entry, folded, lost, session, started, stopping, turn};
@@ -18,6 +18,7 @@ fn running(a: u32, lost: u32, phase: Phase) -> Turn {
         turn: turn(1),
         attempt: attempt(a),
         session: session(1),
+        occasion: Open::Known(Occasion::First),
         lost,
         phase,
     })
@@ -37,6 +38,7 @@ fn second() -> Turn {
         turn: turn(2),
         attempt: attempt(1),
         session: session(1),
+        occasion: Open::Known(Occasion::First),
         lost: 0,
         phase: Phase::Working,
     })
@@ -168,4 +170,31 @@ fn a_line_of_the_boards_changes_nothing_of_the_run() {
         kinds.insert(kind);
     }
     assert_eq!(kinds.len(), 26);
+}
+
+/// A turn in flight keeps the occasion that its start names, as it came, through each line that moves it.
+///
+/// Scenario: a turn starts for an occasion that a newer program writes, `newer`; its first attempt is lost with its pod, and the program asks it to stop.
+///
+/// Expected behavior:
+/// - after each of the three lines, the turn in flight holds the occasion `newer`.
+#[test]
+fn a_turn_in_flight_keeps_the_occasion_that_its_start_names() {
+    let start = Event::TurnStarted(TurnStarted {
+        turn: turn(1),
+        session: session(1),
+        kind: Open::Known(Kind::Build),
+        occasion: Open::Unknown(serde_json::json!("newer")),
+    });
+    let mut log = vec![start];
+
+    for line in [lost(1, 1, Loss::Lost), stopping(1, 2)] {
+        log.push(line);
+        match folded(&log).turn {
+            Turn::Running(running) => {
+                assert_eq!(running.occasion, Open::Unknown(serde_json::json!("newer")));
+            }
+            Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
+        }
+    }
 }
