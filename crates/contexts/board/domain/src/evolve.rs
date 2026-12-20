@@ -192,7 +192,7 @@ pub const fn closing_role(how: Closing) -> Role {
     }
 }
 
-/// Folds a check's state, in place of the one of its subject and name; the actor that first set it, `by`, stays its owner.
+/// Folds a check's state, in place of the one of its subject and name; the actor that first set it, `by`, stays its setter.
 fn fold_check(card: &mut Card, set: CheckSet, by: ActorId) {
     let same = card
         .checks
@@ -200,7 +200,7 @@ fn fold_check(card: &mut Card, set: CheckSet, by: ActorId) {
         .find(|check| check.set.check == set.check && check.set.subject == set.subject);
     match same {
         Some(check) => check.set = set,
-        None => card.checks.push(Check { owner: by, set }),
+        None => card.checks.push(Check { setter: by, set }),
     }
 }
 

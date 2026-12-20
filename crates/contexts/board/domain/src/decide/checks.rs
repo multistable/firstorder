@@ -126,12 +126,12 @@ fn may_say(
             "A check is waived by `waive`, which asks a reason: `check` never sets `waived`.",
         ));
     }
-    let owner = card
+    let setter = card
         .checks
         .iter()
         .find(|on| on.set.check == *name && on.set.subject == Open::Known(subject))
-        .map(|on| on.owner);
-    if saying == Saying::Set && owner.is_some_and(|owner| owner != actor(caller)) {
+        .map(|on| on.setter);
+    if saying == Saying::Set && setter.is_some_and(|setter| setter != actor(caller)) {
         return Err(refuse(
             Code::NotYours,
             &format!(

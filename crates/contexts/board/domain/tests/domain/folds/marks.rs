@@ -192,22 +192,22 @@ fn file_attached_puts_the_file_on_the_card() {
     );
 }
 
-/// `check.set` puts a new check on the card with the line's actor as its owner, and replaces the state of one of its subject and name, keeping its owner.
+/// `check.set` puts a new check on the card with the line's actor as its setter, and replaces the state of one of its subject and name, keeping its setter.
 ///
 /// Scenario: the platform sets `ci` pending on a card with no checks; a build's turn sets `ci` passed on a card where the platform set it pending, beside `lint`.
 ///
 /// Expected behavior:
-/// - the first card holds `ci` pending, owned by the platform;
-/// - the second holds `ci` passed, still owned by the platform, and `lint` as it was;
+/// - the first card holds `ci` pending, set by the platform, its setter;
+/// - the second holds `ci` passed, the platform still its setter, and `lint` as it was;
 /// - each is at revision 2.
 #[test]
-fn check_set_puts_or_replaces_the_check_and_keeps_its_owner() {
+fn check_set_puts_or_replaces_the_check_and_keeps_its_setter() {
     let platform = Caller::Platform { actor: id(70) };
-    let owned = |owner, set| Check { owner, set };
+    let set_by = |setter, set| Check { setter, set };
     let start = Card {
         checks: vec![
-            owned(id(70), set("ci", CheckState::Pending)),
-            owned(id(50), set("lint", CheckState::Failed)),
+            set_by(id(70), set("ci", CheckState::Pending)),
+            set_by(id(50), set("lint", CheckState::Failed)),
         ],
         ..card()
     };
@@ -219,7 +219,7 @@ fn check_set_puts_or_replaces_the_check_and_keeps_its_owner() {
             &Event::CheckSet(set("ci", CheckState::Pending))
         ),
         Some(Card {
-            checks: vec![owned(id(70), set("ci", CheckState::Pending))],
+            checks: vec![set_by(id(70), set("ci", CheckState::Pending))],
             revision: revision(2),
             ..card()
         })
@@ -232,8 +232,8 @@ fn check_set_puts_or_replaces_the_check_and_keeps_its_owner() {
         ),
         Some(Card {
             checks: vec![
-                owned(id(70), set("ci", CheckState::Passed)),
-                owned(id(50), set("lint", CheckState::Failed)),
+                set_by(id(70), set("ci", CheckState::Passed)),
+                set_by(id(50), set("lint", CheckState::Failed)),
             ],
             revision: revision(2),
             ..card()
@@ -246,13 +246,13 @@ fn check_set_puts_or_replaces_the_check_and_keeps_its_owner() {
 /// Scenario: an engineer waives `lint`, which a build's turn set failed; then waives `docs`, which the card does not hold.
 ///
 /// Expected behavior:
-/// - `lint` is waived, with its stages, url and owner as they were; the card is at revision 2;
+/// - `lint` is waived, with its stages, url and setter as they were; the card is at revision 2;
 /// - the waiver of `docs` leaves the checks as they were, at revision 2.
 #[test]
 fn check_waived_puts_the_check_in_the_state_waived() {
     let start = Card {
         checks: vec![Check {
-            owner: id(50),
+            setter: id(50),
             set: set("lint", CheckState::Failed),
         }],
         ..card()
@@ -270,7 +270,7 @@ fn check_waived_puts_the_check_in_the_state_waived() {
         fold(Some(start.clone()), &engineer(), &waived("lint")),
         Some(Card {
             checks: vec![Check {
-                owner: id(50),
+                setter: id(50),
                 set: set("lint", CheckState::Waived),
             }],
             revision: revision(2),

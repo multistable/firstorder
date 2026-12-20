@@ -143,11 +143,11 @@ pub enum Settled {
     Withdrawn,
 }
 
-/// A check on a card: its latest state, and its owner.
+/// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// The actor that first set it on the card, who runs it: its owner.
-    pub owner: ActorId,
+    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after.
+    pub setter: ActorId,
     /// Its latest state, with its stages, as the last `check.set` or `check.waived` left it.
     pub set: CheckSet,
 }
