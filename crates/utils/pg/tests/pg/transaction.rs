@@ -279,6 +279,37 @@ async fn a_transactions_time_is_read_once_from_the_servers_clock() {
     assert!(asked[0] <= later, "{asked:?} {later}");
 }
 
+/// A handle whose clock is fixed gives each of its transactions that time, asked or not of the server, and the handle that it came from still reads the server's clock.
+///
+/// Scenario: a handle is fixed at 1 January 2000, 00:00:00.000001 UTC; two of its transactions each ask their time twice, the second after a statement that divides by zero; a transaction of the first handle asks its time.
+///
+/// Expected behavior:
+/// - each of the fixed handle's four answers is that time, 946,684,800,000,001 µs since 1970, the one after the failed statement too;
+/// - the first handle's transaction answers a time later than 1 January 2026, as the server's clock reads.
+#[tokio::test]
+async fn a_handle_whose_clock_is_fixed_gives_each_transaction_that_time() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let fixed = test.database().fixed(946_684_800_000_001);
+
+    let mut first = fixed.begin().await.unwrap();
+    let mut second = fixed.begin().await.unwrap();
+    let mut answers = vec![first.time().await, first.time().await, second.time().await];
+    sqlx::query("SELECT 1 / 0")
+        .execute(second.connection())
+        .await
+        .unwrap_err();
+    answers.push(second.time().await);
+    drop((first, second));
+    let mut server = test.database().begin().await.unwrap();
+    let read = server.time().await.unwrap();
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(answers, vec![Ok(946_684_800_000_001); 4]);
+    assert!(read > 1_767_225_600_000_000, "{read}");
+}
+
 /// A transaction in which Postgres failed a statement keeps its steps and its time in the program, and only the server refuses.
 ///
 /// Scenario: one transaction takes the step of key `a` at rank 1 and reads its time; a statement divides by zero; then it asks its time again, whether that step was taken, for the step of key `z` at rank 0 and of key `b` at rank 2, and is finished. Another transaction divides by zero before it first asks its time.

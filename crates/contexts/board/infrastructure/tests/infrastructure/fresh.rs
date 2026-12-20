@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
 use firstorder_board_infrastructure::{PostgresStore, migrate};
+use jiff::Timestamp;
 use pg::{TestDatabase, Timeouts};
+use wire::Time;
 
 /// How long a unit waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
 const TIMEOUTS: Timeouts = Timeouts {
@@ -60,10 +62,15 @@ impl Fresh {
 }
 
 impl Stores for Fresh {
-    type Store<'a> = PostgresStore<'a>;
+    type Store<'a> = PostgresStore;
 
-    fn store(&self) -> PostgresStore<'_> {
-        PostgresStore::new(self.test.database())
+    fn store(&self) -> PostgresStore {
+        PostgresStore::new(self.test.database().clone())
+    }
+
+    fn fixed(&self, at: Time) -> PostgresStore {
+        let micros = Timestamp::from(at).as_microsecond();
+        PostgresStore::new(self.test.database().fixed(micros))
     }
 
     async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {

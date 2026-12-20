@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
+mod facts;
+mod follow;
 mod given;
 mod numbers;
 mod order;
 mod policies;
+mod rebuild;
 mod stores;
 mod time;
 mod units;
 mod waits;
 
+pub use facts::{
+    a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it,
+    the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words,
+};
+pub use follow::{
+    a_follower_beside_writers_reads_every_line_once_in_seq_order,
+    a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
+};
 pub use given::{board, card, created};
 pub use numbers::{
     a_boards_next_number_moves_by_the_cards_that_a_unit_creates,
@@ -18,10 +29,14 @@ pub use numbers::{
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
+pub use rebuild::the_log_holds_what_append_returned_and_rebuilds_each_card;
 pub use stores::{ByHand, Stores};
-pub use time::a_units_time_is_read_once_after_its_locks_and_every_line_carries_it;
+pub use time::{
+    a_store_whose_clock_is_fixed_gives_each_unit_that_time,
+    a_units_time_is_read_once_after_its_locks_and_every_line_carries_it,
+};
 pub use units::{
-    a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer,
+    a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it,
     a_unit_dropped_or_failed_writes_nothing,
 };
 pub use waits::{

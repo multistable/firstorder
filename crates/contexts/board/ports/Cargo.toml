@@ -14,8 +14,10 @@ workspace = true
 
 [features]
 # The suite that every store is held to. Only a store's tests turn it on.
-suite = []
+suite = ["dep:jiff"]
 
 [dependencies]
 board-domain.workspace = true
+# The instants at which the suite fixes a store's clock.
+jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
 wire.workspace = true

@@ -58,7 +58,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
-    /// Returns the unit's time, read from the database's clock at the first call, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
+    /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
     ///
     /// # Errors
     ///
@@ -68,11 +68,11 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
 
-    /// Returns the given facts that `wanted` names, read under the locks that the unit holds; a capped tag's count is read under its board's lock.
+    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] for a count of a board that the unit has not locked, or before the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
         unit: Self::Unit,
@@ -111,11 +111,11 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptPolicy>), Failure>> + Send;
 
-    /// Returns `card` folded from its lines, outside any unit. None where the store holds no such card.
+    /// Returns `card` folded from its lines, outside any unit, as [`Store::lock`] reads it. None where the store holds no such card.
     ///
     /// # Errors
     ///
-    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn read_card(&self, card: CardId)
     -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
@@ -123,7 +123,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or the log's head is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn follow(
         &self,
         after: Option<Seq>,
