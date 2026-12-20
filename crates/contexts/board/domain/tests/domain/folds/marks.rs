@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The folds of what marks a card: its tags, links, files and checks.
+
+use std::collections::BTreeMap;
+
+use firstorder_board_domain::{Attempt, Card, Check};
+use wire::Open;
+use wire::access::{Caller, Kind};
+use wire::board::{
+    Bytes, CheckSet, CheckState, CheckWaived, Event, FileAttached, LinkAdded, LinkKind,
+    LinkRemoved, Stage, Subject, TagAdded, TagRemoved, Target,
+};
+
+use super::{card, fold, revision};
+use crate::fixtures::{engineer, id, turn};
+
+/// Returns the declared tag `name`, keyed by its name.
+fn tag(name: &str) -> (wire::board::TagName, TagAdded) {
+    (
+        name.parse().unwrap(),
+        TagAdded {
+            name: name.parse().unwrap(),
+            plain: false,
+        },
+    )
+}
+
+/// Returns the plain tag `name`, keyed by its name.
+fn plain(name: &str) -> (wire::board::TagName, TagAdded) {
+    let (name, added) = tag(name);
+    (
+        name,
+        TagAdded {
+            plain: true,
+            ..added
+        },
+    )
+}
+
+/// Returns the link `n` to card `target`, of `kind`.
+fn link(n: u128, kind: LinkKind, target: u128) -> (wire::board::LinkId, LinkAdded) {
+    (
+        id(n),
+        LinkAdded {
+            link: id(n),
+            kind,
+            target: Open::Known(Target::Card(id(target))),
+        },
+    )
+}
+
+/// Returns the check `name` of the card in `state`, holding up landing.
+fn set(name: &str, state: CheckState) -> CheckSet {
+    CheckSet {
+        check: name.parse().unwrap(),
+        subject: Open::Known(Subject::Card),
+        stages: vec![Open::Known(Stage::Landing)],
+        state: Open::Known(state),
+        url: Some("https://ci.example/runs/8".to_owned()),
+        detail: None,
+    }
+}
+
+/// `tag.added` puts the tag on the card as the line names it.
+///
+/// Scenario: an engineer adds the plain tag `flaky` to a card that carries `ui`.
+///
+/// Expected behavior:
+/// - the card carries `flaky`, plain, and `ui`; at revision 2.
+#[test]
+fn tag_added_puts_the_tag_on_the_card() {
+    let start = Card {
+        tags: BTreeMap::from([tag("ui")]),
+        ..card()
+    };
+    let (_, added) = plain("flaky");
+
+    assert_eq!(
+        fold(Some(start), &engineer(), &Event::TagAdded(added)),
+        Some(Card {
+            tags: BTreeMap::from([plain("flaky"), tag("ui")]),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `tag.removed` takes the tag off the card and leaves the others.
+///
+/// Scenario: an engineer removes `flaky` from a card that carries `flaky` and `ui`.
+///
+/// Expected behavior:
+/// - the card carries `ui` alone; at revision 2.
+#[test]
+fn tag_removed_takes_the_tag_off_the_card() {
+    let start = Card {
+        tags: BTreeMap::from([plain("flaky"), tag("ui")]),
+        ..card()
+    };
+    let removed = Event::TagRemoved(TagRemoved {
+        name: "flaky".parse().unwrap(),
+    });
+
+    assert_eq!(
+        fold(Some(start), &engineer(), &removed),
+        Some(Card {
+            tags: BTreeMap::from([tag("ui")]),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `link.added` puts the link on the card under its id.
+///
+/// Scenario: an engineer links the card to card 101 as its duplicate.
+///
+/// Expected behavior:
+/// - the card holds link 20, of the kind `duplicate`, to card 101; at revision 2.
+#[test]
+fn link_added_puts_the_link_on_the_card() {
+    let (_, added) = link(20, LinkKind::duplicate(), 101);
+
+    assert_eq!(
+        fold(Some(card()), &engineer(), &Event::LinkAdded(added)),
+        Some(Card {
+            links: BTreeMap::from([link(20, LinkKind::duplicate(), 101)]),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `link.removed` takes the link of its id off the card and leaves the others.
+///
+/// Scenario: an engineer removes link 20 from a card that holds links 20 and 21.
+///
+/// Expected behavior:
+/// - the card holds link 21 alone; at revision 2.
+#[test]
+fn link_removed_takes_the_link_off_the_card() {
+    let related: LinkKind = "related".parse().unwrap();
+    let start = Card {
+        links: BTreeMap::from([
+            link(20, LinkKind::duplicate(), 101),
+            link(21, related.clone(), 102),
+        ]),
+        ..card()
+    };
+    let removed = Event::LinkRemoved(LinkRemoved {
+        link: id(20),
+        reason: "Not a duplicate after all.".to_owned(),
+    });
+
+    assert_eq!(
+        fold(Some(start), &engineer(), &removed),
+        Some(Card {
+            links: BTreeMap::from([link(21, related, 102)]),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `file.attached` puts the file on the card under its id, with its facts.
+///
+/// Scenario: an engineer attaches file 40, a CSV of 120 bytes.
+///
+/// Expected behavior:
+/// - the card holds file 40 with its name, media type, size and digest; at revision 2.
+#[test]
+fn file_attached_puts_the_file_on_the_card() {
+    let file = FileAttached {
+        file: id(40),
+        name: "export.csv".to_owned(),
+        media_type: "text/csv".to_owned(),
+        bytes: Bytes::new(120).unwrap(),
+        sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_owned(),
+    };
+
+    assert_eq!(
+        fold(
+            Some(card()),
+            &engineer(),
+            &Event::FileAttached(file.clone())
+        ),
+        Some(Card {
+            files: BTreeMap::from([(id(40), file)]),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `check.set` puts a new check on the card with the line's actor as its setter, and replaces the state of one of its subject and name, keeping its setter.
+///
+/// Scenario: the platform sets `ci` pending on a card with no checks; a build's turn sets `ci` passed on a card where the platform set it pending, beside `lint`.
+///
+/// Expected behavior:
+/// - the first card holds `ci` pending, set by the platform, its setter;
+/// - the second holds `ci` passed, the platform still its setter, and `lint` as it was;
+/// - each is at revision 2.
+#[test]
+fn check_set_puts_or_replaces_the_check_and_keeps_its_setter() {
+    let platform = Caller::Platform { actor: id(70) };
+    let set_by = |setter, set| Check { setter, set };
+    let start = Card {
+        checks: vec![
+            set_by(id(70), set("ci", CheckState::Pending)),
+            set_by(id(50), set("lint", CheckState::Failed)),
+        ],
+        ..card()
+    };
+
+    assert_eq!(
+        fold(
+            Some(card()),
+            &platform,
+            &Event::CheckSet(set("ci", CheckState::Pending))
+        ),
+        Some(Card {
+            checks: vec![set_by(id(70), set("ci", CheckState::Pending))],
+            revision: revision(2),
+            ..card()
+        })
+    );
+    assert_eq!(
+        fold(
+            Some(start),
+            &turn(Kind::Build, Attempt::Live),
+            &Event::CheckSet(set("ci", CheckState::Passed))
+        ),
+        Some(Card {
+            checks: vec![
+                set_by(id(70), set("ci", CheckState::Passed)),
+                set_by(id(50), set("lint", CheckState::Failed)),
+            ],
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `check.waived` puts the check of its subject and name in the state waived, keeping the rest of it; a waiver of no check on the card changes none.
+///
+/// Scenario: an engineer waives `lint`, which a build's turn set failed; then waives `docs`, which the card does not hold.
+///
+/// Expected behavior:
+/// - `lint` is waived, with its stages, url and setter as they were; the card is at revision 2;
+/// - the waiver of `docs` leaves the checks as they were, at revision 2.
+#[test]
+fn check_waived_puts_the_check_in_the_state_waived() {
+    let start = Card {
+        checks: vec![Check {
+            setter: id(50),
+            set: set("lint", CheckState::Failed),
+        }],
+        ..card()
+    };
+    let waived = |name: &str| {
+        Event::CheckWaived(CheckWaived {
+            check: name.parse().unwrap(),
+            subject: Open::Known(Subject::Card),
+            reason: "It runs in the nightly job.".to_owned(),
+            cites: None,
+        })
+    };
+
+    assert_eq!(
+        fold(Some(start.clone()), &engineer(), &waived("lint")),
+        Some(Card {
+            checks: vec![Check {
+                setter: id(50),
+                set: set("lint", CheckState::Waived),
+            }],
+            revision: revision(2),
+            ..card()
+        })
+    );
+    assert_eq!(
+        fold(Some(start.clone()), &engineer(), &waived("docs")),
+        Some(Card {
+            revision: revision(2),
+            ..start
+        })
+    );
+}

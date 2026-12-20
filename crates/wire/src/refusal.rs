@@ -24,6 +24,8 @@ pub enum Code {
     NoLink,
     /// The card has no check of this name.
     NoCheck,
+    /// The card carries no tag of this name.
+    NoTag,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -93,9 +95,12 @@ impl Code {
     #[must_use]
     pub const fn class(self) -> Class {
         match self {
-            Self::NoCard | Self::NoComment | Self::NoAsk | Self::NoLink | Self::NoCheck => {
-                Class::NotFound
-            }
+            Self::NoCard
+            | Self::NoComment
+            | Self::NoAsk
+            | Self::NoLink
+            | Self::NoCheck
+            | Self::NoTag => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled

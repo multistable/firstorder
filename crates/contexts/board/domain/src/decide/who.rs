@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a caller may do to a card: the sort of caller, as the command table of `docs/spec/board.md` names it, and the guards that hold for an agent's turn. Access says who the caller is and what its token may send at all.
+//!
+//! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
+
+use wire::access::{Caller, Kind, Turn};
+use wire::board::ActorId;
+use wire::{Code, Refusal};
+
+use crate::card::Card;
+use crate::given::counts_as_engineer;
+
+/// A caller, by the rights that the command table of `docs/spec/board.md` gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Who {
+    /// An engineer or an owner, from a page, the command line or a connector.
+    Engineer,
+    /// A reporter or a guest, from a page, the command line or a connector.
+    Reporter,
+    /// A laptop session of an engineer or an owner.
+    Laptop,
+    /// A laptop session of a reporter or a guest, which has a reporter's rights.
+    ReportersLaptop,
+    /// A build's turn.
+    Build,
+    /// An investigation's turn.
+    Investigation,
+    /// An extension.
+    Extension,
+    /// The platform.
+    Platform,
+}
+
+impl Who {
+    /// Returns the sort of `caller`.
+    pub(crate) const fn of(caller: &Caller) -> Self {
+        match caller {
+            Caller::Person {
+                actor: _,
+                role,
+                surface: _,
+            }
+            | Caller::Connector {
+                connector: _,
+                actor: _,
+                role,
+            } => {
+                if counts_as_engineer(*role) {
+                    Self::Engineer
+                } else {
+                    Self::Reporter
+                }
+            }
+            Caller::Laptop { actor: _, role } => {
+                if counts_as_engineer(*role) {
+                    Self::Laptop
+                } else {
+                    Self::ReportersLaptop
+                }
+            }
+            Caller::Turn(turn) => match turn.kind {
+                Kind::Build => Self::Build,
+                Kind::Investigate => Self::Investigation,
+            },
+            Caller::Extension { actor: _ } => Self::Extension,
+            Caller::Platform { actor: _ } => Self::Platform,
+        }
+    }
+
+    /// Returns whether the caller is an agent: a laptop session or a turn.
+    pub(crate) const fn agent(self) -> bool {
+        match self {
+            Self::Laptop | Self::ReportersLaptop | Self::Build | Self::Investigation => true,
+            Self::Engineer | Self::Reporter | Self::Extension | Self::Platform => false,
+        }
+    }
+
+    /// Returns whether the caller speaks for an engineer: an engineer or an owner, or their laptop.
+    pub(crate) const fn engineer(self) -> bool {
+        match self {
+            Self::Engineer | Self::Laptop => true,
+            Self::Reporter
+            | Self::ReportersLaptop
+            | Self::Build
+            | Self::Investigation
+            | Self::Extension
+            | Self::Platform => false,
+        }
+    }
+}
+
+/// Refuses a caller whom the command table of `docs/spec/board.md` does not give `command`: an agent where only people may, else `not_yours`.
+///
+/// # Errors
+///
+/// Returns `person_only` or `not_yours` where `who` is not among `may`.
+pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
+    if may.contains(&who) {
+        return Ok(());
+    }
+    let agents_may = may.iter().any(|sort| sort.agent());
+    if who.agent() && !agents_may {
+        return Err(refuse(
+            Code::PersonOnly,
+            &format!("Only a person may {command}, never an agent."),
+        ));
+    }
+    Err(refuse(
+        Code::NotYours,
+        &format!(
+            "This caller may not {command}: the command table of docs/spec/board.md gives it to others."
+        ),
+    ))
+}
+
+/// Holds a turn to its own card, and on it to the time while its attempt runs and the program holds the card. Every other caller passes.
+///
+/// # Errors
+///
+/// Returns, in this order: `not_yours` where the card is not the turn's, before any other reason; then `not_live` where the turn's attempt ended, and `taken` where a person holds the card.
+pub(crate) fn turn_guard(caller: &Caller, card: &Card) -> Result<(), Refused> {
+    let Some(turn) = turn(caller) else {
+        return Ok(());
+    };
+    if turn.card != card.id {
+        return Err(refuse(
+            Code::NotYours,
+            "The card is not the one that this turn works on, and a turn acts on its own card alone.",
+        ));
+    }
+    live(turn)?;
+    if card.held_by_a_person() {
+        return Err(refuse(
+            Code::Taken,
+            "A person took the card over, and no agent acts on it until they hand it back.",
+        ));
+    }
+    Ok(())
+}
+
+/// Returns the turn that `caller` is, where it is one.
+pub(crate) const fn turn(caller: &Caller) -> Option<&Turn> {
+    match caller {
+        Caller::Turn(turn) => Some(turn),
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => None,
+    }
+}
+
+/// Refuses a turn whose attempt has ended.
+///
+/// # Errors
+///
+/// Returns `not_live` where the attempt has ended.
+pub(crate) fn live(turn: &Turn) -> Result<(), Refused> {
+    if turn.live {
+        Ok(())
+    } else {
+        Err(refuse(
+            Code::NotLive,
+            "This turn's attempt has ended, so it no longer works on the card.",
+        ))
+    }
+}
+
+/// Returns the actor of `caller`.
+pub(crate) fn actor(caller: &Caller) -> ActorId {
+    *caller.actor()
+}
+
+/// A refusal as a rule makes it, its code and its sentence, made whole as a [`Refusal`] where `decide` answers.
+#[derive(Debug)]
+pub(crate) struct Refused {
+    /// What kind of failure it is.
+    code: Code,
+    /// What went wrong, in a sentence.
+    sentence: String,
+}
+
+impl From<Refused> for Refusal {
+    fn from(refused: Refused) -> Self {
+        Self::new(refused.code, &refused.sentence)
+    }
+}
+
+/// Returns the refusal of `code` that `sentence` words.
+pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
+    Refused {
+        code,
+        sentence: sentence.to_owned(),
+    }
+}
+
+/// Refuses empty words.
+///
+/// # Errors
+///
+/// Returns `empty_words` where `words` holds nothing but white space.
+pub(crate) fn words(words: &str, what: &str) -> Result<(), Refused> {
+    if words.trim().is_empty() {
+        Err(refuse(
+            Code::EmptyWords,
+            &format!("The {what} is empty: give it words."),
+        ))
+    } else {
+        Ok(())
+    }
+}

@@ -5,7 +5,14 @@
 # not listed here.
 [workspace]
 resolver = "3"
-members = ["crates/cli/cli", "crates/hosts/firstorder", "crates/mechanisms/diffs", "crates/wire", "tools/xtask"]
+members = [
+    "crates/cli/cli",
+    "crates/contexts/board/domain",
+    "crates/hosts/firstorder",
+    "crates/mechanisms/diffs",
+    "crates/wire",
+    "tools/xtask",
+]
 
 # Every crate inherits these. The version is the one version of the project.
 [workspace.package]
@@ -26,12 +33,15 @@ publish = false
 # whole workspace and not for a build of one crate, and the two would then write
 # two different schemas.
 [workspace.dependencies]
+board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+# Tests only: a property holds of every value that a strategy draws.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 # The lints, set once. A crate takes them with `[lints] workspace = true`. Each
 # is denied, so that `cargo clippy` alone refuses what CI refuses, but for the

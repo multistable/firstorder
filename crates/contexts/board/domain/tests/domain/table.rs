@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The command table of the page: who may send each command, for every sort of caller.
+
+use std::num::NonZeroU32;
+
+use firstorder_board_domain::{Attempt, Author, Card, Given, Stored, decide};
+use serde_json::json;
+use wire::access::{Caller, Connector, Kind, Role as PersonRole};
+use wire::board::{
+    Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Bytes, Check,
+    CheckState, Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment,
+    Event, HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take,
+    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+};
+use wire::{Code, Open};
+
+use crate::fixtures::{
+    ada, apply, bug, card_id, engineer, given, grace, id, in_role, now, person, reporter, turn,
+};
+
+/// What each command meets from each sort of caller of [`callers`], in their order: `ok` where it is written, else its refusal's code.
+const TABLE: &[(&str, &str)] = &[
+    ("create", "ok ok ok ok ok ok not_yours ok ok ok ok"),
+    (
+        "edit",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "move",
+        "ok ok ok not_yours person_only person_only person_column person_column not_yours not_yours ok",
+    ),
+    (
+        "accept",
+        "ok ok not_yours not_yours person_only person_only ok ok not_yours not_yours ok",
+    ),
+    (
+        "decline",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
+    ),
+    (
+        "close",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "reopen",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "split",
+        "ok ok not_yours not_yours ok not_yours ok not_yours not_yours not_yours ok",
+    ),
+    (
+        "take",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "hand_back",
+        "ok ok not_yours not_yours ok not_yours taken taken not_yours not_yours ok",
+    ),
+    (
+        "assign",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    ("comment", "ok ok ok ok ok ok ok ok ok ok ok"),
+    (
+        "edit_comment",
+        "ok not_yours not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours not_yours",
+    ),
+    (
+        "withdraw_comment",
+        "ok not_yours not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours not_yours",
+    ),
+    (
+        "note",
+        "not_yours not_yours not_yours not_yours ok not_yours ok ok not_yours not_yours not_yours",
+    ),
+    (
+        "tag",
+        "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "untag",
+        "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "link",
+        "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "unlink",
+        "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    ("attach", "ok ok ok ok ok ok ok ok not_yours not_yours ok"),
+    (
+        "ask",
+        "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "answer",
+        "ok ok ok ok person_only person_only person_only person_only not_yours not_yours ok",
+    ),
+    (
+        "withdraw_ask",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "confirm_shown",
+        "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours ok ok",
+    ),
+    (
+        "check",
+        "ok ok not_yours not_yours ok not_yours ok not_yours not_yours ok ok",
+    ),
+    (
+        "waive",
+        "ok ok not_yours not_yours person_only person_only ok person_only not_yours not_yours ok",
+    ),
+];
+
+/// Returns each sort of caller: an engineer, an owner, a reporter, a guest, an engineer's laptop, a reporter's laptop, a build's turn, an investigation's turn, an extension, the platform, and a connector for another engineer.
+fn callers() -> [Caller; 11] {
+    let laptop = |actor, role| Caller::Laptop { actor, role };
+    [
+        engineer(),
+        person(id(5), PersonRole::Owner),
+        person(reporter(), PersonRole::Reporter),
+        person(id(4), PersonRole::Guest),
+        laptop(ada(), PersonRole::Engineer),
+        laptop(reporter(), PersonRole::Reporter),
+        turn(Kind::Build, Attempt::Live),
+        turn(Kind::Investigate, Attempt::Live),
+        Caller::Extension { actor: id(60) },
+        Caller::Platform { actor: id(70) },
+        Caller::Connector {
+            connector: Connector::Linear,
+            actor: grace(),
+            role: PersonRole::Engineer,
+        },
+    ]
+}
+
+/// Returns the commands of a card's own facts, by their row's name.
+fn card_command(name: &str) -> Option<Command> {
+    let first = NonZeroU32::MIN;
+    Some(match name {
+        "create" => Command::Create(Create {
+            id: card_id(),
+            title: "The export drops the last line".to_owned(),
+            body: None,
+            r#type: Some("bug".parse().unwrap()),
+            priority: None,
+            tags: Vec::new(),
+            board: None,
+            from: None,
+            take: None,
+        }),
+        "edit" => Command::Edit(Edit {
+            title: Some("The export drops its last line".to_owned()),
+            body: None,
+            r#type: None,
+            priority: None,
+        }),
+        "move" => Command::Move(wire::board::Move {
+            to: wire::board::Role::Dropped,
+            cites: None,
+        }),
+        "accept" => Command::Accept(Accept {
+            brief_revision: first,
+            cites: Some(id(30)),
+        }),
+        "decline" => Command::Decline(Decline {
+            brief_revision: first,
+            cites: Some(id(32)),
+            reason: "The reporter withdrew it.".to_owned(),
+        }),
+        "close" => Command::Close(Close {
+            how: Closing::Duplicate,
+            words: None,
+        }),
+        "reopen" => Command::Reopen(Reopen {
+            reason: "It came back.".to_owned(),
+        }),
+        "split" => Command::Split(Split {
+            pieces: vec![Piece {
+                card: id(101),
+                title: "Read the export".to_owned(),
+            }],
+        }),
+        "take" => Command::Take(Take {}),
+        "hand_back" => Command::HandBack(HandBack {}),
+        "assign" => Command::Assign(Assign { engineer: grace() }),
+        _ => return None,
+    })
+}
+
+/// Returns the commands of words on a card, by their row's name.
+fn word_command(name: &str) -> Option<Command> {
+    Some(match name {
+        "comment" => Command::Comment(Comment {
+            comment: id(34),
+            body: "Seen it too.".to_owned(),
+            to: None,
+            private: None,
+            reply_to: None,
+        }),
+        "edit_comment" => Command::EditComment(EditComment {
+            comment: id(30),
+            body: "Go ahead with it, today.".to_owned(),
+        }),
+        "withdraw_comment" => Command::WithdrawComment(WithdrawComment { comment: id(30) }),
+        "note" => Command::Note(Note {
+            text: "Ran the export on the sample file.".to_owned(),
+        }),
+        "ask" => ask(51),
+        "answer" => Command::Answer(Answer {
+            ask: id(50),
+            option: Some("yes".parse().unwrap()),
+            words: None,
+        }),
+        "withdraw_ask" => Command::WithdrawAsk(WithdrawAsk {
+            ask: id(50),
+            reason: "Answered in a comment.".to_owned(),
+        }),
+        "confirm_shown" => Command::ConfirmShown(ConfirmShown {
+            ask: id(50),
+            r#where: Via::Slack,
+        }),
+        _ => return None,
+    })
+}
+
+/// Returns the commands that mark a card, by their row's name.
+fn mark_command(name: &str) -> Option<Command> {
+    let tag = |name: &str| name.parse().unwrap();
+    Some(match name {
+        "tag" => Command::Tag(Tag { name: tag("later") }),
+        "untag" => Command::Untag(Untag {
+            name: tag("triage"),
+        }),
+        "link" => link(41),
+        "unlink" => Command::Unlink(Unlink {
+            link: id(40),
+            reason: "Not a duplicate after all.".to_owned(),
+        }),
+        "attach" => Command::Attach(Attach { file: id(500) }),
+        "check" => Command::Check(Check {
+            check: "audit".parse().unwrap(),
+            subject: Subject::Card,
+            state: CheckState::Passed,
+            detail: None,
+            url: None,
+        }),
+        "waive" => Command::Waive(Waive {
+            check: "lint".parse().unwrap(),
+            subject: Subject::Card,
+            reason: "It runs in the nightly job.".to_owned(),
+            cites: Some(id(30)),
+        }),
+        _ => return None,
+    })
+}
+
+/// Returns an ask of id `n` to everyone on the card, offering yes and no.
+pub(crate) fn ask(n: u128) -> Command {
+    ask_to(n, Addressee::Everyone)
+}
+
+/// Returns an ask of id `n` for `to`, offering yes and no.
+fn ask_to(n: u128, to: Addressee) -> Command {
+    let option = |key: &str, text: &str| AskOption {
+        key: key.parse().unwrap(),
+        text: text.to_owned(),
+    };
+    Command::Ask(Ask {
+        ask: id(n),
+        kind: AskKind::Question,
+        to,
+        private: None,
+        question: "Does the export keep the header?".to_owned(),
+        options: vec![option("yes", "Keep it"), option("no", "Drop it")],
+        recommend: None,
+        default: None,
+        reversible: None,
+        blocking: None,
+        need: Need::ProductDecision,
+    })
+}
+
+/// Returns a link of id `n` to card 400.
+pub(crate) fn link(n: u128) -> Command {
+    Command::Link(Link {
+        link: id(n),
+        kind: LinkKind::duplicate(),
+        target: Target::Card(id(400)),
+    })
+}
+
+/// Returns the bug in intake as the commands of the table find it: with ada's comment 30 and the reporter's 32, the plain tag `triage`, the link 40, ada's ask 50 to everyone, and `lint` pending as a build's turn set it.
+pub(crate) fn marked() -> Card {
+    let mut seq = 1;
+    let said = |n, body: &str| {
+        Command::Comment(Comment {
+            comment: id(n),
+            body: body.to_owned(),
+            to: None,
+            private: None,
+            reply_to: None,
+        })
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+    let steps = [
+        (said(30, "Go ahead with it."), engineer()),
+        (said(32, "Not needed any more."), the_reporter),
+        (
+            Command::Tag(Tag {
+                name: "triage".parse().unwrap(),
+            }),
+            engineer(),
+        ),
+        (link(40), engineer()),
+        (ask(50), engineer()),
+        (pending_lint(), build),
+    ];
+    let mut card = Some(bug().0);
+    for (command, caller) in steps {
+        card = apply(card, &command, &caller, now(), &mut seq).0;
+    }
+    card.unwrap()
+}
+
+/// Returns `lint` set pending.
+fn pending_lint() -> Command {
+    Command::Check(Check {
+        check: "lint".parse().unwrap(),
+        subject: Subject::Card,
+        state: CheckState::Pending,
+        detail: None,
+        url: None,
+    })
+}
+
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed for a reopen, held by grace for a hand back, in working for a split, since a card that waits for a yes is not split, else the marked bug.
+fn card_for(name: &str) -> Option<Card> {
+    let card = marked();
+    match name {
+        "create" => None,
+        "reopen" => {
+            let mut seq = 20;
+            let close = card_command("close").unwrap();
+            apply(Some(card), &close, &engineer(), now(), &mut seq).0
+        }
+        "hand_back" => Some(Card {
+            holder: Open::Known(Holder::Person { actor: grace() }),
+            ..card
+        }),
+        "split" => Some(in_role(&card, wire::board::Role::Working)),
+        _ => Some(card),
+    }
+}
+
+/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, else the given facts.
+pub(crate) fn given_for(name: &str) -> Given {
+    let cited = |role| Given {
+        cited: Some(Author::Person(role)),
+        ..given()
+    };
+    match name {
+        "accept" | "waive" => cited(PersonRole::Engineer),
+        "decline" => cited(PersonRole::Reporter),
+        "attach" => Given {
+            file: Some(Stored {
+                file: id(500),
+                name: "export.csv".to_owned(),
+                media_type: "text/csv".to_owned(),
+                bytes: Bytes::new(120).unwrap(),
+                sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                    .to_owned(),
+            }),
+            ..given()
+        },
+        _ => given(),
+    }
+}
+
+/// Each command is sent by the callers that its row of the command table names, and by no other.
+///
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 26 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back and to the bug in working for a split, each citing the words that its act needs.
+///
+/// Expected behavior:
+/// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other.
+#[test]
+fn the_command_table_gives_each_command_to_its_callers() {
+    assert_eq!(TABLE.len(), 26);
+    for (name, expected) in TABLE {
+        let command = card_command(name)
+            .or_else(|| word_command(name))
+            .or_else(|| mark_command(name))
+            .unwrap();
+        let card = card_for(name);
+        let given = given_for(name);
+
+        let met: Vec<String> = callers()
+            .iter()
+            .map(
+                |caller| match decide(card.as_ref(), &command, caller, &given, now()) {
+                    Ok(_) => "ok".to_owned(),
+                    Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+                },
+            )
+            .collect();
+
+        assert_eq!(met.join(" "), *expected, "{name}");
+    }
+}
+
+/// An ask for the reporters of the card's duplicates is answered by an engineer alone, as the `answer` row of the command table says; no one else counts as one whom it is for.
+///
+/// Scenario: an engineer puts ask 52 on the bug of [`marked`], for the reporters of its duplicates; each sort of caller answers it.
+///
+/// Expected behavior:
+/// - an engineer, an owner and a connector for an engineer answer it;
+/// - the card's reporter and a guest are refused `not_yours`, an extension and the platform too;
+/// - every laptop and turn is refused `person_only`.
+#[test]
+fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
+    let put = ask_to(52, Addressee::DuplicateReporters);
+    let mut seq = 30;
+    let card = apply(Some(marked()), &put, &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let answer = Command::Answer(Answer {
+        ask: id(52),
+        option: Some("yes".parse().unwrap()),
+        words: None,
+    });
+
+    let met: Vec<String> = callers()
+        .iter()
+        .map(
+            |caller| match decide(Some(&card), &answer, caller, &given(), now()) {
+                Ok(_) => "ok".to_owned(),
+                Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+            },
+        )
+        .collect();
+
+    assert_eq!(
+        met.join(" "),
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok"
+    );
+}
+
+/// An engineer's laptop withdraws an ask that another engineer put, as the `withdraw-ask` row of the command table says, while a reporter's laptop does not.
+///
+/// Scenario: ada put ask 50 on the bug of [`marked`]; grace's laptop withdraws it, and so does the reporter's laptop.
+///
+/// Expected behavior:
+/// - grace's laptop writes `ask.withdrawn`;
+/// - the reporter's laptop is refused `not_yours`.
+#[test]
+fn an_engineers_laptop_withdraws_another_engineers_ask() {
+    let card = marked();
+    let withdraw = word_command("withdraw_ask").unwrap();
+    let graces = Caller::Laptop {
+        actor: grace(),
+        role: PersonRole::Engineer,
+    };
+    let reporters = Caller::Laptop {
+        actor: reporter(),
+        role: PersonRole::Reporter,
+    };
+
+    let withdrawn = decide(Some(&card), &withdraw, &graces, &given(), now());
+    let refused = decide(Some(&card), &withdraw, &reporters, &given(), now());
+
+    assert_eq!(
+        withdrawn.unwrap()[0].event,
+        Event::AskWithdrawn(AskWithdrawn {
+            ask: id(50),
+            reason: "Answered in a comment.".to_owned(),
+        })
+    );
+    assert_eq!(refused.unwrap_err().code(), Code::NotYours);
+}

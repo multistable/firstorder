@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
+//!
+//! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+
+use wire::access::{Kind, Role as PersonRole};
+use wire::board::{ActorId, Bytes, CardType, CheckName, FileId, Stage, TagName};
+use wire::policy::{Board, GroupName, Runner};
+
+/// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Given {
+    /// The card's board, as the policy states it.
+    pub board: Board,
+    /// The declared tags, each with the effects that the board judges.
+    pub tags: BTreeMap<TagName, Declared>,
+    /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
+    pub from_reporter: Option<ActorId>,
+    /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
+    pub number: NonZeroU32,
+    /// How many cards each capped tag has brought today.
+    pub today: BTreeMap<TagName, u32>,
+    /// The engineers, in the round robin's order.
+    pub engineers: Vec<Engineer>,
+    /// Who wrote the comment that the command cites. Absent where it cites none, or names none on the card.
+    pub cited: Option<Author>,
+    /// The file that an `attach` names, as the store holds it. Absent from any other command.
+    pub file: Option<Stored>,
+}
+
+/// An engineer of the round robin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Engineer {
+    /// The engineer.
+    pub actor: ActorId,
+    /// Whether they are present now, and so in the round robin's pick.
+    pub presence: Presence,
+}
+
+/// Whether an engineer is present now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// Present: the round robin gives them cards.
+    Present,
+    /// Not present: the round robin passes them, unless no engineer is present.
+    Absent,
+}
+
+/// Who wrote a comment, by the sort of actor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Author {
+    /// A person, with their role (of a person), whatever surface they wrote from.
+    Person(PersonRole),
+    /// An agent: a turn, or a person's laptop.
+    Agent,
+    /// An extension.
+    Extension,
+    /// The platform.
+    Platform,
+}
+
+/// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.
+#[must_use]
+pub(crate) const fn counts_as_engineer(role: PersonRole) -> bool {
+    match role {
+        PersonRole::Owner | PersonRole::Engineer => true,
+        PersonRole::Reporter | PersonRole::Guest => false,
+    }
+}
+
+/// A declared tag, with the effects that the board judges. The others belong to the contexts that judge them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Declared {
+    /// The group of tags that it is one of, of which a card carries one at most.
+    pub group: Option<GroupName>,
+    /// Who besides an engineer may add it or remove it.
+    pub setters: Vec<Setter>,
+    /// Whom the cards that it brings go to, and how many it may bring a day.
+    pub route: Option<Route>,
+    /// The type of card that it gives.
+    pub card_type: Option<TagType>,
+    /// Who may accept a card that carries it.
+    pub acceptance: Option<Acceptance>,
+    /// How the turns of a card that carries it run, kept as the policy writes it: the board judges only that a card takes one, and flow judges each part.
+    pub runner: Option<Runner>,
+    /// The checks that it requires to pass, each before a stage. A status that it requires is landing's.
+    pub requires: Vec<Required>,
+}
+
+/// A check that a tag requires to pass before a stage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Required {
+    /// The check.
+    pub check: CheckName,
+    /// The stage that it holds up.
+    pub before: Stage,
+}
+
+/// Who besides an engineer may set a declared tag.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Setter {
+    /// The turns of one kind of session.
+    Kind(Kind),
+    /// One actor.
+    Actor(ActorId),
+}
+
+/// A tag's route: whom its cards go to, and how many it may bring a day.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Route {
+    /// The lead, whom the cards go to.
+    pub lead: ActorId,
+    /// How many cards the tag may bring a day. Absent where there is no limit.
+    pub cap_per_day: Option<NonZeroU32>,
+}
+
+/// The type of card that a tag gives.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagType {
+    /// The type.
+    pub is: CardType,
+    /// Whether a card of it waits for a person's yes. Absent where the board's word for the type holds.
+    pub gated: Option<bool>,
+}
+
+/// Who may accept a card that carries a tag.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Acceptance {
+    /// An engineer or an owner, as anywhere the board judges a role. Whom the ask for a yes is put to is not the board's to judge.
+    Engineer,
+    /// Creating the card accepts it, where its creator is one of these actors.
+    Creator(Vec<ActorId>),
+    /// No one, until the card is handed over.
+    Nobody,
+}
+
+/// A file as the store holds it, once its bytes are in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stored {
+    /// The file's id.
+    pub file: FileId,
+    /// The file's name.
+    pub name: String,
+    /// Its media type.
+    pub media_type: String,
+    /// Its size.
+    pub bytes: Bytes,
+    /// The SHA-256 of its bytes, in hex.
+    pub sha256: String,
+}

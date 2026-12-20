@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the tests build their cases from: ids by number, a time, a board whose bugs wait for a yes and whose questions do not, callers of each sort, and a card made by its own commands.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+use std::str::FromStr;
+
+use firstorder_board_domain::{
+    Attempt, Author, Card, Declared, Engineer, Given, Presence, decide, decide_platform, evolve,
+};
+use serde_json::json;
+use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
+use wire::board::{
+    ActorId, CardId, Command, Create, Entry, Event, PlatformCommand, PolicyNumber, Seq, Why,
+};
+use wire::{Code, Open, Time};
+
+/// Returns the id of sort `T` whose UUID is the number `n`.
+pub(crate) fn id<T: FromStr>(n: u128) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    format!("00000000-0000-0000-0000-{n:012x}").parse().unwrap()
+}
+
+/// Returns the instant `text`, written as RFC 3339 writes it.
+pub(crate) fn at(text: &str) -> Time {
+    serde_json::from_value(json!(text)).unwrap()
+}
+
+/// The time at which the tests decide: noon of 19 December 2026.
+pub(crate) fn now() -> Time {
+    at("2026-12-19T12:00:00Z")
+}
+
+/// The engineer who is present.
+pub(crate) fn ada() -> ActorId {
+    id(1)
+}
+
+/// The engineer who is absent.
+pub(crate) fn grace() -> ActorId {
+    id(2)
+}
+
+/// The reporter.
+pub(crate) fn reporter() -> ActorId {
+    id(3)
+}
+
+/// The card of the tests.
+pub(crate) fn card_id() -> CardId {
+    id(100)
+}
+
+/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; two engineers, the first present; the number 7.
+pub(crate) fn given() -> Given {
+    let board = serde_json::from_value(json!({
+        "id": "fo",
+        "prefix": "FO",
+        "columns": [{"name": "Inbox", "role": "intake"}],
+        "types": {"bug": {"gated": true}, "question": {"gated": false}},
+        "reopen_within_days": 14
+    }))
+    .unwrap();
+    Given {
+        board,
+        tags: BTreeMap::new(),
+        from_reporter: None,
+        number: NonZeroU32::new(7).unwrap(),
+        today: BTreeMap::new(),
+        engineers: vec![
+            Engineer {
+                actor: ada(),
+                presence: Presence::Present,
+            },
+            Engineer {
+                actor: grace(),
+                presence: Presence::Absent,
+            },
+        ],
+        cited: None,
+        file: None,
+    }
+}
+
+/// Returns a person of `role` at the page.
+pub(crate) fn person(actor: ActorId, role: PersonRole) -> Caller {
+    Caller::Person {
+        actor,
+        role,
+        surface: Surface::Page,
+    }
+}
+
+/// Returns the engineer at the page.
+pub(crate) fn engineer() -> Caller {
+    person(ada(), PersonRole::Engineer)
+}
+
+/// Returns a turn of `kind` on the card of the tests, in `attempt`.
+pub(crate) fn turn(kind: Kind, attempt: Attempt) -> Caller {
+    Caller::Turn(Turn {
+        actor: id(50),
+        kind,
+        card: card_id(),
+        live: attempt == Attempt::Live,
+    })
+}
+
+/// Returns the entry that writes `event` about the card, by `caller` at `time`, numbered `seq`, under the first policy: built as it is decided, and never through JSON, so that a test that writes it to the store and reads it back sees what the store loses.
+pub(crate) fn entry(seq: u64, caller: &Caller, time: Time, event: &Event) -> Entry {
+    Entry {
+        seq: Seq::new(seq).unwrap(),
+        spot: None,
+        at: time,
+        actor: *caller.actor(),
+        via: Open::Known(caller.via()),
+        event: event.clone(),
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+    }
+}
+
+/// Decides `command` by `caller` on `card` at `time`, and folds what it writes about the card, numbering the entries on from `seq`.
+pub(crate) fn apply(
+    card: Option<Card>,
+    command: &Command,
+    caller: &Caller,
+    time: Time,
+    seq: &mut u64,
+) -> (Option<Card>, Vec<Entry>) {
+    let written = decide(card.as_ref(), command, caller, &given(), time).unwrap();
+    let id = card.as_ref().map_or(card_id(), |card| card.id);
+    let mut card = card;
+    let mut entries = Vec::new();
+    for line in written.into_iter().filter(|line| line.card == id) {
+        *seq += 1;
+        let line = entry(*seq, caller, time, &line.event);
+        card = evolve(card, &line);
+        entries.push(line);
+    }
+    (card, entries)
+}
+
+/// Returns the card of the tests as the reporter created it, a bug in intake, and the entries that made it.
+pub(crate) fn bug() -> (Card, Vec<Entry>) {
+    let mut seq = 0;
+    let (card, entries) = apply(
+        None,
+        &create_bug(),
+        &person(reporter(), PersonRole::Reporter),
+        now(),
+        &mut seq,
+    );
+    (card.unwrap(), entries)
+}
+
+/// Returns the reporter's create of the card of the tests: a bug with no tags.
+pub(crate) fn create_bug() -> Command {
+    Command::Create(Create {
+        id: card_id(),
+        title: "The export drops the last line".to_owned(),
+        body: None,
+        r#type: Some("bug".parse().unwrap()),
+        priority: None,
+        tags: Vec::new(),
+        board: None,
+        from: None,
+        take: None,
+    })
+}
+
+/// Returns `card` moved into `role` by the log alone, as the platform's move would leave it.
+pub(crate) fn in_role(card: &Card, role: wire::board::Role) -> Card {
+    Card {
+        role: Open::Known(role),
+        ..card.clone()
+    }
+}
+
+/// Returns the code of the refusal that `command` by `caller` meets on the bug in `role`, with the facts `given`.
+pub(crate) fn refused(
+    command: &Command,
+    caller: &Caller,
+    role: wire::board::Role,
+    given: &Given,
+) -> Code {
+    let card = in_role(&bug().0, role);
+    let refusal = decide(Some(&card), command, caller, given, now()).unwrap_err();
+    assert!(!refusal.to_string().is_empty(), "{command:?}");
+    refusal.code()
+}
+
+/// Returns a declared tag with no effect but those given.
+pub(crate) fn declared() -> Declared {
+    Declared {
+        group: None,
+        setters: Vec::new(),
+        route: None,
+        card_type: None,
+        acceptance: None,
+        runner: None,
+        requires: Vec::new(),
+    }
+}
+
+/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.
+pub(crate) fn decided(
+    card: &Card,
+    command: &Command,
+    caller: &Caller,
+    by: Author,
+) -> Result<(Vec<Event>, Card), Code> {
+    let given = Given {
+        cited: Some(by),
+        ..given()
+    };
+    let lines =
+        decide(Some(card), command, caller, &given, now()).map_err(|refusal| refusal.code())?;
+    let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
+    let folded = events
+        .iter()
+        .zip(20_u64..)
+        .fold(card.clone(), |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, caller, now(), event)).unwrap()
+        });
+    Ok((events, folded))
+}
+
+/// Returns what the platform's move into `to` for `why` writes on `card`, and the card that it folds into; or the code of its refusal.
+pub(crate) fn platform_decided(
+    card: &Card,
+    to: wire::board::Role,
+    why: Why,
+) -> Result<(Vec<Event>, Card), Code> {
+    let platform = Caller::Platform { actor: id(70) };
+    let lines = decide_platform(card, &PlatformCommand::Move { to, why }, &given())
+        .map_err(|refusal| refusal.code())?;
+    let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
+    let folded = events
+        .iter()
+        .zip(20_u64..)
+        .fold(card.clone(), |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, &platform, now(), event)).unwrap()
+        });
+    Ok((events, folded))
+}

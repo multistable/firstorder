@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-board-domain"
+description = "The board's rules: what a command to a card writes, or why it is refused, and how the log folds into the card."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wire.workspace = true
+
+[dev-dependencies]
+# The tests write entries as JSON and read them back, as the store does.
+serde_json.workspace = true
+proptest.workspace = true

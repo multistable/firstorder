@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Asks: a question put to a person, which its addressee or an engineer answers, and who asked or an engineer withdraws.
+//!
+//! Where an ask leaves `reversible` or `blocking` unsaid, the board takes the reading that defaults nothing and holds nothing up: not reversible, and not blocking.
+
+use wire::access::Caller;
+use wire::board::{
+    Addressee, Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, Event,
+    OptionKey, WithdrawAsk,
+};
+use wire::{Code, Open};
+
+use super::who::{Refused, Who, actor, may, refuse, words};
+use crate::card::{Ask as Put, Card};
+
+/// Decides an ask.
+pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Event>, Refused> {
+    may(
+        Who::of(caller),
+        &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation],
+        "ask a person",
+    )?;
+    if card.asks.contains_key(&command.ask) {
+        return Err(refuse(
+            Code::Duplicate,
+            "The card has an ask of this id already.",
+        ));
+    }
+    words(&command.question, "question")?;
+    let offered = |key: &OptionKey| command.options.iter().any(|option| option.key == *key);
+    let recommends_none = command.recommend.as_ref().is_some_and(|key| !offered(key));
+    let defaults_none = command
+        .default
+        .as_ref()
+        .is_some_and(|default| !offered(&default.option));
+    if recommends_none || defaults_none {
+        return Err(refuse(
+            Code::BadRef,
+            "The ask recommends or defaults to an option that it does not offer.",
+        ));
+    }
+    Ok(vec![Event::AskPut(AskPut {
+        ask: command.ask,
+        kind: Open::Known(command.kind),
+        to: Open::Known(command.to),
+        private: command.private.unwrap_or(false),
+        question: command.question.clone(),
+        options: command.options.clone(),
+        recommend: command.recommend.clone(),
+        default: command.default.clone(),
+        reversible: command.reversible.unwrap_or(false),
+        blocking: command.blocking.unwrap_or(false),
+        need: Open::Known(command.need),
+    })])
+}
+
+/// Decides an answer, by a person alone: the ask's addressee, or an engineer.
+pub(super) fn answer(
+    card: &Card,
+    command: &Answer,
+    caller: &Caller,
+) -> Result<Vec<Event>, Refused> {
+    let put = open(card, command.ask)?;
+    let who = Who::of(caller);
+    may(who, &[Who::Engineer, Who::Reporter], "answer an ask")?;
+    if !who.engineer() && !addressed(card, put, caller) {
+        return Err(refuse(
+            Code::NotYours,
+            "The ask is for another person, and only they or an engineer answer it.",
+        ));
+    }
+    if let Some(key) = &command.option
+        && !put.put.options.iter().any(|option| option.key == *key)
+    {
+        return Err(refuse(
+            Code::BadRef,
+            &format!("The ask offers no option `{key}`."),
+        ));
+    }
+    match &command.words {
+        Some(said) => words(said, "answer's words")?,
+        None if command.option.is_none() => {
+            return Err(refuse(
+                Code::EmptyWords,
+                "The answer gives neither an option nor words: give one of them.",
+            ));
+        }
+        None => {}
+    }
+    Ok(vec![Event::AskAnswered(AskAnswered {
+        ask: command.ask,
+        option: command.option.clone(),
+        words: command.words.clone(),
+    })])
+}
+
+/// Returns whether the ask is addressed to `caller`: to everyone on the card, or to the card's reporter or engineer where the caller is that person.
+fn addressed(card: &Card, put: &Put, caller: &Caller) -> bool {
+    let me = actor(caller);
+    match put.put.to {
+        Open::Known(Addressee::Everyone) => true,
+        Open::Known(Addressee::Reporter) => card.reporter == me,
+        Open::Known(Addressee::Engineer) => card.engineer == Some(me),
+        Open::Known(Addressee::DuplicateReporters) | Open::Unknown(_) => false,
+    }
+}
+
+/// Decides an ask's withdrawal, by who asked or an engineer.
+pub(super) fn withdraw(
+    card: &Card,
+    command: &WithdrawAsk,
+    caller: &Caller,
+) -> Result<Vec<Event>, Refused> {
+    let put = open(card, command.ask)?;
+    if put.asker != actor(caller) && !Who::of(caller).engineer() {
+        return Err(refuse(
+            Code::NotYours,
+            "Another asked this, and only they or an engineer withdraw it.",
+        ));
+    }
+    words(&command.reason, "reason")?;
+    Ok(vec![Event::AskWithdrawn(AskWithdrawn {
+        ask: command.ask,
+        reason: command.reason.clone(),
+    })])
+}
+
+/// Decides that an ask reached its addressee: a connector says so once its place took the post, and the platform once the addressee read the card.
+pub(super) fn shown(
+    card: &Card,
+    command: &ConfirmShown,
+    caller: &Caller,
+) -> Result<Vec<Event>, Refused> {
+    let reaches = match caller {
+        Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Turn(_)
+        | Caller::Extension { actor: _ } => false,
+    };
+    if !reaches {
+        return Err(refuse(
+            Code::NotYours,
+            "Only a connector, or the platform, says that an ask reached its addressee.",
+        ));
+    }
+    let Some(put) = card.asks.get(&command.ask) else {
+        return Err(refuse(Code::NoAsk, "The card has no ask of this id."));
+    };
+    if put.shown.is_some() {
+        return Err(refuse(
+            Code::Duplicate,
+            "The ask reached its addressee already.",
+        ));
+    }
+    Ok(vec![Event::AskShown(AskShown {
+        ask: command.ask,
+        r#where: Open::Known(command.r#where),
+    })])
+}
+
+/// Returns the ask of this id while it is open.
+fn open(card: &Card, ask: wire::board::AskId) -> Result<&Put, Refused> {
+    let Some(put) = card.asks.get(&ask) else {
+        return Err(refuse(Code::NoAsk, "The card has no ask of this id."));
+    };
+    if put.settled.is_some() {
+        return Err(refuse(
+            Code::AlreadySettled,
+            "The ask is settled already: it was answered or withdrawn.",
+        ));
+    }
+    Ok(put)
+}

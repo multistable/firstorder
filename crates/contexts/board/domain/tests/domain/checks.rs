@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Checks: who may set a check's state and who may waive it, judged by one guard for both commands.
+
+use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use serde_json::json;
+use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::board::{
+    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Event, Subject, Waive,
+};
+use wire::{Code, Open};
+
+use crate::fixtures::{ada, apply, bug, engineer, given, id, now, person, reporter, turn};
+
+/// Returns a `check` of `name` in `state`, said of the card.
+fn check(name: &str, state: CheckState) -> Command {
+    Command::Check(Check {
+        check: name.parse().unwrap(),
+        subject: Subject::Card,
+        state,
+        detail: None,
+        url: None,
+    })
+}
+
+/// Returns a waiver of `name`, citing the engineer's comment.
+fn waive(name: &str) -> Command {
+    Command::Waive(Waive {
+        check: name.parse().unwrap(),
+        subject: Subject::Card,
+        reason: "It runs in the nightly job instead.".to_owned(),
+        cites: Some(id(30)),
+    })
+}
+
+/// Returns the platform.
+fn platform() -> Caller {
+    Caller::Platform { actor: id(70) }
+}
+
+/// Returns the event that sets the check `name` of the card in `state`, with no stages, url or detail.
+fn set(name: &str, state: CheckState) -> Event {
+    Event::CheckSet(CheckSet {
+        check: name.parse().unwrap(),
+        subject: Open::Known(Subject::Card),
+        stages: Vec::new(),
+        state: Open::Known(state),
+        url: None,
+        detail: None,
+    })
+}
+
+/// Returns what `command` by `caller` writes on `card`, or the code of its refusal as the published language writes it.
+fn met(
+    card: &Card,
+    command: &Command,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, String> {
+    decide(Some(card), command, caller, given, now())
+        .map(|written| written.into_iter().map(|line| line.event).collect())
+        .map_err(|refusal| json!(refusal.code()).as_str().unwrap().to_owned())
+}
+
+/// Each sort of caller, with what the nine commands of the test meet, in their order: `ok` where the command is written, else its refusal's code.
+fn table() -> [(&'static str, Caller, &'static str); 10] {
+    let laptop = |actor, role| Caller::Laptop { actor, role };
+    [
+        (
+            "an engineer",
+            engineer(),
+            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
+        ),
+        (
+            "an owner",
+            person(id(5), PersonRole::Owner),
+            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
+        ),
+        (
+            "a reporter",
+            person(reporter(), PersonRole::Reporter),
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+        ),
+        (
+            "a guest",
+            person(id(4), PersonRole::Guest),
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+        ),
+        (
+            "an engineer's laptop",
+            laptop(ada(), PersonRole::Engineer),
+            "person_only person_only never_waivable usage not_yours not_yours not_yours person_only person_only",
+        ),
+        (
+            "a reporter's laptop",
+            laptop(reporter(), PersonRole::Reporter),
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours person_only person_only",
+        ),
+        (
+            "a build's turn",
+            turn(Kind::Build, Attempt::Live),
+            "person_only person_only never_waivable usage ok ok not_yours never_waivable ok",
+        ),
+        (
+            "an investigation's turn",
+            turn(Kind::Investigate, Attempt::Live),
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours person_only person_only",
+        ),
+        (
+            "an extension",
+            Caller::Extension { actor: id(60) },
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+        ),
+        (
+            "the platform",
+            platform(),
+            "ok ok never_waivable usage not_yours not_yours ok not_yours not_yours",
+        ),
+    ]
+}
+
+/// Returns the bug with the engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
+fn checked() -> Card {
+    let mut seq = 1;
+    let said = Command::Comment(Comment {
+        comment: id(30),
+        body: "Skip lint here: it runs in the nightly job.".to_owned(),
+        to: None,
+        private: None,
+        reply_to: None,
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    let (card, _) = apply(Some(bug().0), &said, &engineer(), now(), &mut seq);
+    let (card, _) = apply(
+        card,
+        &check("ci", CheckState::Pending),
+        &platform(),
+        now(),
+        &mut seq,
+    );
+    let (card, _) = apply(
+        card,
+        &check("lint", CheckState::Pending),
+        &build,
+        now(),
+        &mut seq,
+    );
+    let (card, _) = apply(
+        card,
+        &check("review", CheckState::Pending),
+        &platform(),
+        now(),
+        &mut seq,
+    );
+    card.unwrap()
+}
+
+/// One guard judges `check` and `waive` for every sort of caller: no agent sets `ci`, `signoff` or `approval`, no one waives them or says that they are not needed, `check` never waives, and only the actor that first set a check sets its state after.
+///
+/// Scenario: the bug carries an engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
+///
+/// Expected behavior:
+/// - each command meets what the test's table says for its caller;
+/// - an engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
+/// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`;
+/// - everyone is refused `never_waivable` on `ci` not needed, and on a waiver of `ci` where they may waive at all;
+/// - `check` of `lint` as waived is refused `usage`, whoever may set a check;
+/// - only the build's turn, which first set `lint`, sets its state, and only the platform, which first set `ci` and `review`, sets theirs: the others who may set a check are refused `not_yours`;
+/// - a reporter, a guest, an investigation's turn and an extension set no check, and only an engineer, an owner or a build's turn that cites an engineer waives one;
+/// - the platform's `ci` passed, the build's `lint` not needed and its waiver of `lint` each write their one event, whole.
+#[test]
+fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
+    let card = checked();
+    let given = Given {
+        cited: Some(Author::Person(PersonRole::Engineer)),
+        ..given()
+    };
+    let commands = [
+        check("ci", CheckState::Passed),
+        check("signoff", CheckState::Passed),
+        check("ci", CheckState::NotNeeded),
+        check("lint", CheckState::Waived),
+        check("lint", CheckState::NotNeeded),
+        check("lint", CheckState::Passed),
+        check("review", CheckState::Passed),
+        waive("ci"),
+        waive("lint"),
+    ];
+    let build = turn(Kind::Build, Attempt::Live);
+
+    for (who, caller, expected) in table() {
+        let judged: Vec<String> = commands
+            .iter()
+            .map(|command| {
+                met(&card, command, &caller, &given).map_or_else(|code| code, |_| "ok".to_owned())
+            })
+            .collect();
+
+        assert_eq!(judged.join(" "), expected, "{who}");
+    }
+    assert_eq!(
+        met(&card, &commands[0], &platform(), &given),
+        Ok(vec![set("ci", CheckState::Passed)])
+    );
+    assert_eq!(
+        met(&card, &commands[4], &build, &given),
+        Ok(vec![set("lint", CheckState::NotNeeded)])
+    );
+    assert_eq!(
+        met(&card, &commands[8], &build, &given),
+        Ok(vec![Event::CheckWaived(CheckWaived {
+            check: "lint".parse().unwrap(),
+            subject: Open::Known(Subject::Card),
+            reason: "It runs in the nightly job instead.".to_owned(),
+            cites: Some(id(30)),
+        })])
+    );
+}
+
+/// A waiver's refusal speaks of waiving a check, never of accepting a card.
+///
+/// Scenario: the reporter comments on the bug of [`checked`], and a build's turn waives `lint`, citing the reporter's words.
+///
+/// Expected behavior:
+/// - the waiver is refused `not_an_engineer`, saying that only an engineer's words waive a check.
+#[test]
+fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
+    let mut seq = 10;
+    let said = Command::Comment(Comment {
+        comment: id(31),
+        body: "Skip lint.".to_owned(),
+        to: None,
+        private: None,
+        reply_to: None,
+    });
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+    let (card, _) = apply(Some(checked()), &said, &the_reporter, now(), &mut seq);
+    let waiver = Command::Waive(Waive {
+        check: "lint".parse().unwrap(),
+        subject: Subject::Card,
+        reason: "It runs in the nightly job instead.".to_owned(),
+        cites: Some(id(31)),
+    });
+    let given = Given {
+        cited: Some(Author::Person(PersonRole::Reporter)),
+        ..given()
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+
+    let refusal = decide(card.as_ref(), &waiver, &build, &given, now()).unwrap_err();
+
+    assert_eq!(
+        (refusal.code(), refusal.to_string()),
+        (
+            Code::NotAnEngineer,
+            "The cited words are not an engineer's, and only an engineer's words waive a check."
+                .to_owned()
+        )
+    );
+}
