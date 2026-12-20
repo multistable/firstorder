@@ -2,8 +2,8 @@
 //! Laws 7 to 10: the verdict on a change, which may merge one pull of the program's at its latest commit, waits on what keeps it, or ended; the statuses that tags require of a repository's pull; the named statuses that failed and that nothing requires; and a verdict that the reads' order never changes.
 
 use firstorder_landing_domain::{
-    Apply, Change, Ended, Flaw, Kept, Pulls, Status, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, WhoActs,
-    verdict,
+    Apply, Change, Ended, Flaw, Kept, Pulls, Status, Unrequired, Verdict, WAITS_AT_MOST_SECONDS,
+    WhoActs, verdict,
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
