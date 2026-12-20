@@ -30,7 +30,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// [`Failure::Busy`] where no connection is free in time, [`Failure::Lost`] where the server cannot be reached, and [`Failure::Reported`] where it fails otherwise.
+    /// [`Failure::Busy`] where no connection is free in time: a server that refuses a connection is tried again until the pool's wait ends, 30 s by the driver's default, which nothing here sets, and is then `Busy`. [`Failure::Lost`] where a connection fails in another way, and [`Failure::Reported`] where the server fails otherwise.
     pub async fn begin(&self) -> Result<Transaction, Failure> {
         self.pool
             .begin()
