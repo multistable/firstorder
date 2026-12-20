@@ -56,8 +56,8 @@ fn an_envelope_says_the_arguments_that_its_command_ran_with() {
     let args = Map::from_iter([("folder".to_owned(), json!("policy"))]);
     let answered = Envelope::answered("firstorder check", 7, Vec::new()).with_args(args.clone());
     let error = Refusal::new(Code::BadPolicy, "The policy has a problem.");
-    let refused = Envelope::<u8>::refused("firstorder check", error, "Mend it.", Vec::new())
-        .with_args(args);
+    let refused =
+        Envelope::<u8>::refused("firstorder check", error, "Mend it.", Vec::new()).with_args(args);
     let none = Envelope::answered("firstorder check", 7, Vec::new()).with_args(Map::new());
 
     assert_eq!(

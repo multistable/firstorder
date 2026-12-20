@@ -192,16 +192,14 @@ fn create_night() -> Command {
     })
 }
 
-/// Returns the kinds of what `command` by `caller` writes with the facts `given`, joined by spaces, and the type of the card that it creates; or the code of its refusal.
+/// Returns the kinds of what `command` by `caller` writes with the facts `given`, joined by spaces, and the type of the card that its first line, `card.created`, gives; or the code of its refusal.
 fn created(caller: &Caller, given: &Given) -> Result<(String, Option<String>), Code> {
     let events = decided(None, &create_night(), caller, given)?;
     let kinds: Vec<&str> = events.iter().map(Event::kind).collect();
-    let card_type = events.iter().find_map(|event| {
-        let Event::CardCreated(created) = event else {
-            return None;
-        };
-        created.r#type.as_ref().map(ToString::to_string)
-    });
+    let written = serde_json::to_value(&events).unwrap();
+    let card_type = written[0]["payload"]["type"]
+        .as_str()
+        .map(ToOwned::to_owned);
     Ok((kinds.join(" "), card_type))
 }
 

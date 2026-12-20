@@ -123,7 +123,10 @@ pub fn declared(
                     check: check.clone(),
                     before: *before,
                 }),
-                Requirement::Status { .. } => None,
+                Requirement::Status {
+                    status: _,
+                    before: _,
+                } => None,
             })
             .collect();
         let card_type = tag.card_type.as_ref().map(|typed| TagType {
