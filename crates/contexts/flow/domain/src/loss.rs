@@ -17,12 +17,12 @@ pub enum AfterLoss {
     Ends(Ending),
 }
 
-/// Judges the loss of the attempt of `running` that runs now, taken as `how` says: a stopping turn ends stopped; a working one goes on after each crash that `CRASHES_SURVIVED` allows, and ends lost at the crash past them; and a preempted attempt never counts.
+/// Judges the loss of the attempt of `running` that runs now, taken as `how` says: a stopping turn ends stopped; a going one goes on after each crash that `CRASHES_SURVIVED` allows, and ends lost at the crash past them; and a preempted attempt never counts.
 #[must_use]
 pub const fn judge_loss(running: &Running, how: Loss) -> AfterLoss {
     match running.phase {
         Phase::Stopping => AfterLoss::Ends(Ending::Stopped),
-        Phase::Working => match how {
+        Phase::Going => match how {
             Loss::Crashed if running.crashes >= CRASHES_SURVIVED => AfterLoss::Ends(Ending::Lost),
             Loss::Crashed | Loss::Preempted => AfterLoss::GoesOn,
         },

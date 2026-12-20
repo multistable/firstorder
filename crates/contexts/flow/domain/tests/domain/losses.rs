@@ -18,7 +18,7 @@ fn running(events: &[Event]) -> Running {
     }
 }
 
-/// A working turn survives three crashed attempts, and the fourth crash ends it, lost.
+/// A going turn survives three crashed attempts, and the fourth crash ends it, lost.
 ///
 /// Scenario: a turn starts, and its attempts crash one by one; before each crash, the crash of the running attempt is judged.
 ///
@@ -26,7 +26,7 @@ fn running(events: &[Event]) -> Running {
 /// - after none, one and two crashes, the crash is judged to go on, and the turn's next attempt runs;
 /// - after three, it is judged to end the turn, lost.
 #[test]
-fn a_working_turn_survives_three_crashed_attempts_and_ends_lost_at_the_fourth() {
+fn a_going_turn_survives_three_crashed_attempts_and_ends_lost_at_the_fourth() {
     let mut log = vec![started(1, 1, Kind::Build)];
     let mut judged = Vec::new();
 

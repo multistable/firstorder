@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's turn, as its run keeps it: one runs, working or stopping, or none does and the last one ended as it says. Each line of a turn moves it as the table of the flow's page says, matched by the turn's state first.
+//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each line of a turn moves it as the table of the flow's page says, matched by the turn's state first.
 
 use wire::Open;
 use wire::board::Seq;
@@ -45,8 +45,8 @@ pub struct Running {
 /// Where a turn that runs stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// It works, and nothing asked it to stop.
-    Working,
+    /// Nothing has asked it to stop.
+    Going,
     /// The program asked it to stop, and it has not ended.
     Stopping,
 }
@@ -141,7 +141,7 @@ impl Turn {
                         session: started.session,
                         occasion: started.occasion.clone(),
                         crashes: 0,
-                        phase: Phase::Working,
+                        phase: Phase::Going,
                     }),
                     Moved::Began(started),
                 ),

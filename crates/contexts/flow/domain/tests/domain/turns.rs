@@ -32,7 +32,7 @@ fn settled(how: Ending) -> Turn {
     }))
 }
 
-/// Returns the tests' second turn, working at its first attempt in session 1, as the start of the tables makes it.
+/// Returns the tests' second turn, going at its first attempt in session 1, as the start of the tables makes it.
 fn second() -> Turn {
     Turn::Running(Running {
         turn: turn(2),
@@ -40,7 +40,7 @@ fn second() -> Turn {
         session: session(1),
         occasion: Open::Known(Occasion::First),
         crashes: 0,
-        phase: Phase::Working,
+        phase: Phase::Going,
     })
 }
 
@@ -59,12 +59,12 @@ fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
 
 /// Each state of a turn meets each line of a turn as the turn's table says.
 ///
-/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn works at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
+/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn goes at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
 ///
 /// Expected behavior:
-/// - a start begins the second turn, working at its first attempt in session 1, where no turn runs, and changes nothing where one does;
+/// - a start begins the second turn, going at its first attempt in session 1, where no turn runs, and changes nothing where one does;
 /// - the loss of the running attempt gives the turn its next attempt, counted where it crashed and not where it was preempted, and keeps the turn's phase;
-/// - a stop asked of the running attempt puts a working turn into stopping;
+/// - a stop asked of the running attempt puts a going turn into stopping;
 /// - the end of the running attempt settles the turn as it says, lost;
 /// - a loss, a stop or an end where no turn runs, or of another attempt or another turn, changes nothing.
 #[test]
@@ -79,7 +79,7 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
             2,
         ),
         (
-            "the first turn works at attempt 2",
+            "the first turn goes at attempt 2",
             vec![first.clone(), lost(1, 1, Loss::Crashed)],
             2,
             1,
@@ -112,13 +112,13 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
             settled(Ending::Stopped),
         ],
         [
-            running(2, 1, Phase::Working),
-            running(3, 2, Phase::Working),
-            running(3, 1, Phase::Working),
-            running(2, 1, Phase::Working),
+            running(2, 1, Phase::Going),
+            running(3, 2, Phase::Going),
+            running(3, 1, Phase::Going),
+            running(2, 1, Phase::Going),
             running(2, 1, Phase::Stopping),
             settled(Ending::Lost),
-            running(2, 1, Phase::Working),
+            running(2, 1, Phase::Going),
         ],
         [
             running(1, 0, Phase::Stopping),
@@ -143,7 +143,7 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
 
 /// A line of the board's changes nothing of the run.
 ///
-/// Scenario: a run whose first turn works at its second attempt is folded; then each sample line of every kind that is not one of a turn's four is folded into it.
+/// Scenario: a run whose first turn goes at its second attempt is folded; then each sample line of every kind that is not one of a turn's four is folded into it.
 ///
 /// Expected behavior:
 /// - the samples hold the board's 26 kinds;
