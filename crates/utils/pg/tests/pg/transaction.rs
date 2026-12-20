@@ -188,7 +188,8 @@ async fn a_commit_that_itself_fails_keeps_nothing_and_finish_answers_its_failure
 ///
 /// Expected behavior:
 /// - both asks fail as `Failure::OutOfOrder`, and neither step is taken;
-/// - the steps of `c` at rank 2 and of `a` at rank 3 are taken, since each comes after the last one taken.
+/// - the steps of `c` at rank 2 and of `a` at rank 3 are taken, since each comes after the last one taken;
+/// - the key `a`, taken at rank 3 alone, is not taken at rank 2.
 #[tokio::test]
 async fn a_step_back_is_refused_and_changes_nothing() {
     let wait = Duration::from_secs(1);
@@ -199,6 +200,7 @@ async fn a_step_back_is_refused_and_changes_nothing() {
     let back = [transaction.take(1, b"z"), transaction.take(2, b"a")];
     let refused_taken = [transaction.taken(1, b"z"), transaction.taken(2, b"a")];
     let forward = [transaction.take(2, b"c"), transaction.take(3, b"a")];
+    let ranked = [transaction.taken(3, b"a"), transaction.taken(2, b"a")];
     drop(transaction);
     test.remove().await.unwrap();
 
@@ -206,6 +208,7 @@ async fn a_step_back_is_refused_and_changes_nothing() {
     assert_eq!(back, [Err(Failure::OutOfOrder), Err(Failure::OutOfOrder)]);
     assert_eq!(refused_taken, [false, false]);
     assert_eq!(forward, [Ok(()), Ok(())]);
+    assert_eq!(ranked, [true, false]);
 }
 
 /// The last step taken, taken again, is no step back; an earlier one taken again is.
