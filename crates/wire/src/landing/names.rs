@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, an account and a named status.
+//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a named status and the beginning of a named status's name.
 //!
 //! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
 
@@ -27,6 +27,70 @@ name!(
     StatusName,
     "status's name"
 );
+name!(
+    /// The beginning of a named status's name, by which the policy names every named status that begins so: those that report a repository's apply.
+    StatusBeginning,
+    "beginning of a status's name"
+);
+
+/// A commit, by its id: forty lowercase hexadecimal digits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Commit(String);
+
+impl Commit {
+    /// Returns the commit `text`, for the samples.
+    pub(crate) fn named(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
+    /// Returns the id as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Commit {
+    type Error = Refusal;
+
+    /// Reads a commit's id, and refuses any text but forty lowercase hexadecimal digits.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        let id = text.len() == 40
+            && text
+                .chars()
+                .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit));
+        if !id {
+            return Err(Refusal::new(
+                Code::BadRef,
+                &format!(
+                    "`{text}` is no commit's id: a commit is named by forty lowercase hexadecimal digits."
+                ),
+            ));
+        }
+        Ok(Self(text))
+    }
+}
+
+impl From<Commit> for String {
+    fn from(commit: Commit) -> Self {
+        commit.0
+    }
+}
+
+impl FromStr for Commit {
+    type Err = Refusal;
+
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        Self::try_from(text.to_owned())
+    }
+}
+
+impl Display for Commit {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
 
 /// A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

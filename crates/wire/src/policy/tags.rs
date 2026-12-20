@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::access::Kind;
 use crate::board::{CardType, CheckName, Stage, TagName, name};
+use crate::landing::{RepositoryName, StatusName};
 use crate::policy::Email;
 use crate::sample::Sample;
 use crate::{Code, Refusal};
@@ -219,7 +220,7 @@ pub struct Scope {
     pub paths: Vec<String>,
 }
 
-/// A condition that must hold before a stage: one of the card's checks, or a status that GitHub reports on each pull request of the change. It is written with `before` and one of `check` or `status`.
+/// A condition that must hold before a stage: one of the card's checks, or a named status that the forge reports on the pull of one repository of the change. It is written with `before` and one of `check` or `status`, and a `status` with its `repository`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Requiring")]
 pub enum Requirement {
@@ -230,10 +231,12 @@ pub enum Requirement {
         /// The stage that it holds up.
         before: Stage,
     },
-    /// A status of GitHub's, on each pull request that could report it.
+    /// A named status, which the change's pull in the repository that it names owes; landing judges it, as its page states.
     Status {
-        /// The status, by its name.
-        status: String,
+        /// The named status, by its name.
+        status: StatusName,
+        /// The repository whose pull owes it. Absent only from a policy written before a requirement named one, which landing refuses.
+        repository: Option<RepositoryName>,
         /// The stage that it holds up.
         before: Stage,
     },
@@ -245,8 +248,10 @@ pub enum Requirement {
 struct Requiring {
     /// The check, where the requirement is one.
     check: Option<CheckName>,
-    /// The status, where the requirement is one.
-    status: Option<String>,
+    /// The named status, where the requirement is one.
+    status: Option<StatusName>,
+    /// The repository whose pull owes the named status, where the requirement is one.
+    repository: Option<RepositoryName>,
     /// The stage that it holds up.
     before: Stage,
 }
@@ -254,15 +259,19 @@ struct Requiring {
 impl TryFrom<Requiring> for Requirement {
     type Error = Refusal;
 
-    /// Reads a requirement, and refuses one that names both a check and a status, or neither.
+    /// Reads a requirement, and refuses one that names both a check and a status, or neither, and a check with a repository.
     fn try_from(written: Requiring) -> Result<Self, Refusal> {
         let before = written.before;
-        match (written.check, written.status) {
-            (Some(check), None) => Ok(Self::Check { check, before }),
-            (None, Some(status)) => Ok(Self::Status { status, before }),
-            (Some(_), Some(_)) | (None, None) => Err(Refusal::new(
+        match (written.check, written.status, written.repository) {
+            (Some(check), None, None) => Ok(Self::Check { check, before }),
+            (None, Some(status), repository) => Ok(Self::Status {
+                status,
+                repository,
+                before,
+            }),
+            (Some(_), Some(_) | None, _) | (None, None, _) => Err(Refusal::new(
                 Code::BadRef,
-                "A requirement names one `check` or one `status`, and not both.",
+                "A requirement names one `check` or one `status`, and not both; and a `repository` only with a `status`, since a check is the card's.",
             )),
         }
     }
@@ -321,7 +330,8 @@ impl Sample for Tags {
                     before: Stage::Brief,
                 },
                 Requirement::Status {
-                    status: "design-review".to_owned(),
+                    status: StatusName::named("design-review"),
+                    repository: Some(RepositoryName::named("multistable/site")),
                     before: Stage::Merge,
                 },
             ],

@@ -12,7 +12,7 @@ use crate::who_acts::WhoActs;
 /// A flaw of a change: what keeps the pulls of a card from being one change that may merge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Flaw {
-    /// The card has no pull: none is open, none merged, and none is unread.
+    /// The card has no pull: the change names none.
     NoPull,
     /// A pull that the read did not reach.
     Unread(PullRef),
@@ -26,7 +26,7 @@ pub enum Flaw {
     Fork(PullRef),
     /// An open pull that a bot opened, and not the program.
     OtherBot(PullRef),
-    /// A pull closed without merging, while no pull is open and another merged.
+    /// A pull closed without merging, in a repository that holds no other pull of the change that is open, merged or unread.
     Closed(PullRef),
     /// Two or more pulls open in one repository that `repositories.toml` names.
     Several {
@@ -58,7 +58,7 @@ impl Flaw {
     }
 }
 
-/// Returns the flaws of the change whose pulls are `pulls`, under `table`, where the program's own account is `program`. The flaws come in this order: no pull, alone; then each pull's, in the order of its repository's name and its number; then several open in one repository, in the order of the repositories' names. Empty where the pulls are one change that may merge.
+/// Returns the flaws of the change whose pulls are `pulls`, under `table`, where the program's own account is `program`. The flaws come in this order: no pull, alone; then each pull's, in the order of its repository's name and its number, each closed pull on its own; then several open in one repository, in the order of the repositories' names. Empty where the pulls are one change that may merge.
 #[must_use]
 pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> {
     let named: BTreeSet<&RepositoryName> = table.repository.iter().map(|it| &it.name).collect();
@@ -66,19 +66,31 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
         .each()
         .filter_map(|(_, pulled)| match pulled {
             Pulled::Read(PullRead::Open(open)) => Some(open),
-            Pulled::Read(PullRead::Merged { pull: _ } | PullRead::Closed { pull: _ })
+            Pulled::Read(
+                PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                }
+                | PullRead::Closed { pull: _ },
+            )
             | Pulled::Unread => None,
         })
         .collect();
-    let merged = pulls.each().any(|(_, pulled)| match pulled {
-        Pulled::Read(PullRead::Merged { pull: _ }) => true,
-        Pulled::Read(PullRead::Open(_) | PullRead::Closed { pull: _ }) | Pulled::Unread => false,
-    });
-    let unread = pulls.each().any(|(_, pulled)| match pulled {
-        Pulled::Unread => true,
-        Pulled::Read(_) => false,
-    });
-    if open.is_empty() && !unread && !merged {
+    let holding: BTreeSet<&RepositoryName> = pulls
+        .each()
+        .filter_map(|(pull, pulled)| match pulled {
+            Pulled::Read(
+                PullRead::Open(_)
+                | PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                },
+            )
+            | Pulled::Unread => Some(&pull.repository),
+            Pulled::Read(PullRead::Closed { pull: _ }) => None,
+        })
+        .collect();
+    if pulls.each().next().is_none() {
         return vec![Flaw::NoPull];
     }
     let each = pulls.each().flat_map(|(pull, pulled)| {
@@ -89,10 +101,16 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
             }
             Pulled::Unread => vec![Flaw::Unread(pull.clone())],
             Pulled::Read(PullRead::Open(open)) => marks(open, program),
-            Pulled::Read(PullRead::Closed { pull: _ }) if open.is_empty() && merged => {
+            Pulled::Read(PullRead::Closed { pull: _ }) if !holding.contains(&pull.repository) => {
                 vec![Flaw::Closed(pull.clone())]
             }
-            Pulled::Read(PullRead::Closed { pull: _ } | PullRead::Merged { pull: _ }) => Vec::new(),
+            Pulled::Read(
+                PullRead::Closed { pull: _ }
+                | PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                },
+            ) => Vec::new(),
         }
     });
     let mut several: BTreeMap<&RepositoryName, Vec<PullNumber>> = BTreeMap::new();

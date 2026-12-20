@@ -29,7 +29,7 @@ fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
 ///
 /// Expected behavior:
 /// - without the file, the policy's table names no repository;
-/// - with it, the table is the file's two repositories;
+/// - with it, the table is the file's three repositories;
 /// - the third is refused, a problem of `repositories.toml` at line 5, column 9, where the value opens.
 #[test]
 fn the_repositories_file_may_be_absent_and_then_names_no_repository() {
