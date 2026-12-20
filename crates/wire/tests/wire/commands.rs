@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands against `contracts/commands.json`, and what a command with a key is answered.
+//! The commands against `contracts/commands.json`.
 
-use std::num::NonZeroU32;
-
-use firstorder_wire::board::{AskDefault, CardId, Command, Committed, Receipt, Seq};
-use firstorder_wire::{Code, Refusal, Sample};
+use firstorder_wire::Sample;
+use firstorder_wire::board::{AskDefault, Command};
 use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
@@ -341,39 +339,4 @@ fn a_link_to_a_form_that_the_program_does_not_know_is_refused() {
 
     assert!(admits(&definition(&root, "link"), &link["args"]));
     assert!(serde_json::from_value::<Command>(link).is_err());
-}
-
-/// A receipt writes what a command with a key was answered, under the name of its case: what the command wrote, or the refusal that is kept.
-///
-/// Scenario: the receipt of a command that wrote two lines on a card, which leaves the card at revision 3, is written; then the receipt of a command refused `stale`.
-///
-/// Expected behavior:
-/// - the first is written `committed`, with the card, the revision 3 and the seqs 7 and 8;
-/// - the second is written `refused`, with the refusal's code, its class, its message, and that it is not worth retrying.
-#[test]
-fn a_receipt_writes_what_was_committed_or_the_refusal_kept() {
-    let card = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
-    let committed = Receipt::Committed(Committed {
-        card: card.parse::<CardId>().unwrap(),
-        revision: NonZeroU32::new(3).unwrap(),
-        seqs: [7, 8].into_iter().filter_map(Seq::new).collect(),
-    });
-    let refused = Receipt::Refused(Refusal::new(
-        Code::Stale,
-        "The card is at revision 4, and the command expected 3.",
-    ));
-
-    assert_eq!(
-        serde_json::to_value(committed).unwrap(),
-        json!({"committed": {"card": card, "revision": 3, "seqs": [7, 8]}})
-    );
-    assert_eq!(
-        serde_json::to_value(refused).unwrap(),
-        json!({"refused": {
-            "code": "stale",
-            "class": "conflict",
-            "message": "The card is at revision 4, and the command expected 3.",
-            "retryable": false
-        }})
-    );
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-ports"
-description = "The board's store, as a port that each database meets: one transaction at a time, the log's lines, the receipts and the policies."
+description = "The board's store, as a port that each database meets: one transaction at a time, the log's lines and the policies."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

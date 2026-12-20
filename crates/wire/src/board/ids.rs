@@ -10,7 +10,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::sample::Sample;
 use crate::{Code, Refusal};
 
 /// Declares an id: a UUID of one sort, which `parse` reads and nothing else builds.
@@ -161,15 +160,3 @@ name!(
     OptionKey,
     "option's key"
 );
-name!(
-    /// A command's key, which its sender makes, so that the same command sent again under it is written once and answered the same.
-    CommandKey,
-    "command's key"
-);
-
-impl Sample for CommandKey {
-    /// Returns one key, made by its sender.
-    fn samples() -> Vec<Self> {
-        vec![Self::named("first-try")]
-    }
-}

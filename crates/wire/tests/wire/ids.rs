@@ -2,7 +2,7 @@
 //! The ids, the names and the priority, as each is read from text.
 
 use firstorder_wire::Code;
-use firstorder_wire::board::{CardId, CommandKey, LinkKind, Priority, TagName};
+use firstorder_wire::board::{CardId, LinkKind, Priority, TagName};
 use serde_json::json;
 
 use crate::contracts::{COMMANDS, admits, definition, schema};
@@ -43,22 +43,6 @@ fn a_name_is_any_text_but_the_empty_one() {
     assert_eq!("".parse::<TagName>().unwrap_err().code(), Code::BadRef);
     assert!(serde_json::from_value::<TagName>(json!("channel:slack")).is_ok());
     assert!(serde_json::from_value::<TagName>(json!("")).is_err());
-}
-
-/// A command's key is a name: its sender makes it, and any text but the empty one serves.
-///
-/// Scenario: a command's key is read from a text that a sender made, and from the empty text.
-///
-/// Expected behavior:
-/// - the text is read as it is;
-/// - the empty text is refused with `bad_ref`.
-#[test]
-fn a_commands_key_is_any_text_but_the_empty_one() {
-    assert_eq!(
-        "night-run:3".parse::<CommandKey>().unwrap().as_str(),
-        "night-run:3"
-    );
-    assert_eq!("".parse::<CommandKey>().unwrap_err().code(), Code::BadRef);
 }
 
 /// The one kind of link that a rule judges is `duplicate`, and any other kind is read as written.

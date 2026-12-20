@@ -8,9 +8,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 use wire::Time;
 use wire::board::{BoardId, CardId, Entry, PolicyNumber, Seq};
 
-use crate::{Facts, Fault, Followed, Kept, KeptPolicy, Keyed, Line, Read, Replayed, Wanted};
+use crate::{Facts, Fault, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 
-/// The board's store: what keeps the log, the cards, the receipts and the policies.
+/// The board's store: what keeps the log, the cards and the policies.
 ///
 /// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its card's (two cards by ascending id), then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order is refused as [`Fault::Misused`], so that two units never wait on each other.
 ///
@@ -32,18 +32,6 @@ pub trait Store: Send + Sync {
     ///
     /// [`Fault::Lost`] where the connection went before the database answered, [`Fault::Raced`] where another unit kept the same new thing first, and [`Fault::Busy`] where the database broke a tie against this unit; in each case the unit wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Fault>> + Send;
-
-    /// Returns what the store has kept under `key`, for `command` written as its bytes: the receipt of the same command, as its bytes were written, or that the key was kept for another. None where the key is not kept, or was kept more than 30 days ago. It locks nothing, and comes before every lock.
-    ///
-    /// # Errors
-    ///
-    /// [`Fault::Misused`] after a lock, and [`Fault::Busy`] or [`Fault::Lost`] as anywhere.
-    fn receipt(
-        &self,
-        unit: &mut Self::Unit,
-        key: &Keyed,
-        command: &[u8],
-    ) -> impl Future<Output = Result<Option<Kept>, Fault>> + Send;
 
     /// Locks `board`'s row, first of the unit's locks, and returns the number that the board's next card takes.
     ///
@@ -95,19 +83,6 @@ pub trait Store: Send + Sync {
         unit: &mut Self::Unit,
         lines: &[Line],
     ) -> impl Future<Output = Result<Vec<Entry>, Fault>> + Send;
-
-    /// Keeps `receipt`, as its bytes are written, under `key`, for `command` written as its bytes. It locks nothing: a second unit that keeps the same new key waits for the first, then meets [`Fault::Raced`].
-    ///
-    /// # Errors
-    ///
-    /// [`Fault::Raced`] where another unit kept the key first, and [`Fault::Busy`] or [`Fault::Lost`] as anywhere.
-    fn keep_receipt(
-        &self,
-        unit: &mut Self::Unit,
-        key: &Keyed,
-        command: &[u8],
-        receipt: &[u8],
-    ) -> impl Future<Output = Result<(), Fault>> + Send;
 
     /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store holds no row for gains one, whose next card takes the number 1; a board's row is never made again.
     ///

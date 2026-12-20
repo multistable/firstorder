@@ -30,7 +30,7 @@ pub struct Line {
 pub enum Read {
     /// The card, folded from its lines.
     Card(Box<Card>),
-    /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know: the caller refuses with `busy` until this program is newer too.
+    /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know: no command is decided on it until this program is newer too.
     Newer {
         /// The line's kind.
         kind: String,

@@ -26,10 +26,6 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this name.
     NoTag,
-    /// The card has changed since the revision that the command expected: read it again, and decide again.
-    Stale,
-    /// The sender sent this key before with another command, and a key names one command.
-    KeyReused,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -90,8 +86,6 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// The program cannot take the command now: its store waited too long or lost its connection, or the card holds a line that a newer program wrote. Sending it again with the same key is safe.
-    Busy,
     /// The program failed, and its trace says where.
     Bug,
     /// The command line names no command, or gives one what it does not take.
@@ -109,9 +103,7 @@ impl Code {
             | Self::NoLink
             | Self::NoCheck
             | Self::NoTag => Class::NotFound,
-            Self::Stale
-            | Self::KeyReused
-            | Self::TagConflict
+            Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
             | Self::Duplicate
@@ -141,7 +133,6 @@ impl Code {
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy => Class::Invalid,
-            Self::Busy => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
         }
