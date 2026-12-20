@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
 //!
-//! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, [`declared`](crate::policy::declared), never here.
+//! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;

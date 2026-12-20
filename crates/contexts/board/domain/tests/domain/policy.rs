@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: the board's judgements of a policy, a policy that names each board once and whose leads are people, the declared tags as the board's rules read them, and the listing of the open cards whose tags in effect disagree under it.
-
-#[cfg(test)]
-mod edge;
-#[cfg(test)]
-mod effects;
+//! Law 18: the board's judgements of a policy, a policy that names each board once and whose leads are people, and the listing of the open cards whose tags in effect disagree under it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
