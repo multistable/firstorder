@@ -66,7 +66,7 @@ pub enum Fed {
     },
 }
 
-/// What a replay of the whole log found: how much it folded, and each card whose kept row differs from the fold of its lines.
+/// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replayed {
     /// How many cards it folded.
@@ -75,6 +75,6 @@ pub struct Replayed {
     pub newer: u64,
     /// How many lines it read.
     pub lines: u64,
-    /// The cards whose kept row differs from the fold of their lines, by id.
+    /// The cards as kept that differ from the fold of their lines, by id.
     pub drifted: Vec<CardId>,
 }

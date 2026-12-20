@@ -18,7 +18,7 @@ use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 ///
 /// The reads that need no unit, [`Store::read_card`], [`Store::follow`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
-    /// A unit of the store. Another context's store that names the same unit writes in it, so that its rows are kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
+    /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
 
     /// Begins a unit.
@@ -35,18 +35,18 @@ pub trait Store: Send + Sync {
     /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept; [`Failure::Raced`] where another unit kept the same new thing first, and [`Failure::Busy`] where the database broke a tie against this unit, in either of which the unit wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Locks `board`'s row, first of the unit's locks, and returns the number that the board's next card takes.
+    /// Locks `board` as kept, first of the unit's locks, and returns the number that the board's next card takes.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after another lock or after the time was read, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where the store holds no row for the board.
+    /// [`Failure::Misused`] after another lock or after the time was read, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where the store keeps no such board.
     fn lock_board(
         &self,
         unit: Self::Unit,
         board: &BoardId,
     ) -> impl Future<Output = Result<(Self::Unit, NonZeroU32), Failure>> + Send;
 
-    /// Locks `card`'s row, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and a second unit that creates it too meets [`Failure::Raced`] at [`Store::append`].
+    /// Locks `card` as kept, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and a second unit that creates it too meets [`Failure::Raced`] at [`Store::append`].
     ///
     /// # Errors
     ///
@@ -78,7 +78,7 @@ pub trait Store: Send + Sync {
         wanted: &Wanted,
     ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
 
-    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; folds each card that the lines touch and keeps its row; and moves each board's next number on by the cards that the lines create.
+    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; folds each card that the lines touch and keeps the card as folded; and moves each board's next number on by the cards that the lines create.
     ///
     /// # Errors
     ///
@@ -89,7 +89,7 @@ pub trait Store: Send + Sync {
         lines: &[Line],
     ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
 
-    /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store holds no row for gains one, whose next card takes the number 1; a board's row is never made again.
+    /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store does not keep yet is kept from then, its next card taking the number 1; a board is never kept anew.
     ///
     /// # Errors
     ///
@@ -129,7 +129,7 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card's kept row, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
     ///
     /// # Errors
     ///
