@@ -107,60 +107,72 @@ fn a_drag_writes_its_move_and_any_assignment_and_is_judged_as_its_act() {
     );
 }
 
-/// A tag that says that no one accepts a card refuses a drag or an `accept` that would accept it, until a person takes the card over.
+/// One judgement of a yes holds for every caller and both ways of saying it: a tag that says that no one accepts a card refuses a turn's cited move and its `accept`, and a person's drag and `accept`, until a person takes the card over; it refuses no decline.
 ///
-/// Scenario: the bug carries the tag `held`, whose acceptance is no one's; an engineer drags it from intake into waiting to start, and accepts it; then grace takes it over, and the engineer accepts it.
+/// Scenario: the bug of [`commented`] carries the tag `held`, whose acceptance is no one's. A build's turn moves it into waiting to start, and accepts it, citing the engineer's comment 33; an engineer drags it there, accepts it and declines it. Then grace takes the card over, and the engineer drags it and accepts it.
 ///
 /// Expected behavior:
-/// - the drag and the first `accept` are refused `not_yours`;
-/// - once grace holds the card, the `accept` writes `card.accepted`.
+/// - the turn's move and `accept`, and the engineer's drag and `accept`, are refused `not_yours`;
+/// - the engineer's decline is written;
+/// - once grace holds the card, the drag and the `accept` are written.
 #[test]
-fn a_tag_that_says_no_one_accepts_refuses_a_drag_or_an_accept_that_accepts() {
-    let mut nobody = given();
+fn a_tag_that_says_no_one_accepts_refuses_every_yes_until_a_person_holds_the_card() {
+    let mut nobody = Given {
+        cited: Some(Author::Person(PersonRole::Engineer)),
+        ..given()
+    };
     let held = Declared {
         acceptance: Some(Acceptance::Nobody),
         ..declared()
     };
     nobody.tags.insert("held".parse().unwrap(), held);
-    let card = Card {
-        tags: [(
-            "held".parse().unwrap(),
-            TagAdded {
-                name: "held".parse().unwrap(),
-                plain: false,
-            },
-        )]
-        .into(),
-        ..bug().0
-    };
+    let mut card = commented();
+    card.tags.insert(
+        "held".parse().unwrap(),
+        TagAdded {
+            name: "held".parse().unwrap(),
+            plain: false,
+        },
+    );
     let held_by_grace = Card {
         holder: Open::Known(Holder::Person { actor: grace() }),
         ..card.clone()
     };
-    let accept = Command::Accept(Accept {
-        brief_revision: NonZeroU32::MIN,
+    let first = NonZeroU32::MIN;
+    let accept = |cites| {
+        Command::Accept(Accept {
+            brief_revision: first,
+            cites,
+        })
+    };
+    let decline = Command::Decline(Decline {
+        brief_revision: first,
         cites: None,
+        reason: "Not ours to fix.".to_owned(),
     });
+    let cited = Command::Move(Move {
+        to: Role::WaitingToStart,
+        cites: Some(id(33)),
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    let cases = [
+        (&card, cited, &build, "not_yours"),
+        (&card, accept(Some(id(33))), &build, "not_yours"),
+        (&card, to(Role::WaitingToStart), &engineer(), "not_yours"),
+        (&card, accept(None), &engineer(), "not_yours"),
+        (&card, decline, &engineer(), "ok"),
+        (&held_by_grace, to(Role::WaitingToStart), &engineer(), "ok"),
+        (&held_by_grace, accept(None), &engineer(), "ok"),
+    ];
 
-    let dragged = decide(
-        Some(&card),
-        &to(Role::WaitingToStart),
-        &engineer(),
-        &nobody,
-        now(),
-    );
-    let accepted = decide(Some(&card), &accept, &engineer(), &nobody, now());
-    let taken_over = decide(Some(&held_by_grace), &accept, &engineer(), &nobody, now());
+    for (on, command, caller, expected) in cases {
+        let met = match decide(Some(on), &command, caller, &nobody, now()) {
+            Ok(_) => "ok".to_owned(),
+            Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+        };
 
-    assert_eq!(dragged.unwrap_err().code(), Code::NotYours);
-    assert_eq!(accepted.unwrap_err().code(), Code::NotYours);
-    assert_eq!(
-        written(taken_over.unwrap()),
-        [Event::CardAccepted(CardAccepted {
-            brief_revision: None,
-            cites: None,
-        })]
-    );
+        assert_eq!(met, expected, "{command:?} by {caller:?}");
+    }
 }
 
 /// A tag that gives a card its type decides whether the card waits for a yes where it says so, and the board's word for the type decides it otherwise; a card of no type, or of one that the board does not know, is untyped.

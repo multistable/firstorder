@@ -6,7 +6,7 @@ use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role,
 use wire::{Code, Open, Time};
 
 use super::citing::{cite, on_card};
-use super::decision::someone_accepts;
+use super::decision::judge_yes;
 use super::who::{Refused, Who, actor, may, refuse};
 use crate::card::Card;
 use crate::given::Given;
@@ -85,8 +85,9 @@ pub(super) fn move_card(
         let facts = facts(card, given, attempt, cited);
         judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?
     } else {
-        person_move(card, command, caller, from, given)?
+        person_move(card, command, caller, from)?
     };
+    judge_yes(card, from, to, given)?;
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
 
@@ -96,7 +97,6 @@ fn person_move(
     command: &Move,
     caller: &Caller,
     from: Role,
-    given: &Given,
 ) -> Result<Grounds, Refused> {
     let to = command.to;
     let who = Who::of(caller);
@@ -121,9 +121,6 @@ fn person_move(
     };
     judge_person_move(from, to, role, &actor(caller), &card.reporter)
         .map_err(|code| move_refusal(code, from, to))?;
-    if awaits_yes(from) && to == Role::WaitingToStart {
-        someone_accepts(card, given)?;
-    }
     on_card(card, command.cites)?;
     Ok(Grounds::Own)
 }

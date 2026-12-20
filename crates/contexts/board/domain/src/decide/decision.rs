@@ -110,12 +110,21 @@ fn yes_or_no(
             "Only a card in intake or waiting for a yes is accepted or declined.",
         ));
     }
-    someone_accepts(card, given)?;
+    if let Some(from) = from {
+        judge_yes(card, from, to, given)?;
+    }
     Ok(recorded)
 }
 
-/// Refuses an acceptance where a tag of the card says that no one accepts it, until a person takes the card over.
-pub(super) fn someone_accepts(card: &Card, given: &Given) -> Result<(), Refused> {
+/// Judges a yes, by every caller and by a move and `accept` alike: a card that leaves a role that waits for a yes for waiting to start is accepted, and a tag of the card that says that no one accepts it refuses that, until a person takes the card over. A no, and every other move, passes.
+///
+/// # Errors
+///
+/// Returns `not_yours` where the card would be accepted and a tag of it says that no one accepts it.
+pub(super) fn judge_yes(card: &Card, from: Role, to: Role, given: &Given) -> Result<(), Refused> {
+    if !awaits_yes(from) || to != Role::WaitingToStart {
+        return Ok(());
+    }
     let nobody = card
         .tags
         .keys()
