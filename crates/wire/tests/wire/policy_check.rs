@@ -181,21 +181,28 @@ fn each_wrong_file_is_said_whichever_file_reads() {
     );
 }
 
-/// A byte-order mark that opens a file is no column: a problem on the first line stands where an editor shows it.
+/// A byte-order mark that opens a file is no column, so a problem on the first line stands where an editor shows it; a mark that opens a later line is text of that line, and a column.
 ///
-/// Scenario: the tags file opens with a byte-order mark, and its one line holds a misspelt key after a character of two bytes.
+/// Scenario: the tags file opens with a byte-order mark, and its one line holds a misspelt key after a character of two bytes; then a second tags file's third line opens with a mark, inside a string of several lines, and ends in a key with no value.
 ///
 /// Expected behavior:
-/// - the problem is at line 1, column 24, as it is without the mark.
+/// - the first file's problem is at line 1, column 24, as it is without the mark;
+/// - the second file's problem is at line 3, column 7, the mark counted among the six characters before it.
 #[test]
 fn a_byte_order_mark_is_no_column() {
-    let tags = "\u{feff}tag.t = { means = \"é\", grop = \"g\" }\n";
+    let opening = "\u{feff}tag.t = { means = \"é\", grop = \"g\" }\n";
+    let later = "[tag.t]\nmeans = \"\"\"\n\u{feff}m\"\"\" grop\n";
 
-    let (_, problems) = refused(&files(&[("tags.toml", tags)], &[]));
+    let (_, opened) = refused(&files(&[("tags.toml", opening)], &[]));
+    let (_, inside) = refused(&files(&[("tags.toml", later)], &[]));
 
     assert_eq!(
-        (&problems[0]["line"], &problems[0]["column"]),
+        (&opened[0]["line"], &opened[0]["column"]),
         (&json!(1), &json!(24))
+    );
+    assert_eq!(
+        (&inside[0]["line"], &inside[0]["column"]),
+        (&json!(3), &json!(7))
     );
 }
 
