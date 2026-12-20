@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why Postgres did not do what it was asked, as a caller tells it apart.
+//! Why Postgres did not do what it was asked, or why a transaction refused a step, as a caller tells it apart.
 
 use std::error::Error;
 use std::fmt;
@@ -30,7 +30,7 @@ const GONE: [&str; 12] = [
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
+/// Why Postgres did not do what it was asked, or why a transaction refused a step out of order, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
@@ -42,6 +42,8 @@ pub enum Failure {
         /// The constraint, where the server named one.
         constraint: Option<String>,
     },
+    /// A step that a caller took in a [`Transaction`](crate::Transaction) came before the last one taken: a lower rank, or the same rank and a lower key. Postgres was asked nothing, and the transaction is as it was: the caller broke its own order.
+    OutOfOrder,
     /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
     Reported {
         /// The server's code for it, where the server reported it.
@@ -87,6 +89,9 @@ impl fmt::Display for Failure {
         match self {
             Self::Busy => formatter.write_str("Postgres gave no lock, or no connection, in time."),
             Self::Lost => formatter.write_str("The connection to Postgres went."),
+            Self::OutOfOrder => {
+                formatter.write_str("A step of a transaction came before the last one taken.")
+            }
             Self::Unique {
                 constraint: Some(constraint),
             } => write!(

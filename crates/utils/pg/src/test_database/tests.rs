@@ -125,9 +125,9 @@ async fn a_test_database_whose_connections_are_refused_is_dropped() {
         NotMade::Failed(Failure::Reported { code, words: _ }) => code,
         NotMade::Unset
         | NotMade::Unreadable
-        | NotMade::Failed(Failure::Busy | Failure::Lost | Failure::Unique { constraint: _ }) => {
-            None
-        }
+        | NotMade::Failed(
+            Failure::Busy | Failure::Lost | Failure::OutOfOrder | Failure::Unique { constraint: _ },
+        ) => None,
     };
     assert_eq!(code.as_deref(), Some("22023"));
     assert_eq!(left, 0);
