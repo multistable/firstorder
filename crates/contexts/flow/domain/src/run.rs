@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, Role, Seq, Why};
+use wire::board::{ActorId, LinkId, Role, Seq, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
@@ -24,7 +24,7 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again.
+    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again, or the duplicate link is removed.
     pub follows: Option<Follow>,
     /// The turn that a line owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
@@ -41,8 +41,11 @@ pub enum Follow {
     Accepted,
     /// `declined`, into dropped, after `card.declined`.
     Declined,
-    /// `duplicate`, into dropped, after a link of the kind `duplicate`.
-    Duplicate,
+    /// `duplicate`, into dropped, after a link of the kind `duplicate`: the link's id, whose removal ends it.
+    Duplicate {
+        /// The link whose line calls for the move.
+        link: LinkId,
+    },
 }
 
 impl Follow {
@@ -51,7 +54,7 @@ impl Follow {
     pub const fn to(self) -> Role {
         match self {
             Self::Accepted => Role::WaitingToStart,
-            Self::Declined | Self::Duplicate => Role::Dropped,
+            Self::Declined | Self::Duplicate { link: _ } => Role::Dropped,
         }
     }
 
@@ -61,7 +64,7 @@ impl Follow {
         match self {
             Self::Accepted => Why::Accepted,
             Self::Declined => Why::Declined,
-            Self::Duplicate => Why::Duplicate,
+            Self::Duplicate { link: _ } => Why::Duplicate,
         }
     }
 }
@@ -109,8 +112,14 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             owed: after_a_no(&run),
             ..run
         },
-        Said::Duplicate => Run {
-            follows: Some(Follow::Duplicate),
+        Said::Duplicate(link) => Run {
+            follows: Some(Follow::Duplicate { link: *link }),
+            ..run
+        },
+        Said::Unlinked(link) => Run {
+            follows: run
+                .follows
+                .filter(|follow| *follow != Follow::Duplicate { link: *link }),
             ..run
         },
         Said::Created(reporter) => Run {

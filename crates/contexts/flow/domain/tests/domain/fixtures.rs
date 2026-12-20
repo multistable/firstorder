@@ -168,10 +168,18 @@ pub(crate) fn sample(kind: &str) -> Event {
         .unwrap()
 }
 
-/// Returns a line that adds a link of the kind `duplicate` to another card: the first sample link, of that kind.
-pub(crate) fn duplicate() -> Event {
+/// Returns a line that adds the link numbered `n`, of the kind `duplicate`, to another card: the first sample link, of that kind.
+pub(crate) fn duplicate(n: u32) -> Event {
     let mut line = serde_json::to_value(sample("link.added")).unwrap();
+    line["payload"]["link"] = json!(format!("00000000-0000-0000-0000-{n:012}"));
     line["payload"]["kind"] = json!(LinkKind::duplicate().as_str());
+    serde_json::from_value(line).unwrap()
+}
+
+/// Returns a line that removes the link numbered `n`: the first sample removal, of that link.
+pub(crate) fn unlinked(n: u32) -> Event {
+    let mut line = serde_json::to_value(sample("link.removed")).unwrap();
+    line["payload"]["link"] = json!(format!("00000000-0000-0000-0000-{n:012}"));
     serde_json::from_value(line).unwrap()
 }
 

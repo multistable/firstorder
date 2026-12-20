@@ -2,7 +2,7 @@
 //! What a line (of the log) says to a card's run, besides whether it is news. Every kind of the log is named here, so that a kind added to it stops the build until the run says what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, Grounds, LinkKind, Role};
+use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
 use wire::log::Event;
 
 use crate::turn::TurnEvent;
@@ -18,8 +18,10 @@ pub(crate) enum Said<'a> {
     Accepted,
     /// A person declined the card by `decline`: the platform's `declined` follows, and the card owes its reporter the telling.
     Declined,
-    /// A link of the kind `duplicate` was added: the platform's `duplicate` follows.
-    Duplicate,
+    /// A link of the kind `duplicate` was added: the platform's `duplicate` follows, until the link is removed.
+    Duplicate(&'a LinkId),
+    /// A link was removed: a move that its line called for follows no more.
+    Unlinked(&'a LinkId),
     /// The card moved, so that nothing before it is left to follow; a move may say a no, as `declines` reads it.
     Moved(&'a CardMoved),
     /// The card closed, so that nothing before it is left to follow.
@@ -42,7 +44,10 @@ impl<'a> Said<'a> {
             Event::TurnEnded(ended) => Self::Turn(TurnEvent::Ended(ended)),
             Event::CardAccepted(_) => Self::Accepted,
             Event::CardDeclined(_) => Self::Declined,
-            Event::LinkAdded(added) if added.kind == LinkKind::duplicate() => Self::Duplicate,
+            Event::LinkAdded(added) if added.kind == LinkKind::duplicate() => {
+                Self::Duplicate(&added.link)
+            }
+            Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
             Event::CardCreated(created) => Self::Created(&created.reporter),
             Event::CardMoved(moved) => Self::Moved(moved),
             Event::CardClosed(_) => Self::Closed,
@@ -60,7 +65,6 @@ impl<'a> Said<'a> {
             | Event::TagAdded(_)
             | Event::TagRemoved(_)
             | Event::LinkAdded(_)
-            | Event::LinkRemoved(_)
             | Event::FileAttached(_)
             | Event::AskPut(_)
             | Event::AskShown(_)
