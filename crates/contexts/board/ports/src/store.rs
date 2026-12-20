@@ -28,11 +28,11 @@ pub trait Store: Send + Sync {
     /// [`Failure::Busy`] where no connection is free in time, and [`Failure::Lost`] where the database cannot be reached.
     fn begin(&self) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Keeps all that `unit` wrote, and answers once it is durable.
+    /// Keeps all that `unit` wrote, and answers once it is durable. Before it, a unit that met a failure wrote nothing; a connection lost during it leaves it unknown whether the unit was kept.
     ///
     /// # Errors
     ///
-    /// [`Failure::Lost`] where the connection went before the database answered, [`Failure::Raced`] where another unit kept the same new thing first, and [`Failure::Busy`] where the database broke a tie against this unit; in each case the unit wrote nothing.
+    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept; [`Failure::Raced`] where another unit kept the same new thing first, and [`Failure::Busy`] where the database broke a tie against this unit, in either of which the unit wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Locks `board`'s row, first of the unit's locks, and returns the number that the board's next card takes.

@@ -61,7 +61,7 @@ Owns:
 - **head (of the log)**: the `seq` of the log's last line, after which the next line is numbered.
 - **store**: what keeps the log, the cards and the policies, behind one port that each database meets.
 - **unit (of the store)**: one transaction of the store, all of whose writes are kept or lost together. It takes its locks in one order, reads the time once, and every line that it writes carries that time.
-- **failure (of the store)**: why the store did not do what it was asked: it was busy, it lost its connection, another unit raced it, it was called out of order, or what it holds is corrupt. A unit that meets one writes nothing.
+- **failure (of the store)**: why the store did not do what it was asked: it was busy, it lost its connection, another unit raced it, it was called out of order, or what it holds is corrupt. A unit that meets one before it finishes wrote nothing, and a connection lost while it finishes leaves it unknown whether the unit was kept. A refusal of the database's own is busy where it may pass, and corrupt where the store's shape is missing.
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
