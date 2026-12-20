@@ -46,6 +46,6 @@ Anything else is called directly. Where a test wants to stand in for a part and 
 ## What holds it
 
 - `disallowed_methods`, whose list is in [`clippy.toml`](../../clippy.toml): the clock, sleep and the two standard streams are refused wherever they are called, and lifted in the one place that owns each.
-- MAP-006: a driver is named by the one crate that [`deny.toml`](../../deny.toml) lists as its door.
+- MAP-006: a driver is named only by the crates that [`deny.toml`](../../deny.toml) lists on its line.
 - MAP-001: the layer `ports` imports `domain` and `wire` alone, and `domain` imports no layer at all.
 - That a port is earned, that it arrives as one value, and that no global holds one: held by review.

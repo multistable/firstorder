@@ -28,9 +28,10 @@ unused-allowed-license = "deny"
 include-dev = false
 
 [bans]
-# A driver enters by one door, an `infrastructure` crate. None is built yet, so each
-# is refused everywhere. The crate that becomes a driver's door is named on its line:
-#     { crate = "<driver>", wrappers = ["<the crate>"], reason = "<the system it speaks to>" },
+# A driver is named only by the crates that `wrappers` lists on its line: MAP-006. None
+# is built yet, so each is refused everywhere. A crate that names a driver is listed on
+# its line in the change that adds the crate:
+#     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system it speaks to>" },
 deny = [
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
     { crate = "object_store", reason = "an object store: only an infrastructure crate names its driver" },
