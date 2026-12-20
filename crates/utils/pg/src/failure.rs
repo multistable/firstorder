@@ -35,7 +35,7 @@ pub enum Failure {
 }
 
 impl Failure {
-    /// Returns the case of the driver's `error`.
+    /// Returns the case of the driver's `error`, the other type of the driver that this crate hands on.
     #[must_use]
     pub fn of(error: &sqlx::Error) -> Self {
         if let sqlx::Error::Database(database) = error {

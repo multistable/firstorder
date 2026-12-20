@@ -17,7 +17,7 @@ impl Transaction {
         Self { inner }
     }
 
-    /// Returns the connection that its statements run on.
+    /// Returns the connection that its statements run on: the driver's own, one of the two types of the driver that this crate hands on, so that a store runs its queries in the transaction.
     pub fn connection(&mut self) -> &mut PgConnection {
         &mut self.inner
     }

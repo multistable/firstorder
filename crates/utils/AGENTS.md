@@ -5,6 +5,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 ## Rules
 
 - **A failure of Postgres is told apart only where a caller reads it, and every other is `Reported`, with the server's code where it gave one,** so that no case stands without a caller to act on it. A case enters with its first caller and a test that holds it. Held by the tests of [`pg/tests/pg/failure.rs`](pg/tests/pg/failure.rs), and by review.
+- **`pg/` re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries in the transaction, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review, as that rule says.
 - **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, and by TEST-002, which keeps the variable out of the tests.
 
 ## Map
