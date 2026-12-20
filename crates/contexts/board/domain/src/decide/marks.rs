@@ -72,14 +72,20 @@ pub(super) fn tag(
     Ok(events)
 }
 
-/// Decides an untag.
+/// Decides an untag, judged by the tag that the card carries: one in effect by its declaration, and one carried plain, or no longer declared, as a plain tag, whatever the policy declares of its name now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares, and then refused `no_tag`.
 pub(super) fn untag(
     card: &Card,
     command: &Untag,
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    may_set(&command.name, given.tags.get(&command.name), caller)?;
+    let declared = match card.tags.get(&command.name) {
+        Some(carried) => in_effect([carried], given)
+            .next()
+            .map(|(_, declared)| declared),
+        None => given.tags.get(&command.name),
+    };
+    may_set(&command.name, declared, caller)?;
     if !card.tags.contains_key(&command.name) {
         return Err(refuse(
             Code::NoTag,

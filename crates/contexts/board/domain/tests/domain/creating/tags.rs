@@ -4,18 +4,18 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Card, Declared, Disagreement, Gate, Given, OneValue, Required, Route, TagType,
-    decide, disagreement, evolve, gate,
+    Acceptance, Attempt, Card, Declared, Disagreement, Gate, Given, OneValue, Required, Route,
+    TagType, decide, disagreement, evolve, gate,
 };
-use wire::access::{Caller, Role as PersonRole};
+use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, CardAccepted, Check, CheckSet, CheckState, Command, Event, Stage, Subject, Tag,
-    TagAdded,
+    TagAdded, TagRemoved, Untag,
 };
 use wire::{Code, Open};
 
 use super::two_values;
-use crate::fixtures::{ada, bug, declared, engineer, entry, given, grace, now};
+use crate::fixtures::{ada, bug, declared, engineer, entry, given, grace, now, turn};
 
 /// Returns the given facts with `front` and `back` of the group `side`, `fast` routing to grace and `slow` to ada, `nobody`, which says that no one accepts, `checked`, which requires `lint` before landing, `quick`, which gives the type bug and says that it waits for no yes, and `aside`, which declares nothing.
 fn declaring() -> Given {
@@ -247,6 +247,49 @@ fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
             Err(Code::Duplicate),
         ]
     );
+}
+
+/// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its name now, since removing it changes no effect.
+///
+/// Scenario: the policy declares `front` and `aside`, as [`declaring`] says, and no longer declares `gone`. The bug carries `front` plain, added before the policy declared it; `aside` declared; and `gone`, declared when it was added. Ada's laptop and a build's turn, which is no setter, each untag the three; ada untags `aside`.
+///
+/// Expected behavior:
+/// - the laptop's and the turn's untags of `front` and of `gone` each write `tag.removed` of the tag;
+/// - the laptop's untag of `aside` is refused `person_only`, and the turn's `not_yours`;
+/// - ada's untag of `aside` writes `tag.removed` of `aside`.
+#[test]
+fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
+    let given = declaring();
+    let bug = carrying(&[("front", true), ("aside", false), ("gone", false)]);
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let untag = |name: &str| {
+        Command::Untag(Untag {
+            name: name.parse().unwrap(),
+        })
+    };
+    let removed = |name: &str| {
+        Ok(vec![Event::TagRemoved(TagRemoved {
+            name: name.parse().unwrap(),
+        })])
+    };
+
+    let met = [&laptop, &build].map(|caller| {
+        ["front", "gone", "aside"].map(|name| decided(&bug, &untag(name), caller, &given))
+    });
+    let by_ada = decided(&bug, &untag("aside"), &engineer(), &given);
+
+    assert_eq!(
+        met,
+        [
+            [removed("front"), removed("gone"), Err(Code::PersonOnly)],
+            [removed("front"), removed("gone"), Err(Code::NotYours)],
+        ]
+    );
+    assert_eq!(by_ada, removed("aside"));
 }
 
 /// One judgement says whether a card may carry two declared tags, and over what they part where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect parts from none over it.
