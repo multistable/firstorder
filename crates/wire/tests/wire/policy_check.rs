@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use firstorder_wire::policy::{
-    Checked, Over, Policy, PolicyFile, Problem, Problems, Where, refusal,
+    Checked, Location, Over, Policy, PolicyFile, Problem, Problems, refusal,
 };
 use firstorder_wire::{Envelope, Refusal, Sample};
 use serde_json::{Value, json};
@@ -81,9 +81,9 @@ fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
     assert_eq!(
         problems,
         json!([
-            {"file": "tags.toml", "at": "whole", "message": "The file is missing, and the policy needs it."},
-            {"file": "README.md", "at": "whole", "message": other},
-            {"file": "kinds.toml", "at": "whole", "message": other},
+            {"file": "tags.toml", "location": "whole", "message": "The file is missing, and the policy needs it."},
+            {"file": "README.md", "location": "whole", "message": other},
+            {"file": "kinds.toml", "location": "whole", "message": other},
         ])
     );
     assert_eq!(
@@ -118,9 +118,9 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
     assert_eq!(
         problems,
         json!([
-            {"file": "board.toml", "at": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
-            {"file": "people.toml", "at": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
-            {"file": "tags.toml", "at": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+            {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
+            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "location": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
 }
@@ -144,8 +144,8 @@ fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
     assert_eq!(
         problems,
         json!([
-            {"file": "README.md", "at": "whole", "message": other},
-            {"file": "kinds.toml", "at": "whole", "message": other},
+            {"file": "README.md", "location": "whole", "message": other},
+            {"file": "kinds.toml", "location": "whole", "message": other},
         ])
     );
     assert_eq!(
@@ -175,8 +175,8 @@ fn each_wrong_file_is_said_whichever_file_reads() {
     assert_eq!(
         problems,
         json!([
-            {"file": "people.toml", "at": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
-            {"file": "tags.toml", "at": "text", "line": 3, "column": 1, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "location": "text", "line": 3, "column": 1, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
 }
@@ -260,7 +260,7 @@ fn the_reading_judges_nothing_across_entries() {
 fn a_check_that_says_no_problem_refuses_nothing() {
     let problem = Problem::new(
         "tags.toml",
-        Where::value(&["tag", "a~b/c", "route", "lead"]),
+        Location::value(&["tag", "a~b/c", "route", "lead"]),
         "No person has this email address.",
     );
 
@@ -275,7 +275,7 @@ fn a_check_that_says_no_problem_refuses_nothing() {
             "message": "The policy has a problem at `tags.toml`, `/tag/a~0b~1c/route/lead`: No person has this email address.",
             "retryable": false,
             "details": {"problems": [
-                {"file": "tags.toml", "at": "value", "pointer": "/tag/a~0b~1c/route/lead", "message": "No person has this email address."}
+                {"file": "tags.toml", "location": "value", "pointer": "/tag/a~0b~1c/route/lead", "message": "No person has this email address."}
             ]},
         })
     );
@@ -419,16 +419,16 @@ fn the_keys_stand_in_the_order_of_the_file() {
     );
 }
 
-/// A problem says its kind by `at`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
+/// A problem says its case of location by `location`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
 ///
-/// Scenario: the refusal of the sample problems, one of each kind, is written in an envelope of `policy check`; then planted without a problem's message, without its kind, and without its details; then given a kind that no program knows, and a refusal of another code with details of any shape.
+/// Scenario: the refusal of the sample problems, one in each case of location, is written in an envelope of `policy check`; then planted without a problem's message, without its location, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
 ///
 /// Expected behavior:
-/// - the refusal is admitted, and its details are the three problems, each with its kind as `at` beside what the kind says;
+/// - the refusal is admitted, and its details are the three problems, each with its case as `location` beside what the case says;
 /// - each planting is refused;
-/// - the newer kind and the other code's details are admitted.
+/// - the newer location and the other code's details are admitted.
 #[test]
-fn a_problem_says_its_kind_and_the_contract_states_it() {
+fn a_problem_says_its_location_and_the_contract_states_it() {
     let contract = schema(POLICY_CHECK);
     let problems = Problems::samples().remove(0).problems;
     let envelope = |refusal: Refusal| {
@@ -456,9 +456,9 @@ fn a_problem_says_its_kind_and_the_contract_states_it() {
     assert_eq!(
         refused["error"]["details"],
         json!({"problems": [
-            {"file": "kinds.toml", "at": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`."},
-            {"file": "board.toml", "at": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
-            {"file": "tags.toml", "at": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
+            {"file": "kinds.toml", "location": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`."},
+            {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
+            {"file": "tags.toml", "location": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
         ]})
     );
     for planting in [
@@ -472,7 +472,7 @@ fn a_problem_says_its_kind_and_the_contract_states_it() {
             value["error"]["details"]["problems"][1]
                 .as_object_mut()
                 .unwrap()
-                .remove("at");
+                .remove("location");
         }),
         planted(&|value| {
             value["error"].as_object_mut().unwrap().remove("details");
@@ -481,7 +481,7 @@ fn a_problem_says_its_kind_and_the_contract_states_it() {
         assert!(!admits(&contract, &planting), "{planting}");
     }
     for newer in [
-        planted(&|value| value["error"]["details"]["problems"][0]["at"] = json!("span")),
+        planted(&|value| value["error"]["details"]["problems"][0]["location"] = json!("span")),
         envelope(other),
     ] {
         assert!(admits(&contract, &newer), "{newer}");

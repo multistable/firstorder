@@ -18,17 +18,17 @@ use crate::{Code, Refusal};
 pub struct Problem {
     /// The policy file, by its name: one of the policy's, or a name that is none of them.
     pub file: String,
-    /// Where in the file, as `at` says.
+    /// Where in the file, as `location` says.
     #[serde(flatten)]
-    pub at: Where,
+    pub location: Location,
     /// What is wrong, in a sentence.
     pub message: String,
 }
 
-/// Where in a policy file a problem is, from a set that may grow: its kind, as `at`, beside what that kind says.
+/// Where in a policy file a problem is, from a set that may grow: its case, as `location`, beside what that case says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(tag = "at", rename_all = "snake_case")]
-pub enum Where {
+#[serde(tag = "location", rename_all = "snake_case")]
+pub enum Location {
     /// The file as a whole: it is missing, or it is none of the policy's.
     Whole,
     /// A line and a column of the file's text, where its reading as TOML of its shape stopped.
@@ -52,17 +52,17 @@ pub struct Problems {
     pub problems: Vec<Problem>,
 }
 
-impl Where {
+impl Location {
     /// Returns where the value is that `steps` lead to from the top of the file, each a key or the index of an entry of a list, as a JSON pointer.
     ///
     /// # Examples
     ///
     /// ```
-    /// use firstorder_wire::policy::Where;
+    /// use firstorder_wire::policy::Location;
     ///
     /// assert_eq!(
-    ///     Where::value(&["tag", "a~b/c", "route", "lead"]),
-    ///     Where::Value { pointer: "/tag/a~0b~1c/route/lead".to_owned() },
+    ///     Location::value(&["tag", "a~b/c", "route", "lead"]),
+    ///     Location::Value { pointer: "/tag/a~0b~1c/route/lead".to_owned() },
     /// );
     /// ```
     #[must_use]
@@ -75,11 +75,11 @@ impl Where {
         Self::Value { pointer }
     }
 
-    /// Returns where the byte `at` of `text` stands, as its line and its column; none where `at` is past the text or inside a character, or the line or the column is past what a whole number of 32 bits holds.
+    /// Returns where the byte `byte` of `text` stands, as its line and its column; none where `byte` is past the text or inside a character, or the line or the column is past what a whole number of 32 bits holds.
     ///
     /// A byte-order mark that opens the text is no column, since an editor shows none.
-    pub(crate) fn in_text(text: &str, at: usize) -> Option<Self> {
-        let before = text.get(..at)?;
+    pub(crate) fn in_text(text: &str, byte: usize) -> Option<Self> {
+        let before = text.get(..byte)?;
         let line_start = before
             .rfind('\n')
             .map_or(0, |newline| newline.saturating_add(1));
@@ -98,24 +98,24 @@ impl Where {
 }
 
 impl Problem {
-    /// Returns the problem that `message` says, in `file`, at `at`.
+    /// Returns the problem that `message` says, in `file`, at `location`.
     #[must_use]
-    pub fn new(file: &str, at: Where, message: &str) -> Self {
+    pub fn new(file: &str, location: Location, message: &str) -> Self {
         Self {
             file: file.to_owned(),
-            at,
+            location,
             message: message.to_owned(),
         }
     }
 
     /// Returns the problem for a person: the file, where in it, and what is wrong.
     fn said(&self) -> String {
-        let at = match &self.at {
-            Where::Whole => String::new(),
-            Where::Text { line, column } => format!(", line {line}, column {column}"),
-            Where::Value { pointer } => format!(", `{pointer}`"),
+        let location = match &self.location {
+            Location::Whole => String::new(),
+            Location::Text { line, column } => format!(", line {line}, column {column}"),
+            Location::Value { pointer } => format!(", `{pointer}`"),
         };
-        format!("at `{}`{at}: {}", self.file, self.message)
+        format!("at `{}`{location}: {}", self.file, self.message)
     }
 }
 
@@ -151,19 +151,19 @@ pub(crate) fn bad_policy(first: &Problem, rest: &[Problem]) -> Refusal {
 }
 
 impl Sample for Problems {
-    /// Returns the problems of one policy, one of each kind.
+    /// Returns the problems of one policy, one in each case of location.
     fn samples() -> Vec<Self> {
-        let problem = |file: &str, at, message: &str| Problem::new(file, at, message);
+        let problem = |file: &str, location, message: &str| Problem::new(file, location, message);
         vec![Self {
             problems: vec![
                 problem(
                     "kinds.toml",
-                    Where::Whole,
+                    Location::Whole,
                     "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.",
                 ),
                 problem(
                     "board.toml",
-                    Where::Text {
+                    Location::Text {
                         line: NonZeroU32::MIN.saturating_add(3),
                         column: NonZeroU32::MIN.saturating_add(9),
                     },
@@ -171,7 +171,7 @@ impl Sample for Problems {
                 ),
                 problem(
                     "tags.toml",
-                    Where::value(&["tag", "channel:night", "route", "lead"]),
+                    Location::value(&["tag", "channel:night", "route", "lead"]),
                     "No person has this email address.",
                 ),
             ],

@@ -16,7 +16,7 @@ pub use boards::{Board, Boards, Column, Prefix, Type};
 pub use checked::{Checked, Disagreeing, Over};
 pub use files::{Policy, PolicyFile};
 pub use people::{Email, Identity, People, Person, Reminders, Weekday, Working};
-pub use problems::{Problem, Problems, Where, refusal};
+pub use problems::{Location, Problem, Problems, refusal};
 pub use tags::{
     Acceptance, ActorName, GroupName, Hold, Requirement, Route, Runner, Scope, Setter, Stops, Tag,
     TagType, Tags,

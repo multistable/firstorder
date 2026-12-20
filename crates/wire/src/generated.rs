@@ -112,13 +112,13 @@ fn checked() -> Map<String, Value> {
         .get("$defs")
         .and_then(|definitions| definitions.get("Problem"))
         .cloned();
-    open_inside(&mut root, "Problem", "at");
+    open_inside(&mut root, "Problem", "location");
     if let (Some(own), Some(Value::Object(problem))) = (
         own,
         root.get_mut("$defs")
             .and_then(|definitions| definitions.get_mut("Problem")),
     ) {
-        beside(problem, &own, "at");
+        beside(problem, &own, "location");
     }
     if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
         definitions

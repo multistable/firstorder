@@ -432,7 +432,7 @@
           "type": "string",
           "description": "The policy file, by its name: one of the policy's, or a name that is none of them."
         },
-        "at": {
+        "location": {
           "type": "string",
           "description": "Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: The file as a whole: it is missing, or it is none of the policy's. `text`: A line and a column of the file's text, where its reading as TOML of its shape stopped. `value`: A value that a check refuses.",
           "examples": [
@@ -453,7 +453,7 @@
       },
       "required": [
         "file",
-        "at",
+        "location",
         "message"
       ],
       "description": "A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong."

@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 
 use crate::Refusal;
 use crate::policy::problems::bad_policy;
-use crate::policy::{Boards, People, Problem, Tags, Where};
+use crate::policy::{Boards, Location, People, Problem, Tags};
 use crate::sample::Sample;
 
 /// A file of the policy, by its name, from a set that may grow.
@@ -85,7 +85,7 @@ impl Policy {
             .map(|name| {
                 let message =
                     format!("No file of the policy has this name: its files are {listed}.");
-                Problem::new(name, Where::Whole, &message)
+                Problem::new(name, Location::Whole, &message)
             })
             .collect();
         match read {
@@ -128,16 +128,16 @@ fn one<T: DeserializeOwned>(
     let Some(text) = files.get(name) else {
         return Err(Problem::new(
             name,
-            Where::Whole,
+            Location::Whole,
             "The file is missing, and the policy needs it.",
         ));
     };
     toml::from_str::<T>(text).map_err(|error| {
-        let at = error
+        let location = error
             .span()
-            .and_then(|span| Where::in_text(text, span.start))
-            .unwrap_or(Where::Whole);
-        Problem::new(name, at, &sentence(error.message()))
+            .and_then(|span| Location::in_text(text, span.start))
+            .unwrap_or(Location::Whole);
+        Problem::new(name, location, &sentence(error.message()))
     })
 }
 
