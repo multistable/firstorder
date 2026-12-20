@@ -1,6 +1,6 @@
 ---
 name: triaging-review
-description: "Give every finding of a review one verdict (fix, decline with a reason, or defer with where it goes), answer each thread, and see that the record of the review names the head that lands: how a read is started, what the reader is given, what follows a fix, and whose hand resolves a thread. Use when a change is ready to be read, when a review's findings arrive, when a person has commented, or when asked to address the review, answer the review comments or triage the findings. It never merges."
+description: "Give every finding of a review one verdict (fix, decline with a reason, or defer with where it goes), answer each thread, and see that the record of the review counts for the head that lands: how a read is started, what the reader is given, what follows a fix, and whose hand resolves a thread. Use when a change is ready to be read, when a review's findings arrive, when a person has commented, or when asked to address the review, answer the review comments or triage the findings. It never merges."
 ---
 
 # Triaging review
@@ -25,7 +25,7 @@ Write each answer for someone who was not here: what changed, or why not. No tha
 
 ## Starting a read
 
-1. **Verify, then commit,** so that the read is of one commit: a record speaks for that commit and for no other.
+1. **Verify, then commit,** so that the read is of one commit: a record speaks for that commit, and for a later head only where `REVIEW.md` says that it counts.
 2. **Start the reader fresh:** a session or a subagent that wrote none of the change. Give it the change, by the pull request's number or by the branch and its base, and `REVIEW.md`, which the card [`review.md`](../../../.claude/rules/review.md) points it at. Give it none of your conclusions: not what you think is right, and not what you expect it to find.
 3. **Wait for it,** and change nothing of the branch while it reads.
 4. **The reader says what it found** in the pull request's conversation, by `gh pr comment`, or to you where no pull request is open yet.
@@ -96,4 +96,4 @@ Add to what you report at the end of the task, one line each:
 
 ## What holds this
 
-`REVIEW.md` is the one home of the standard and of the record's form. `cargo xtask land` counts the records that name the head, and refuses a pull request with a thread that is not resolved: LAND-001, and `cargo xtask explain LAND-001` says what it does not see, who wrote a record among it. The guard of a session that is started here refuses an approving review. Every other rule above is held by review: by the one who follows it.
+`REVIEW.md` is the one home of the standard and of the record's form. `cargo xtask land` counts the records that `REVIEW.md` says count for the head, and refuses a pull request with a thread that is not resolved: LAND-001, and `cargo xtask explain LAND-001` says what it does not see, who wrote a record among it. The guard of a session that is started here refuses an approving review. Every other rule above is held by review: by the one who follows it.

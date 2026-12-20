@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::tree::Tree;
 
+mod merged;
 mod whole;
 
 /// A `gh` that answers each call that `land` makes from a file of `target/gh`, keeps the words of every call, one call a line, and those of a merge, one word a line.
@@ -133,7 +134,7 @@ fn landed(tree: &Tree, pull: &Pull, words: &str) -> (Option<i32>, String) {
 
 /// A reviewed change lands at the commit that was judged, and one with no record is refused with the move that clears it.
 ///
-/// Scenario: a pull request that an owner opened, whose head a member's record accepts, is landed with `--check` and then for good; then with no record, with one that was edited, with one by an account that is no member, and with one that names another commit.
+/// Scenario: a pull request that an owner opened, whose head a member's record accepts, is landed with `--check` and then for good; then with no record, with one that was edited, with one by an account that is no member, and with one that names the head by a short id.
 ///
 /// Expected behavior:
 /// - `--check` merges nothing, and says the commit;
@@ -188,12 +189,12 @@ fn a_reviewed_change_lands_and_an_unreviewed_one_is_refused() {
         );
     }
     let accepted = format!("Accepted at {HEAD}");
-    let other = format!("Accepted at {}", "2".repeat(40));
+    let short = format!("Accepted at {}", "1".repeat(12));
     let unread = [
         String::new(),
         record(&accepted, "OWNER", "u"),
         record(&accepted, "NONE", "t"),
-        record(&other, "OWNER", "t"),
+        record(&short, "OWNER", "t"),
     ];
     for comments in unread {
         let (exit, said) = landed(&tree, &Pull::landing().with("comments", &comments), "");

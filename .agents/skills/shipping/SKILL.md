@@ -36,7 +36,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
    - **The description** fills the four sections of [the template](../../../.github/pull_request_template.md), each as its comment asks. Under "The gates", give each command with what it printed.
    - **Under "The review",** write only that nobody has read the change yet: step 6 of `CONTRIBUTING.md` says who writes it in the end.
    - **Where the read was made before the pull request is opened,** open it with "The review" already written, and post the record as a comment, which starts nothing. Steps 6 and 7 are then done.
-6. **Have it read,** by someone who wrote none of it. [`triaging-review`](../triaging-review/SKILL.md) says how a read is started and how each finding gets its verdict; [`REVIEW.md`](../../../REVIEW.md#the-record-of-a-review) says what the record is, and which change owes two. A fix is a new commit, pushed: the head moves, and the record names the new one.
+6. **Have it read,** by someone who wrote none of it. [`triaging-review`](../triaging-review/SKILL.md) says how a read is started and how each finding gets its verdict; [`REVIEW.md`](../../../REVIEW.md#the-record-of-a-review) says what the record is, which head it counts for, and which change owes two. A fix is a new commit, pushed: the head moves, and the record names the new one.
 7. **Write "The review",** where you are the one who lands: who read the change, at which commit, what they found, and what was done about each finding. Fetch the description, change that one section, and write it back:
 
    ```sh
@@ -85,7 +85,7 @@ Each refusal is one line that opens with `[LAND-001]` and ends with its fix: do 
 | a section of the template is empty | step 5 |
 | its head has fewer records than it owes | step 6 |
 | `ci-ok` did not pass on the head, or has not ended | step 8 |
-| it is behind `main` | step 3, then the push, the read of the new head, and the wait |
+| it is behind `main` | step 3, then the push and the wait: `land` judges no record until the branch holds `main`'s tip, and then counts those that [`REVIEW.md`](../../../REVIEW.md#the-record-of-a-review) says count for the new head |
 | a thread is not resolved | [`triaging-review`](../triaging-review/SKILL.md): answer it, and see there whose hand resolves it |
 | GitHub says that it does not merge now | the line names GitHub's word for why, and the move |
 
