@@ -146,7 +146,7 @@ fn tags() -> BTreeMap<TagName, Declared> {
     ])
 }
 
-/// Returns the bug of the tests under the id numbered `n`, with the number `number` on its board, and the tags `carried`, each plain or not.
+/// Returns the bug of the tests under the id made from `n`, with the number `number` on its board, and the tags `carried`, each plain or not.
 fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
     let (mut card, _) = bug();
     card.id = id(n);
@@ -164,7 +164,7 @@ fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
     card
 }
 
-/// Returns the entry of the card numbered `n` for the two tags `pair`, which disagree over `over`.
+/// Returns the entry of the card whose id is made from `n` for the two tags `pair`, which disagree over `over`.
 fn entry(n: u128, pair: [&str; 2], over: &[Over]) -> Disagreeing {
     Disagreeing {
         card: id(n),
@@ -230,10 +230,11 @@ fn a_closed_card_and_a_plain_tag_are_not_listed() {
 
 /// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' names; a card given twice is listed once.
 ///
-/// Scenario: the card numbered 200, the first on its board, and the card numbered 100, the second, each carry `manual`, `night`, `to-ada` and `to-grace` in effect; they are given the higher id first, and the lower id twice.
+/// Scenario: the card of id 200, the first on its board, and the card of id 100, the second, each carry `manual`, `night`, `to-ada` and `to-grace` in effect; they are given the higher id first, and the lower id twice.
 ///
 /// Expected behavior:
-/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' names.
+/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' names;
+/// - the card given twice is listed once.
 #[test]
 fn the_listing_follows_the_cards_ids_and_then_the_tags_names() {
     let carried = [
