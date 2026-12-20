@@ -27,3 +27,5 @@ mod replay;
 mod round_robin;
 #[cfg(test)]
 mod table;
+#[cfg(test)]
+mod yes;
