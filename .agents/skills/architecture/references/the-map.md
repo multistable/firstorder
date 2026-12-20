@@ -13,6 +13,7 @@ The map opens with three lists, each from the top down: the rows, the contexts, 
 | `may_import` | a row | the rows that its crates may import. A row names itself where its crates may import one another |
 | `may_import` | a context | the contexts that it may reach |
 | `may_import` | a layer | layers of its own context, rows, and a single crate of a row by its path |
+| `tests_may_import` | a layer | layers of its own context that its tests alone may import besides, under `[dev-dependencies]`. A crate that a manifest names for its code as well is the code's import |
 | `reaches` | a layer | the layers that it may import of a context that its own may reach |
 
 Where the row `contexts` allows more than a layer does, the layer's list holds.
