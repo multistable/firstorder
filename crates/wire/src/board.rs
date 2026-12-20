@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's shapes: the log's entries and their events, the commands that a caller asks of a card, and the ids, names and values that both refer to.
+//! The board's shapes: the log's entries and their events, the commands that a caller asks of a card and their receipts, and the ids, names and values that they refer to.
 //!
 //! Each file holds one concept: its values, the payloads of its events, the arguments of its commands, and their samples.
 
@@ -15,6 +15,7 @@ mod holder;
 mod ids;
 mod link;
 mod moves;
+mod receipt;
 mod role;
 mod tag;
 
@@ -40,10 +41,11 @@ pub use holder::{
 };
 pub(crate) use ids::name;
 pub use ids::{
-    ActorId, AskId, BoardId, CardId, CardType, CheckName, CommentId, FileId, LinkId, LinkKind,
-    OptionKey, TagName,
+    ActorId, AskId, BoardId, CardId, CardType, CheckName, CommandKey, CommentId, FileId, LinkId,
+    LinkKind, OptionKey, TagName,
 };
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
+pub use receipt::{Committed, Receipt};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
