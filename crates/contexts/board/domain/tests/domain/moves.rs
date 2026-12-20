@@ -416,10 +416,11 @@ fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls()
 
 /// The platform's refused move names the code that its table has no row for, since the table opens a move by its code: the same table moves the same card into the same role for another.
 ///
-/// Scenario: the platform moves the reporter's bug, in intake, into dropped, once for `begun` and once for `withdrawn`.
+/// Scenario: the platform moves the reporter's bug, in intake, into dropped, for `begun`, for `answered` and for `withdrawn`.
 ///
 /// Expected behavior:
 /// - for `begun`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `begun`.";
+/// - for `answered`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `answered`.";
 /// - for `withdrawn`, it writes `card.moved`.
 #[test]
 fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
@@ -429,16 +430,29 @@ fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
         why,
     };
 
-    let begun = decide_platform(&card, &move_for(Why::Begun), &given())
-        .map_err(|refused| (refused.code(), refused.to_string()));
+    let refused = |why| {
+        decide_platform(&card, &move_for(why), &given())
+            .map(|_| ())
+            .map_err(|refused| (refused.code(), refused.to_string()))
+    };
+    let begun = refused(Why::Begun);
+    let answered = refused(Why::Answered);
     let withdrawn = platform_decided(&card, Role::Dropped, Why::Withdrawn)
         .map(|(events, _)| events.iter().map(Event::kind).collect::<Vec<_>>());
 
     assert_eq!(
-        begun.map(|_| ()),
+        begun,
         Err((
             Code::NoSuchMove,
             "The mover's table opens no move of this card from intake into dropped for `begun`."
+                .to_owned()
+        ))
+    );
+    assert_eq!(
+        answered,
+        Err((
+            Code::NoSuchMove,
+            "The mover's table opens no move of this card from intake into dropped for `answered`."
                 .to_owned()
         ))
     );
