@@ -47,7 +47,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, the events 15, the commands 10, the link's kind among them, and `policy check` 4: a refusal's code and class, a policy file and what two tags disagree over.
+/// - `describe` tells 5 such sets, `dev cases` 2, the events 15, the commands 10, the link's kind among them, and `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -88,7 +88,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("dev cases", 2),
             ("events", 15),
             ("commands", 10),
-            ("policy check", 4)
+            ("policy check", 5)
         ]
     );
 }

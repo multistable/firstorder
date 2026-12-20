@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_wire::policy::{Checked, Over, Policy, PolicyFile, Problem, Where, refusal};
+use firstorder_wire::policy::{
+    Checked, Over, Policy, PolicyFile, Problem, Problems, Where, refusal,
+};
 use firstorder_wire::{Envelope, Refusal, Sample};
 use serde_json::{Value, json};
 
@@ -65,7 +67,7 @@ fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
 ///
 /// Expected behavior:
 /// - it is refused with `bad_policy`, of the class `invalid`;
-/// - the problems are the missing file first, then each other name in the order of the names, each with no line and no pointer;
+/// - the problems are the missing file first, then each other name in the order of the names, each at the file as a whole;
 /// - the message counts the problems and says the first.
 #[test]
 fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
@@ -79,9 +81,9 @@ fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
     assert_eq!(
         problems,
         json!([
-            {"file": "tags.toml", "message": "The file is missing, and the policy needs it."},
-            {"file": "README.md", "message": other},
-            {"file": "kinds.toml", "message": other},
+            {"file": "tags.toml", "at": "whole", "message": "The file is missing, and the policy needs it."},
+            {"file": "README.md", "at": "whole", "message": other},
+            {"file": "kinds.toml", "at": "whole", "message": other},
         ])
     );
     assert_eq!(
@@ -116,9 +118,9 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
     assert_eq!(
         problems,
         json!([
-            {"file": "board.toml", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
-            {"file": "people.toml", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
-            {"file": "tags.toml", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+            {"file": "board.toml", "at": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
+            {"file": "people.toml", "at": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "at": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
 }
@@ -179,7 +181,7 @@ fn the_reading_judges_nothing_across_entries() {
 ///
 /// Expected behavior:
 /// - no problem gives no refusal;
-/// - one problem gives `bad_policy`, whose message says the problem, and whose details hold it with its pointer, the slash escaped.
+/// - one problem gives `bad_policy`, whose message says the problem, and whose details hold it as a value, with its pointer, the slash escaped.
 #[test]
 fn a_check_that_says_no_problem_refuses_nothing() {
     let problem = Problem::new(
@@ -199,7 +201,7 @@ fn a_check_that_says_no_problem_refuses_nothing() {
             "message": "The policy has a problem at `tags.toml`, `/tag/a~1b/route/lead`: No person has this email address.",
             "retryable": false,
             "details": {"problems": [
-                {"file": "tags.toml", "pointer": "/tag/a~1b/route/lead", "message": "No person has this email address."}
+                {"file": "tags.toml", "at": "value", "pointer": "/tag/a~1b/route/lead", "message": "No person has this email address."}
             ]},
         })
     );
@@ -313,6 +315,75 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
     for newer in [
         planted("/result/read/0", json!("kinds.toml")),
         planted("/result/disagreeing/0/over", json!("scope")),
+    ] {
+        assert!(admits(&contract, &newer), "{newer}");
+    }
+}
+
+/// A problem says its kind by `at`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
+///
+/// Scenario: the refusal of the sample problems, one of each kind, is written in an envelope of `policy check`; then planted without a problem's message, without its kind, and without its details; then given a kind that no program knows, and a refusal of another code with details of any shape.
+///
+/// Expected behavior:
+/// - the refusal is admitted, and its details are the three problems, each with its kind as `at` beside what the kind says;
+/// - each planting is refused;
+/// - the newer kind and the other code's details are admitted.
+#[test]
+fn a_problem_says_its_kind_and_the_contract_states_it() {
+    let contract = schema(POLICY_CHECK);
+    let problems = Problems::samples().remove(0).problems;
+    let envelope = |refusal: Refusal| {
+        serde_json::to_value(Envelope::<Checked>::refused(
+            "firstorder policy check",
+            refusal,
+            "Mend each problem, and check the policy again.",
+            Vec::new(),
+        ))
+        .unwrap()
+    };
+    let refused = envelope(refusal(&problems).unwrap());
+    let planted = |change: &dyn Fn(&mut Value)| {
+        let mut planted = refused.clone();
+        change(&mut planted);
+        planted
+    };
+    let other = Refusal::new(firstorder_wire::Code::BadRef, "Refused.").with_details(
+        [("anything".to_owned(), json!([1, 2]))]
+            .into_iter()
+            .collect(),
+    );
+
+    assert!(admits(&contract, &refused), "{refused}");
+    assert_eq!(
+        refused["error"]["details"],
+        json!({"problems": [
+            {"file": "kinds.toml", "at": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`."},
+            {"file": "board.toml", "at": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
+            {"file": "tags.toml", "at": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
+        ]})
+    );
+    for planting in [
+        planted(&|value| {
+            value["error"]["details"]["problems"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("message");
+        }),
+        planted(&|value| {
+            value["error"]["details"]["problems"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("at");
+        }),
+        planted(&|value| {
+            value["error"].as_object_mut().unwrap().remove("details");
+        }),
+    ] {
+        assert!(!admits(&contract, &planting), "{planting}");
+    }
+    for newer in [
+        planted(&|value| value["error"]["details"]["problems"][0]["at"] = json!("span")),
+        envelope(other),
     ] {
         assert!(admits(&contract, &newer), "{newer}");
     }

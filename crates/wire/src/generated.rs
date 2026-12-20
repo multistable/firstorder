@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::{Command, Entry};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
-use crate::policy::Checked;
+use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -50,10 +50,9 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/commands.json",
             text: written(commands()),
         },
-        // Not bounded either: its envelope holds the same scalar as the two above, whose whole number is any 64-bit one, and the bounds of that would pass 2^53 − 1. It holds no other whole number.
         Generated {
             path: "contracts/policy-check.json",
-            text: written(said(schema::<Envelope<Checked>>(), KEPT)),
+            text: written(checked()),
         },
     ]
 }
@@ -82,6 +81,77 @@ fn commands() -> Map<String, Value> {
     open_within(&mut root, "Target", "form", "locator");
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
+}
+
+/// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`.
+///
+/// Its envelope holds the same scalar as `describe` and `dev cases`, whose whole number is any 64-bit one and is left unbounded, since its bounds would pass 2^53 − 1; the definitions of the problems are bounded.
+fn checked() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Checked>>();
+    let mut problems = schema::<Problems>();
+    let below = problems.shift_remove("$defs");
+    problems.shift_remove("$schema");
+    problems.shift_remove("title");
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        if let Some(Value::Object(below)) = below {
+            definitions.extend(below);
+        }
+        definitions.insert("Problems".to_owned(), Value::Object(problems));
+        if let Some(Value::Object(refusal)) = definitions.get_mut("Refusal") {
+            refusal.insert(
+                "if".to_owned(),
+                json!({"properties": {"code": {"const": "bad_policy"}}, "required": ["code"]}),
+            );
+            refusal.insert(
+                "then".to_owned(),
+                json!({"properties": {"details": {"$ref": "#/$defs/Problems"}}, "required": ["details"]}),
+            );
+        }
+    }
+    let own = root
+        .get("$defs")
+        .and_then(|definitions| definitions.get("Problem"))
+        .cloned();
+    open_inside(&mut root, "Problem", "at");
+    if let (Some(own), Some(Value::Object(problem))) = (
+        own,
+        root.get_mut("$defs")
+            .and_then(|definitions| definitions.get_mut("Problem")),
+    ) {
+        beside(problem, &own, "at");
+    }
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        definitions
+            .iter_mut()
+            .filter(|(name, _)| name.as_str() != "Scalar")
+            .for_each(|(_, definition)| bounded(definition));
+    }
+    said(root, KEPT)
+}
+
+/// Gives `sum`, a sum opened by [`open_inside`] under the tag `tag`, the fields that every case shares, as `own`, its schema before, held them: each in its place, the tag after the first, and each required as before.
+fn beside(sum: &mut Map<String, Value>, own: &Value, tag: &str) {
+    let mut fields = Map::new();
+    let tagged = sum
+        .get("properties")
+        .and_then(|properties| properties.get(tag))
+        .cloned()
+        .unwrap_or_default();
+    for (index, (name, field)) in own["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        fields.insert(name.clone(), field.clone());
+        if index == 0 {
+            fields.insert(tag.to_owned(), tagged.clone());
+        }
+    }
+    let mut required: Vec<Value> = own["required"].as_array().cloned().unwrap_or_default();
+    required.insert(required.len().min(1), Value::from(tag));
+    sum.insert("properties".to_owned(), Value::Object(fields));
+    sum.insert("required".to_owned(), Value::Array(required));
 }
 
 /// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one before its known values, whose sentences may say it of something else. The sentence goes before the known values.

@@ -2,38 +2,54 @@
 //! The problems of a policy, each one thing wrong with it: the file, where in it, and a sentence; and the refusal `bad_policy` that says them.
 //!
 //! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
+//!
+//! A refusal's `details` are any object to every other code, so the contract of `policy check` states those of `bad_policy` as [`Problems`], and ties them to the code.
 
-use std::num::NonZeroUsize;
+use std::num::NonZeroU32;
 
-use serde_json::{Map, Value};
+use schemars::JsonSchema;
+use serde::Serialize;
 
+use crate::sample::Sample;
 use crate::{Code, Refusal};
 
 /// A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problem {
-    /// The file, by its name.
+    /// The policy file, by its name: one of the policy's, or a name that is none of them.
     pub file: String,
-    /// Where in the file.
+    /// Where in the file, as `at` says.
+    #[serde(flatten)]
     pub at: Where,
     /// What is wrong, in a sentence.
     pub message: String,
 }
 
-/// Where in a policy file something is wrong.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where in a policy file a problem is, from a set that may grow: its kind, as `at`, beside what that kind says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "at", rename_all = "snake_case")]
 pub enum Where {
     /// The file as a whole: it is missing, or it is none of the policy's.
     Whole,
-    /// A line and a column of the file's text, each from 1, where its reading as TOML of its shape stopped.
+    /// A line and a column of the file's text, where its reading as TOML of its shape stopped.
     Text {
-        /// The line.
-        line: NonZeroUsize,
-        /// The column, in characters.
-        column: NonZeroUsize,
+        /// The line, from 1.
+        line: NonZeroU32,
+        /// The column, from 1, in characters.
+        column: NonZeroU32,
     },
-    /// A value, by its JSON pointer from the top of the file, as RFC 6901 writes one: `/board/1/prefix` is the prefix of the file's second board.
-    Value(String),
+    /// A value that a check refuses.
+    Value {
+        /// The value's JSON pointer from the top of the file, as RFC 6901 writes one: `/board/1/prefix` is the prefix of the file's second board.
+        pointer: String,
+    },
+}
+
+/// The `details` of a refusal whose code is `bad_policy`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Problems {
+    /// The policy's problems, at least one, in the order in which they were found.
+    pub problems: Vec<Problem>,
 }
 
 impl Where {
@@ -45,20 +61,21 @@ impl Where {
     /// use firstorder_wire::policy::Where;
     ///
     /// assert_eq!(
-    ///     Where::value(&["tag", "channel/night", "route", "lead"]),
-    ///     Where::Value("/tag/channel~1night/route/lead".to_owned()),
+    ///     Where::value(&["tag", "a~b/c", "route", "lead"]),
+    ///     Where::Value { pointer: "/tag/a~0b~1c/route/lead".to_owned() },
     /// );
     /// ```
     #[must_use]
     pub fn value(steps: &[&str]) -> Self {
-        Self::Value(steps.iter().fold(String::new(), |mut pointer, step| {
+        let pointer = steps.iter().fold(String::new(), |mut pointer, step| {
             pointer.push('/');
             pointer.push_str(&step.replace('~', "~0").replace('/', "~1"));
             pointer
-        }))
+        });
+        Self::Value { pointer }
     }
 
-    /// Returns where the byte `at` of `text` stands, as its line and its column; none where `at` is past the text or inside a character.
+    /// Returns where the byte `at` of `text` stands, as its line and its column; none where `at` is past the text or inside a character, or the line or the column is past what a whole number of 32 bits holds.
     pub(crate) fn in_text(text: &str, at: usize) -> Option<Self> {
         let before = text.get(..at)?;
         let line_start = before
@@ -67,8 +84,8 @@ impl Where {
         let line = before.matches('\n').count().checked_add(1)?;
         let column = before.get(line_start..)?.chars().count().checked_add(1)?;
         Some(Self::Text {
-            line: NonZeroUsize::new(line)?,
-            column: NonZeroUsize::new(column)?,
+            line: NonZeroU32::new(u32::try_from(line).ok()?)?,
+            column: NonZeroU32::new(u32::try_from(column).ok()?)?,
         })
     }
 }
@@ -84,30 +101,12 @@ impl Problem {
         }
     }
 
-    /// Returns the problem as `details` writes it: its `file`; its `line` and `column`, or its `pointer`, or neither for the file as a whole; and its `message`.
-    fn written(&self) -> Value {
-        let mut written = Map::new();
-        written.insert("file".to_owned(), self.file.clone().into());
-        match &self.at {
-            Where::Whole => {}
-            Where::Text { line, column } => {
-                written.insert("line".to_owned(), line.get().into());
-                written.insert("column".to_owned(), column.get().into());
-            }
-            Where::Value(pointer) => {
-                written.insert("pointer".to_owned(), pointer.clone().into());
-            }
-        }
-        written.insert("message".to_owned(), self.message.clone().into());
-        Value::Object(written)
-    }
-
     /// Returns the problem for a person: the file, where in it, and what is wrong.
     fn said(&self) -> String {
         let at = match &self.at {
             Where::Whole => String::new(),
             Where::Text { line, column } => format!(", line {line}, column {column}"),
-            Where::Value(pointer) => format!(", `{pointer}`"),
+            Where::Value { pointer } => format!(", `{pointer}`"),
         };
         format!("at `{}`{at}: {}", self.file, self.message)
     }
@@ -115,7 +114,7 @@ impl Problem {
 
 /// Returns the refusal `bad_policy` that says each of `problems`, in their order, or none where there is none.
 ///
-/// Its message says the first problem, for a person, and its `details` hold every one as `problems`, for a program.
+/// Its message says the first problem, for a person, and its `details` are [`Problems`], for a program.
 #[must_use]
 pub fn refusal(problems: &[Problem]) -> Option<Refusal> {
     problems
@@ -133,13 +132,42 @@ pub(crate) fn bad_policy(first: &Problem, rest: &[Problem]) -> Refusal {
             first.said()
         ),
     };
-    let mut details = Map::new();
-    details.insert(
-        "problems".to_owned(),
-        std::iter::once(first)
-            .chain(rest)
-            .map(Problem::written)
-            .collect(),
-    );
+    let problems = Problems {
+        problems: std::iter::once(first).chain(rest).cloned().collect(),
+    };
+    // A shape of texts and whole numbers is always written as an object, so the default is never taken.
+    let details = serde_json::to_value(problems)
+        .ok()
+        .and_then(|written| written.as_object().cloned())
+        .unwrap_or_default();
     Refusal::new(Code::BadPolicy, &message).with_details(details)
+}
+
+impl Sample for Problems {
+    /// Returns the problems of one policy, one of each kind.
+    fn samples() -> Vec<Self> {
+        let problem = |file: &str, at, message: &str| Problem::new(file, at, message);
+        vec![Self {
+            problems: vec![
+                problem(
+                    "kinds.toml",
+                    Where::Whole,
+                    "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.",
+                ),
+                problem(
+                    "board.toml",
+                    Where::Text {
+                        line: NonZeroU32::MIN.saturating_add(3),
+                        column: NonZeroU32::MIN.saturating_add(9),
+                    },
+                    "A board's prefix is one or more capitals from A to Z.",
+                ),
+                problem(
+                    "tags.toml",
+                    Where::value(&["tag", "channel:night", "route", "lead"]),
+                    "No person has this email address.",
+                ),
+            ],
+        }]
+    }
 }

@@ -291,7 +291,27 @@
         "message",
         "retryable"
       ],
-      "description": "One failure. Its class and whether to retry follow from its code, and are never said apart from it."
+      "description": "One failure. Its class and whether to retry follow from its code, and are never said apart from it.",
+      "if": {
+        "properties": {
+          "code": {
+            "const": "bad_policy"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "details": {
+            "$ref": "#/$defs/Problems"
+          }
+        },
+        "required": [
+          "details"
+        ]
+      }
     },
     "Code": {
       "description": "What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class. Known values: `no_card`: No card has this id, key or alias. `no_comment`: The card has no comment with this id. `no_ask`: The card has no ask with this id. `no_link`: The card has no link with this id. `no_check`: The card has no check of this name. `no_tag`: The card carries no tag of this name. `tag_conflict`: The tag cannot stand beside a tag that the card already has. `held`: A hold on the card stops what was asked. `already_settled`: The ask is settled already: answered, withdrawn or defaulted. `duplicate`: What the command would add is on the card already. `over_cap`: A limit of the policy is reached. `not_live`: The agent that asked no longer works on the card. `taken`: A person took the card over, and no agent acts on it. `no_brief`: The move needs a brief, and the card has none. `person_signoff`: The card's work waits for a sign-off, which only a person gives. `reopen_window`: The card closed too long ago to be taken back into work. `person_column`: A person moves a card into that role, never an agent. `person_acceptance`: A move to waiting to start accepts the card, which only a person does. `platform_column`: The platform moves a card into that role, never an agent. `before_acceptance`: No person has accepted the card yet. `no_such_move`: No move leads from the card's role to that one. `not_yours`: The card, or what was asked of it, is another's. `person_only`: Only a person may ask this, never an agent. `never_waivable`: No one may waive this check: continuous integration, a sign-off or an approval. `not_an_engineer`: The cited words are not an engineer's, and only an engineer's accept a card. `not_the_reporter`: The cited words are not the reporter's, and only the reporter's drop a card. `not_citable`: The move takes no citation. `not_on_card`: The cited words are not on the card. `not_a_person`: The cited words are no person's. `before_brief`: The cited words came before the brief that they would answer. `empty_words`: The words are empty. `too_long`: The words are longer than the program takes. `bad_ref`: A reference is malformed, or names something of the wrong sort. `not_a_case`: A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference. `unknown_rule`: A case names a rule that this program does not know. `bad_policy`: The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems. `bug`: The program failed, and its trace says where. `usage`: The command line names no command, or gives one what it does not take.",
@@ -400,6 +420,93 @@
         "bug": "The program failed.",
         "usage": "The command line is wrong. Only the command line says so, before it asks a server anything."
       }
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The policy file, by its name: one of the policy's, or a name that is none of them."
+        },
+        "at": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: The file as a whole: it is missing, or it is none of the policy's. `text`: A line and a column of the file's text, where its reading as TOML of its shape stopped. `value`: A value that a check refuses.",
+          "examples": [
+            "whole",
+            "text",
+            "value"
+          ],
+          "x-known-values": {
+            "whole": "The file as a whole: it is missing, or it is none of the policy's.",
+            "text": "A line and a column of the file's text, where its reading as TOML of its shape stopped.",
+            "value": "A value that a check refuses."
+          }
+        },
+        "message": {
+          "type": "string",
+          "description": "What is wrong, in a sentence."
+        }
+      },
+      "required": [
+        "file",
+        "at",
+        "message"
+      ],
+      "description": "A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong."
+    },
+    "Problems": {
+      "type": "object",
+      "properties": {
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Problem"
+          },
+          "description": "The policy's problems, at least one, in the order in which they were found."
+        }
+      },
+      "required": [
+        "problems"
+      ],
+      "description": "The `details` of a refusal whose code is `bad_policy`."
+    },
+    "Problem.whole": {
+      "type": "object"
+    },
+    "Problem.text": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The line, from 1."
+        },
+        "column": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The column, from 1, in characters."
+        }
+      },
+      "required": [
+        "line",
+        "column"
+      ]
+    },
+    "Problem.value": {
+      "type": "object",
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "description": "The value's JSON pointer from the top of the file, as RFC 6901 writes one: `/board/1/prefix` is the prefix of the file's second board."
+        }
+      },
+      "required": [
+        "pointer"
+      ]
     }
   }
 }
