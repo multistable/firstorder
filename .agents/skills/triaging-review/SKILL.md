@@ -25,7 +25,7 @@ Write each answer for someone who was not here: what changed, or why not. No tha
 
 ## Starting a read
 
-1. **Verify, then commit,** so that the read is of one commit: a record speaks for that commit, and for a later head only where that head merged `main` into it and nothing else, as `REVIEW.md` says.
+1. **Verify, then commit,** so that the read is of one commit: a record speaks for that commit, and for a later head only where `REVIEW.md` says that it counts.
 2. **Start the reader fresh:** a session or a subagent that wrote none of the change. Give it the change, by the pull request's number or by the branch and its base, and `REVIEW.md`, which the card [`review.md`](../../../.claude/rules/review.md) points it at. Give it none of your conclusions: not what you think is right, and not what you expect it to find.
 3. **Wait for it,** and change nothing of the branch while it reads.
 4. **The reader says what it found** in the pull request's conversation, by `gh pr comment`, or to you where no pull request is open yet.

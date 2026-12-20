@@ -85,7 +85,7 @@ Each refusal is one line that opens with `[LAND-001]` and ends with its fix: do 
 | a section of the template is empty | step 5 |
 | its head has fewer records than it owes | step 6 |
 | `ci-ok` did not pass on the head, or has not ended | step 8 |
-| it is behind `main` | step 3, then the push and the wait; a merge that git made alone keeps the records, and one whose conflict you resolved owes a read of the new head ([`REVIEW.md`](../../../REVIEW.md#the-record-of-a-review)) |
+| it is behind `main` | step 3, then the push and the wait: `land` judges no record until the branch holds `main`'s tip, and then counts those that [`REVIEW.md`](../../../REVIEW.md#the-record-of-a-review) says count for the new head |
 | a thread is not resolved | [`triaging-review`](../triaging-review/SKILL.md): answer it, and see there whose hand resolves it |
 | GitHub says that it does not merge now | the line names GitHub's word for why, and the move |
 

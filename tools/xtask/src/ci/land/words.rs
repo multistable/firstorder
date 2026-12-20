@@ -16,7 +16,7 @@ const CARRIED: [&str; 5] = [
 /// How many characters a commit's full id holds.
 const FULL: usize = 40;
 
-/// Returns the commit that `said` names, where it is a record of a review: by an owner or a member, never edited, its first line `Accepted at` and a commit's full id, 40 small hexadecimal characters, alone or in a code span. Whether it counts for the head is `land`'s to judge.
+/// Returns the commit that `said` names, where it is a record of a review: by an owner or a member, never edited, its first line `Accepted at` and a commit's full id, 40 lowercase hex characters, alone or in a code span. Whether it counts for the head is `land`'s to judge.
 pub(super) fn recorded(said: &Said) -> Option<&str> {
     let ours = OURS.contains(&said.author_association.as_str());
     let unedited = said.created_at == said.updated_at;

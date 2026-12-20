@@ -121,17 +121,18 @@ fn at(head: &str, read: &str) -> Pull {
         )
 }
 
-/// A record of a commit counts for a head that merged `main` into it alone, however often, and a commit that the checkout does not hold is fetched by its id.
+/// A record of an earlier commit counts for a head whose tree is git's merge of that commit with `main`, however the head came to it, and what the checkout lacks is fetched by its id.
 ///
 /// Scenario: the checkout holds `main`'s commits alone. A member's record names the read commit, and the head is: the read change picked onto a branch of its own, with `main` merged in; the read commit with `main` merged in once; with `main` merged in twice, as it moved. Then `origin` is taken away, and the first two are judged again.
 ///
 /// Expected behavior:
 /// - before the first run, the checkout holds neither the read commit nor any head;
-/// - each lands, fetching what it lacks, the read commit by its own id where the head's branch does not hold it;
+/// - each lands, fetching what it lacks, the read commit by its own id where the head's branch does not hold it, and leaves the checkout's `FETCH_HEAD` as it was;
 /// - with no `origin`, the commits that were fetched are judged again, and land.
 #[test]
-fn a_record_counts_for_a_head_that_merged_main_alone() {
+fn a_record_counts_where_git_merges_it_with_main_into_the_head() {
     let (tree, commits) = upstream("land-merged-alone");
+    let fetched = tree.read(".git/FETCH_HEAD");
     let read = commits.read.as_str();
     for commit in [
         &commits.read,
@@ -150,6 +151,7 @@ fn a_record_counts_for_a_head_that_merged_main_alone() {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
         assert_eq!(exit, Some(0), "{why}: {said}");
     }
+    assert_eq!(tree.read(".git/FETCH_HEAD"), fetched);
     assert_eq!(tree.run("git remote remove origin").exit, Some(0));
     for head in [&commits.picked, &commits.once] {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
@@ -157,7 +159,7 @@ fn a_record_counts_for_a_head_that_merged_main_alone() {
     }
 }
 
-/// A record of a commit counts for nothing where the head holds more than that commit and `main`, or where the commit cannot be had.
+/// A record of an earlier commit counts for nothing where git's merge of it with `main` gives another tree than the head's, or none, or where the commit cannot be had.
 ///
 /// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, which is no commit; a commit that shares no history with `main`.
 ///
@@ -179,7 +181,7 @@ fn a_record_counts_for_nothing_where_the_head_holds_more() {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
         assert_eq!(exit, Some(1), "{why}: {said}");
         let start = "[LAND-001] CONTRIBUTING.md:1: #7 has 0 of the 1 records";
-        let holds = "an earlier commit holds only where `main` was merged into it since, with no resolution by hand, and nothing else changed.";
+        let holds = "a record of an earlier commit counts only where git's merge of it with `main`'s tip, with no resolution by hand, gives the head's tree, as `REVIEW.md` says.";
         assert!(
             said.starts_with(start)
                 && said.contains(&format!("`Accepted at {head}`"))
@@ -227,7 +229,7 @@ fn a_record_that_is_no_full_id_or_was_edited_counts_for_nothing() {
     }
 }
 
-/// A change to a held path counts a record of its head and a record of a commit before a merge of `main` alone as its two.
+/// A change to a held path counts a record of its head and a record of an earlier commit, whose merge with `main` gives the head's tree, as its two.
 ///
 /// Scenario: a change to the tool, whose head merged `main` into the read commit, has a record of the read commit alone, and then that and a record of its head.
 ///

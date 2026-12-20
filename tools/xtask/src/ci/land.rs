@@ -12,6 +12,8 @@
 //! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
 //! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's: of git it asks only the objects of commits that GitHub named, which their ids fix ([`git`]).
+//!
+//! The order that judges no record on a head behind `main`, the rule of a record of an earlier commit, and the move of its refusal are from <https://github.com/multistable/kinegraph> at 5c02834e974e5facb296e7e423539c949ee75735, its `tools/xtask/src/land.rs`, by The kinegraph Authors.
 
 mod git;
 mod github;
@@ -214,7 +216,7 @@ fn accepted(
             "#{number} has {records} of the {owed} records that its head `{head}` owes{why}."
         );
         let fix = format!(
-            "Read the change at that commit, and say so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`: a record of an earlier commit holds only where `main` was merged into it since, with no resolution by hand, and nothing else changed."
+            "Read the change at that commit, and say so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`: a record of an earlier commit counts only where git's merge of it with `main`'s tip, with no resolution by hand, gives the head's tree, as `REVIEW.md` says."
         );
         return Ok(Some(refusal(&what, &fix)));
     }
