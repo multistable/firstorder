@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The three tables of moves: an agent's, a person's and the platform's own, against the board's page.
 
+#[cfg(test)]
+mod past_the_gate;
+
 use firstorder_board_domain::{
     AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices,
     judge_agent_move, judge_person_move, judge_platform_move,
