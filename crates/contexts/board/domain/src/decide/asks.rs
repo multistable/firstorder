@@ -54,7 +54,7 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
     })])
 }
 
-/// Decides an answer, by the ask's addressee or an engineer.
+/// Decides an answer, by a person alone: the ask's addressee, or an engineer.
 pub(super) fn answer(
     card: &Card,
     command: &Answer,
@@ -62,12 +62,7 @@ pub(super) fn answer(
 ) -> Result<Vec<Event>, Refused> {
     let put = open(card, command.ask)?;
     let who = Who::of(caller);
-    if who.agent() {
-        return Err(refuse(
-            Code::PersonOnly,
-            "Only a person answers an ask, never an agent.",
-        ));
-    }
+    may(who, &[Who::Engineer, Who::Reporter], "answer an ask")?;
     if !who.engineer() && !addressed(card, put, caller) {
         return Err(refuse(
             Code::NotYours,

@@ -23,3 +23,5 @@ mod moves;
 mod replay;
 #[cfg(test)]
 mod round_robin;
+#[cfg(test)]
+mod table;

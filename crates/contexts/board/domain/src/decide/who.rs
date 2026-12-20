@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a caller may do to a card: the sort of caller, as the command table names it, and the guards that hold for an agent's turn. Access says who the caller is and what its token may send at all.
+//! What a caller may do to a card: the sort of caller, as the command table of `docs/spec/board.md` names it, and the guards that hold for an agent's turn. Access says who the caller is and what its token may send at all.
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
@@ -10,7 +10,7 @@ use wire::{Code, Refusal};
 use crate::card::Card;
 use crate::given::counts_as_engineer;
 
-/// A caller, by the rights that the command table gives it.
+/// A caller, by the rights that the command table of `docs/spec/board.md` gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Who {
     /// An engineer or an owner, from a page, the command line or a connector.
@@ -89,7 +89,7 @@ impl Who {
     }
 }
 
-/// Refuses a caller whom the command table does not give `command`: an agent where only people may, else `not_yours`.
+/// Refuses a caller whom the command table of `docs/spec/board.md` does not give `command`: an agent where only people may, else `not_yours`.
 ///
 /// # Errors
 ///
@@ -107,7 +107,9 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     }
     Err(refuse(
         Code::NotYours,
-        &format!("This caller may not {command}: the command table gives it to others."),
+        &format!(
+            "This caller may not {command}: the command table of docs/spec/board.md gives it to others."
+        ),
     ))
 }
 

@@ -25,7 +25,7 @@ Owns:
 - **grounds (of a move)**: what allowed a move: the platform's code, its `why`, from a set that may grow; a person's words that a turn `cites`; or the mover's own right, which a person's move always has. `why` is said of the platform's moves alone.
 - **reason (in words)**: why, in words: of a decline, a reopen, a waive, a withdrawal or an unlink.
 - **cite**: to name a person's comment as what allows a turn's act: an acceptance, a decline, a waiver or a move. Wherever board judges whose words they are, an owner counts as an engineer, by their role.
-- **command (to the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which only the platform sends. Access says who the caller is and what its token may send at all; board says what that caller may do to a card, by its sort, as it decides the command. What a build's turn and an investigation's turn may send are the lists of those two built-in kinds of session, held here until access reads the policy's list for each kind; a turn's guards, the agent's table and citations are board's.
+- **command (to the board)**: what a caller asks of a card, which the board judges and answers with events or a refusal; a command that makes something carries the new thing's id, which the caller makes, and a command names each thing by the field that its events name it by. The platform's own commands are its acts on a card, which only the platform sends. Access says who the caller is and what its token may send at all; board says what that caller may do to a card, by its sort, as it decides the command. What a build's turn and an investigation's turn may send are the lists of those two built-in kinds of session, held here until access reads the policy's list for each kind; a turn's guards, the agent's table and citations are board's. The **command table**, at the foot of this page, says who may send each command, and the rules that each command keeps of its own.
 - **event**: what happened on a card, one of a set of kinds that may grow, each with fields of its own; each command that the board takes writes one or more.
 - **kind (of an entry, an ask or a link)**: which sort a thing is: an entry's kind says what happened, from a set that may grow; an ask's is a plain question, an acceptance, a sign-off or a trial; a link's names what sort of thing it ties the card to. A session's kind is access's.
 - **comment**: words on a card, by one author: a remark, a brief, a proof or a workpad.
@@ -95,6 +95,7 @@ A law is a statement of this page that code keeps and a named test holds. It ent
 12. One guard judges a check's state for `check` and `waive` alike: `ci`, `signoff` or `approval` waived or said not needed is refused `never_waivable`, and set by an agent, in any state, `person_only`; `check` that would waive is refused `usage`; and a check said not needed by another than its owner, `not_yours`. Held by `one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller`, in [`checks.rs`](../../crates/contexts/board/domain/tests/domain/checks.rs).
 13. A line about a card folds by its kind. `card.created` makes the card at revision 1, its creator the line's actor, and each line after it counts one more revision. A move puts the card in its role, closes it in done or dropped and opens it elsewhere, and, out of a role that waits for a yes where nothing was decided, accepts it into waiting to start or declines it into dropped. A close puts it in the role that its how names, and a reopen as law 9 says. `card.taken` gives the card to the line's actor; a comment's author and an ask's asker are the line's actor; a check's owner is the actor that first set it; an ask is shown when it first reaches its addressee. `note.added` changes nothing but the revision, and a line about no card folds into nothing. Every other kind sets or removes what it names. Held by the 26 tests of [`folds.rs`](../../crates/contexts/board/domain/tests/domain/folds.rs), one for each kind, each against a card written by hand.
 14. A split is made of an open card alone, else `no_such_move`, and its pieces are new cards in its role, with its board, type, priority, reporter, engineer and holder, each taking one number in their order, starting at the number that the store gives the split. Held by `a_split_makes_numbered_pieces_of_an_open_card_alone`, in [`creating.rs`](../../crates/contexts/board/domain/tests/domain/creating.rs).
+15. Each command is sent by the callers that its row of the command table names, and by no other: law 1's guards come first, and any other caller is refused `person_only` or `not_yours`. Held by `the_command_table_gives_each_command_to_its_callers`, in [`table.rs`](../../crates/contexts/board/domain/tests/domain/table.rs), which sends each of the 26 commands from each sort of caller.
 
 The agent's table, of law 2. A gated card is one whose type waits for a yes, and an ungated one one whose type does not:
 
@@ -111,3 +112,31 @@ The agent's table, of law 2. A gated card is one whose type waits for a yes, and
 | done | working | all | it closed within the reopen window, else `reopen_window` |
 | working | done | ungated | |
 | needs a person | done | ungated | |
+
+The command table, of law 15. A person sends a command from a page, the command line or a connector, and counts as an engineer where they are an engineer or an owner, else as a reporter; their laptop's session has their rights, but where the table says so. A turn is a build's or an investigation's. A command that names a thing on the card, or an option of an ask, is refused where the card holds no such thing, and one that gives words, a title or a reason refuses them empty.
+
+| Command | Sent by | Its own rules |
+|---|---|---|
+| `create` | anyone but a build's turn | its tags are judged as `tag` judges them, and law 7; only an engineer, or their laptop, takes a card as they create it |
+| `edit` | an engineer, or their laptop | an edit that changes nothing is refused `duplicate` |
+| `move` | a person, their laptop, or a turn | the person's table of law 4, the agent's of law 2, and law 3 for a citation |
+| `accept`, `decline` | an engineer, or a turn that cites a person's words; never a laptop | law 3; only while the card waits for a yes; a decline gives a reason |
+| `close` | an engineer, or their laptop | law 8 |
+| `reopen` | an engineer, or their laptop | only a closed card, with a reason; law 9 |
+| `split` | an engineer, their laptop, or a build's turn | law 14 |
+| `take` | an engineer, or their laptop | refused `not_yours` while another person holds the card, and `duplicate` while the caller does |
+| `hand-back` | an engineer, or their laptop | while a person holds the card, whoever they are |
+| `assign` | an engineer, or their laptop | to one of the policy's engineers, else `not_an_engineer` |
+| `comment` | every caller | a reply answers a comment on the card, else `no_comment` |
+| `edit-comment`, `withdraw-comment` | the comment's author alone | an edit that changes nothing, or a comment withdrawn already, is refused `duplicate` |
+| `note` | a laptop, or a turn | |
+| `tag`, `untag` | an engineer, their laptop, or a turn; a declared tag, an engineer or one of its setters | a second tag of a group is refused `tag_conflict`; an untag needs the tag on the card, else `no_tag` |
+| `link`, `unlink` | an engineer, their laptop, or a turn | an unlink gives a reason |
+| `attach` | a person, their laptop, or a turn | the store holds the file |
+| `ask` | an engineer, their laptop, or a turn | it recommends and defaults only to an option that it offers, else `bad_ref`; a reversible or blocking that it leaves unsaid reads as false |
+| `answer` | a person alone: one whom the ask is for, or an engineer | an option that the ask offers, or words, or both, else `empty_words` |
+| `withdraw-ask` | whoever asked, or an engineer | with a reason |
+| `confirm-shown` | a connector, or the platform | once: a second is refused `duplicate` |
+| `check` | an engineer, their laptop, a build's turn, or the platform | law 12 |
+| `waive` | an engineer, or a build's turn that cites an engineer's words | law 12, with a reason |
+| the platform's own | the platform alone | law 5 |
