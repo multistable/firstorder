@@ -96,16 +96,16 @@ async fn lines_are_numbered_on_from_the_head_and_each_cards_from_its_revision() 
     fresh.remove().await;
 }
 
-/// `lock` reads a card that holds a line of a kind, or of a shape of its kind, that this program does not know as the first such line.
+/// A card that holds a line of a kind, or of a shape of its kind, that this program does not know reads as the first such line, through `lock` and `read_card`; a follower is passed the line with its place, and a replay counts the card and leaves it unfolded.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer() {
+async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it() {
     let fresh = Fresh::create().await;
-    suite::a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer(&fresh).await;
+    suite::a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it(&fresh).await;
     fresh.remove().await;
 }
 
@@ -145,5 +145,83 @@ async fn policies_are_numbered_from_one_and_a_board_is_kept_once() {
 async fn a_number_past_its_bound_is_corrupt_and_writes_nothing() {
     let fresh = Fresh::create().await;
     suite::a_number_past_its_bound_is_corrupt_and_writes_nothing(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A store whose clock is fixed gives each of its units that time, and every line that they write carries it, as `append` returns it and as the log holds it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_store_whose_clock_is_fixed_gives_each_unit_that_time() {
+    let fresh = Fresh::create().await;
+    suite::a_store_whose_clock_is_fixed_gives_each_unit_that_time(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A follower reads the kept lines after its place, in `seq` order and no more than it asked for, with the head; a line whose unit is not kept yet is not read, and the follower reads it from the same place once it is.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_follower_reads_the_kept_lines_after_its_place_within_its_limit() {
+    let fresh = Fresh::create().await;
+    suite::a_follower_reads_the_kept_lines_after_its_place_within_its_limit(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A follower beside two writers reads every line once, in `seq` order, however their units and its reads fall.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_follower_beside_writers_reads_every_line_once_in_seq_order() {
+    let fresh = Fresh::create().await;
+    suite::a_follower_beside_writers_reads_every_line_once_in_seq_order(&fresh).await;
+    fresh.remove().await;
+}
+
+/// The log holds each line as `append` returned it, each card reads as the fold of the lines that `append` returned for it, and a replay finds no drift until a card as kept is moved off its lines.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_log_holds_what_append_returned_and_rebuilds_each_card() {
+    let fresh = Fresh::create().await;
+    suite::the_log_holds_what_append_returned_and_rebuilds_each_card(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A capped tag's count is the cards that a create brought on the board on the UTC day of the unit's time with the tag among the tags that it gave: a tag removed since still counts, and neither a tag added since nor a split's pieces do.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it() {
+    let fresh = Fresh::create().await;
+    suite::a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it(&fresh).await;
+    fresh.remove().await;
+}
+
+/// The facts give the reporter of the card that a new card grows out of, and the `seq` of the line that last wrote the cited words, on the card that the command acts on.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words() {
+    let fresh = Fresh::create().await;
+    suite::the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words(&fresh).await;
     fresh.remove().await;
 }

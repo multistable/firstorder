@@ -12,17 +12,17 @@ pub struct Wanted {
     pub capped: Option<(BoardId, Vec<TagName>)>,
     /// The card that a new card grows out of, whose reporter passes to it.
     pub from: Option<CardId>,
-    /// The comment that the command cites, by the name that wire's commands give it.
-    pub cites: Option<CommentId>,
+    /// The comment that the command cites, by the name that wire's commands give it, on the card that the command acts on, which the unit has locked.
+    pub cites: Option<(CardId, CommentId)>,
 }
 
 /// The given facts that the store reads, each as [`Wanted`] asked, and the cause of the command's lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
-    /// How many cards each capped tag has brought today: the cards that a create made on the UTC day of the unit's time, with the tag among its tags. A split's pieces are not counted, and a tag removed since still counts.
+    /// How many cards each capped tag has brought today, each tag that was wanted at 0 where it brought none: the cards that a create made on the board on the UTC day of the unit's time, with the tag among the tags that the create gave. A split's pieces are not counted, a tag removed since still counts, and a tag added since does not.
     pub today: BTreeMap<TagName, u32>,
-    /// The reporter of the card that a new card grows out of. Absent where none was wanted, or the card is not there.
+    /// The reporter of the card that a new card grows out of. Absent where none was wanted, where the card is not there, or where the line that creates it is of a shape that this program does not know.
     pub from_reporter: Option<ActorId>,
-    /// The `seq` of the line that wrote the cited words: the cause of the command's lines, as each [`Line`](crate::Line) carries it. Absent where none was wanted, or the comment is not on the card.
+    /// The `seq` of the line that last wrote the cited words, the comment or its last edit: the cause of the command's lines, as each [`Line`](crate::Line) carries it. Absent where none was wanted, or the comment is not on the card.
     pub cause: Option<Seq>,
 }
