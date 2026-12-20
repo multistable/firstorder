@@ -17,10 +17,18 @@ use crate::fixtures::{
     turn,
 };
 
-/// What each way out of a role that waits for a yes meets from each sort of caller of [`columns`], in their order: the kinds of what it writes, joined by `+`, and after `=` the decision that the card folds into; else its refusal's code; `-` where the caller cannot send it.
+/// What each way out of a role that waits for a yes meets from each sort of caller of [`columns`], in their order: the kinds of what it writes, joined by `+`, and after `=` the decision that the card holds after it; else its refusal's code; `-` where the caller cannot send it. A row whose name ends in a state is sent after the act that [`state`] gives it.
 const MATRIX: &[(&str, &str)] = &[
     (
         "accept",
+        "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only card.accepted=accepted not_an_engineer not_yours not_yours",
+    ),
+    (
+        "accept, after a yes",
+        "duplicate not_yours duplicate person_only person_only person_only person_only duplicate not_an_engineer not_yours not_yours",
+    ),
+    (
+        "accept, after a no",
         "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only card.accepted=accepted not_an_engineer not_yours not_yours",
     ),
     (
@@ -28,7 +36,23 @@ const MATRIX: &[(&str, &str)] = &[
         "card.declined=declined not_yours card.declined=declined person_only person_only person_only person_only person_only person_only not_yours not_yours",
     ),
     (
+        "decline, after a yes",
+        "card.declined=declined not_yours card.declined=declined person_only person_only person_only person_only person_only person_only not_yours not_yours",
+    ),
+    (
+        "decline, after a no",
+        "duplicate not_yours duplicate person_only person_only person_only person_only person_only person_only not_yours not_yours",
+    ),
+    (
         "move into waiting to start",
+        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
+    ),
+    (
+        "move into waiting to start, after a yes",
+        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
+    ),
+    (
+        "move into waiting to start, after a no",
         "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
     ),
     (
@@ -54,6 +78,14 @@ const MATRIX: &[(&str, &str)] = &[
     (
         "move into dropped",
         "card.moved=declined card.moved=awaited card.moved=awaited person_only person_only person_only person_column not_the_reporter card.moved=awaited not_yours not_yours",
+    ),
+    (
+        "move into dropped, after a yes",
+        "card.moved=declined card.moved=accepted card.moved=accepted person_only person_only person_only person_column not_the_reporter card.moved=accepted not_yours not_yours",
+    ),
+    (
+        "move into dropped, after a no",
+        "card.moved=declined card.moved=declined card.moved=declined person_only person_only person_only person_column not_the_reporter card.moved=declined not_yours not_yours",
     ),
     (
         "close as merged",
@@ -231,35 +263,45 @@ fn command(row: &str, cites: Option<CommentId>) -> Option<Command> {
     }
 }
 
-/// Returns the platform's move of the row `row`, and the act of an engineer's that comes before it, where one does.
-fn platform_move(row: &str) -> (Role, Why, Option<Command>) {
+/// Returns the way of the row `row` and the engineer ada's act that comes before it, where its name ends in one: `accept` after a yes, `decline` after a no, `take` where a person holds the card.
+fn state(row: &str) -> (&str, Option<Command>) {
     let first = NonZeroU32::MIN;
-    let yes = Command::Accept(Accept {
-        brief_revision: first,
-        cites: None,
-    });
-    let no = Command::Decline(Decline {
-        brief_revision: first,
-        cites: None,
-        reason: "Not needed any more.".to_owned(),
-    });
-    let taken = Command::Take(Take {});
-    match row {
-        "the platform's accepted" => (Role::WaitingToStart, Why::Accepted, None),
-        "the platform's accepted, after a yes" => (Role::WaitingToStart, Why::Accepted, Some(yes)),
-        "the platform's declined" => (Role::Dropped, Why::Declined, None),
-        "the platform's declined, after a no" => (Role::Dropped, Why::Declined, Some(no)),
-        "the platform's duplicate" => (Role::Dropped, Why::Duplicate, None),
-        "the platform's withdrawn" => (Role::Dropped, Why::Withdrawn, None),
-        "the platform's pull_opened" => (Role::Working, Why::PullOpened, None),
-        "the platform's pull_opened, a person holding the card" => {
-            (Role::Working, Why::PullOpened, Some(taken))
+    let acts = [
+        (
+            ", after a yes",
+            Command::Accept(Accept {
+                brief_revision: first,
+                cites: None,
+            }),
+        ),
+        (
+            ", after a no",
+            Command::Decline(Decline {
+                brief_revision: first,
+                cites: None,
+                reason: "Not needed any more.".to_owned(),
+            }),
+        ),
+        (", a person holding the card", Command::Take(Take {})),
+    ];
+    for (suffix, act) in acts {
+        if let Some(way) = row.strip_suffix(suffix) {
+            return (way, Some(act));
         }
-        "the platform's last_merged" => (Role::Done, Why::LastMerged, None),
-        "the platform's last_merged, a person holding the card" => {
-            (Role::Done, Why::LastMerged, Some(taken))
-        }
-        other => panic!("the table has no row `{other}`"),
+    }
+    (row, None)
+}
+
+/// Returns the platform's move of the way `way`.
+fn platform_move(way: &str) -> (Role, Why) {
+    match way {
+        "the platform's accepted" => (Role::WaitingToStart, Why::Accepted),
+        "the platform's declined" => (Role::Dropped, Why::Declined),
+        "the platform's duplicate" => (Role::Dropped, Why::Duplicate),
+        "the platform's withdrawn" => (Role::Dropped, Why::Withdrawn),
+        "the platform's pull_opened" => (Role::Working, Why::PullOpened),
+        "the platform's last_merged" => (Role::Done, Why::LastMerged),
+        other => panic!("the table has no way `{other}`"),
     }
 }
 
@@ -281,15 +323,22 @@ fn said(met: Result<(Vec<Event>, Card), Code>) -> String {
 
 /// Returns what the row `row` meets from `column`, as the table writes it.
 fn cell(row: &str, column: &Column) -> String {
-    let reporters = waiting(&person(reporter(), PersonRole::Reporter));
-    let card = if column.on_graces {
-        waiting(&person(grace(), PersonRole::Engineer))
+    let (way, before) = state(row);
+    let reporter = if column.on_graces {
+        person(grace(), PersonRole::Engineer)
     } else {
-        reporters.clone()
+        person(reporter(), PersonRole::Reporter)
     };
+    let mut card = waiting(&reporter);
+    if let Some(act) = before {
+        let mut seq = 10;
+        card = apply(Some(card), &act, &engineer(), now(), &mut seq)
+            .0
+            .unwrap();
+    }
     let cites = column.cites.map(|(n, _)| id(n));
     let by = Author::Person(column.cites.map_or(PersonRole::Engineer, |(_, role)| role));
-    let sent = commands(row, cites);
+    let sent = commands(way, cites);
     if !sent.is_empty() {
         let mut met: Vec<String> = sent
             .iter()
@@ -301,20 +350,13 @@ fn cell(row: &str, column: &Column) -> String {
     if column.caller != the_platform() {
         return "-".to_owned();
     }
-    let (to, why, before) = platform_move(row);
-    let mut seq = 10;
-    let card = match before {
-        Some(act) => apply(Some(reporters), &act, &engineer(), now(), &mut seq)
-            .0
-            .unwrap(),
-        None => reporters,
-    };
+    let (to, why) = platform_move(way);
     said(platform_decided(&card, to, why))
 }
 
 /// Every way a card leaves a role that waits for a yes meets, from each sort of caller, the cell of the page's table of yes and no: what it writes and what the card's decision folds into, or its refusal.
 ///
-/// Scenario: the bug that awaits a decision in intake, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; the platform's moves after a yes or a no follow ada's `accept` or `decline`, and those where a person holds the card follow ada's `take`; a row that names two roles sends a move into each.
+/// Scenario: the bug that awaits a decision in intake, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; each way that decides, `accept`, `decline`, a move into waiting to start and a move into dropped, is sent where nothing was decided, after ada's `accept` and after her `decline`, and so are the platform's `accepted` and `declined`; those where a person holds the card follow ada's `take`; a row that names two roles sends a move into each.
 ///
 /// Expected behavior:
 /// - each row of [`MATRIX`] is met, cell for cell, as it is written, by each move that it names.

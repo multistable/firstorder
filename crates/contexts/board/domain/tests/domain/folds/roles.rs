@@ -31,21 +31,26 @@ fn standing(role: Role, decision: Decision, closed: Option<Closed>) -> Card {
     }
 }
 
-/// `card.moved` puts the card in its role, closes it in done or dropped and opens it elsewhere, and accepts or declines a card that leaves a role that waits for a yes where nothing was decided.
+/// `card.moved` puts the card in its role, closes it in done or dropped and opens it elsewhere, and accepts or declines a card that leaves a role that waits for a yes, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance.
 ///
-/// Scenario: a card that awaits a decision moves from intake into waiting to start, and from intake into dropped; an accepted card moves from working into done; a card closed this morning moves from done into working; a declined card moves from waiting for a yes into waiting to start.
+/// Scenario: a card that awaits a decision moves from intake into waiting to start, and from intake into dropped; an accepted card moves from working into done; a card closed this morning moves from done into working; a declined card moves from waiting for a yes into waiting to start; a card accepted at the brief's revision 3 moves from intake into waiting to start, and another from intake into dropped.
 ///
 /// Expected behavior:
 /// - the first is in waiting to start and accepted with no brief, open;
 /// - the second is in dropped and declined, closed at the line's time with no `how`;
 /// - the third is in done, closed at the line's time with no `how`, and still accepted;
 /// - the fourth is in working and open;
-/// - the fifth is in waiting to start and still declined;
+/// - the fifth is in waiting to start and accepted with no brief;
+/// - the sixth is in waiting to start and still accepted at revision 3 of the brief;
+/// - the seventh is in dropped and declined, closed at the line's time with no `how`;
 /// - each is at revision 2.
 #[test]
 fn card_moved_enters_its_role_and_means_its_act() {
     let accepted = Decision::Accepted {
         brief_revision: None,
+    };
+    let at_three = Decision::Accepted {
+        brief_revision: Some(revision(3)),
     };
     let closed_now = Some(Closed {
         at: later(),
@@ -69,7 +74,7 @@ fn card_moved_enters_its_role_and_means_its_act() {
         (
             standing(Role::Working, accepted, None),
             moved(Role::Working, Role::Done),
-            standing(Role::Done, accepted, closed_now),
+            standing(Role::Done, accepted, closed_now.clone()),
         ),
         (
             standing(Role::Done, accepted, morning),
@@ -79,7 +84,17 @@ fn card_moved_enters_its_role_and_means_its_act() {
         (
             standing(Role::WaitingForYes, Decision::Declined, None),
             moved(Role::WaitingForYes, Role::WaitingToStart),
-            standing(Role::WaitingToStart, Decision::Declined, None),
+            standing(Role::WaitingToStart, accepted, None),
+        ),
+        (
+            standing(Role::Intake, at_three, None),
+            moved(Role::Intake, Role::WaitingToStart),
+            standing(Role::WaitingToStart, at_three, None),
+        ),
+        (
+            standing(Role::Intake, at_three, None),
+            moved(Role::Intake, Role::Dropped),
+            standing(Role::Dropped, Decision::Declined, closed_now),
         ),
     ];
 

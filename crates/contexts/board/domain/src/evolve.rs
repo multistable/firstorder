@@ -138,7 +138,7 @@ fn fold(card: &mut Card, entry: &Entry) {
     }
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped. The reporter's move into dropped withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. The reporter's move into dropped withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -160,10 +160,8 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
         )
         | Open::Unknown(_) => card.closed = None,
     }
-    let decided = match &moved.grounds {
-        Grounds::Own | Grounds::Cited(_) => {
-            from.is_some_and(awaits_yes) && card.decision == Decision::Awaited
-        }
+    let decides = match &moved.grounds {
+        Grounds::Own | Grounds::Cited(_) => from.is_some_and(awaits_yes),
         Grounds::Platform(_) => false,
     };
     let withdrawn = match &moved.grounds {
@@ -175,12 +173,15 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
         Grounds::Platform(_) => false,
     };
     match moved.to {
-        Open::Known(Role::WaitingToStart) if decided => {
-            card.decision = Decision::Accepted {
-                brief_revision: None,
+        Open::Known(Role::WaitingToStart) if decides => {
+            card.decision = match card.decision {
+                Decision::Accepted { brief_revision } => Decision::Accepted { brief_revision },
+                Decision::Awaited | Decision::Declined => Decision::Accepted {
+                    brief_revision: None,
+                },
             };
         }
-        Open::Known(Role::Dropped) if decided && !withdrawn => card.decision = Decision::Declined,
+        Open::Known(Role::Dropped) if decides && !withdrawn => card.decision = Decision::Declined,
         Open::Known(_) | Open::Unknown(_) => {}
     }
 }
