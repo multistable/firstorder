@@ -2,8 +2,8 @@
 //! Who may send each command: the sort of caller, as the command table names it, and the guards that hold for an agent's turn.
 
 use wire::access::{Caller, Kind, Role as PersonRole, Turn};
-use wire::board::{ActorId, Holder};
-use wire::{Code, Open, Refusal};
+use wire::board::ActorId;
+use wire::{Code, Refusal};
 
 use crate::card::Card;
 
@@ -74,7 +74,15 @@ impl Who {
 
     /// Returns whether the caller speaks for an engineer: an engineer or an owner, or their laptop.
     pub(crate) const fn engineer(self) -> bool {
-        matches!(self, Self::Engineer | Self::Laptop)
+        match self {
+            Self::Engineer | Self::Laptop => true,
+            Self::Reporter
+            | Self::ReportersLaptop
+            | Self::Build
+            | Self::Investigation
+            | Self::Extension
+            | Self::Platform => false,
+        }
     }
 }
 
@@ -114,7 +122,7 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
 ///
 /// Returns `not_live` where the turn's attempt ended, `not_yours` where the card is not the turn's, and `taken` where a person holds the card.
 pub(crate) fn turn_guard(caller: &Caller, card: &Card) -> Result<(), Refused> {
-    let Caller::Turn(turn) = caller else {
+    let Some(turn) = turn(caller) else {
         return Ok(());
     };
     live(turn)?;
@@ -124,13 +132,33 @@ pub(crate) fn turn_guard(caller: &Caller, card: &Card) -> Result<(), Refused> {
             "The card is not the one that this turn works on.",
         ));
     }
-    if matches!(card.holder, Open::Known(Holder::Person { actor: _ })) {
+    if card.held_by_a_person() {
         return Err(refuse(
             Code::Taken,
             "A person took the card over, and no agent acts on it until they hand it back.",
         ));
     }
     Ok(())
+}
+
+/// Returns the turn that `caller` is, where it is one.
+pub(crate) const fn turn(caller: &Caller) -> Option<&Turn> {
+    match caller {
+        Caller::Turn(turn) => Some(turn),
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => None,
+    }
 }
 
 /// Refuses a turn whose attempt has ended.

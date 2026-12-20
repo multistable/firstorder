@@ -8,13 +8,13 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    CardAccepted, CardMoved, Close, Closing, Command, Comment, Create, Event, Grounds, Link,
-    LinkKind, Move, Role, Tag, TagAdded, Target,
+    CardAccepted, CardCreated, CardMoved, Close, Closing, Command, Comment, Create, Event, Grounds,
+    Holder, Link, LinkKind, Move, Priority, Role, Tag, TagAdded, Target,
 };
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, engineer, given, id, in_role, now, person, reporter, turn,
+    ada, apply, bug, card_id, create_bug, engineer, given, id, in_role, now, person, reporter, turn,
 };
 
 /// Returns the code of the refusal that `command` by `caller` meets on the bug in `role`, with the facts `given`.
@@ -53,7 +53,7 @@ fn declared() -> Declared {
 /// Scenario: an extension creates a card with the tag `form`, which the extension may set, gives the type `question`, is routed with a cap of 3, and lets the extension accept by creating; 2 cards came by it today.
 ///
 /// Expected behavior:
-/// - it writes `card.created` in intake with the type `question`, the number 7, the extension as reporter and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
+/// - it writes `card.created` in intake with the type `question`, the number 7, no priority said, the program as holder, the extension as reporter and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
 #[test]
 fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     let extension = id(60);
@@ -96,17 +96,23 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
 
     let events: Vec<Event> = written.iter().map(|line| line.event.clone()).collect();
     assert!(written.iter().all(|line| line.card == card_id()));
-    let Event::CardCreated(created) = &events[0] else {
-        panic!("{events:?}");
-    };
-    assert_eq!(created.role, Open::Known(Role::Intake));
-    assert_eq!(created.r#type, Some("question".parse().unwrap()));
-    assert_eq!(created.number.get(), 7);
-    assert_eq!(created.reporter, extension);
-    assert_eq!(created.engineer, Some(ada()));
     assert_eq!(
-        events[1..],
+        events,
         [
+            Event::CardCreated(CardCreated {
+                id: card_id(),
+                board: "fo".parse().unwrap(),
+                number: NonZeroU32::new(7).unwrap(),
+                title: "Can the export keep the last line?".to_owned(),
+                body: String::new(),
+                r#type: Some("question".parse().unwrap()),
+                priority: Priority::try_from(0).unwrap(),
+                reporter: extension,
+                engineer: Some(ada()),
+                holder: Open::Known(Holder::Program),
+                role: Open::Known(Role::Intake),
+                from: None,
+            }),
             Event::TagAdded(TagAdded {
                 name: "form".parse().unwrap(),
                 plain: false,
@@ -325,20 +331,7 @@ fn a_turn_acts_while_it_runs_and_an_id_on_the_card_is_written_once() {
 #[test]
 fn a_command_to_no_card_and_a_second_create_are_refused() {
     let (card, entries) = bug();
-    let Event::CardCreated(created) = &entries[0].event else {
-        panic!("{entries:?}");
-    };
-    let create = Command::Create(Create {
-        id: created.id,
-        title: created.title.clone(),
-        body: None,
-        r#type: created.r#type.clone(),
-        priority: None,
-        tags: Vec::new(),
-        board: None,
-        from: None,
-        take: None,
-    });
+    let create = create_bug();
 
     let none = decide(None, &comment(30), &engineer(), &given(), now()).unwrap_err();
     let again = decide(Some(&card), &create, &engineer(), &given(), now()).unwrap_err();

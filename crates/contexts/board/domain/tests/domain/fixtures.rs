@@ -142,7 +142,20 @@ pub(crate) fn apply(
 
 /// Returns the card of the tests as the reporter created it, a bug in intake, and the entries that made it.
 pub(crate) fn bug() -> (Card, Vec<Entry>) {
-    let create = Command::Create(Create {
+    let mut seq = 0;
+    let (card, entries) = apply(
+        None,
+        &create_bug(),
+        &person(reporter(), PersonRole::Reporter),
+        now(),
+        &mut seq,
+    );
+    (card.unwrap(), entries)
+}
+
+/// Returns the reporter's create of the card of the tests: a bug with no tags.
+pub(crate) fn create_bug() -> Command {
+    Command::Create(Create {
         id: card_id(),
         title: "The export drops the last line".to_owned(),
         body: None,
@@ -152,16 +165,7 @@ pub(crate) fn bug() -> (Card, Vec<Entry>) {
         board: None,
         from: None,
         take: None,
-    });
-    let mut seq = 0;
-    let (card, entries) = apply(
-        None,
-        &create,
-        &person(reporter(), PersonRole::Reporter),
-        now(),
-        &mut seq,
-    );
-    (card.unwrap(), entries)
+    })
 }
 
 /// Returns `card` moved into `role` by the log alone, as the platform's move would leave it.

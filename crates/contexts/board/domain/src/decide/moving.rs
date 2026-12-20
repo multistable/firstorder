@@ -74,7 +74,7 @@ pub(super) fn move_card(
         ],
         "move a card",
     )?;
-    let grounds = if let Caller::Turn(turn) = caller {
+    let grounds = if let Some(turn) = super::who::turn(caller) {
         let cited = match command.cites {
             Some(comment) => Some((comment, cite(card, comment, to, given)?)),
             None => None,
@@ -101,7 +101,7 @@ fn person_move(
 ) -> Result<Grounds, Refused> {
     let to = command.to;
     let who = Who::of(caller);
-    let means_a_yes_or_no = awaits_yes(from) && matches!(to, Role::WaitingToStart | Role::Dropped);
+    let means_a_yes_or_no = awaits_yes(from) && crate::citation::citable(to);
     if who.agent() && means_a_yes_or_no {
         return Err(refuse(
             Code::PersonOnly,
@@ -164,8 +164,11 @@ pub(super) fn accept(
         command.cites,
         "accept a card",
     )?;
-    if matches!(card.decision, Decision::Accepted { brief_revision: _ }) {
-        return Err(refuse(Code::Duplicate, "The card is accepted already."));
+    match card.decision {
+        Decision::Accepted { brief_revision: _ } => {
+            return Err(refuse(Code::Duplicate, "The card is accepted already."));
+        }
+        Decision::Awaited | Decision::Declined => {}
     }
     let brief_revision = brief(card, command.brief_revision)?;
     Ok(vec![Event::CardAccepted(CardAccepted {

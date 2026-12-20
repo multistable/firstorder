@@ -13,7 +13,8 @@ pub use agent::{
 pub use person::judge_person_move;
 pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move};
 
-use wire::board::Role;
+use wire::Open;
+use wire::board::{Holder, Role};
 
 /// Every role, in the board's order: the order in which a list of moves is answered.
 pub const ROLES: [Role; 9] = [
@@ -31,20 +32,38 @@ pub const ROLES: [Role; 9] = [
 /// Returns whether a card in `role` waits for a person's yes: in intake or waiting for a yes.
 #[must_use]
 pub const fn awaits_yes(role: Role) -> bool {
-    matches!(role, Role::Intake | Role::WaitingForYes)
+    match role {
+        Role::Intake | Role::WaitingForYes => true,
+        Role::WaitingToStart
+        | Role::Working
+        | Role::NeedsPerson
+        | Role::AwaitingSignoff
+        | Role::Landing
+        | Role::Done
+        | Role::Dropped => false,
+    }
+}
+
+/// Returns whether a person holds a card that `holder` holds.
+#[must_use]
+pub(crate) const fn person_holds(holder: &Open<Holder>) -> bool {
+    match holder {
+        Open::Known(Holder::Person { actor: _ }) => true,
+        Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => false,
+    }
 }
 
 /// Returns whether `role` holds accepted work that is not yet done: waiting to start, working, needing a person, awaiting sign-off or landing.
 #[must_use]
 pub const fn accepted_work(role: Role) -> bool {
-    matches!(
-        role,
+    match role {
         Role::WaitingToStart
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing
-    )
+        | Role::Working
+        | Role::NeedsPerson
+        | Role::AwaitingSignoff
+        | Role::Landing => true,
+        Role::Intake | Role::WaitingForYes | Role::Done | Role::Dropped => false,
+    }
 }
 
 /// Returns the role's name as the published language writes it in words, for a refusal's sentence.

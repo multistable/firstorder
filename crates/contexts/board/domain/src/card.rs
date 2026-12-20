@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The card as the log folds it: its fields, and the comments, tags, links, files, asks and checks on it.
 //!
-//! Two fields are set by no event yet, and replay leaves them empty until the piece that declares their event: [`Card::brief`] and [`Card::change_signoff`]. The board's page lists them.
+//! Two fields are set by no event yet, and replay leaves them empty until their event is declared: [`Card::brief`] and [`Card::change_signoff`]. The board's page names them.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -61,9 +61,9 @@ pub struct Card {
     pub asks: BTreeMap<AskId, Ask>,
     /// Its checks, each named by its subject and its name.
     pub checks: Vec<CheckSet>,
-    /// Its latest brief. No event sets it until `brief.given`, which the brief's piece declares.
+    /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
-    /// The state of the check `signoff` on the card's change. No event sets it until a check's subject can be the change, which landing's piece declares.
+    /// The state of the check `signoff` on the card's change. No event sets it until a check may be said of the change, which arrives with landing's change set.
     pub change_signoff: Option<wire::board::CheckState>,
 }
 
@@ -143,7 +143,7 @@ pub enum Settled {
     Withdrawn,
 }
 
-/// A card's brief, as the brief's piece will fold it.
+/// A card's brief, as `brief.given` will fold it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Brief {
     /// The comment that holds it.
@@ -167,6 +167,6 @@ impl Card {
     /// Returns whether a person holds the card.
     #[must_use]
     pub const fn held_by_a_person(&self) -> bool {
-        matches!(self.holder, Open::Known(Holder::Person { actor: _ }))
+        crate::moves::person_holds(&self.holder)
     }
 }

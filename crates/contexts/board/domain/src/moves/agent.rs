@@ -129,7 +129,7 @@ pub fn judge_agent_move(
     if facts.attempt == Attempt::Ended {
         return Err(Code::NotLive);
     }
-    if matches!(facts.holder, Open::Known(Holder::Person { actor: _ })) {
+    if super::person_holds(&facts.holder) {
         return Err(Code::Taken);
     }
     if let Some(comment) = permitted(from, to, facts) {
@@ -202,8 +202,8 @@ const fn unmet(condition: Condition) -> Code {
 }
 
 /// Returns the board's reason for a move that no row opens to an agent.
-const fn off_table(from: Role, to: Role) -> Code {
-    if matches!((from, to), (Role::AwaitingSignoff, Role::Landing)) {
+fn off_table(from: Role, to: Role) -> Code {
+    if from == Role::AwaitingSignoff && to == Role::Landing {
         return Code::PersonSignoff;
     }
     match to {

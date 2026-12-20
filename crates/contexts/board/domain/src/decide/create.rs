@@ -37,7 +37,7 @@ pub(super) fn create(
         ],
         "create a card",
     )?;
-    if let Caller::Turn(turn) = caller {
+    if let Some(turn) = super::who::turn(caller) {
         live(turn)?;
     }
     words(&command.title, "title")?;

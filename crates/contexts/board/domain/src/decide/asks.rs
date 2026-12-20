@@ -136,14 +136,23 @@ pub(super) fn shown(
     command: &ConfirmShown,
     caller: &Caller,
 ) -> Result<Vec<Event>, Refused> {
-    if !matches!(
-        caller,
+    let reaches = match caller {
         Caller::Connector {
             connector: _,
             actor: _,
-            role: _
-        } | Caller::Platform { actor: _ }
-    ) {
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Turn(_)
+        | Caller::Extension { actor: _ } => false,
+    };
+    if !reaches {
         return Err(refuse(
             Code::NotYours,
             "Only a connector, or the platform, says that an ask reached its addressee.",

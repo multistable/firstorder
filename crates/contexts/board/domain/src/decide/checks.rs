@@ -39,10 +39,10 @@ pub(super) fn check(
         &[Who::Engineer, Who::Laptop, Who::Build, Who::Platform],
         "set a check",
     )?;
-    let passes = matches!(
-        command.state,
-        CheckState::Passed | CheckState::Waived | CheckState::NotNeeded
-    );
+    let passes = match command.state {
+        CheckState::Passed | CheckState::Waived | CheckState::NotNeeded => true,
+        CheckState::Pending | CheckState::Failed | CheckState::Rejected => false,
+    };
     if who.agent() && passes && PERSONS.contains(&command.check.as_str()) {
         return Err(refuse(
             Code::PersonSignoff,

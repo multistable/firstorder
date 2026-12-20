@@ -6,7 +6,7 @@ What the work is, and what people decided about it. board is a core context, and
 
 Owns:
 
-- **card**: the unit of work: what is asked, where it stands and who may act on it.
+- **card**: the unit of work: what is asked, where it stands and who may act on it. Two of its facts no event sets yet, so a card's log leaves them empty: its brief, which `brief.given` sets, and the sign-off on its change, which `check.set` sets once a check may be said of the change.
 - **title**: a card's name, in one line, above its body.
 - **number (of a card)**: a card's number on its board, from 1, which its key is written with.
 - **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said, never that a card is the most urgent.
@@ -14,11 +14,11 @@ Owns:
 - **create**: to put a new card on a board. A card may grow out of another, which passes its reporter and its place to it.
 - **file**: a document attached to a card, with a name, a media type, a size and a digest.
 - **accept**: to say yes to a card, after which its work may begin: a person's yes, or the creating of the card where one of its tags' acceptance names its creator, a person or an extension. A move to waiting to start means it. **decline** is a person's no, and a move to dropped means it.
-- **close**: to end a card, saying how: as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that is not planned, which ends it with nothing done.
+- **close**: to end a card, saying how: as one whose work merged, whose work was done to data, that was answered, that is another's duplicate, or that is not planned, which ends it with nothing done. The first three put it in done and the last two in dropped. A move into done or dropped closes it too, saying no how.
 - **words**: what a person says in their own words beside a fixed part: of a closing, beside how the card was closed; of an answer, beside the option chosen.
 - **split**: to share a card's work out among new cards, its pieces, each with the id that the caller makes for it.
 - **take**: a person's act of holding a card, after which the program stops acting on it; **hand back** gives it back to the program.
-- **assignment**: how a card got its engineer, who answers for its work: by the round robin over the policy's engineers, as the engineer who moved it, or named by a person.
+- **assignment**: how a card got its engineer, who answers for its work: by the round robin, which picks among the policy's engineers who are present, in the policy's order, by the card's number, and among all of them where none is; as the engineer who moved it; or named by a person.
 - **column**: where a card stands on its board, under the name that an install gives it. An install is one running set-up of the program, with its own policy.
 - **role (of a column)**: what a column means to the program, whatever an install names it, from a set that may grow: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done or dropped.
 - **move**: a card's change of column, which the table of whoever makes it allows: an agent's, a person's or the platform's own.
@@ -46,8 +46,8 @@ Owns:
 - **option (of an ask)**: one answer that an ask offers, named by its key. The asker may **recommend** one; the **default** is the option taken when no one answers in time: after a wait of whole seconds (`after_seconds`, the unit in the name), counted from when the ask was **shown**, which is when it reached its addressee.
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
 - **need (of an ask)**: what an agent needs of a person, which makes it ask, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, a way past the program's tools, a person whom a rule asks for, or a confirmation of what it could have found.
-- **check**: a named condition on a card, or on all the pull requests of a card taken together, with an owner, a stage and a state.
-- **url (of a check)**: where to read more of a check, as its owner gives it. **detail (of a check)** is what its owner says of its state, in words.
+- **check**: a named condition on a card, or on all the pull requests of a card taken together, with the stages that it holds up and a state, set by whoever runs it.
+- **url (of a check)**: where to read more of a check, as whoever sets it gives it. **detail (of a check)** is what they say of its state, in words.
 - **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
 - **state (of a check)**: where a check stands: pending, passed, failed (the agent looks), rejected (a person looks), waived, or not needed.
 - **waive**: to let a check go, with a reason. No one may waive continuous integration, a sign-off or an approval.
@@ -65,7 +65,7 @@ Owns:
 - **group (of tags)**: tags of which a card carries one at most.
 - **setter (of a tag)**: who besides an engineer may add a declared tag or remove it: the turns of a kind of session, or one actor.
 - **route (of a tag)**: the effect that sends the cards that a tag brings to its lead, and its **cap**: how many cards the tag may bring a day.
-- **lead (of a tag's route)**: the person whom the cards that a tag brings go to. When a person stays quiet on such a card, the second reminder tells the lead. Access's owner is a role, never a lead.
+- **lead (of a tag's route)**: the person whom the cards that a tag brings go to. A person who stays quiet on a card that waits on them is reminded in three steps, each after the working days that its key of `people.toml` counts: `remind_after_working_days` reminds them, `lead_after_working_days` tells the lead of the route that brought the card, and `someone_else_after_working_days` asks another person. Access's owner is a role, never a lead.
 - **creator (of a card)**: the actor that created a card, who may differ from its reporter: an extension or the platform creates cards that people asked for.
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: its engineer; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
@@ -78,4 +78,31 @@ Never says: kind, for what a tag gives a card, which is its type; filing, for cr
 
 ## Laws
 
-A law is a statement of this page that code keeps and a named test holds. It enters the page in the change that brings both. This page states none.
+A law is a statement of this page that code keeps and a named test holds. It enters the page in the change that brings both.
+
+1. A turn's move is refused `not_live` once its attempt has ended, and then `taken` while a person holds the card, before any other reason. Held by `an_ended_attempt_is_refused_first_and_a_held_card_next`, in [`moves.rs`](../../crates/contexts/board/domain/tests/domain/moves.rs).
+2. An agent may make the moves of the table below, each for the cards of its gate and on its condition, and no other: a move that no row opens is refused, in this order, as `person_signoff` from awaiting sign-off into landing; as `person_column` into intake, waiting for a yes or dropped; as `person_acceptance` into waiting to start; as `platform_column` into awaiting sign-off or done; as `before_acceptance` from a role that waits for a yes into accepted work; and else as `no_such_move`. Held by `each_row_of_the_agents_table_opens_its_move_to_a_turn`, `a_rows_condition_that_does_not_hold_refuses_its_move` and `every_move_of_an_agent_is_judged_as_the_golden_file_says`, in [`moves.rs`](../../crates/contexts/board/domain/tests/domain/moves.rs).
+3. Cited words let an agent move a card that waits for a yes into waiting to start where they are an engineer's, and into dropped where they are its reporter's; a citation is refused, in this order, as `not_citable`, `not_on_card`, `not_a_person`, `before_brief`, then `not_an_engineer` or `not_the_reporter`. Held by `cited_words_allow_a_turn_to_accept_or_drop_a_card_that_waits_for_a_yes`, in [`moves.rs`](../../crates/contexts/board/domain/tests/domain/moves.rs), and `a_citation_is_refused_in_its_own_order`, in [`citations.rs`](../../crates/contexts/board/domain/tests/domain/citations.rs).
+4. An engineer moves a card anywhere, and a reporter only drops their own; a move is judged as the act that it means, so a laptop's move that would accept or decline is refused `person_only`, and a move writes `card.moved` alone. Held by `an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own`, in [`moves.rs`](../../crates/contexts/board/domain/tests/domain/moves.rs), and `a_drag_writes_only_its_move_and_is_judged_as_its_act`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
+5. The platform moves a card for one of its codes, each named by a row of its table, and moves a card that a person holds only when a pull request opens or the last one merges. Held by `the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls`, in [`moves.rs`](../../crates/contexts/board/domain/tests/domain/moves.rs).
+6. A card entering waiting for a yes, needs a person or awaiting sign-off, or one that waits for no yes as it is created or begun, is given an engineer by the round robin, unless it has one; a person who moves it from intake into waiting to start is given it, where they are an engineer; a card given on goes to another engineer who is present, or to no one. Held by `the_round_robin_picks_by_number_among_those_present`, `a_card_is_given_an_engineer_as_it_enters_a_role_that_waits_on_one` and `a_card_given_on_goes_to_another_who_is_present`, in [`round_robin.rs`](../../crates/contexts/board/domain/tests/domain/round_robin.rs).
+7. A create writes the card in intake, then each of its tags, then its acceptance where one of its tags lets its creator accept; a tag past its cap for the day is refused `over_cap`, and a second tag of a group `tag_conflict`. Held by `creating_a_card_writes_it_its_tags_and_a_creators_acceptance` and `a_tags_cap_and_its_group_refuse_what_would_pass_them`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
+8. A close puts the card in done or dropped as its `how` says, and a close as a duplicate needs a link of the kind `duplicate`. Held by `closing_puts_the_card_in_the_role_that_its_how_names`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
+9. A command that names an id already on the card is refused `duplicate`, and writes nothing. Held by `a_turn_acts_while_it_runs_and_an_id_on_the_card_is_written_once`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
+10. Replaying a card's log, as it is written and read back, gives the card that deciding its commands made. Held by `replaying_the_written_log_gives_the_card_that_deciding_made`, in [`replay.rs`](../../crates/contexts/board/domain/tests/domain/replay.rs).
+
+The agent's table, of law 2. A gated card is one whose type waits for a yes, and an ungated one one whose type does not:
+
+| From | Into | For | On the condition |
+|---|---|---|---|
+| intake | waiting for a yes | gated | it has a brief, else `no_brief` |
+| intake | working | ungated | |
+| waiting to start | working | all | |
+| working | needs a person | all | |
+| needs a person | working | all | |
+| awaiting sign-off | working | all | |
+| working | landing | gated | no sign-off stands open on its change, else `person_signoff` |
+| landing | working | all | |
+| done | working | all | it closed within the reopen window, else `reopen_window` |
+| working | done | ungated | |
+| needs a person | done | ungated | |

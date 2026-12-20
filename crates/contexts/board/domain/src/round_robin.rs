@@ -62,10 +62,15 @@ pub fn engineer_for(
     let created = entering.from.is_none();
     let begun = entering.from == Some(Role::Intake) && entering.to == Role::Working;
     let ungated = entering.gate == Gate::Ungated && (created || begun);
-    let waits = matches!(
-        entering.to,
-        Role::WaitingForYes | Role::NeedsPerson | Role::AwaitingSignoff
-    );
+    let waits = match entering.to {
+        Role::WaitingForYes | Role::NeedsPerson | Role::AwaitingSignoff => true,
+        Role::Intake
+        | Role::WaitingToStart
+        | Role::Working
+        | Role::Landing
+        | Role::Done
+        | Role::Dropped => false,
+    };
     if waits || ungated { robin() } else { None }
 }
 
