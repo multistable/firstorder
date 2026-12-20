@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The log's lines, as a unit hands them to the store and as the store reads them back: a card, the feed and a replay.
+
+use std::num::NonZeroU16;
+
+use board_domain::Card;
+use wire::board::{ActorId, CardId, Entry, Event, PolicyNumber, Seq, Via};
+
+/// A line that a unit hands to the store to write: what happened on a card, before the store gives it its `seq`, its revision and its time.
+///
+/// Every line is about a card. A line about the install, with no card, enters with its first writer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// The card that it is about, which the unit has named by [`Store::lock`](crate::Store::lock).
+    pub card: CardId,
+    /// What happened.
+    pub event: Event,
+    /// Who did it.
+    pub actor: ActorId,
+    /// The door that they came through.
+    pub via: Via,
+    /// The number of the policy that judged it.
+    pub policy: PolicyNumber,
+    /// The `seq` of the line that led to it, where one did.
+    pub cause: Option<Seq>,
+}
+
+/// A card as the store reads it: its lines folded, or the first line that this program cannot read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Read {
+    /// The card, folded from its lines.
+    Card(Box<Card>),
+    /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know: no command is decided on it until this program is newer too.
+    Newer {
+        /// The line's kind.
+        kind: String,
+        /// The shape of its kind that the line was written in.
+        v: NonZeroU16,
+    },
+}
+
+/// What a follower reads of the feed in one call: lines in `seq` order, and the head.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Followed {
+    /// The lines after the place that the follower named, in `seq` order, no more than it asked for.
+    pub lines: Vec<Fed>,
+    /// The `seq` of the log's last kept line when the lines were read. Absent while the log is empty.
+    pub head: Option<Seq>,
+}
+
+/// One line of the feed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fed {
+    /// A line that this program reads.
+    Line(Box<Entry>),
+    /// A line that a newer program wrote, of a kind or a shape that this program does not know, passed with its place so that a follower goes on past it.
+    Newer {
+        /// Its number in the whole log.
+        seq: Seq,
+        /// The card that it is about, where it is about one.
+        card: Option<CardId>,
+        /// Its kind.
+        kind: String,
+        /// The shape of its kind that it was written in.
+        v: NonZeroU16,
+    },
+}
+
+/// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replayed {
+    /// How many cards it folded.
+    pub cards: u64,
+    /// How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.
+    pub newer: u64,
+    /// How many lines it read.
+    pub lines: u64,
+    /// The cards as kept that differ from the fold of their lines, by id.
+    pub drifted: Vec<CardId>,
+}

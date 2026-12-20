@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store's port: one unit of the store at a time, and the reads that need none.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::num::{NonZeroU16, NonZeroU32};
+
+use wire::Time;
+use wire::board::{BoardId, CardId, Entry, PolicyNumber, Seq};
+
+use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
+
+/// The board's store: what keeps the log, the cards and the policies.
+///
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its cards', each card that its lines touch by ascending id, then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
+///
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`].
+///
+/// The reads that need no unit, [`Store::read_card`], [`Store::follow`] and [`Store::replay`], each take a connection of their own.
+pub trait Store: Send + Sync {
+    /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
+    type Unit: Send;
+
+    /// Begins a unit.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] where no connection is free in time, and [`Failure::Lost`] where the database cannot be reached.
+    fn begin(&self) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps all that `unit` wrote, and answers once it is durable. Before it, a unit that met a failure wrote nothing; a connection lost during it leaves it unknown whether the unit was kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Busy`] where the database broke a tie against this unit, which then wrote nothing.
+    fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// Locks `board` as kept, first of the unit's locks, and returns the number that the board's next card takes.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after another lock or after the time was read, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where the store keeps no such board.
+    fn lock_board(
+        &self,
+        unit: Self::Unit,
+        board: &BoardId,
+    ) -> impl Future<Output = Result<(Self::Unit, NonZeroU32), Failure>> + Send;
+
+    /// Locks `card` as kept, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and of two units that create a card of one id on two boards at once, the later meets [`Failure::Raced`] at [`Store::append`].
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, and [`Failure::Busy`] where the lock was not given in time.
+    fn lock(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
+
+    /// Returns the unit's time, read from the database's clock at the first call, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn now(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
+
+    /// Returns the given facts that `wanted` names, read under the locks that the unit holds; a capped tag's count is read under its board's lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, or before the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn facts(
+        &self,
+        unit: Self::Unit,
+        wanted: &Wanted,
+    ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
+
+    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; folds each card that the lines touch and keeps the card as folded; and moves each board's next number on by the cards that the lines create.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], or for a card created without its board's lock; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn append(
+        &self,
+        unit: Self::Unit,
+        lines: &[Line],
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
+
+    /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store does not keep yet is kept from then, its next card taking the number 1; a board is never kept anew.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after a lock of the unit, [`Failure::Raced`] where another unit kept a policy first, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_policy(
+        &self,
+        unit: Self::Unit,
+        files: &BTreeMap<String, String>,
+    ) -> impl Future<Output = Result<(Self::Unit, PolicyNumber), Failure>> + Send;
+
+    /// Returns the last policy kept. None where none is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn policy(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptPolicy>), Failure>> + Send;
+
+    /// Returns `card` folded from its lines, outside any unit. None where the store holds no such card.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn read_card(&self, card: CardId)
+    -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
+
+    /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A follower keeps its own place, and asks again for more.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn follow(
+        &self,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Followed, Failure>> + Send;
+
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn replay(&self) -> impl Future<Output = Result<Replayed, Failure>> + Send;
+}

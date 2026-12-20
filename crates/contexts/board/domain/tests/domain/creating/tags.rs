@@ -11,13 +11,13 @@ use firstorder_board_domain::{
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, CardAccepted, CardEdited, Check, CheckSet, CheckState, Command, Event, Stage, Subject,
-    Tag, TagAdded, TagRemoved, Untag,
+    TagAdded, TagRemoved, Untag,
 };
 use wire::policy::Over;
 use wire::{Code, Open};
 
-use super::{create_tagged, two_values};
-use crate::fixtures::{ada, bug, declared, engineer, entry, given, grace, now, turn};
+use super::{carrying, create_tagged, tag, two_values};
+use crate::fixtures::{ada, declared, engineer, entry, given, grace, now, turn};
 
 /// Returns the given facts with `front` and `back` of the group `side`, `fast` routing to grace and `slow` to ada, `nobody`, which says that no one accepts, `checked`, which requires `lint` before landing, `quick`, which gives the type bug and says that it waits for no yes, and `aside`, which declares nothing.
 fn declaring() -> Given {
@@ -71,29 +71,6 @@ fn declaring() -> Given {
         given.tags.insert(name.parse().unwrap(), declared);
     }
     given
-}
-
-/// Returns the bug carrying each tag of `tags`, plain where its flag says so.
-fn carrying(tags: &[(&str, bool)]) -> Card {
-    let mut card = bug().0;
-    for (name, plain) in tags {
-        let name: wire::board::TagName = name.parse().unwrap();
-        card.tags.insert(
-            name.clone(),
-            TagAdded {
-                name,
-                plain: *plain,
-            },
-        );
-    }
-    card
-}
-
-/// Returns a tag of `name`.
-fn tag(name: &str) -> Command {
-    Command::Tag(Tag {
-        name: name.parse().unwrap(),
-    })
 }
 
 /// Returns what `command` by `caller` writes on `card` with the facts `given`, or the code of its refusal.

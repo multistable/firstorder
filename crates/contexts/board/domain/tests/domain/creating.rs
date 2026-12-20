@@ -197,6 +197,29 @@ fn create_tagged(tags: &[&str]) -> Command {
     })
 }
 
+/// Returns the bug, carrying each tag of `tags`, plain where its flag says so.
+fn carrying(tags: &[(&str, bool)]) -> Card {
+    let mut card = bug().0;
+    for (name, plain) in tags {
+        let name: wire::board::TagName = name.parse().unwrap();
+        card.tags.insert(
+            name.clone(),
+            TagAdded {
+                name,
+                plain: *plain,
+            },
+        );
+    }
+    card
+}
+
+/// Returns a tag of `name`.
+fn tag(name: &str) -> Command {
+    Command::Tag(Tag {
+        name: name.parse().unwrap(),
+    })
+}
+
 /// A create judges its tags as a whole: two tags of one group are refused, and a tag lets its creator accept only where the creator is one of its actors; an ended turn creates no card.
 ///
 /// Scenario: `p1` and `p2` are of one group, and `form` may be set by the extensions 60 and 61 and lets 60 accept by creating. An engineer creates a card with `p1` and `p2`; the extension 61 creates one with `form`; an investigation's ended turn creates one with no tags.
@@ -443,20 +466,8 @@ fn a_tags_value_meets_every_tags_and_silence_is_no_conflict() {
     given.tags.insert("one".parse().unwrap(), route(ada()));
     given.tags.insert("two".parse().unwrap(), route(grace()));
     given.tags.insert("aside".parse().unwrap(), declared());
-    let carrying = |names: &[&str]| {
-        let mut card = bug().0;
-        for name in names {
-            let name: wire::board::TagName = name.parse().unwrap();
-            card.tags
-                .insert(name.clone(), TagAdded { name, plain: false });
-        }
-        card
-    };
-    let tag = |card: &Card, name: &str| {
-        let command = Command::Tag(Tag {
-            name: name.parse().unwrap(),
-        });
-        decide(Some(card), &command, &engineer(), &given, now())
+    let tag_on = |card: &Card, name: &str| {
+        decide(Some(card), &tag(name), &engineer(), &given, now())
             .map(|lines| {
                 lines
                     .iter()
@@ -472,8 +483,8 @@ fn a_tags_value_meets_every_tags_and_silence_is_no_conflict() {
         &engineer(),
         &given,
     );
-    let second = tag(&carrying(&["aside", "one"]), "two");
-    let silent = tag(&carrying(&["one"]), "aside");
+    let second = tag_on(&carrying(&[("aside", false), ("one", false)]), "two");
+    let silent = tag_on(&carrying(&[("one", false)]), "aside");
 
     assert_eq!(quiet, Ok("card.created tag.added tag.added".to_owned()));
     assert_eq!(three, Err(Code::TagConflict));

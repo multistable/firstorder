@@ -6,14 +6,14 @@ mod past_the_gate;
 
 use firstorder_board_domain::{
     AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices,
-    judge_agent_move, judge_person_move, judge_platform_move,
+    decide_platform, judge_agent_move, judge_person_move, judge_platform_move,
 };
 use serde_json::json;
 use wire::access::Role as PersonRole;
-use wire::board::{CheckState, Grounds, Holder, Role, Why};
+use wire::board::{CheckState, Event, Grounds, Holder, PlatformCommand, Role, Why};
 use wire::{Code, Open, Time};
 
-use crate::fixtures::{ada, at, id, now, reporter};
+use crate::fixtures::{ada, at, bug, given, id, now, platform_decided, reporter};
 
 /// The agent's table as the page states it: each row's role left, role entered, and the gate that it is for, where it is for one.
 const ROWS: [(Role, Role, Option<Gate>); 11] = [
@@ -412,4 +412,49 @@ fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls()
         ),
         Err(Code::NoSuchMove)
     );
+}
+
+/// The platform's refused move names the code that its table has no row for, by its published name, since the table opens a move by its code: the same table moves the same card into the same role for another.
+///
+/// Scenario: the platform moves the reporter's bug, in intake, into dropped, for `begun`, for `signed_off` and for `withdrawn`.
+///
+/// Expected behavior:
+/// - for `begun`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `begun`.";
+/// - for `signed_off`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `signed_off`.";
+/// - for `withdrawn`, it writes `card.moved`.
+#[test]
+fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
+    let (card, _) = bug();
+    let move_for = |why| PlatformCommand::Move {
+        to: Role::Dropped,
+        why,
+    };
+
+    let refused = |why| {
+        decide_platform(&card, &move_for(why), &given())
+            .map(|_| ())
+            .map_err(|refused| (refused.code(), refused.to_string()))
+    };
+    let begun = refused(Why::Begun);
+    let signed_off = refused(Why::SignedOff);
+    let withdrawn = platform_decided(&card, Role::Dropped, Why::Withdrawn)
+        .map(|(events, _)| events.iter().map(Event::kind).collect::<Vec<_>>());
+
+    assert_eq!(
+        begun,
+        Err((
+            Code::NoSuchMove,
+            "The mover's table opens no move of this card from intake into dropped for `begun`."
+                .to_owned()
+        ))
+    );
+    assert_eq!(
+        signed_off,
+        Err((
+            Code::NoSuchMove,
+            "The mover's table opens no move of this card from intake into dropped for `signed_off`."
+                .to_owned()
+        ))
+    );
+    assert_eq!(withdrawn, Ok(vec!["card.moved"]));
 }
