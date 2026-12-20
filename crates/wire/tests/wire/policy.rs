@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 /// The board file that the sample of [`Boards`] is.
-const BOARDS: &str = r#"
+pub(crate) const BOARDS: &str = r#"
 [[board]]
 id = "main"
 prefix = "FO"
@@ -34,7 +34,7 @@ question = { gated = false }
 "#;
 
 /// The people file that the sample of [`People`] is.
-const PEOPLE: &str = r#"
+pub(crate) const PEOPLE: &str = r#"
 [[person]]
 email = "grace@example.com"
 name = "Grace"
@@ -65,7 +65,7 @@ unseen_after_hours = 24
 "#;
 
 /// The tags file that the sample of [`Tags`] is.
-const TAGS: &str = r#"
+pub(crate) const TAGS: &str = r#"
 [tag."channel:night"]
 means = "Created by last night's run, which went red."
 group = "channel"

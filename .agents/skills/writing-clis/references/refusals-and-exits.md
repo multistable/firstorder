@@ -21,7 +21,7 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 - **A caller branches on the code, and never on the message.** So what a caller must tell apart is a code or a reason of its own, and the words of a message may change.
 - **What varies goes in `details`.** A value that the caller gave, a number that was met, a name that was expected: each is a key, so that no caller reads it out of a sentence.
 - **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
-- **A field is set by a maker of `crates/wire`, and three have none today.** `Refusal::new` takes the code and the message, and sets neither `reason` nor `details`. `Envelope::answered` and `Envelope::refused` set no `args`. The change that first needs one of the three adds its maker to `crates/wire`, with its test.
+- **A field is set by a maker of `crates/wire`, and two have none today.** `Refusal::new` takes the code and the message, and sets no `reason`; `Refusal::with_details` sets `details`. `Envelope::answered` and `Envelope::refused` set no `args`. The change that first needs one of the two adds its maker to `crates/wire`, with its test.
 
 Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
