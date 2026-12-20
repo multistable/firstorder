@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-board-infrastructure"
+description = "The board's store on Postgres: the log, its head, the boards, the cards and the policies, kept by one unit at a time."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+board-domain.workspace = true
+board-ports.workspace = true
+# The time of a line, which the store reads from Postgres in microseconds.
+jiff = { version = "1.1.0", default-features = false, features = ["std"] }
+pg.workspace = true
+# A line's body and a policy's files, kept as the text of their JSON.
+serde_json.workspace = true
+sqlx.workspace = true
+# The ids of cards and actors, as the columns of their type hold them.
+uuid = { version = "1.29.3", default-features = false }
+wire.workspace = true
+
+[dev-dependencies]
+board-ports = { workspace = true, features = ["suite"] }
+tokio.workspace = true

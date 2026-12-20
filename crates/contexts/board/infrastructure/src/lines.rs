@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A line of the log as its row holds it, the card that its lines fold into, and the numbers and the time as Postgres holds them.
+
+use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr;
+
+use board_ports::{Failure, Read};
+use jiff::Timestamp;
+use serde_json::{Value, json};
+use uuid::Uuid;
+use wire::Time;
+use wire::board::{Seq, Via};
+use wire::log::{Entry, Event};
+
+/// A row of the log as the store reads it, its time in microseconds since the Unix epoch.
+pub(crate) struct Row {
+    /// Its number in the whole log.
+    pub(crate) seq: i64,
+    /// Its card.
+    pub(crate) card: Uuid,
+    /// Its card's revision after it.
+    pub(crate) revision: i64,
+    /// When it was written.
+    pub(crate) at: i64,
+    /// Who did what it says.
+    pub(crate) actor: Uuid,
+    /// The door that the act came through.
+    pub(crate) via: String,
+    /// Its event's kind.
+    pub(crate) kind: String,
+    /// The shape of its kind that it was written in.
+    pub(crate) v: i32,
+    /// The text of its payload's JSON.
+    pub(crate) body: String,
+    /// The number of the policy that judged it.
+    pub(crate) policy: i64,
+    /// The `seq` of the line that led to it.
+    pub(crate) cause: Option<i64>,
+}
+
+/// What a row reads as: a line of a kind and a shape that this program knows, or one that a newer program wrote.
+enum Readable {
+    /// A line that this program reads.
+    Entry(Box<Entry>),
+    /// A line of a kind, or of a shape of its kind, that this program does not know.
+    Newer {
+        /// Its kind.
+        kind: String,
+        /// The shape of its kind that it was written in.
+        v: NonZeroU16,
+    },
+}
+
+/// Returns the text of `event`'s payload, as its JSON is written, which a row keeps as its body.
+pub(crate) fn body(event: &Event) -> Result<String, Failure> {
+    let mut written = serde_json::to_value(event)
+        .map_err(|_| Failure::Corrupt(format!("A line of `{}` does not write.", event.kind())))?;
+    Ok(written
+        .get_mut("payload")
+        .map_or(Value::Null, Value::take)
+        .to_string())
+}
+
+/// Folds `rows`, a card's lines in the order of its revisions, into the card that the store reads, or into the first line that this program cannot read.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or where the lines make no card.
+pub(crate) fn fold(card: Uuid, rows: Vec<Row>) -> Result<Read, Failure> {
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in rows {
+        match readable(row)? {
+            Readable::Entry(entry) => entries.push(*entry),
+            Readable::Newer { kind, v } => return Ok(Read::Newer { kind, v }),
+        }
+    }
+    board_domain::replay(&entries)
+        .map(|folded| Read::Card(Box::new(folded)))
+        .ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "The card `{card}` is kept, and no line of the log creates it."
+            ))
+        })
+}
+
+/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole.
+fn readable(row: Row) -> Result<Readable, Failure> {
+    let unreadable = || {
+        Failure::Corrupt(format!(
+            "The line {} of the log does not read as a line of `{}`.",
+            row.seq, row.kind
+        ))
+    };
+    let v = u16::try_from(row.v)
+        .ok()
+        .and_then(NonZeroU16::new)
+        .ok_or_else(unreadable)?;
+    let known = Event::KINDS
+        .iter()
+        .find(|(kind, _)| *kind == row.kind)
+        .map(|(_, known)| *known);
+    if known.is_none_or(|known| v > known) {
+        return Ok(Readable::Newer { kind: row.kind, v });
+    }
+    let payload: Value = serde_json::from_str(&row.body).map_err(|_| unreadable())?;
+    let at = Timestamp::from_microsecond(row.at).map_err(|_| unreadable())?;
+    let written = json!({
+        "seq": row.seq,
+        "card": row.card.to_string(),
+        "revision": row.revision,
+        "at": at.to_string(),
+        "actor": row.actor.to_string(),
+        "via": row.via,
+        "kind": row.kind,
+        "payload": payload,
+        "policy": row.policy,
+        "cause": row.cause,
+    });
+    serde_json::from_value(written)
+        .map(|entry| Readable::Entry(Box::new(entry)))
+        .map_err(|_| unreadable())
+}
+
+/// Returns `time` in microseconds since the Unix epoch, as the store reads it from Postgres, as a time.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is past the times that a time holds.
+pub(crate) fn time(time: i64) -> Result<Time, Failure> {
+    Timestamp::from_microsecond(time)
+        .map(Time::from)
+        .map_err(|_| {
+            Failure::Corrupt(format!(
+                "The database's clock reads {time} µs since 1970, past what a time holds."
+            ))
+        })
+}
+
+/// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
+pub(crate) fn seq_column(seq: Seq) -> i64 {
+    i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
+}
+
+/// Returns the name of the door `via`, as a row keeps it and the published language writes it.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the published language writes it as no name.
+pub(crate) fn via(via: Via) -> Result<String, Failure> {
+    serde_json::to_value(via)
+        .ok()
+        .and_then(|written| written.as_str().map(str::to_owned))
+        .ok_or_else(|| Failure::Corrupt(format!("The door `{via:?}` is written as no name.")))
+}
+
+/// Returns `number`, as a column holds it, as a number of the program from 1, where it is one.
+pub(crate) fn number(number: i64) -> Option<NonZeroU32> {
+    u32::try_from(number).ok().and_then(NonZeroU32::new)
+}
+
+/// Returns the UUID that `id` is written as.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is written as none.
+pub(crate) fn uuid(id: &impl ToString) -> Result<Uuid, Failure> {
+    let written = id.to_string();
+    Uuid::from_str(&written)
+        .map_err(|_| Failure::Corrupt(format!("The id `{written}` is no UUID.")))
+}
