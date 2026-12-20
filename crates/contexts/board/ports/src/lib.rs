@@ -4,13 +4,13 @@
 //! A database meets [`Store`] in an `infrastructure`; the application and the contexts above call it. Nothing here knows a database.
 
 mod facts;
-mod fault;
+mod failure;
 mod lines;
 mod policies;
 mod store;
 
 pub use facts::{Facts, Wanted};
-pub use fault::Fault;
+pub use failure::Failure;
 pub use lines::{Fed, Followed, Line, Read, Replayed};
 pub use policies::KeptPolicy;
 pub use store::Store;

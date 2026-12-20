@@ -3,7 +3,7 @@
 
 /// Why a store did not do what it was asked, from a closed set: each case says what its caller does next. A unit that met one writes nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Fault {
+pub enum Failure {
     /// A lock was not given in time, or the database broke the tie between two units. The caller may run the command again.
     Busy,
     /// The connection was lost, and with it the unit. The caller may run the command again.
