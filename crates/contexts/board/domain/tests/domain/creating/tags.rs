@@ -9,12 +9,12 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, CardAccepted, Check, CheckSet, CheckState, Command, Event, Stage, Subject, Tag,
-    TagAdded, TagRemoved, Untag,
+    Accept, CardAccepted, CardEdited, Check, CheckSet, CheckState, Command, Event, Stage, Subject,
+    Tag, TagAdded, TagRemoved, Untag,
 };
 use wire::{Code, Open};
 
-use super::two_values;
+use super::{create_tagged, two_values};
 use crate::fixtures::{ada, bug, declared, engineer, entry, given, grace, now, turn};
 
 /// Returns the given facts with `front` and `back` of the group `side`, `fast` routing to grace and `slow` to ada, `nobody`, which says that no one accepts, `checked`, which requires `lint` before landing, `quick`, which gives the type bug and says that it waits for no yes, and `aside`, which declares nothing.
@@ -197,15 +197,17 @@ fn a_tag_added_while_plain_gives_no_effect_when_it_is_declared_later() {
     );
 }
 
-/// A tag that the card carries plain, and that the policy declares now, gains its effects by being added again: the `tag` is judged as that of a new declared tag, and writes it declared. A tag carried in effect, or carried plain and still undeclared, is on the card already.
+/// A tag that the card carries plain, and that the policy declares now, gains its effects by being added again: the `tag` is judged as that of a new declared tag, against the card's other tags in effect, and writes it declared, with the type that it gives. A tag carried in effect, or carried plain and still undeclared, is on the card already.
 ///
-/// Scenario: the bug carries `front` plain, now of the group `side`; `later` plain, which the policy still does not declare; and `aside` declared. Ada tags `front`, and the line is folded; ada then tags `back`, of the group `side`, on the card that it folds into. Ada's laptop tags `front` on the bug; ada tags `later` and `aside` on it.
+/// Scenario: the bug carries `front` plain, now of the group `side`; `later` plain, which the policy still does not declare; and `aside` declared. Ada tags `front`, and the line is folded; ada then tags `back`, of the group `side`, on the card that it folds into. Ada's laptop tags `front` on the bug; ada tags `later` and `aside` on it. Ada tags `front` on a copy of the bug that carries `front` plain and `back` in effect; and `quick`, which gives the type bug, on a question that carries `quick` plain.
 ///
 /// Expected behavior:
 /// - ada's tag of `front` writes `tag.added` of `front`, declared, and the card that it folds into carries `front` declared;
 /// - on that card, the tag of `back` is refused `tag_conflict`;
 /// - the laptop's tag of `front` is refused `person_only`, as a declared tag's is;
-/// - the tags of `later` and `aside` are refused `duplicate`.
+/// - the tags of `later` and `aside` are refused `duplicate`;
+/// - the tag of `front` beside `back` in effect is refused `tag_conflict`;
+/// - the tag of `quick` on the question writes `tag.added` of `quick`, declared, and `card.edited` to the type bug.
 #[test]
 fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
     let given = declaring();
@@ -228,7 +230,18 @@ fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
         decided(&bug, &tag("front"), &laptop, &given),
         decided(&bug, &tag("later"), &engineer(), &given),
         decided(&bug, &tag("aside"), &engineer(), &given),
+        decided(
+            &carrying(&[("front", true), ("back", false)]),
+            &tag("front"),
+            &engineer(),
+            &given,
+        ),
     ];
+    let question = Card {
+        card_type: Some("question".parse().unwrap()),
+        ..carrying(&[("quick", true)])
+    };
+    let typed = decided(&question, &tag("quick"), &engineer(), &given);
 
     assert_eq!(again, Ok(vec![added("front")]));
     assert_eq!(
@@ -245,8 +258,68 @@ fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
             Err(Code::PersonOnly),
             Err(Code::Duplicate),
             Err(Code::Duplicate),
+            Err(Code::TagConflict),
         ]
     );
+    assert_eq!(
+        typed,
+        Ok(vec![
+            added("quick"),
+            Event::CardEdited(CardEdited {
+                title: None,
+                body: None,
+                r#type: Some("bug".parse().unwrap()),
+                priority: None,
+            }),
+        ])
+    );
+}
+
+/// A create writes each of its tags plain where the policy does not declare it, so that such a tag gives the card no effect when the policy declares it later, as one added by `tag` does.
+///
+/// Scenario: ada creates the card of the tests with `front` while the policy declares no tag, and the lines are folded; ada creates it with `front` again under the policy of [`declaring`], which gives `front` the group `side`, and those lines are folded. Under that policy, ada tags `back`, of the group `side`, on each card.
+///
+/// Expected behavior:
+/// - the first create writes, after `card.created`, `tag.added` of `front`, plain, and its card carries `front` plain;
+/// - the second writes, after `card.created`, `tag.added` of `front`, declared;
+/// - the tag of `back` is written, declared, on the first card, and refused `tag_conflict` on the second.
+#[test]
+fn a_create_writes_a_tag_plain_where_the_policy_does_not_declare_it() {
+    let create = create_tagged(&["front"]);
+    let made = |policy: &Given| {
+        let lines = decide(None, &create, &engineer(), policy, now()).unwrap();
+        let card = lines
+            .iter()
+            .zip(1_u64..)
+            .fold(None, |card, (line, seq)| {
+                evolve(card, &entry(seq, &engineer(), now(), &line.event))
+            })
+            .unwrap();
+        let front = lines.into_iter().nth(1).map(|line| line.event);
+        (front, card)
+    };
+    let (plain_front, plain_card) = made(&given());
+    let (declared_front, declared_card) = made(&declaring());
+
+    let backs = [&plain_card, &declared_card]
+        .map(|card| decided(card, &tag("back"), &engineer(), &declaring()));
+
+    let front = |plain| TagAdded {
+        name: "front".parse().unwrap(),
+        plain,
+    };
+    assert_eq!(
+        [plain_front, declared_front],
+        [
+            Some(Event::TagAdded(front(true))),
+            Some(Event::TagAdded(front(false)))
+        ]
+    );
+    assert_eq!(
+        plain_card.tags.get(&"front".parse().unwrap()),
+        Some(&front(true))
+    );
+    assert_eq!(backs, [Ok(vec![added("back")]), Err(Code::TagConflict)]);
 }
 
 /// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its name now, since removing it changes no effect.
