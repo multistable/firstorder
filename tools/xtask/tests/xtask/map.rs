@@ -304,7 +304,12 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
         (
             "tests_may_import = [\"infrastructure\"]",
             "tests_may_import = [\"store\"]",
-            "`application` names `store`, which the map does not list",
+            "`application` names `store`, which is no layer of the map",
+        ),
+        (
+            "tests_may_import = [\"infrastructure\"]",
+            "tests_may_import = [\"utils\"]",
+            "`application` names `utils`, which is no layer of the map",
         ),
     ];
     for (right, wrong, why) in faults {

@@ -183,25 +183,27 @@ impl Map {
             name.split_once('/')
                 .is_some_and(|(of, _)| row(&of.to_owned()))
         };
-        let mut named = |by: &String, names: &[String], known: &dyn Fn(&String) -> bool| {
-            for name in names.iter().filter(|name| !known(name)) {
-                faults.push(format!(
-                    "`{by}` names `{name}`, which the map does not list"
-                ));
-            }
-        };
+        let mut named =
+            |by: &String, names: &[String], known: &dyn Fn(&String) -> bool, is: &str| {
+                for name in names.iter().filter(|name| !known(name)) {
+                    faults.push(format!("`{by}` names `{name}`, {is}"));
+                }
+            };
+        let context = |name: &String| self.context.contains_key(name);
+        let any = |name: &String| layer(name) || row(name) || single(name);
+        let unlisted = "which the map does not list";
+        // `tests_may_import` takes layers alone: a row named there is listed, and still refused.
+        let no_layer = "which is no layer of the map";
         for (by, of) in &self.row {
-            named(by, &of.may_import, &row);
+            named(by, &of.may_import, &row, unlisted);
         }
         for (by, of) in &self.context {
-            named(by, &of.may_import, &|name| self.context.contains_key(name));
+            named(by, &of.may_import, &context, unlisted);
         }
         for (by, of) in &self.layer {
-            named(by, &of.may_import, &|name| {
-                layer(name) || row(name) || single(name)
-            });
-            named(by, &of.tests_may_import, &layer);
-            named(by, &of.reaches, &layer);
+            named(by, &of.may_import, &any, unlisted);
+            named(by, &of.tests_may_import, &layer, no_layer);
+            named(by, &of.reaches, &layer, unlisted);
         }
         let mut upward = |kind: &str, order: &[String], by: &String, names: &[String]| {
             let at = |name: &String| order.iter().position(|listed| listed == name);
