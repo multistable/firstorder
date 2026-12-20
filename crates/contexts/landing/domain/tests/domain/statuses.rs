@@ -134,6 +134,19 @@ fn a_status_that_the_repository_does_not_require_keeps_nothing() {
     assert_eq!(with(run("pending", None)), waiting());
 }
 
+/// A required named status is looked for by its name as it is written, so that a run named with other capitals is another status's.
+///
+/// Scenario: `ci-ok` is required, and the pull's one run passed under the name `CI-OK`.
+///
+/// Expected behavior:
+/// - the pull is kept as `ci-ok` waiting, since no run of that name has reported.
+#[test]
+fn a_run_named_with_other_capitals_is_not_the_required_status() {
+    let capitals = json!({"name": "CI-OK", "state": "passed", "at": "2026-12-19T12:00:01Z"});
+
+    assert_eq!(kept(&[capitals]), waiting());
+}
+
 /// A conflict keeps an open pull, and so does being more than 20 commits behind where the repository merges directly; a queue, which tests the pull on the latest base, takes it however far behind.
 ///
 /// Scenario: a pull whose required `ci-ok` passed is 20 behind, then 21 behind, then 21 behind and in conflict, in a repository that merges directly; then 50 behind and in conflict, and as far behind as a read can say, in one that merges through a queue.
