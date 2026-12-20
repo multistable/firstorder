@@ -14,7 +14,7 @@ use crate::sample::Sample;
 
 /// What `policy check` answers of a policy that holds.
 ///
-/// Two tags *disagree* when a card may not carry both, as one group's or as two values of one key, which is the word's one sense in this language; `tag_conflict`, of the class `Conflict`, is the code of the refusal that reports a disagreement at `create` and at `tag`.
+/// Two tags *disagree* when a card may not carry both, as one group's or as two values of one key, which is the word's one sense in this language; `tag_conflict`, of the class `conflict`, is the code of the refusal that reports a disagreement at `create` and at `tag`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Checked {
     /// The policy's files that were read, in the order in which they are read.
