@@ -18,6 +18,8 @@ mod holders;
 #[cfg(test)]
 mod ids;
 #[cfg(test)]
+mod landing;
+#[cfg(test)]
 mod map;
 #[cfg(test)]
 mod open;

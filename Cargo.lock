@@ -323,6 +323,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-cli",
  "firstorder-diffs",
+ "firstorder-landing-domain",
  "firstorder-wire",
  "jsonschema",
  "serde",
@@ -366,6 +367,15 @@ name = "firstorder-flow-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
+ "serde_json",
+]
+
+[[package]]
+name = "firstorder-landing-domain"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-wire",
+ "serde",
  "serde_json",
 ]
 

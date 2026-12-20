@@ -10,6 +10,7 @@ members = [
     "crates/contexts/board/domain",
     "crates/contexts/board/ports",
     "crates/contexts/flow/domain",
+    "crates/contexts/landing/domain",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
     "crates/utils/pg",
@@ -39,6 +40,7 @@ publish = false
 board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
+landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
