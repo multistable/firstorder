@@ -36,13 +36,13 @@ fn row_of(event: &Event) -> &'static str {
     }
 }
 
-/// Each line (of the log) is news as its row of the news' table says, where a person wrote it, and no news where an agent, an extension or the program did.
+/// Each line (of the log) is news as its row of the news' table says, where a person wrote it, by their own hand or by their laptop's session, and no news where an agent's turn, an extension or the program did.
 ///
 /// Scenario: each sample event of every kind is written through each door: the page, the command line, Linear, Slack, a door that a newer program knows, a laptop, a turn, an extension and the program itself.
 ///
 /// Expected behavior:
-/// - through the first five, a person's comment, an answer, a hand-back, a move and an edit of the body wake; an edit of anything else, a new engineer, a take and a tag added or removed ride; every other kind is no news;
-/// - through the last four, no line is news;
+/// - through the first six, a person's comment, an answer, a hand-back, a move and an edit of the body wake; an edit of anything else, a new engineer, a take and a tag added or removed ride; every other kind is no news;
+/// - through the last three, no line is news;
 /// - the samples hold every kind of the log.
 #[test]
 fn each_line_is_news_as_its_row_says() {
@@ -52,8 +52,9 @@ fn each_line_is_news_as_its_row_says() {
         Open::Known(Via::Linear),
         Open::Known(Via::Slack),
         Open::Unknown(json!("newer")),
+        Open::Known(Via::Laptop),
     ];
-    let others = [Via::Laptop, Via::Turn, Via::Extension, Via::Engine];
+    let others = [Via::Turn, Via::Extension, Via::Engine];
     let mut kinds = Vec::new();
 
     for event in Event::samples() {
@@ -159,6 +160,29 @@ fn a_line_before_the_start_of_its_sessions_last_turn_wakes_it_no_more() {
     assert_eq!(next_step(&during.run(), &card, at(60)), woken());
     assert_eq!(
         next_step(&read.run(), &card, at(60)),
+        Step::Wait { until: None }
+    );
+}
+
+/// A laptop's session acts for its person, so its answer to the agent's question wakes the card's session as its person's would; an agent's turn's answer wakes none.
+///
+/// Scenario: a build's session, which read nothing after its turn, hears an answer to its question at noon, given from a person's laptop; on another card, the same answer written by an agent's turn. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - the laptop's answer begins the build's second turn, for news, in session 1;
+/// - the turn's answer leaves the card waiting for no time.
+#[test]
+fn a_laptops_answer_wakes_the_session_as_its_persons_does() {
+    let ran = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(ended(1, 1, Ending::Completed));
+    let card = situation(Role::Working);
+    let laptop = ran.clone().by(Via::Laptop, 0, sample("ask.answered"));
+    let turn = ran.by(Via::Turn, 0, sample("ask.answered"));
+
+    assert_eq!(next_step(&laptop.run(), &card, at(60)), woken());
+    assert_eq!(
+        next_step(&turn.run(), &card, at(60)),
         Step::Wait { until: None }
     );
 }

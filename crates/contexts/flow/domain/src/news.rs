@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! News: the lines (of the log) about a card that a person wrote, as the card's sessions hear them. Each wakes a session or rides to its next turn, and news that wakes gathers before it begins a turn.
+//! News: the lines (of the log) about a card that a person wrote, by their own hand or by their laptop's session, as the card's sessions hear them. Each wakes a session or rides to its next turn, and news that wakes gathers before it begins a turn.
 
 use wire::board::{Seq, Via};
 use wire::log::{Entry, Event};
@@ -29,7 +29,7 @@ pub struct Wake {
     pub at: Time,
 }
 
-/// Returns what `entry` is as news, or none where it is no news: no person wrote it, or its kind tells a session nothing.
+/// Returns what `entry` is as news, or none where it is no news: no person wrote it, by their own hand or by their laptop's session, or its kind tells a session nothing.
 #[must_use]
 pub fn news(entry: &Entry) -> Option<News> {
     if !by_a_person(&entry.via) {
@@ -73,11 +73,12 @@ pub fn news(entry: &Entry) -> Option<News> {
     }
 }
 
-/// Returns whether an act through `via` is a person's: through the page, the command line, Linear or Slack, or a door that the program does not know. An agent's, on a laptop or in a turn, an extension's and the program's own are not.
+/// Returns whether an act through `via` is a person's: through the page, the command line, Linear or Slack, a door that the program does not know, or a laptop, whose session acts for its person. A turn's, an extension's and the program's own are not.
 const fn by_a_person(via: &Open<Via>) -> bool {
     match via {
-        Open::Known(Via::Page | Via::Cli | Via::Linear | Via::Slack) | Open::Unknown(_) => true,
-        Open::Known(Via::Laptop | Via::Turn | Via::Extension | Via::Engine) => false,
+        Open::Known(Via::Page | Via::Cli | Via::Linear | Via::Slack | Via::Laptop)
+        | Open::Unknown(_) => true,
+        Open::Known(Via::Turn | Via::Extension | Via::Engine) => false,
     }
 }
 
