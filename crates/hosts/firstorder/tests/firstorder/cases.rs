@@ -141,6 +141,117 @@ fn values_that_cannot_be_read_are_refused() {
     }
 }
 
+/// Returns the actor or comment id `n`, as the published language writes it.
+fn id(n: u64) -> String {
+    format!("00000000-0000-0000-0000-{n:012}")
+}
+
+/// Returns what the agent's table reads of a gated card that the program holds, in a live turn, with its brief at `brief`, no sign-off, no close and no citation, reported by actor 3.
+fn facts(brief: Option<u32>) -> Value {
+    json!({
+        "gate": "gated", "attempt": "live", "holder": {"who": "program"}, "brief": brief,
+        "change_signoff": null, "closed_at": null, "cited": null, "reporter": id(3),
+        "reopen_within_days": 14,
+    })
+}
+
+/// Returns hand-made cases of the agent's table, each with its answer: a move that a row opens, a move that an owner's cited words allow, and every move out of intake of a gated card with no brief.
+fn move_cases() -> [(Value, Value); 3] {
+    let now = "2026-12-19T12:00:00Z";
+    let mut cited = facts(Some(1));
+    cited["cited"] = json!({"comment": id(30), "author": id(5), "by": "owner"});
+    let refused = |code: &str| json!({"refused": code});
+    [
+        (
+            json!({"from": "waiting_to_start", "to": "working", "now": now, "facts": facts(Some(1))}),
+            json!({"allowed": {}}),
+        ),
+        (
+            json!({"from": "waiting_for_yes", "to": "waiting_to_start", "now": now, "facts": cited}),
+            json!({"allowed": {"cites": id(30)}}),
+        ),
+        (
+            json!({"from": "intake", "now": now, "facts": facts(None)}),
+            json!([
+                ["waiting_for_yes", refused("no_brief")],
+                ["waiting_to_start", refused("person_acceptance")],
+                ["working", refused("before_acceptance")],
+                ["needs_person", refused("before_acceptance")],
+                ["awaiting_signoff", refused("platform_column")],
+                ["landing", refused("before_acceptance")],
+                ["done", refused("platform_column")],
+                ["dropped", refused("person_column")],
+            ]),
+        ),
+    ]
+}
+
+/// Returns hand-made cases of citations and of the round robin, each with its answer: a move into dropped takes a citation; the reporter's words accept nothing; a gated card entering waiting for a yes goes to the one engineer present; card 6, reassigned from the first of three, goes to the second, the first of the two others.
+fn people_cases() -> [(Value, Value); 4] {
+    let present = |n| json!({"actor": id(n), "presence": "present"});
+    [
+        (json!({"to": "dropped"}), json!(true)),
+        (
+            json!({
+                "to": "waiting_to_start", "reporter": id(3), "brief_at": "2026-12-19T10:00:00Z",
+                "cited": {"author": id(3), "by": "reporter", "at": "2026-12-19T11:00:00Z"},
+            }),
+            json!({"refused": "not_an_engineer"}),
+        ),
+        (
+            json!({
+                "entering": {"from": "intake", "to": "waiting_for_yes", "gate": "gated", "mover": null},
+                "number": 7, "current": null,
+                "engineers": [present(1), {"actor": id(2), "presence": "absent"}],
+            }),
+            json!({"engineer": id(1), "how": "round_robin"}),
+        ),
+        (
+            json!({"engineers": [present(1), present(2), present(5)], "number": 6, "current": id(1)}),
+            json!(id(2)),
+        ),
+    ]
+}
+
+/// Each of the board's six rules answers a case made by hand, in the program's own words, as the board's page says.
+///
+/// Scenario: seven cases go in on one input: `board.agent_move` twice, then `board.agent_moves`, `board.citable`, `board.citation`, `board.engineer_for` and `board.reassignee`, each as [`move_cases`] and [`people_cases`] write them.
+///
+/// Expected behavior:
+/// - the exit is 0, and each case is answered, in its order, with the answer written beside it;
+/// - the committed schema admits the answer.
+#[test]
+fn each_board_rule_answers_a_case_made_by_hand() {
+    let rules = [
+        "board.agent_move",
+        "board.agent_move",
+        "board.agent_moves",
+        "board.citable",
+        "board.citation",
+        "board.engineer_for",
+        "board.reassignee",
+    ];
+    let made: Vec<(Value, Value)> = move_cases().into_iter().chain(people_cases()).collect();
+    let lines: Vec<String> = rules
+        .iter()
+        .zip(&made)
+        .map(|(rule, (args, _))| json!({"rule": rule, "args": args}).to_string())
+        .collect();
+    let input = lines.join("\n") + "\n";
+    let expected: Vec<Value> = rules
+        .iter()
+        .zip(&made)
+        .map(|(rule, (_, answer))| json!({"rule": rule, "ok": answer}))
+        .collect();
+
+    let (exit, said) = cases(&input);
+
+    assert_eq!(exit, Some(0));
+    assert_eq!(said["result"], json!(expected));
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+}
+
 /// Returns `text` in standard base64, with its padding: three bytes to four letters.
 fn base64(text: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
