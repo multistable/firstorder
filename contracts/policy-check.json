@@ -77,7 +77,7 @@
         "read",
         "disagreeing"
       ],
-      "description": "What `policy check` answers of a policy that holds."
+      "description": "What `policy check` answers of a policy that holds.\n\nTwo tags *disagree* when a card may not carry both, as one group's or as two values of one key, which is the word's one sense in this language; `tag_conflict`, of the class `Conflict`, is the code of the refusal that reports a disagreement at `create` and at `tag`."
     },
     "PolicyFile": {
       "description": "A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags.",
