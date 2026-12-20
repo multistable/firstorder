@@ -58,7 +58,7 @@ pub enum Code {
     PlatformColumn,
     /// The card has not passed the gate: it stands in a role that waits for a yes.
     BeforeAcceptance,
-    /// No move leads from the card's role to that one.
+    /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
     /// The card, or what was asked of it, is another's.
     NotYours,
