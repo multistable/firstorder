@@ -202,7 +202,10 @@ fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_p
     let closed = pull(SITE, 2, "closed", &json!({}));
     let two = Flaw::Closed(number(SITE, 2));
 
-    assert_eq!(of(&[merged.clone(), closed.clone()], &[]), [two.clone()]);
+    assert_eq!(
+        of(&[merged.clone(), closed.clone()], &[]),
+        std::slice::from_ref(&two)
+    );
     assert_eq!(
         of(&[merged.clone(), closed.clone(), fine(SITE, 3)], &[]),
         []
@@ -219,7 +222,10 @@ fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_p
         of(&[merged, closed.clone()], &[number(CORE, 7)]),
         [Flaw::Unread(number(CORE, 7)), two.clone()]
     );
-    assert_eq!(of(&[fine(CORE, 4), closed.clone()], &[]), [two.clone()]);
+    assert_eq!(
+        of(&[fine(CORE, 4), closed.clone()], &[]),
+        std::slice::from_ref(&two)
+    );
     assert_eq!(
         of(&[pull(SITE, 5, "closed", &json!({})), closed.clone()], &[]),
         [two.clone(), Flaw::Closed(number(SITE, 5))]
