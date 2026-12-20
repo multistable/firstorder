@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::{Ruled, Rules, run};
+use firstorder_cli::{Judgements, Ruled, Rules, run};
 use serde_json::{Value, json};
+use wire::policy::{Policy, Problem};
 use wire::{Outcome, Raised};
 
 /// Rules that stand in for the program's: `echo` answers its case's `value`, `refuses` raises, and no other rule exists.
@@ -24,11 +25,28 @@ impl Rules for StandIn {
     }
 }
 
+/// Judgements that `dev cases` never asks.
+struct NoJudgements;
+
+impl Judgements for NoJudgements {
+    fn judge(&self, _: &Policy) -> Vec<Problem> {
+        Vec::new()
+    }
+}
+
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
     let mut output = Vec::new();
     let words = ["dev".into(), "cases".into()];
-    let exit = run(&words, "1.2.3", &StandIn, input.as_bytes(), &mut output).unwrap();
+    let exit = run(
+        &words,
+        "1.2.3",
+        &StandIn,
+        &NoJudgements,
+        input.as_bytes(),
+        &mut output,
+    )
+    .unwrap();
     let text = String::from_utf8(output).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())

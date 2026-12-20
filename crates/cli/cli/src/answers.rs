@@ -7,14 +7,15 @@ use std::io::{BufRead, ErrorKind, Write};
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
 use crate::cases::{self, Rules};
-use crate::commands::{COMMANDS, DESCRIBE, DEV_CASES};
+use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, POLICY_CHECK};
+use crate::policy::{self, Judgements};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`. A caller that closed the output has read all that it wants, so that is no error.
+/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`, and `judgements` judge the policy that `policy check` reads. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
@@ -30,7 +31,13 @@ const PROGRAM: &str = "firstorder";
 /// #         firstorder_cli::Ruled::NoSuchRule
 /// #     }
 /// # }
-/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, std::io::empty(), &mut output)?;
+/// # struct NoJudgements;
+/// # impl firstorder_cli::Judgements for NoJudgements {
+/// #     fn judge(&self, _: &wire::policy::Policy) -> Vec<wire::policy::Problem> {
+/// #         Vec::new()
+/// #     }
+/// # }
+/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
@@ -39,6 +46,7 @@ pub fn run(
     words: &[OsString],
     version: &'static str,
     rules: &impl Rules,
+    judgements: &impl Judgements,
     input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
@@ -46,8 +54,41 @@ pub fn run(
         let answer = cases::answer(rules, input)?;
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
+    if let Some(after) = after(&POLICY_CHECK, words) {
+        let answer = policy::answer(judgements, after);
+        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
+    }
     let answer = answer(words, version);
     written(&serde_json::to_string(&answer)?, answer.exit(), output)
+}
+
+/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them. A line that it takes may still be refused, as a folder that holds no policy is.
+///
+/// # Examples
+///
+/// ```
+/// let words = |line: &str| line.split(' ').map(Into::into).collect::<Vec<_>>();
+/// assert!(firstorder_cli::takes(&words("policy check policy")));
+/// assert!(!firstorder_cli::takes(&words("policy check")));
+/// ```
+#[must_use]
+pub fn takes(words: &[OsString]) -> bool {
+    COMMANDS.iter().any(|command| {
+        after(command, words).is_some_and(|rest| {
+            if *command == POLICY_CHECK {
+                policy::folder(rest).is_some()
+            } else {
+                rest.is_empty()
+            }
+        })
+    })
+}
+
+/// Returns the words of `line` after those of `command`, where the line opens with them.
+fn after<'a>(command: &Command, line: &'a [OsString]) -> Option<&'a [OsString]> {
+    let own: Vec<&str> = command.words.split(' ').collect();
+    let (opening, rest) = line.split_at_checked(own.len())?;
+    (opening == own.as_slice()).then_some(rest)
 }
 
 /// Writes `line` and its newline to `output`, and returns `exit`.
@@ -78,7 +119,7 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
         ),
-        "Give `describe`, or `dev cases`, and nothing after it.",
+        "Give `describe` or `dev cases` and nothing after it, or `policy check` and one folder.",
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }

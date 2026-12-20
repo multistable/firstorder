@@ -5,3 +5,5 @@
 mod cases;
 #[cfg(test)]
 mod census;
+#[cfg(test)]
+mod policy;

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `policy check`: a policy read from the files of its folder, and judged by the contexts that the program hands it.
+//!
+//! This crate reads the folder and the policy's shape, both the published language's, and knows no context: the [`Judgements`] that it is handed say what the contexts refuse in a policy that read.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Map, Value};
+use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
+use wire::{Code, Envelope, NextAction, Refusal};
+
+use crate::commands::{DESCRIBE, POLICY_CHECK};
+
+/// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
+pub trait Judgements {
+    /// Returns what the contexts refuse in `policy`, as its problems, each context's in its own order. Empty where the policy holds.
+    fn judge(&self, policy: &Policy) -> Vec<Problem>;
+}
+
+/// What to do about a policy that does not hold.
+const MEND: &str = "Mend each problem in `details`, then check the policy again.";
+
+/// Returns the folder that `words`, those after the command's own, name: one word, of UTF-8 text.
+pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
+    match words {
+        [folder] => folder.to_str(),
+        _ => None,
+    }
+}
+
+/// Answers `policy check` with `words` after its own: the files read, where the policy holds, or the refusal that says each of its problems. A line that names no one folder is refused before anything is read.
+pub(crate) fn answer(judgements: &impl Judgements, words: &[OsString]) -> Envelope<Checked> {
+    let command = format!("firstorder {}", POLICY_CHECK.words);
+    let Some(folder) = folder(words) else {
+        return Envelope::refused(
+            &command,
+            Refusal::new(
+                Code::Usage,
+                "`policy check` takes one folder, and this line gives it none, more than one, or one that is no UTF-8 text.",
+            ),
+            "Give `policy check` the one folder that holds `board.toml`, `people.toml` and `tags.toml`.",
+            vec![NextAction::literal(
+                &format!("firstorder {}", DESCRIBE.words),
+                DESCRIBE.says,
+            )],
+        );
+    };
+    let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
+    match checked(judgements, folder) {
+        Ok(checked) => Envelope::answered(&command, checked, Vec::new()).with_args(args),
+        Err(refused) => {
+            let again = format!("{command} {}", quoted(folder));
+            let next = vec![NextAction::literal(&again, POLICY_CHECK.says)];
+            Envelope::refused(&command, *refused, MEND, next).with_args(args)
+        }
+    }
+}
+
+/// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems: those of the folder's reading, else those of the policy's, else those that the contexts judge.
+fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
+    let texts = texts(folder)?;
+    let policy = Policy::read(&texts)?;
+    if let Some(refused) = refusal(&judgements.judge(&policy)) {
+        return Err(Box::new(refused));
+    }
+    Ok(Checked {
+        read: PolicyFile::ALL.to_vec(),
+        disagreeing: Vec::new(),
+    })
+}
+
+/// Returns the text of each entry of `folder`, under its name, or the refusal that says each entry that is no file of UTF-8 text. A folder that cannot be read holds none of the policy's files, and each is said to be missing, with why the folder could not be read.
+fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
+    let listed = fs::read_dir(Path::new(folder)).and_then(Iterator::collect::<Result<Vec<_>, _>>);
+    let mut entries = match listed {
+        Ok(entries) => entries,
+        Err(error) => {
+            let message = format!(
+                "The file is missing, since the folder `{folder}` cannot be read: {error}."
+            );
+            let missing: Vec<Problem> = PolicyFile::ALL
+                .iter()
+                .map(|file| Problem::new(file.name(), Location::Whole, &message))
+                .collect();
+            return refusal(&missing)
+                .map_or_else(|| Ok(BTreeMap::new()), |refused| Err(Box::new(refused)));
+        }
+    };
+    entries.sort_by_key(fs::DirEntry::file_name);
+    let mut texts = BTreeMap::new();
+    let mut problems = Vec::new();
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let message = match fs::read(entry.path()).map(String::from_utf8) {
+            Ok(Ok(text)) => {
+                texts.insert(name, text);
+                continue;
+            }
+            Ok(Err(_)) => {
+                "The file is no UTF-8 text, and a policy file is TOML, which is.".to_owned()
+            }
+            Err(error) => format!("The entry cannot be read as a file: {error}."),
+        };
+        problems.push(Problem::new(&name, Location::Whole, &message));
+    }
+    refusal(&problems).map_or(Ok(texts), |refused| Err(Box::new(refused)))
+}
+
+/// Returns `word` as a shell reads it back as one word: as it is where it holds only letters, digits and `-_./:@%+,=`, and between single quotes otherwise.
+fn quoted(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "-_./:@%+,=".contains(letter));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
