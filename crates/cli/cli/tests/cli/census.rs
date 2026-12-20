@@ -66,11 +66,11 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
 
 /// Each command of the list answers as every command must.
 ///
-/// Scenario: each command is run by its words alone, and then with a word that it does not take; and then a word is run that is no command.
+/// Scenario: each command is run by its words alone, and then with two words after them, more than any command of the list takes; and then a word is run that is no command.
 ///
 /// Expected behavior:
 /// - no answer has a fault, and the first names the command that ran;
-/// - a word too many is refused, and so is the word that is no command.
+/// - the line with two words more is refused as a wrong line, `usage` with exit 2, before anything is read, and so is the word that is no command.
 #[test]
 fn each_command_answers_as_every_command_must() {
     for command in COMMANDS {
@@ -80,13 +80,20 @@ fn each_command_answers_as_every_command_must() {
         assert_eq!(said["command"], format!("firstorder {}", command.words));
         assert!(command.says.ends_with('.'), "{}", command.words);
 
-        let (exit, output) = answered(&format!("{} no-such-word", command.words));
+        let (exit, output) = answered(&format!("{} no-such-word other-word", command.words));
         assert_eq!(faults(exit, &output), [""; 0], "{}", command.words);
-        assert_ne!(exit, 0, "{}", command.words);
+        let said: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &Value::from("usage")),
+            "{}",
+            command.words
+        );
     }
     let (exit, output) = answered("no-such-command");
     assert_eq!(faults(exit, &output), [""; 0]);
-    assert_ne!(exit, 0);
+    let said: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!((exit, &said["error"]["code"]), (2, &Value::from("usage")));
 }
 
 /// The census refuses an answer that breaks one of its rules.
