@@ -198,3 +198,32 @@ fn no_connection_in_time_is_busy_and_a_failed_connection_is_lost() {
 
     assert_eq!(read, [Failure::Busy, Failure::Lost]);
 }
+
+/// A reported failure's text gives its code, and never its words, which may quote a value.
+///
+/// Scenario: a failure that Postgres reported with its code for an input that does not parse, `22P02`, and words that quote the value that a statement was given, and one that the driver reported with no code, are written as text.
+///
+/// Expected behavior:
+/// - the first is the sentence of a failure with its code, `22P02`, and holds no word of the value;
+/// - the second is the sentence of a failure with no code.
+#[test]
+fn a_reported_failures_text_gives_its_code_and_never_its_words() {
+    let quoting = Failure::Reported {
+        code: Some("22P02".to_owned()),
+        words: "invalid input syntax for type integer: \"a-kept-value\"".to_owned(),
+    };
+    let codeless = Failure::Reported {
+        code: None,
+        words: "no rows returned by a query that expected to return at least one row".to_owned(),
+    };
+
+    let texts = [quoting.to_string(), codeless.to_string()];
+
+    assert_eq!(
+        texts,
+        [
+            "Postgres failed with `22P02`.",
+            "The driver failed, and Postgres gave no code."
+        ]
+    );
+}
