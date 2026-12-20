@@ -63,7 +63,7 @@ Owns:
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
 - **hidden (of a board)**: left out of the lists that show every board. A board is shown unless its policy says otherwise.
 - **gate**: the step from the roles that wait for a yes, intake and waiting for a yes, into a card's work. A card in either stands **short of the gate**, whatever was decided of it, and an open card in any other role stands **past the gate**. Whether a card waits at the gate for a person's yes is the **word on the gate** of its type, or of a tag that gives its type: gated or ungated.
-- **gated (of a type)**: what a board says of a type whose cards wait at the gate for a person's yes before their work begins. A tag that gives the type may say otherwise. A type that does not wait is **ungated**: an agent moves its cards past the gate without a yes.
+- **gated (of a type)**: what a board says of a type whose cards wait at the gate for a person's yes before their work begins. A tag that gives the type may say otherwise. A type that does not wait is **ungated**: an agent moves its cards from intake into working without a yes.
 - **untyped (of a card)**: a card of no type, or of one that its board does not know, which is neither gated nor ungated: only the rows of the agent's table that are for all cards open a move to it.
 - **reopen window**: how many whole days after its close a card may be taken back into work.
 - **group (of tags)**: tags of which a card carries one at most.
