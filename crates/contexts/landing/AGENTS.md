@@ -5,7 +5,7 @@ The context `landing`, which holds one crate today: `domain/`, its rules, in the
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is landing as it runs. Held by review.
-- **What the program does not know of the forge waits, and never passes:** a state of a status that it does not know is one that runs, a pull that the read did not reach waits for nobody, and a pull as read refuses a key that it does not know. Held by the tests of laws 1 and 4, and by `each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know`. What makes a pull unread comes with the reader of a forge. The one thing that it cannot hold is a status that has not reported at all: an apply is read from the statuses that have, as law 6 says, and `an_apply_is_read_from_the_statuses_that_have_reported` holds it.
+- **What the program does not know of the forge waits, and never passes:** a state of a status that it does not know is one that runs, a pull that the read did not reach waits for nobody, and a pull as read refuses a key that it does not know. Held by the tests of laws 1 and 4, and by `each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know`. What makes a pull unread comes with the reader of a forge. The one thing that it cannot hold is a status of an apply that has not reported at all: an apply is read from the statuses that have, as law 6 says, and `an_apply_is_read_from_the_statuses_that_have_reported` holds it.
 - **A limit is a named constant that the page states,** such as `BEHIND_MOST`, so that a reader finds it in one place. Held by review.
 
 ## Map
