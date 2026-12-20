@@ -47,10 +47,11 @@ Owns:
 - **blocking (of an ask)**: whether the card waits on the ask; **reversible**, whether what its answer decides can be undone.
 - **need (of an ask)**: what an agent needs of a person, which makes it ask, from a set that may grow: a decision of the product, a fact that only a person has, access that the agent lacks, a way past the program's tools, a person whom a rule asks for, or a confirmation of what it could have found.
 - **check**: a named condition on a card, or on all the pull requests of a card taken together, with the stages that it holds up and a state, set by whoever runs it.
+- **owner (of a check)**: the actor that first set a check on a card, who runs it. Only its owner says that the check is not needed. It is never access's owner, which is a role.
 - **url (of a check)**: where to read more of a check, as whoever sets it gives it. **detail (of a check)** is what they say of its state, in words.
 - **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
 - **state (of a check)**: where a check stands: pending, passed, failed (the agent looks), rejected (a person looks), waived, or not needed.
-- **waive**: to let a check go, with a reason. No one may waive continuous integration, a sign-off or an approval. Board knows these three checks by their names, `ci`, `signoff` and `approval`, because they are landing's and a person's to settle, never an agent's: none is waived, and an agent never passes `signoff` or `approval`.
+- **waive**: to let a check go, with a reason. A waiver is the command `waive`'s alone: `check` never sets the state waived. Board knows three checks by their names, `ci`, `signoff` and `approval`, because they are landing's and a person's to settle, never an agent's: no agent sets them, in any state, and no one waives them or says that they are not needed.
 - **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
 - **holder**: who may act on a card: the program, a person, or no one.
 - **log**: the record of what happened, in the order it happened: the truth of it.
@@ -91,6 +92,7 @@ A law is a statement of this page that code keeps and a named test holds. It ent
 9. A reopen takes a card that was done back to working, and one that was dropped back to intake, where its decision is unset again. Held by `a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
 10. A command that names an id already on the card is refused `duplicate`, and writes nothing. Held by `a_turn_acts_while_it_runs_and_an_id_on_the_card_is_written_once`, in [`commands.rs`](../../crates/contexts/board/domain/tests/domain/commands.rs).
 11. Replaying a card's log, as it is written and read back, gives the card that deciding its commands made. Held by `replaying_the_written_log_gives_the_card_that_deciding_made`, in [`replay.rs`](../../crates/contexts/board/domain/tests/domain/replay.rs).
+12. One guard judges a check's state for `check` and `waive` alike: `ci`, `signoff` or `approval` waived or said not needed is refused `never_waivable`, and set by an agent, in any state, `person_only`; `check` that would waive is refused `usage`; and a check said not needed by another than its owner, `not_yours`. Held by `one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller`, in [`checks.rs`](../../crates/contexts/board/domain/tests/domain/checks.rs).
 
 The agent's table, of law 2. A gated card is one whose type waits for a yes, and an ungated one one whose type does not:
 

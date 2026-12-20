@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver, which no one gives to continuous integration, a sign-off or an approval.
+//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only a check's owner says that it is not needed, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::Caller;
-use wire::board::{Check, CheckSet, CheckState, CheckWaived, Event, Role, Stage, Waive};
+use wire::board::{
+    Check, CheckName, CheckSet, CheckState, CheckWaived, Event, Role, Stage, Subject, Waive,
+};
 use wire::{Code, Open};
 
 use super::moving::citation_refusal;
-use super::who::{Refused, Who, may, refuse, words};
+use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::{Card, Standing};
 use crate::citation::{Cited, judge_waiver_citation};
 use crate::given::{Author, Given};
 
-/// The checks that no one may waive: continuous integration, a sign-off and an approval.
+/// The three checks that board knows by name, continuous integration, a sign-off and an approval: no agent sets them, and no one waives them or says that they are not needed.
 pub const NEVER_WAIVED: [&str; 3] = ["ci", "signoff", "approval"];
 
 /// Every stage, in the order in which a card meets them.
@@ -23,8 +25,14 @@ const STAGES: [Stage; 5] = [
     Stage::Done,
 ];
 
-/// The checks that only a person passes: a sign-off and an approval.
-const PERSONS: [&str; 2] = ["signoff", "approval"];
+/// How a command says a check's state: `check` sets it, and `waive` lets it go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Saying {
+    /// `check`, which sets a state.
+    Set,
+    /// `waive`, which lets the check go.
+    Waive,
+}
 
 /// Decides a check's state.
 pub(super) fn check(
@@ -33,25 +41,19 @@ pub(super) fn check(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    let who = Who::of(caller);
     may(
-        who,
+        Who::of(caller),
         &[Who::Engineer, Who::Laptop, Who::Build, Who::Platform],
         "set a check",
     )?;
-    let passes = match command.state {
-        CheckState::Passed | CheckState::Waived | CheckState::NotNeeded => true,
-        CheckState::Pending | CheckState::Failed | CheckState::Rejected => false,
-    };
-    if who.agent() && passes && PERSONS.contains(&command.check.as_str()) {
-        return Err(refuse(
-            Code::PersonSignoff,
-            &format!(
-                "Only a person passes the check `{}`, never an agent.",
-                command.check
-            ),
-        ));
-    }
+    may_say(
+        card,
+        &command.check,
+        command.subject,
+        command.state,
+        caller,
+        Saying::Set,
+    )?;
     let required: Vec<Stage> = card
         .tags
         .keys()
@@ -73,13 +75,71 @@ pub(super) fn check(
         url: command.url.clone(),
         detail: command.detail.clone(),
     };
-    if card.checks.contains(&set) {
+    if card.checks.iter().any(|on| on.set == set) {
         return Err(refuse(
             Code::Duplicate,
             "The check stands so already: setting it changes nothing.",
         ));
     }
     Ok(vec![Event::CheckSet(set)])
+}
+
+/// Judges whether `caller` may put the check `name` of `subject` in `state` by `saying`: the one guard of `check` and `waive`.
+///
+/// # Errors
+///
+/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `usage` where `check` would waive; and `not_yours` where another than the check's owner says that it is not needed.
+fn may_say(
+    card: &Card,
+    name: &CheckName,
+    subject: Subject,
+    state: CheckState,
+    caller: &Caller,
+    saying: Saying,
+) -> Result<(), Refused> {
+    let named = NEVER_WAIVED.contains(&name.as_str());
+    let lets_go = match state {
+        CheckState::Waived | CheckState::NotNeeded => true,
+        CheckState::Pending | CheckState::Passed | CheckState::Failed | CheckState::Rejected => {
+            false
+        }
+    };
+    if named && lets_go {
+        return Err(refuse(
+            Code::NeverWaivable,
+            &format!(
+                "No one waives `{name}` or says that it is not needed: continuous integration is landing's to settle, and a sign-off or an approval a person's."
+            ),
+        ));
+    }
+    if named && Who::of(caller).agent() {
+        return Err(refuse(
+            Code::PersonOnly,
+            &format!(
+                "No agent sets `{name}`, in any state: continuous integration is landing's to settle, and a sign-off or an approval a person's."
+            ),
+        ));
+    }
+    if state == CheckState::Waived && saying == Saying::Set {
+        return Err(refuse(
+            Code::Usage,
+            "A check is waived by `waive`, which asks a reason: `check` never sets `waived`.",
+        ));
+    }
+    let owner = card
+        .checks
+        .iter()
+        .find(|on| on.set.check == *name && on.set.subject == Open::Known(subject))
+        .map(|on| on.owner);
+    if state == CheckState::NotNeeded && owner.is_some_and(|owner| owner != actor(caller)) {
+        return Err(refuse(
+            Code::NotYours,
+            &format!(
+                "Only the check's owner, the actor that first set `{name}` on the card, says that it is not needed."
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Decides a waiver: by an engineer, or by a build that cites an engineer's words.
@@ -111,26 +171,25 @@ pub(super) fn waive(
     } else {
         may(who, &[Who::Engineer], "waive a check")?;
     }
-    let Some(set) = card
+    let Some(on) = card
         .checks
         .iter()
-        .find(|set| set.check == command.check && set.subject == Open::Known(command.subject))
+        .find(|on| on.set.check == command.check && on.set.subject == Open::Known(command.subject))
     else {
         return Err(refuse(
             Code::NoCheck,
             &format!("The card has no check `{}`.", command.check),
         ));
     };
-    if NEVER_WAIVED.contains(&command.check.as_str()) {
-        return Err(refuse(
-            Code::NeverWaivable,
-            &format!(
-                "No one may waive `{}`: continuous integration, a sign-off and an approval are never waived.",
-                command.check
-            ),
-        ));
-    }
-    if set.state == Open::Known(CheckState::Waived) {
+    may_say(
+        card,
+        &command.check,
+        command.subject,
+        CheckState::Waived,
+        caller,
+        Saying::Waive,
+    )?;
+    if on.set.state == Open::Known(CheckState::Waived) {
         return Err(refuse(Code::Duplicate, "The check is waived already."));
     }
     words(&command.reason, "reason")?;

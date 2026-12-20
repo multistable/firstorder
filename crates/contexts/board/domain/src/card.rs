@@ -60,7 +60,7 @@ pub struct Card {
     /// Its asks, by id.
     pub asks: BTreeMap<AskId, Ask>,
     /// Its checks, each named by its subject and its name.
-    pub checks: Vec<CheckSet>,
+    pub checks: Vec<Check>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
     /// The state of the check `signoff` on the card's change. No event sets it until a check may be said of the change, which arrives with landing's change set.
@@ -141,6 +141,15 @@ pub enum Settled {
     },
     /// Withdrawn by who asked.
     Withdrawn,
+}
+
+/// A check on a card: its latest state, and its owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Check {
+    /// The actor that first set it on the card, who runs it: its owner.
+    pub owner: ActorId,
+    /// Its latest state, with its stages, as the last `check.set` or `check.waived` left it.
+    pub set: CheckSet,
 }
 
 /// A card's brief, as `brief.given` will fold it.

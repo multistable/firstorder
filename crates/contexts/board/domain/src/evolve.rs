@@ -9,7 +9,7 @@ use wire::board::{
     Holder, Role,
 };
 
-use crate::card::{Ask, Card, Closed, Comment, Decision, Settled, Standing};
+use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
 use crate::moves::awaits_yes;
 
 /// Folds `entry` into `card`: the card that the log's lines before it made, absent before its `card.created`. A line about no card that exists folds into nothing.
@@ -119,14 +119,13 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::FileAttached(file) => {
             card.files.insert(file.file, file.clone());
         }
-        Event::CheckSet(set) => fold_check(card, set.clone()),
+        Event::CheckSet(set) => fold_check(card, set.clone(), entry.actor),
         Event::CheckWaived(waived) => {
-            let check = card
-                .checks
-                .iter_mut()
-                .find(|check| check.check == waived.check && check.subject == waived.subject);
+            let check = card.checks.iter_mut().find(|check| {
+                check.set.check == waived.check && check.set.subject == waived.subject
+            });
             if let Some(check) = check {
-                check.state = Open::Known(CheckState::Waived);
+                check.set.state = Open::Known(CheckState::Waived);
             }
         }
         Event::CommentAdded(_)
@@ -193,15 +192,15 @@ pub const fn closing_role(how: Closing) -> Role {
     }
 }
 
-/// Folds a check's state, in place of the one of its subject and name.
-fn fold_check(card: &mut Card, set: CheckSet) {
+/// Folds a check's state, in place of the one of its subject and name; the actor that first set it, `by`, stays its owner.
+fn fold_check(card: &mut Card, set: CheckSet, by: ActorId) {
     let same = card
         .checks
         .iter_mut()
-        .find(|check| check.check == set.check && check.subject == set.subject);
+        .find(|check| check.set.check == set.check && check.set.subject == set.subject);
     match same {
-        Some(check) => *check = set,
-        None => card.checks.push(set),
+        Some(check) => check.set = set,
+        None => card.checks.push(Check { owner: by, set }),
     }
 }
 
