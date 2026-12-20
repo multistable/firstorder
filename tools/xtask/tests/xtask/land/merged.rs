@@ -192,7 +192,7 @@ fn a_record_counts_for_nothing_where_the_head_holds_more() {
 
 /// A record whose first line names a commit by anything but its full id, or that was edited, counts for nothing, though the commit that it names would count.
 ///
-/// Scenario: for the read commit with `main` merged in once, the record names the read commit by a short id, by its full id in capitals, and by its first 38 characters and `~0`, which git takes for the same commit; then it names the full id, in a comment that was edited.
+/// Scenario: for the read commit with `main` merged in once, the record names the read commit by a short id, by its full id in capitals, by its first 38 characters and `~0`, and by a branch of 40 letters, past `f`, that both the checkout and `origin` hold at the read commit, each of which git takes for that commit; then it names the full id, in a comment that was edited.
 ///
 /// Expected behavior:
 /// - each exits 1, with the head's 0 of the 1 records that it owes.
@@ -203,17 +203,22 @@ fn a_record_that_is_no_full_id_or_was_edited_counts_for_nothing() {
     let (short, _) = read.split_at(12);
     let (most, _) = read.split_at(38);
     let edited = record(&format!("Accepted at {read}"), "MEMBER", "u");
-    let cases = [
-        at(&commits.once, short),
-        at(&commits.once, &read.to_uppercase()),
-        at(&commits.once, &format!("{most}~0")),
-        at(&commits.once, read).with("comments", &edited),
-    ];
     assert_eq!(
         landed(&tree, &at(&commits.once, read), " --check").0,
         Some(0)
     );
-    for (pull, why) in cases.iter().zip(["short", "capitals", "~0", "edited"]) {
+    let branch = "work".repeat(10);
+    origin(&tree, &format!("branch {branch} {read}"));
+    tree.run(&format!("git branch {branch} {read}"));
+    let cases = [
+        at(&commits.once, short),
+        at(&commits.once, &read.to_uppercase()),
+        at(&commits.once, &format!("{most}~0")),
+        at(&commits.once, &branch),
+        at(&commits.once, read).with("comments", &edited),
+    ];
+    let whys = ["short", "capitals", "~0", "a branch", "edited"];
+    for (pull, why) in cases.iter().zip(whys) {
         let (exit, said) = landed(&tree, pull, " --check");
         assert!(
             exit == Some(1) && said.contains("0 of the 1 records"),
