@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What only Postgres shows of the store: its history of migrations, and how a shape that is not whole, a value that does not read and a connection gone read as the store's failures.
 
-use board_ports::suite::Stores;
+use board_ports::suite::{Stores, board, card, created};
 use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::migrate;
+use wire::board::CardId;
 
-use crate::fresh::{Fresh, card, created, main_board};
+use crate::fresh::Fresh;
 
 /// The board's migrations run once on a database, and a history that does not fit them is `Corrupt`.
 ///
@@ -147,13 +148,13 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     fresh
         .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
         .await;
-    appended(&store, card(1)).await.unwrap();
+    appended(&store, card(1), 1).await.unwrap();
     fresh.kept("DELETE FROM events").await;
 
     let unit = store.begin().await.unwrap();
     let lineless = store.lock(unit, card(1)).await.err();
     fresh.kept("DELETE FROM head").await;
-    let headless = appended(&store, card(2)).await.err();
+    let headless = appended(&store, card(2), 2).await.err();
     fresh.remove().await;
 
     assert_eq!(
@@ -182,7 +183,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     fresh
         .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
         .await;
-    appended(&store, card(1)).await.unwrap();
+    appended(&store, card(1), 1).await.unwrap();
     fresh.kept("UPDATE events SET body = '{}'").await;
 
     let unit = store.begin().await.unwrap();
@@ -194,7 +195,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         )
         .await;
     let unit = store.begin().await.unwrap();
-    let column = store.lock_board(unit, &main_board()).await.err();
+    let column = store.lock_board(unit, &board("main")).await.err();
     fresh.remove().await;
 
     assert_eq!(
@@ -234,20 +235,21 @@ async fn a_unit_whose_connection_went_is_lost() {
         .unwrap();
     ending.finish().await.unwrap();
 
-    let lost = store.lock_board(unit, &main_board()).await.err();
+    let lost = store.lock_board(unit, &board("main")).await.err();
     fresh.remove().await;
 
     assert!(ended);
     assert_eq!(lost, Some(Failure::Lost));
 }
 
-/// Creates `card` on `main` in a unit of its own, and keeps it.
-async fn appended<S: Store>(store: &S, card: wire::board::CardId) -> Result<(), Failure> {
+/// Creates `card` on `main`, numbered `number`, in a unit of its own, and keeps it.
+async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), Failure> {
+    let main = board("main");
     let unit = store.begin().await?;
-    let (unit, _) = store.lock_board(unit, &main_board()).await?;
+    let (unit, _) = store.lock_board(unit, &main).await?;
     let (unit, _) = store.lock(unit, card).await?;
     let (unit, _) = store.now(unit).await?;
-    let (unit, _) = store.append(unit, &[created(card)]).await?;
+    let (unit, _) = store.append(unit, &[created(card, &main, number)]).await?;
     store.finish(unit).await
 }
 

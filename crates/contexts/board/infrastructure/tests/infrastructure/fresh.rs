@@ -2,16 +2,11 @@
 //! A fresh database of the board's shape, and what the suite asks of a store's tests.
 
 use std::future::Future;
-use std::str::FromStr;
 use std::time::Duration;
 
-use board_ports::Line;
 use board_ports::suite::{ByHand, Stores};
 use firstorder_board_infrastructure::{PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
-use wire::Sample;
-use wire::board::{ActorId, BoardId, CardCreated, CardId, PolicyNumber, Via};
-use wire::log::Event;
 
 /// How long a unit waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
 const TIMEOUTS: Timeouts = Timeouts {
@@ -132,30 +127,5 @@ impl Stores for Fresh {
         .await
         .unwrap();
         transaction.finish().await.unwrap();
-    }
-}
-
-/// Returns the board `main`.
-pub(crate) fn main_board() -> BoardId {
-    BoardId::from_str("main").unwrap()
-}
-
-/// Returns the card's id numbered `n`.
-pub(crate) fn card(n: u8) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
-}
-
-/// Returns a line that creates `card` on `main`, numbered 1.
-pub(crate) fn created(card: CardId) -> Line {
-    let mut made = CardCreated::samples().remove(0);
-    made.id = card;
-    made.board = main_board();
-    Line {
-        card,
-        event: Event::CardCreated(made),
-        actor: ActorId::from_str("00000000-0000-0000-0000-00000000a110").unwrap(),
-        via: Via::Laptop,
-        policy: PolicyNumber::new(std::num::NonZeroU32::MIN),
-        cause: None,
     }
 }

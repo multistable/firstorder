@@ -35,21 +35,32 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
     })
 }
 
-/// Returns the card's id numbered `n`: ids rise as their numbers do.
-pub(super) fn card(n: u8) -> CardId {
+/// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
+#[must_use]
+pub fn card(n: u8) -> CardId {
     sure(
         CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")),
         "a card's id",
     )
 }
 
-/// Returns the board's id `name`.
-pub(super) fn board(name: &str) -> BoardId {
+/// Returns the board's id `name`. A store's own tests take it too.
+///
+/// # Panics
+///
+/// Where `name` is no board's id, as an assertion fails.
+#[must_use]
+pub fn board(name: &str) -> BoardId {
     sure(BoardId::from_str(name), "a board's id")
 }
 
-/// Returns a line that creates `card` on `board`, numbered `number`.
-pub(super) fn created(card: CardId, board: &BoardId, number: u32) -> Line {
+/// Returns a line that creates `card` on `board`, numbered `number`, by one actor through a laptop, under the policy 1. A store's own tests take it too.
+///
+/// # Panics
+///
+/// Where `number` is zero, as an assertion fails.
+#[must_use]
+pub fn created(card: CardId, board: &BoardId, number: u32) -> Line {
     let mut made = sure(
         CardCreated::samples().into_iter().next().ok_or("none"),
         "a sample of a card's creation",
