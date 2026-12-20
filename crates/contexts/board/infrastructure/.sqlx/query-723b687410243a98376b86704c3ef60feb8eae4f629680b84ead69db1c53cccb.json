@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n                actor, via, kind, v, body, policy, cause\n            FROM events WHERE card = $1 ORDER BY revision",
+  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE card = $1 AND revision = 1",
   "describe": {
     "columns": [
       {
@@ -139,5 +139,5 @@
       true
     ]
   },
-  "hash": "0e1ace90d67864f37fad69466f8ea6033d9b2aba86431dadd42e09c2f30a4834"
+  "hash": "723b687410243a98376b86704c3ef60feb8eae4f629680b84ead69db1c53cccb"
 }

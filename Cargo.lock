@@ -363,6 +363,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-board-domain",
  "firstorder-wire",
+ "jiff",
 ]
 
 [[package]]
