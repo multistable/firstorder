@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a store's tests hand the suite: the store over a fresh database, and the few things that only they can do.
+
+use std::future::Future;
+use std::num::NonZeroU16;
+
+use wire::board::{BoardId, CardId};
+
+use crate::Store;
+
+/// What a store's tests hand each clause: a fresh database with the store's shape, and no row of the board's in it.
+pub trait Stores {
+    /// The store under test, over the fresh database.
+    type Store<'a>: Store
+    where
+        Self: 'a;
+
+    /// Returns a handle on the store: each call another handle, over the same database.
+    fn store(&self) -> Self::Store<'_>;
+
+    /// Runs `first` and `second` at once, until both end, and returns what each answered.
+    fn both<A: Future, B: Future>(
+        &self,
+        first: A,
+        second: B,
+    ) -> impl Future<Output = (A::Output, B::Output)>;
+
+    /// Returns once a unit of the store waits for a lock that another unit holds. It fails the clause where none comes to wait within two seconds.
+    fn waiting(&self) -> impl Future<Output = ()>;
+
+    /// Writes `row` as kept, outside any unit, as no unit may.
+    fn write_by_hand(&self, row: ByHand) -> impl Future<Output = ()>;
+}
+
+/// What a clause writes by hand into the store: a number brought near its bound, which no store reaches in a test's time, or a line that a newer program wrote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ByHand {
+    /// The log's head, the `seq` of its last line.
+    Head(u64),
+    /// The number that a board's next card takes.
+    NextNumber(BoardId, u64),
+    /// A card's revision, as the store keeps it beside its lines.
+    Revision(CardId, u64),
+    /// A line on a card, of a kind and a shape that this program may not know, with the next `seq` and the card's next revision, and an empty payload.
+    Line {
+        /// The card that it is about.
+        card: CardId,
+        /// Its kind.
+        kind: String,
+        /// The shape of its kind that it was written in.
+        v: NonZeroU16,
+    },
+}

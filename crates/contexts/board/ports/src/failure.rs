@@ -12,7 +12,7 @@ pub enum Failure {
     Lost,
     /// Another unit kept the same new thing first: a policy, or a card of the same id that it created on another board. Two units cannot race for anything else, since a card is created under its board's lock. It shows at the call that writes the new thing, never at [`Store::finish`](crate::Store::finish). The caller runs the command once more, and then finds what the other unit kept.
     Raced,
-    /// The caller broke the port's order, as the sentence says: a lock out of order, a lock after the time was read, or a line on a card that the unit did not name by [`Store::lock`](crate::Store::lock). The caller refuses with `bug`.
+    /// The caller broke the port's order, as the sentence says: a lock out of order, a lock after the time was read, or a line on a card that the unit did not name by [`Store::lock`](crate::Store::lock), or on one that the store does not hold. The caller refuses with `bug`.
     Misused(&'static str),
     /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a number past its bound, a line that does not read, or a part of the store's shape that is missing. The caller refuses with `bug`.
     Corrupt(String),
