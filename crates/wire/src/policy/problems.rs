@@ -48,7 +48,7 @@ pub enum Location {
 /// The `details` of a refusal whose code is `bad_policy`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problems {
-    /// The policy's problems, at least one, in the order in which they were found.
+    /// The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the order of the names; a context's check's in the order that it gives them.
     #[schemars(length(min = 1))]
     pub problems: Vec<Problem>,
 }

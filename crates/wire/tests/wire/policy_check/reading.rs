@@ -143,6 +143,38 @@ fn each_wrong_file_is_said_whichever_file_reads() {
     );
 }
 
+/// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
+///
+/// Scenario: the board's prefix is written in small letters and the tags file's tag has a key that no tag has, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+///
+/// Expected behavior:
+/// - the problems are the board file's, the tags file's, `README.md` and `a.toml`, in that order.
+#[test]
+fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
+    let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
+    let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+
+    let (_, problems) = refused(&files(
+        &[
+            ("board.toml", &boards),
+            ("tags.toml", tags),
+            ("a.toml", ""),
+            ("README.md", "# Read me"),
+        ],
+        &[],
+    ));
+
+    assert_eq!(
+        problems
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|problem| problem["file"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["board.toml", "tags.toml", "README.md", "a.toml"]
+    );
+}
+
 /// A byte-order mark that opens a file is no column, so a problem on the first line stands where an editor shows it; a mark that opens a later line is text of that line, and a column.
 ///
 /// Scenario: the tags file opens with a byte-order mark, and its one line holds a misspelt key after a character of two bytes; then a second tags file's third line opens with a mark, inside a string of several lines, and ends in a key with no value.
