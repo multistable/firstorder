@@ -19,7 +19,7 @@ use crate::card::Card;
 use crate::given::{Acceptance, Declared, Given};
 use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
-use crate::tags::{disagreement, in_effect, key_name};
+use crate::tags::{disagreement, in_effect};
 
 /// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
@@ -150,7 +150,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
                         ),
                         (key, _) => format!(
                             "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
-                            key_name(key)
+                            key.name()
                         ),
                     },
                 ));

@@ -12,7 +12,7 @@ use wire::{Code, Open};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::Card;
 use crate::given::{Declared, Given, Setter};
-use crate::tags::{disagreement, in_effect, key_name};
+use crate::tags::{disagreement, in_effect};
 
 /// Who may mark a card: an engineer, their laptop, and either kind of turn.
 const MARKERS: &[Who] = &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation];
@@ -48,9 +48,9 @@ pub(super) fn tag(
                     ),
                     (key, _) => format!(
                         "The card carries `{beside}`, whose `{}` differs from that of `{}`, and a card takes one `{}`: untag it first.",
-                        key_name(key),
+                        key.name(),
                         command.name,
-                        key_name(key)
+                        key.name()
                     ),
                 },
             ));

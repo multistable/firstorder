@@ -25,19 +25,11 @@ pub fn in_effect<'a, 'g>(
         })
 }
 
-/// Every key that two declared tags may disagree over, in the order of the keys in `tags.toml`.
-const KEYS: [Over; 5] = [
-    Over::Group,
-    Over::Route,
-    Over::Type,
-    Over::Accept,
-    Over::Runner,
-];
-
 /// Returns every key that `one` and `other`, two declared tags, disagree over, so that a card does not carry both: their group, where both are of one, and each effect that takes one value on a card that both give, and give two values of; a type's value holds its word on the gate. Empty where a card may carry both, as it may where either says nothing of an effect. The set keeps the order of the keys in `tags.toml`, and a refusal names its first.
 #[must_use]
 pub fn disagreement(one: &Declared, other: &Declared) -> BTreeSet<Over> {
-    KEYS.into_iter()
+    Over::ALL
+        .into_iter()
         .filter(|key| disagree_over(*key, one, other))
         .collect()
 }
@@ -54,16 +46,5 @@ fn disagree_over(key: Over, one: &Declared, other: &Declared) -> bool {
         Over::Type => differ(one.card_type.as_ref(), other.card_type.as_ref()),
         Over::Accept => differ(one.acceptance.as_ref(), other.acceptance.as_ref()),
         Over::Runner => differ(one.runner.as_ref(), other.runner.as_ref()),
-    }
-}
-
-/// Returns a key's name, as `tags.toml` writes it, for a refusal's sentence.
-pub(crate) const fn key_name(key: Over) -> &'static str {
-    match key {
-        Over::Group => "group",
-        Over::Route => "route",
-        Over::Type => "type",
-        Over::Accept => "accept",
-        Over::Runner => "runner",
     }
 }
