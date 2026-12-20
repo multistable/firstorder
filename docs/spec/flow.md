@@ -48,6 +48,6 @@ The turn's table, of law 1. Each row is a state of a card's turn, and each colum
 
 | | `turn.started` | `attempt.lost` | `turn.stopping` | `turn.ended` |
 |---|---|---|---|---|
-| no turn runs | working, at the attempt that it names | – | – | – |
+| no turn runs | working, at its first attempt | – | – | – |
 | working | – | working, at the next attempt | stopping | no turn runs, ended as it says |
 | stopping | – | stopping, at the next attempt | – | no turn runs, ended as it says |

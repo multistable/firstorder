@@ -29,6 +29,9 @@ impl TurnNumber {
 pub struct AttemptNumber(NonZeroU32);
 
 impl AttemptNumber {
+    /// The first attempt of a turn, which begins with the turn.
+    pub const FIRST: Self = Self(NonZeroU32::MIN);
+
     /// Returns the attempt numbered `n`.
     #[must_use]
     pub const fn new(n: NonZeroU32) -> Self {

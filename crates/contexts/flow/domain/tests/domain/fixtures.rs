@@ -34,11 +34,10 @@ pub(crate) fn seq(n: u64) -> Seq {
     Seq::new(n).unwrap()
 }
 
-/// Returns the start of turn `n`, at its first attempt, in session `s` of `kind`, the card's first turn of its kind.
+/// Returns the start of turn `n` in session `s` of `kind`, the card's first turn of its kind.
 pub(crate) fn started(n: u32, s: u32, kind: Kind) -> Event {
     Event::TurnStarted(TurnStarted {
         turn: turn(n),
-        attempt: attempt(1),
         session: session(s),
         kind: Open::Known(kind),
         occasion: Open::Known(Occasion::First),

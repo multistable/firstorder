@@ -51,13 +51,11 @@ pub enum Ending {
 
 impl Grows for Ending {}
 
-/// The payload of `turn.started`: a turn began, in a session of its card.
+/// The payload of `turn.started`: a turn began, in a session of its card, with its first attempt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnStarted {
     /// The turn.
     pub turn: TurnNumber,
-    /// The attempt that began with it.
-    pub attempt: AttemptNumber,
     /// The session that it runs in.
     pub session: SessionNumber,
     /// The kind of its session.
@@ -106,7 +104,6 @@ impl Sample for TurnStarted {
     fn samples() -> Vec<Self> {
         vec![Self {
             turn: TurnNumber::new(NonZeroU32::MIN),
-            attempt: AttemptNumber::new(NonZeroU32::MIN),
             session: SessionNumber::new(NonZeroU32::MIN),
             kind: Kind::Investigate.into(),
             occasion: Occasion::First.into(),
@@ -118,7 +115,7 @@ impl Sample for AttemptLost {
     fn samples() -> Vec<Self> {
         vec![Self {
             turn: TurnNumber::new(NonZeroU32::MIN),
-            attempt: AttemptNumber::new(NonZeroU32::MIN),
+            attempt: AttemptNumber::FIRST,
             how: Loss::Preempted.into(),
         }]
     }
@@ -128,7 +125,7 @@ impl Sample for TurnStopping {
     fn samples() -> Vec<Self> {
         vec![Self {
             turn: TurnNumber::new(NonZeroU32::MIN),
-            attempt: AttemptNumber::new(NonZeroU32::MIN).next(),
+            attempt: AttemptNumber::FIRST.next(),
         }]
     }
 }
@@ -137,7 +134,7 @@ impl Sample for TurnEnded {
     /// Returns a stopped end, which names no line, and an end of a way that a newer program writes, with a result that read through line 3.
     fn samples() -> Vec<Self> {
         let turn = TurnNumber::new(NonZeroU32::MIN);
-        let attempt = AttemptNumber::new(NonZeroU32::MIN).next();
+        let attempt = AttemptNumber::FIRST.next();
         let spend = |n| UsdMicros::new(n).map(|usd_micros| Spend { usd_micros });
         [
             spend(1_250_000).map(|spend| Self {

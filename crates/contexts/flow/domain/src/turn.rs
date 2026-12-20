@@ -133,7 +133,7 @@ impl Turn {
                 TurnLine::Started(started) => (
                     Self::Running(Running {
                         turn: started.turn,
-                        attempt: started.attempt,
+                        attempt: AttemptNumber::FIRST,
                         session: started.session,
                         lost: 0,
                         phase: Phase::Working,
