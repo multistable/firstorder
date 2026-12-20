@@ -62,7 +62,7 @@ pub struct OpenPull {
     /// Whether it conflicts with its base, so that the forge cannot merge it as it stands.
     pub conflict: bool,
     /// Its named statuses at its latest commit: each run of a name, as the forge reports it.
-    pub statuses: Vec<NamedStatus>,
+    pub statuses: Vec<StatusRun>,
     /// Its open threads; a thread that was resolved is not read.
     pub threads: Vec<Thread>,
     /// Its reviews, oldest first; a comment that gives no review is not read.
@@ -82,7 +82,7 @@ pub enum Account {
 /// One run of a named status, as the forge reports it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NamedStatus {
+pub struct StatusRun {
     /// Its name.
     pub name: StatusName,
     /// Its state (of a status), from a set that may grow.
@@ -196,7 +196,7 @@ impl Sample for PullRead {
             number: PullNumber::numbered(12),
         };
         let person = Account::Person(Login::named("ada"));
-        let status = |state: StatusState, at: Option<Time>| NamedStatus {
+        let status = |state: StatusState, at: Option<Time>| StatusRun {
             name: StatusName::named("ci-ok"),
             state: Open::Known(state),
             at,

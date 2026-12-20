@@ -20,7 +20,7 @@ Owns:
 - **read (of a pull)**: what the forge says of one pull at one moment, in this page's words: the pull, by its repository and number, and its state; of an open pull, its author, whether it is a draft, whether its branch stands in a fork, its base and its repository's main branch, how far it is behind, whether it conflicts, and its named statuses, open threads and reviews. A pull as read refuses a key that it does not know, so that a misspelt key never reads as one left out. `PullRead`.
 - **state (of a pull)**: open, merged, or closed without merging: the case of a read (of a pull), written as its `state`.
 - **named status**: a status that has a name, as the forge reports it on a pull's latest commit: what the forge calls a check, or a commit's status. A repository requires its named statuses by name.
-- **run (of a named status)**: one report of a named status on a commit, with its state (of a status); one name may run more than once. `NamedStatus`.
+- **run (of a named status)**: one report of a named status on a commit, with its state (of a status); one name may run more than once. `StatusRun`.
 - **state (of a status)**: where a run of a named status stands: pending, passed, skipped, cancelled or failed, and when it finished. What the forge calls neutral is passed. A state that the program does not know is kept as it came, and is read as one that runs. `StatusState`.
 - **account**: who acts on the forge: a person, or a bot, which is a program's account, each by its login. The program has an account of its own. `Account`.
 - **thread**: a conversation on a pull, by the account that opened it. A resolved thread is not read.

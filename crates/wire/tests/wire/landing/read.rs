@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pull as the forge was read, written in landing's words and read back.
 
-use firstorder_wire::landing::{NamedStatus, PullRead, StatusState};
+use firstorder_wire::landing::{PullRead, StatusRun, StatusState};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
@@ -74,7 +74,7 @@ fn a_pull_as_read_is_written_in_landings_words() {
 fn a_state_that_the_program_does_not_know_is_kept_as_it_came() {
     let run = json!({"name": "ci-ok", "state": "stale"});
 
-    let read: NamedStatus = serde_json::from_value(run.clone()).unwrap();
+    let read: StatusRun = serde_json::from_value(run.clone()).unwrap();
 
     assert_eq!(read.state, Open::<StatusState>::Unknown(json!("stale")));
     assert_eq!(serde_json::to_value(&read).unwrap(), run);

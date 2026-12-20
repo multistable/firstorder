@@ -36,8 +36,7 @@ pub mod landing {
 
     pub use names::{BranchName, Login, PullNumber, PullRef, RepositoryName, StatusName};
     pub use read::{
-        Account, Dismissal, NamedStatus, OpenPull, PullRead, Review, Rights, StatusState, Thread,
-        Was,
+        Account, Dismissal, OpenPull, PullRead, Review, Rights, StatusRun, StatusState, Thread, Was,
     };
 }
 

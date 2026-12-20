@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use wire::landing::{Account, NamedStatus, OpenPull, StatusName, StatusState};
+use wire::landing::{Account, OpenPull, StatusName, StatusRun, StatusState};
 use wire::policy::{Merge, Repository};
 use wire::{Open, Time};
 
@@ -83,8 +83,8 @@ enum Ran {
 }
 
 /// Returns what keeps the pull of the required status `name`, among `statuses`: it waits where no run of the name has reported, where one runs, or where one stands in a state that the program does not know; else the latest run that ran decides, a run with no time counting as the earliest, and of runs that finished at one time a failed one; and where none ran, it passes where every run was skipped, and fails where one was cancelled.
-fn required(name: &StatusName, statuses: &[NamedStatus]) -> Option<Status> {
-    let runs: Vec<&NamedStatus> = statuses.iter().filter(|run| run.name == *name).collect();
+fn required(name: &StatusName, statuses: &[StatusRun]) -> Option<Status> {
+    let runs: Vec<&StatusRun> = statuses.iter().filter(|run| run.name == *name).collect();
     if runs.is_empty() {
         return Some(Status::Waiting(name.clone()));
     }
