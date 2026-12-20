@@ -12,17 +12,18 @@ use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
 
 /// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the run keeps each session by its number.
 ///
-/// Scenario: an investigation's first turn starts in session 2 and ends stopped; its second starts in session 2 again, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 1.
+/// Scenario: an investigation's first turn starts in session 2 and ends stopped; a second turn starts in session 2 again, its start naming a build, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 1.
 ///
 /// Expected behavior:
 /// - the run keeps two sessions: session 1, a build's, and session 2, an investigation's, each having read nothing;
+/// - session 2 keeps the kind that opened it, whatever a later start names;
 /// - the start that met a running turn opened no session.
 #[test]
 fn a_start_opens_the_session_that_it_names_once() {
     let run = folded(&[
         started(1, 2, Kind::Investigate),
         ended(1, 1, Ending::Stopped),
-        started(2, 2, Kind::Investigate),
+        started(2, 2, Kind::Build),
         started(3, 3, Kind::Investigate),
         ended(2, 1, Ending::Stopped),
         started(4, 1, Kind::Build),
