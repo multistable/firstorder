@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Ruled, Rules, run};
+use firstorder_cli::{COMMANDS, run};
 use serde_json::Value;
 
-/// Rules that know no rule.
-struct NoRules;
-
-impl Rules for NoRules {
-    fn answer(&self, _: &str, _: &Value) -> Ruled {
-        Ruled::NoSuchRule
-    }
-}
+use crate::stand_ins::{NoJudgements, NoRules};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
     let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
     let mut output = Vec::new();
-    let exit = run(&words, "1.2.3", &NoRules, std::io::empty(), &mut output).unwrap();
+    let exit = run(
+        &words,
+        "1.2.3",
+        &NoRules,
+        &NoJudgements,
+        std::io::empty(),
+        &mut output,
+    )
+    .unwrap();
     (exit, String::from_utf8(output).unwrap())
 }
 
@@ -65,11 +66,11 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
 
 /// Each command of the list answers as every command must.
 ///
-/// Scenario: each command is run by its words alone, and then with a word that it does not take; and then a word is run that is no command.
+/// Scenario: each command is run by its words alone, and then with two words after them, more than any command of the list takes; and then a word is run that is no command.
 ///
 /// Expected behavior:
 /// - no answer has a fault, and the first names the command that ran;
-/// - a word too many is refused, and so is the word that is no command.
+/// - the line with two words more is refused as a wrong line, `usage` with exit 2, before anything is read, and so is the word that is no command.
 #[test]
 fn each_command_answers_as_every_command_must() {
     for command in COMMANDS {
@@ -79,13 +80,20 @@ fn each_command_answers_as_every_command_must() {
         assert_eq!(said["command"], format!("firstorder {}", command.words));
         assert!(command.says.ends_with('.'), "{}", command.words);
 
-        let (exit, output) = answered(&format!("{} no-such-word", command.words));
+        let (exit, output) = answered(&format!("{} no-such-word other-word", command.words));
         assert_eq!(faults(exit, &output), [""; 0], "{}", command.words);
-        assert_ne!(exit, 0, "{}", command.words);
+        let said: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &Value::from("usage")),
+            "{}",
+            command.words
+        );
     }
     let (exit, output) = answered("no-such-command");
     assert_eq!(faults(exit, &output), [""; 0]);
-    assert_ne!(exit, 0);
+    let said: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!((exit, &said["error"]["code"]), (2, &Value::from("usage")));
 }
 
 /// The census refuses an answer that breaks one of its rules.

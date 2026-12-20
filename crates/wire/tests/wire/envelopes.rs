@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use firstorder_wire::{Code, Envelope, NextAction, Param, Refusal, Scalar};
-use serde_json::to_string;
+use serde_json::{Map, json, to_string};
 
 /// An answer says that it is one, and holds no error.
 ///
@@ -42,6 +42,36 @@ fn a_refusal_holds_its_error_and_its_fix() {
         r#"{"ok":false,"command":"firstorder","error":{"code":"usage","class":"usage","message":"No command has this name.","retryable":false},"fix":"Run another.","next_actions":[]}"#
     );
     assert_eq!(refused.exit(), 2);
+}
+
+/// An envelope says the arguments that its command ran with, and none where it took none.
+///
+/// Scenario: a command that took the folder `policy` answers, and is refused; then one is given no argument.
+///
+/// Expected behavior:
+/// - the answer and the refusal each hold `args` after `command`, the folder under its name;
+/// - the envelope given no argument holds no `args`.
+#[test]
+fn an_envelope_says_the_arguments_that_its_command_ran_with() {
+    let args = Map::from_iter([("folder".to_owned(), json!("policy"))]);
+    let answered = Envelope::answered("firstorder check", 7, Vec::new()).with_args(args.clone());
+    let error = Refusal::new(Code::BadPolicy, "The policy has a problem.");
+    let refused =
+        Envelope::<u8>::refused("firstorder check", error, "Mend it.", Vec::new()).with_args(args);
+    let none = Envelope::answered("firstorder check", 7, Vec::new()).with_args(Map::new());
+
+    assert_eq!(
+        to_string(&answered).unwrap(),
+        r#"{"ok":true,"command":"firstorder check","args":{"folder":"policy"},"result":7,"next_actions":[]}"#
+    );
+    assert_eq!(
+        to_string(&refused).unwrap(),
+        r#"{"ok":false,"command":"firstorder check","args":{"folder":"policy"},"error":{"code":"bad_policy","class":"invalid","message":"The policy has a problem.","retryable":false},"fix":"Mend it.","next_actions":[]}"#
+    );
+    assert_eq!(
+        to_string(&none).unwrap(),
+        r#"{"ok":true,"command":"firstorder check","result":7,"next_actions":[]}"#
+    );
 }
 
 /// A next action with placeholders says what each takes.

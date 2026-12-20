@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: the board's judgements of a policy, a policy that names each board once, and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once and that its leads are people; and the listing of the open cards whose tags in effect disagree under it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -93,9 +93,49 @@ fn the_problems_come_in_the_order_of_their_entries() {
     );
 }
 
-/// A policy that names each board once has no problem of the board's.
+/// A tag's lead whom no person of the policy has, by the email as it is written, is a problem at its lead, after the boards' problems, in the order of the tags' names.
 ///
-/// Scenario: a policy lists `main` with `FO` and `ops` with `OPS`, and the sample policy lists one board.
+/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to ADA@example.com, and `alpha`, which leads to nobody@example.com.
+///
+/// Expected behavior:
+/// - the second board is a problem of its id and of its prefix, first;
+/// - then `alpha` and then `zeta`, each a problem at the pointer of its lead, which names the email as it is written;
+/// - `channel:night`, which leads to a person, is none.
+#[test]
+fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
+    let mut policy = named(&[("main", "FO"), ("main", "FO")]);
+    let night = policy.tags.tag[&tag("channel:night")].clone();
+    for (name, lead) in [("zeta", "ADA@example.com"), ("alpha", "nobody@example.com")] {
+        let mut copy = night.clone();
+        copy.route.as_mut().unwrap().lead = lead.parse().unwrap();
+        policy.tags.tag.insert(tag(name), copy);
+    }
+    let led = |name: &str, lead: &str| {
+        Problem::new(
+            "tags.toml",
+            Location::value(&["tag", name, "route", "lead"]),
+            &format!(
+                "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."
+            ),
+        )
+    };
+
+    let found = problems(&policy);
+
+    assert_eq!(
+        found,
+        [
+            twice(1, "id", "main", BY_ID),
+            twice(1, "prefix", "FO", BY_PREFIX),
+            led("alpha", "nobody@example.com"),
+            led("zeta", "ADA@example.com"),
+        ]
+    );
+}
+
+/// A policy that names each board once, and whose leads are people, has no problem of the board's.
+///
+/// Scenario: a policy lists `main` with `FO` and `ops` with `OPS`, and the sample policy lists one board; the tag `channel:night` of each leads to ada, a person of the policy.
 ///
 /// Expected behavior:
 /// - neither has a problem.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's judgements of a policy, as law 18 states them: what the board refuses in the policy itself, said as its problems, and which open cards carry two tags in effect that disagree under it.
+//! What the board makes of a policy, as law 18 states it: its judgement of the policy, what it refuses in the policy itself, said as its problems; and the listing of the open cards that carry two tags in effect which disagree under it, which refuses nothing.
 //!
 //! Both are pure: the policy, the cards and the declared tags come as values, with ids throughout, and nothing here asks a store for them. Whoever checks a policy that reads refuses it by `wire::policy::refusal` of the problems, beside those of the other contexts; a policy that does not read is refused by its reading and never judged here.
 
@@ -36,9 +36,14 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys. Empty where the policy names each board once.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names. Empty where the policy names each board once and each lead is a person.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
+    boards(policy).into_iter().chain(leads(policy)).collect()
+}
+
+/// Returns a problem for each board whose id or prefix an earlier board has, as [`problems`] says.
+fn boards(policy: &Policy) -> Vec<Problem> {
     let boards = &policy.boards.board;
     boards
         .iter()
@@ -58,6 +63,26 @@ pub fn problems(policy: &Policy) -> Vec<Problem> {
                         );
                         Problem::new(PolicyFile::Board.name(), location, &message)
                     })
+            })
+        })
+        .collect()
+}
+
+/// Returns a problem for each tag whose lead no person of the policy is, by the email as it is written, at the pointer of its lead, in the order of the tags' names.
+fn leads(policy: &Policy) -> Vec<Problem> {
+    let people = &policy.people.person;
+    policy
+        .tags
+        .tag
+        .iter()
+        .filter_map(|(name, tag)| {
+            let lead = &tag.route.as_ref()?.lead;
+            (!people.iter().any(|person| person.email == *lead)).then(|| {
+                let location = Location::value(&["tag", name.as_str(), "route", "lead"]);
+                let message = format!(
+                    "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."
+                );
+                Problem::new(PolicyFile::Tags.name(), location, &message)
             })
         })
         .collect()

@@ -61,7 +61,7 @@ pub struct Refused {
 }
 
 impl<R> Envelope<R> {
-    /// Returns the answer of `command`, which took no argument and gives `result`.
+    /// Returns the answer of `command`, which gives `result`, with no `args`: [`with_args`](Self::with_args) says those that it ran with.
     #[must_use]
     pub fn answered(command: &str, result: R, next_actions: Vec<NextAction>) -> Self {
         Self::Answered(Answered {
@@ -73,7 +73,7 @@ impl<R> Envelope<R> {
         })
     }
 
-    /// Returns the answer of `command`, which never ran, with the `fix` to the `error`.
+    /// Returns the answer of `command`, which did not do what was asked, with the `fix` to the `error`, and with no `args`: [`with_args`](Self::with_args) says those that it ran with, where it ran.
     #[must_use]
     pub fn refused(
         command: &str,
@@ -89,6 +89,16 @@ impl<R> Envelope<R> {
             fix: Some(fix.to_owned()),
             next_actions,
         })
+    }
+
+    /// Returns the envelope with `args`, the arguments that its command ran with, each under its name. An empty map leaves `args` absent, as a command that took none writes it.
+    #[must_use]
+    pub fn with_args(self, args: Map<String, Value>) -> Self {
+        let args = (!args.is_empty()).then_some(args);
+        match self {
+            Self::Answered(answered) => Self::Answered(Answered { args, ..answered }),
+            Self::Refused(refused) => Self::Refused(Refused { args, ..refused }),
+        }
     }
 
     /// Returns the status that the program exits with: 0 for a result, and what its code says for an error.

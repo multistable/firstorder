@@ -3,6 +3,8 @@
 
 #[cfg(test)]
 mod cases;
+#[cfg(test)]
+mod policy;
 
 use std::process::{Command, Output};
 
