@@ -27,6 +27,8 @@ struct Commits {
     by_hand_read: String,
     /// The commit of another pull request: `crates/p.rs`.
     other: String,
+    /// A commit that shares no history with `main`: `crates/l.rs`, on a branch of its own.
+    lone: String,
 }
 
 /// Runs git with the words of `line` in `origin`, and returns what it printed, trimmed.
@@ -90,6 +92,9 @@ fn upstream(name: &str) -> (Tree, Commits) {
     origin(&tree, "add --all");
     origin(&tree, "commit --quiet --no-edit");
     let by_hand = origin(&tree, "rev-parse HEAD");
+    origin(&tree, "switch --quiet --orphan lone");
+    let lone = commit(&tree, "crates/l.rs", "l\n", "lone");
+    origin(&tree, "switch --quiet main");
     tree.run(&format!("git remote add origin {ORIGIN}"));
     pull_main(&tree);
     let commits = Commits {
@@ -101,6 +106,7 @@ fn upstream(name: &str) -> (Tree, Commits) {
         by_hand,
         by_hand_read,
         other,
+        lone,
     };
     (tree, commits)
 }
@@ -153,7 +159,7 @@ fn a_record_counts_for_a_head_that_merged_main_alone() {
 
 /// A record of a commit counts for nothing where the head holds more than that commit and `main`, or where the commit cannot be had.
 ///
-/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold.
+/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, which is no commit; a commit that shares no history with `main`.
 ///
 /// Expected behavior:
 /// - each exits 1 with one refusal of `LAND-001`, that the head has 0 of the 1 records that it owes, whose move is a record of the head and says when an earlier commit's holds.
@@ -161,11 +167,14 @@ fn a_record_counts_for_a_head_that_merged_main_alone() {
 fn a_record_counts_for_nothing_where_the_head_holds_more() {
     let (tree, commits) = upstream("land-merged-more");
     let missing = "3".repeat(40);
+    let tree_of_read = origin(&tree, &format!("rev-parse {}^{{tree}}", commits.read));
     for (head, read, why) in [
         (&commits.by_hand, &commits.by_hand_read, "by hand"),
         (&commits.own, &commits.read, "own"),
         (&commits.once, &commits.other, "another pull request"),
         (&commits.once, &missing, "not held"),
+        (&commits.once, &tree_of_read, "no commit"),
+        (&commits.once, &commits.lone, "no history in common"),
     ] {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
         assert_eq!(exit, Some(1), "{why}: {said}");
@@ -263,4 +272,41 @@ fn records_are_judged_once_the_head_holds_main() {
     let again = merge(&tree);
     let (exit, said) = landed(&tree, &at(&again, &commits.read), " --check");
     assert_eq!(exit, Some(0), "{said}");
+}
+
+/// A git that cannot answer is a tool that failed, and never a record that counts for nothing.
+///
+/// Scenario: a record of the read commit is judged for the read commit with `main` merged in once, whose objects the checkout lacks: with `origin` pointing nowhere; then, once fetched, for a head that names a file's object, whose tree git cannot read; then with a setting of the checkout's git that its merge cannot take.
+///
+/// Expected behavior:
+/// - each exits 2, and says which step of git failed, with git's own words;
+/// - with `origin` mended, it lands, before the head that names a file is judged.
+#[test]
+fn a_git_that_cannot_answer_is_a_failed_tool() {
+    let (tree, commits) = upstream("land-merged-failed");
+    let pull = at(&commits.once, &commits.read);
+    tree.run("git remote set-url origin target/nowhere");
+    let (exit, said) = landed(&tree, &pull, " --check");
+    assert!(
+        exit == Some(2)
+            && said.contains(&format!("could not fetch the head `{}`", commits.once))
+            && said.contains("target/nowhere"),
+        "{said}"
+    );
+    tree.run(&format!("git remote set-url origin {ORIGIN}"));
+    assert_eq!(landed(&tree, &pull, " --check").0, Some(0));
+    let file = origin(&tree, &format!("rev-parse {}:crates/a.rs", commits.read));
+    let (exit, said) = landed(&tree, &at(&file, &commits.read), " --check");
+    assert!(
+        exit == Some(2) && said.contains(&format!("could not read the tree of the head `{file}`")),
+        "{said}"
+    );
+    tree.run("git config merge.conflictStyle bogus");
+    let (exit, said) = landed(&tree, &pull, " --check");
+    assert!(
+        exit == Some(2)
+            && said.contains(&format!("could not merge `{}` with `main`", commits.read))
+            && said.contains("bogus"),
+        "{said}"
+    );
 }

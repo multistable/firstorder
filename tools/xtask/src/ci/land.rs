@@ -197,11 +197,12 @@ fn accepted(
         root,
         &format!("repos/{{owner}}/{{repo}}/issues/{number}/comments"),
     )?;
-    let records = comments
-        .iter()
-        .filter_map(recorded)
-        .filter(|read| *read == head || git::merged_alone(root, main, read, head))
-        .count();
+    let mut records = 0;
+    for read in comments.iter().filter_map(recorded) {
+        if read == head || git::merged_alone(root, main, read, head)? {
+            records += 1;
+        }
+    }
     let owed = if reach == Reach::Held { 2 } else { 1 };
     if records < owed {
         let why = if reach == Reach::Held {
