@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The folds that change a card's role: a move, a close and a reopen.
 
-use firstorder_board_domain::{Card, Closed, Decision};
+use std::collections::BTreeMap;
+
+use firstorder_board_domain::{Attempt, Card, Closed, Comment, Decision, Standing};
 use serde_json::json;
 use wire::Open;
-use wire::access::Role as PersonRole;
-use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Event, Grounds, Role};
+use wire::access::{Kind, Role as PersonRole};
+use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Event, Grounds, Role, Via};
 
 use super::{card, fold, later, revision};
-use crate::fixtures::{at, engineer, person, reporter};
+use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};
 
 /// Returns `card.moved` from `from` into `to`, on the mover's own grounds.
 fn moved(from: Role, to: Role) -> Event {
@@ -95,36 +97,60 @@ fn card_moved_enters_its_role_and_means_its_act() {
     }
 }
 
-/// The reporter's own move of their card into dropped withdraws it: it closes the card, and decides nothing, where an engineer's move would decline it.
+/// The reporter's move of their card into dropped withdraws it, their own or a turn's that cites their words: it closes the card, and decides nothing; a turn's move that cites anyone else's words declines it.
 ///
-/// Scenario: a card that awaits a decision moves from intake into dropped, by its reporter.
+/// Scenario: a card that awaits a decision, with the reporter's comment 32 and ada's comment 33, moves from intake into dropped: by its reporter, on their own grounds; by a build's turn citing comment 32; and by a build's turn citing comment 33.
 ///
 /// Expected behavior:
-/// - it is in dropped, closed at the line's time with no `how`, and still awaits a decision, at revision 2.
+/// - after the first two it is in dropped, closed at the line's time with no `how`, and still awaits a decision, at revision 2;
+/// - after the third it is the same, but declined.
 #[test]
-fn the_reporters_own_move_into_dropped_withdraws_the_card() {
-    let the_reporter = person(reporter(), PersonRole::Reporter);
+fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
+    let said = |author| Comment {
+        author,
+        via: Open::Known(Via::Page),
+        at: now(),
+        reply_to: None,
+        body: "Drop it.".to_owned(),
+        revision: revision(1),
+        standing: Standing::Stands,
+    };
+    let start = Card {
+        comments: BTreeMap::from([(id(32), said(reporter())), (id(33), said(ada()))]),
+        ..standing(Role::Intake, Decision::Awaited, None)
+    };
+    let citing = |n| {
+        Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Intake),
+            to: Open::Known(Role::Dropped),
+            grounds: Grounds::Cited(id(n)),
+        })
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let ended = |decision| Card {
+        revision: revision(2),
+        ..Card {
+            role: Open::Known(Role::Dropped),
+            decision,
+            closed: Some(Closed {
+                at: later(),
+                how: None,
+            }),
+            ..start.clone()
+        }
+    };
 
-    let folded = fold(
-        Some(standing(Role::Intake, Decision::Awaited, None)),
-        &the_reporter,
+    let own = fold(
+        Some(start.clone()),
+        &person(reporter(), PersonRole::Reporter),
         &moved(Role::Intake, Role::Dropped),
     );
+    let relayed = fold(Some(start.clone()), &build, &citing(32));
+    let declined = fold(Some(start.clone()), &build, &citing(33));
 
-    assert_eq!(
-        folded,
-        Some(Card {
-            revision: revision(2),
-            ..standing(
-                Role::Dropped,
-                Decision::Awaited,
-                Some(Closed {
-                    at: later(),
-                    how: None,
-                }),
-            )
-        })
-    );
+    assert_eq!(own, Some(ended(Decision::Awaited)));
+    assert_eq!(relayed, Some(ended(Decision::Awaited)));
+    assert_eq!(declined, Some(ended(Decision::Declined)));
 }
 
 /// `card.closed` puts the card in the role that its `how` names and closes it with that `how`; a `how` that this program does not know closes it in its role.
