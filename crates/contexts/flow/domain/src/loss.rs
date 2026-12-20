@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the loss of an attempt makes of its turn, which decides the line that the program writes of it: `attempt.lost`, where the turn goes on, or `turn.ended`, where it ends.
+//! What the loss of an attempt makes of its turn, which says which line the loss is: `attempt.lost`, where the turn goes on, or `turn.ended`, where it ends.
 
 use wire::flow::{Ending, Loss};
 
@@ -11,9 +11,9 @@ const CRASHES_SURVIVED: u32 = 3;
 /// What the loss of a turn's attempt makes of the turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterLoss {
-    /// The turn goes on with its next attempt: the program writes `attempt.lost`.
+    /// The turn goes on with its next attempt: the loss is `attempt.lost`.
     GoesOn,
-    /// The turn ends so: the program writes `turn.ended`.
+    /// The turn ends so: the loss is `turn.ended`.
     Ends(Ending),
 }
 

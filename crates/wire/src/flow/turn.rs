@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A turn's lines: its start, the loss of an attempt, the stop that the program asked of it, and its end.
 //!
-//! The program writes each of them. A turn ends only by `turn.ended`: an attempt that is lost leaves its turn going on with the next, and the loss that ends a turn is written as its end.
+//! A turn ends only by `turn.ended`: an attempt that is lost leaves its turn going on with the next, and the loss that ends a turn is said by its end.
 
 use std::num::NonZeroU32;
 

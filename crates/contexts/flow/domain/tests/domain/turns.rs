@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each line of a turn moves the turn that a run keeps, and that the board's lines move nothing of it.
+//! The turn's table: how each line of a turn moves the turn that a run keeps, that a lost attempt never ends it, and that the board's lines move nothing of it.
 
 use std::collections::BTreeSet;
 
@@ -216,5 +216,24 @@ fn a_turn_in_flight_keeps_the_occasion_that_its_start_names() {
             }
             Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
         }
+    }
+}
+
+/// A lost attempt never ends its turn, however many are lost: only an end does.
+///
+/// Scenario: a turn starts, and seven of its attempts crash, one after another.
+///
+/// Expected behavior:
+/// - the turn still runs, at its eighth attempt, with seven counted.
+#[test]
+fn a_lost_attempt_never_ends_its_turn() {
+    let mut log = vec![started(1, 1, Kind::Build)];
+    for a in 1..=7 {
+        log.push(lost(1, a, Loss::Crashed));
+    }
+
+    match folded(&log).turn {
+        Turn::Running(running) => assert_eq!((running.attempt, running.crashes), (attempt(8), 7)),
+        Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
     }
 }

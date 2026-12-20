@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use firstorder_flow_domain::{Ended, Session, Turn};
 use wire::Open;
 use wire::access::Kind;
-use wire::flow::{Ending, Loss};
+use wire::flow::Ending;
 
-use crate::fixtures::{attempt, ended, folded, lost, newer_end, seq, session, started, turn};
+use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
 
 /// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the run keeps each session by its number.
 ///
@@ -96,23 +96,4 @@ fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
     assert_eq!(read(&[&first]), None);
     assert_eq!(read(&[&first, &second]), Some(seq(4)));
     assert_eq!(read(&[&first, &second, &third]), Some(seq(4)));
-}
-
-/// A lost attempt never ends its turn, however many are lost: only an end does.
-///
-/// Scenario: a turn starts, and seven of its attempts crash, one after another.
-///
-/// Expected behavior:
-/// - the turn still runs, at its eighth attempt, with seven counted.
-#[test]
-fn a_lost_attempt_never_ends_its_turn() {
-    let mut log = vec![started(1, 1, Kind::Build)];
-    for a in 1..=7 {
-        log.push(lost(1, a, Loss::Crashed));
-    }
-
-    match folded(&log).turn {
-        Turn::Running(running) => assert_eq!((running.attempt, running.crashes), (attempt(8), 7)),
-        Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
-    }
 }
