@@ -161,7 +161,7 @@ impl Starting {
         }
     }
 
-    /// Removes the container that the run started, once every check has run. Returns what the run's note says of the server that the tests took, and the failure of a removal, or of the list of crates.
+    /// Removes the container that the run started, once every check has run, and gives the checkout's lock back. Returns what the run's note says of the server that the tests took, and the failure of the removal. The failure of the list of crates the test checks carry.
     pub(crate) fn ended(self, place: (&Path, &OsStr)) -> (Option<String>, Option<Failure>) {
         self.server();
         let member = self.member.unwrap_or_default();
