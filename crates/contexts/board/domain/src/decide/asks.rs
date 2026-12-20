@@ -5,9 +5,10 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Addressee, Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, Event,
-    OptionKey, WithdrawAsk,
+    Addressee, Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey,
+    WithdrawAsk,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use super::who::{Refused, Who, actor, may, refuse, words};

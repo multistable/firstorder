@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's holder, at each place in the log's entries that holds one, against `contracts/events.json`.
 
-use firstorder_wire::board::Entry;
+use firstorder_wire::log::Entry;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, admits, definition, schema};

@@ -9,9 +9,10 @@ use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Bytes, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment,
-    Event, HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take, Target,
+    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{

@@ -6,7 +6,8 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::{Attempt, Author, Decision, decide, decide_platform};
 use wire::Code;
 use wire::access::{Kind, Role as PersonRole};
-use wire::board::{Accept, Command, Event, Move, PlatformCommand, Reopen, Role, Why};
+use wire::board::{Accept, Command, Move, PlatformCommand, Reopen, Role, Why};
+use wire::log::Event;
 
 use super::{cited_accept, cited_move, commented, turns_decline};
 use crate::fixtures::{apply, decided, engineer, given, now, platform_decided, turn};

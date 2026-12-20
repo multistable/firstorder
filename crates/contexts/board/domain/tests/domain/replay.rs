@@ -11,16 +11,17 @@ use proptest::test_runner::TestRunner;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
-    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, Entry,
-    HandBack, Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
+    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take, Target,
+    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
+use wire::log::Entry;
 
 use crate::fixtures::{
     ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
 };
 
-/// The 26 kinds of entry, as the published language writes them.
+/// The board's 26 kinds of entry, as the published language writes them.
 const KINDS: [&str; 26] = [
     "card.created",
     "card.edited",
@@ -311,12 +312,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the 26 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 26 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the 26.
+/// - the kinds of the lines that they write about their card are, between them, the board's 26.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

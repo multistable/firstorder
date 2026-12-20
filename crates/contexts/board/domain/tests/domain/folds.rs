@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the 26 kinds of entry folds into, one test for each kind: a card written by hand, one line, and the card that the fold must give, written by hand too.
+//! What each of the 30 kinds of entry folds into: one test for each of the board's 26 kinds, and one over the flow's four, each a card written by hand, one line, and the card that the fold must give, written by hand too.
 
 #[cfg(test)]
 mod card;
@@ -8,6 +8,8 @@ mod marks;
 #[cfg(test)]
 mod roles;
 #[cfg(test)]
+mod turns;
+#[cfg(test)]
 mod words;
 
 use std::collections::BTreeMap;
@@ -15,7 +17,8 @@ use std::num::NonZeroU32;
 
 use firstorder_board_domain::{Card, Decision, evolve};
 use wire::access::Caller;
-use wire::board::{Event, Holder, Priority, Role};
+use wire::board::{Holder, Priority, Role};
+use wire::log::Event;
 use wire::{Open, Time};
 
 use crate::fixtures::{at, card_id, entry, reporter};

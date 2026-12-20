@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 
 use wire::access::Caller;
 use wire::board::{
-    CardAccepted, CardCreated, CardSplit, Create, Event, Holder, Priority, Role, Split, TagAdded,
-    TagName,
+    CardAccepted, CardCreated, CardSplit, Create, Holder, Priority, Role, Split, TagAdded, TagName,
 };
+use wire::log::Event;
 use wire::policy::Over;
 use wire::{Code, Open};
 

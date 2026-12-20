@@ -5,7 +5,8 @@ use std::num::NonZeroU32;
 
 use wire::Code;
 use wire::access::Caller;
-use wire::board::{Accept, CardAccepted, CardDeclined, CommentId, Decline, Event, Role};
+use wire::board::{Accept, CardAccepted, CardDeclined, CommentId, Decline, Role};
+use wire::log::Event;
 
 use super::citing::{cite, on_card};
 use super::who::{Refused, Who, may, refuse, words};

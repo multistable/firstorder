@@ -96,7 +96,7 @@ tests_may_import = ["infrastructure"]
 reaches = ["application"]
 
 [layer.infrastructure]
-says = "The only way in for a driver or an outside system."
+says = "The adapters: they implement the ports, and speak to outside systems."
 may_import = ["ports", "domain", "wire", "utils/pg"]
 reaches = []
 
