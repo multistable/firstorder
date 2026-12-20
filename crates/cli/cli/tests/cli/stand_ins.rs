@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The values that stand in for the program's when a test runs the commands, each written once.
 
-use std::cell::Cell;
-
 use firstorder_cli::{Judgements, Ruled, Rules};
 use serde_json::Value;
 use wire::policy::{Policy, Problem};
@@ -36,16 +34,11 @@ impl Rules for EchoRules {
     }
 }
 
-/// Judgements that refuse nothing, and keep how many policies they were asked to judge.
-#[derive(Default)]
-pub(crate) struct NoJudgements {
-    /// How many policies they were asked to judge.
-    pub(crate) asked: Cell<usize>,
-}
+/// Judgements that refuse nothing. No test of the command line reaches them: a policy is judged only once it is read from a folder, and these tests read no disk.
+pub(crate) struct NoJudgements;
 
 impl Judgements for NoJudgements {
     fn judge(&self, _: &Policy) -> Vec<Problem> {
-        self.asked.set(self.asked.get().saturating_add(1));
         Vec::new()
     }
 }

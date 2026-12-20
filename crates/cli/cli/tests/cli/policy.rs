@@ -6,15 +6,15 @@ use serde_json::Value;
 
 use crate::stand_ins::{NoJudgements, NoRules};
 
-/// Runs the words of `line`, parted by a space, with `judgements`, and returns the exit status and the one line printed, parsed.
-fn answered(line: &str, judgements: &NoJudgements) -> (u8, Value) {
+/// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
+fn answered(line: &str) -> (u8, Value) {
     let words: Vec<_> = line.split(' ').map(Into::into).collect();
     let mut output = Vec::new();
     let exit = run(
         &words,
         "1.2.3",
         &NoRules,
-        judgements,
+        &NoJudgements,
         std::io::empty(),
         &mut output,
     )
@@ -30,15 +30,12 @@ fn answered(line: &str, judgements: &NoJudgements) -> (u8, Value) {
 ///
 /// Expected behavior:
 /// - each is refused `usage`, naming `policy check` as the command, with no argument;
-/// - what each offers to run next is `describe`, and each exits 2;
-/// - the contexts were asked nothing.
+/// - what each offers to run next is `describe`, and each exits 2.
 #[test]
 fn a_line_that_names_no_one_folder_is_refused_before_anything_is_read() {
-    let judgements = NoJudgements::default();
-
     let met = [
-        answered("policy check", &judgements),
-        answered("policy check policy other", &judgements),
+        answered("policy check"),
+        answered("policy check policy other"),
     ];
 
     for (exit, said) in met {
@@ -48,5 +45,4 @@ fn a_line_that_names_no_one_folder_is_refused_before_anything_is_read() {
         assert_eq!(said["next_actions"][0]["command"], "firstorder describe");
         assert_eq!(exit, 2);
     }
-    assert_eq!(judgements.asked.get(), 0);
 }

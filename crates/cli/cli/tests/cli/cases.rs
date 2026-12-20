@@ -14,7 +14,7 @@ fn answered(input: &str) -> (u8, Value) {
         &words,
         "1.2.3",
         &EchoRules,
-        &NoJudgements::default(),
+        &NoJudgements,
         input.as_bytes(),
         &mut output,
     )

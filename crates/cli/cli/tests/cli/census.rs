@@ -14,7 +14,7 @@ fn answered(line: &str) -> (u8, String) {
         &words,
         "1.2.3",
         &NoRules,
-        &NoJudgements::default(),
+        &NoJudgements,
         std::io::empty(),
         &mut output,
     )
