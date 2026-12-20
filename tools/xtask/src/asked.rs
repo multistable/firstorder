@@ -51,7 +51,10 @@ cargo xtask ci verdict --due <jobs> --jobs <file>
 cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
     --check    judges, and merges nothing. It judges in three stages, the checkout, then the pull request, then GitHub's verdict, and stops at the first that refuses, so a run may not show all that is owed
-    exit 0: merged, or would be; 1: refused; 2: `gh` failed, or its answer cannot be read
+    exit 0: merged, or would be; 1: refused; 2: `gh` or git failed, or an answer cannot be read
+cargo xtask remainder <read> <head>
+    prints the remainder of the commit <head> beside the commit <read>, each by its full id: what a reader of <read> has not read of <head>. That is the message of each commit that <head> holds and that neither <read> nor the commit of `main` that <head> holds holds, as the checkout's `origin/main` has it; and how the tree of <head> differs from git's own merge of <read> with that commit of `main`, with no merge driver, no setting, replaced object or graft of the machine's, the user's or the caller's, and the attributes of that commit of `main`. Its first line names that commit of `main`; where the merge conflicts, the files that git names and its lines on the conflict come before the difference; where there is no difference and no conflict, a line says so. What the checkout lacks of either commit is fetched from `origin` by its id
+    exit 0: printed; 2: an id names no commit, or git failed
 cargo xtask guides [--format text|json|github]
     prints each way in which a hub, a skill, a pattern or a rule card breaks a rule of guides
     exit 0: none; 1: at least one; 2: a guide or `tools/xtask/guides.toml` cannot be read
@@ -97,6 +100,8 @@ pub(crate) enum Asked {
     Ci(Ci),
     /// A pull request to land.
     Land(land::Asked),
+    /// The remainder of the second commit, the head, beside the first, which was read, each by its full id.
+    Remainder(String, String),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -172,6 +177,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
         Some("ci") => return ci(words).map(Asked::Ci),
         Some("land") => return landed(words).map(Asked::Land),
+        Some("remainder") => return remainder(words),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -263,6 +269,19 @@ fn landed<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<land::Asked, S
             check: true,
         }),
         Some(other) => Err(format!("`land` takes no `{other}`")),
+    }
+}
+
+/// Returns the two commits after `remainder`, the one that was read and the head, each by its full id as a record of a review names it, so that git never reads one as an option.
+fn remainder<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String> {
+    match (words.next(), words.next(), words.next()) {
+        (Some(read), Some(head), None) if land::full(read) && land::full(head) => {
+            Ok(Asked::Remainder(read.to_owned(), head.to_owned()))
+        }
+        (Some(_), Some(_), Some(other)) => {
+            Err(format!("`remainder` takes two commits, and no `{other}`"))
+        }
+        _ => Err("`remainder` takes the commit that was read and the head, each by its full id, 40 lowercase hex characters".to_owned()),
     }
 }
 

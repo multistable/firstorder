@@ -5,7 +5,7 @@
 //!
 //! - it is open, against `main`, opened by an owner or a member of the repository or by Dependabot, and no draft;
 //! - its description fills each section of `.github/pull_request_template.md`;
-//! - it is not behind `main`; and, since its records are judged only on a head that holds `main`'s tip, a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git merges it with `main`, with no resolution by hand, into the head's tree ([`git`]); two such for a change to a held path, each counting in either way;
+//! - it is not behind `main`; and, since its records are judged only on a head that holds `main`'s tip, a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git's own merge of it with `main`, with no merge driver, no setting, replaced object or graft of the machine's, the user's or the caller's, and the attributes of `main`'s commit, gives the head's tree, with no conflict ([`git`]); two such for a change to a held path, each counting in either way;
 //! - a change that Dependabot opens on a held path is approved on its head by an owner or a member;
 //! - the newest check run named `ci-ok` on its head, by GitHub Actions, passed;
 //! - no review thread is open;
@@ -17,6 +17,7 @@
 
 mod git;
 mod github;
+pub(crate) mod remainder;
 mod words;
 
 use std::io::{self, Write};
@@ -26,6 +27,7 @@ use crate::finding::{Failure, Finding, Form};
 use crate::{hook, members, tool};
 
 use self::github::{Pull, Said, list, read, short};
+pub(crate) use self::words::full;
 use self::words::{carried, recorded, unfilled};
 
 /// The rule of every refusal.
@@ -186,7 +188,7 @@ fn whose(root: &Path, pull: &Pull, number: u64) -> Vec<Finding> {
     refused
 }
 
-/// Returns a refusal where the head, which holds `main`'s tip, has fewer records that count for it than it owes, two for a change that `touches` a held path. A record counts where it names the head, or a commit that git merges with `main`, the checkout's commit, into the head's tree.
+/// Returns a refusal where the head, which holds `main`'s tip, has fewer records that count for it than it owes, two for a change that `touches` a held path. A record counts where it names the head, or a commit where git's own merge of it with `main`, the checkout's commit, gives the head's tree.
 fn accepted(
     root: &Path,
     pull: &Pull,
@@ -200,9 +202,12 @@ fn accepted(
         &format!("repos/{{owner}}/{{repo}}/issues/{number}/comments"),
     )?;
     let mut records = 0;
+    let mut earlier = Vec::new();
     for read in comments.iter().filter_map(recorded) {
         if read == head || git::merged_alone(root, main, read, head)? {
             records += 1;
+        } else if !earlier.contains(&read) {
+            earlier.push(read);
         }
     }
     let owed = if reach == Reach::Held { 2 } else { 1 };
@@ -215,8 +220,20 @@ fn accepted(
         let what = format!(
             "#{number} has {records} of the {owed} records that its head `{head}` owes{why}."
         );
+        let remainders = earlier
+            .iter()
+            .map(|read| format!("`cargo xtask remainder {read} {head}`"))
+            .collect::<Vec<_>>();
+        let who = if remainders.is_empty() {
+            "A reader".to_owned()
+        } else {
+            format!(
+                "A reader whose record names an earlier commit reads the remainder of the head beside it, as this prints for each: {}. Any other reader",
+                remainders.join(", ")
+            )
+        };
         let fix = format!(
-            "Read the change at that commit, and say so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`: a record of an earlier commit counts only where git's merge of it with `main`'s tip, with no resolution by hand, gives the head's tree, as `REVIEW.md` says."
+            "Have the change read, and the reader says so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`, as `REVIEW.md` says. {who} reads the head whole."
         );
         return Ok(Some(refusal(&what, &fix)));
     }

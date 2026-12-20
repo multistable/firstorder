@@ -1,6 +1,6 @@
 # A record of a review counts for a later head whose tree is git's merge of the commit that was read with `main`
 
-Status: accepted
+Status: narrowed by 2026-12-20-the-merge-that-judges-a-record-is-gits-own.md
 
 ## Context
 
