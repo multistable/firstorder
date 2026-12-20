@@ -8,7 +8,7 @@ A decision gets a record when a later reader will ask why, and no rule's own rea
 
 - a row, a context or a layer is added to `crates/map.toml`, taken out of it, or given another place in its order;
 - a published shape breaks, or a word of the specification changes its meaning or its owner;
-- an outside system gains a door, or a dependency is taken for which the policy of `deny.toml` had to change;
+- an outside system gets the first crate that names its driver, or a dependency is taken for which the policy of `deny.toml` had to change;
 - a rule that every file is held to is added, dropped or loosened;
 - a design that the code invites was weighed and refused, so that it is not proposed again.
 

@@ -47,7 +47,7 @@ Held by MAP-001, whose finding stands at the line of the manifest that names the
 
 ## The crates that name a driver
 
-**A driver is named only by the crates that its line lists,** so that no second way to an outside system comes in unseen. [`deny.toml`](../../../../deny.toml) lists each driver under `[bans]`, and a driver whose line lists no crate is refused everywhere. A driver may have several, by design: each `infrastructure` that speaks to its system, and the one crate of `utils` that those share, such as the connections and transactions of a database. A crate that uses a driver's macros names the driver itself: the macros expand to paths in the driver's own crate, and a re-export does not serve. A crate is added to `wrappers` of its driver's line, in the form that the comment above the list gives, in the change that adds the crate.
+**A driver is named only by the crates that its line lists,** so that no second way to an outside system comes in unseen. [`deny.toml`](../../../../deny.toml) lists each driver under `[bans]`, and a driver whose line lists no crate is refused everywhere. A driver may have several, by design: each `infrastructure` that speaks to its system, and the one crate of `utils` that those share, since a crate that uses a driver's macros must name the driver itself. [The record](../../../../docs/decisions/2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md) says why, and what was refused. A crate is added to `wrappers` of its driver's line, in the form that the comment above the list gives, in the change that adds the crate.
 
 Held by MAP-006, in the check `dependencies`. That each crate listed is one of those two kinds is held by review.
 
