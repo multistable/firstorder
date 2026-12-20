@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The codes and the classes of a refusal against the brief's table of them.
+//! The codes and the classes of a refusal against the brief's table of them, and a refusal read back.
+
+#[cfg(test)]
+mod receipts;
 
 use firstorder_wire::{Class, Code, Refusal};
 use serde_json::Value;
@@ -7,7 +10,7 @@ use serde_json::Value;
 use crate::contracts::{DESCRIBE, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
-const CODES: [(Code, &str, &str); 38] = [
+const CODES: [(Code, &str, &str); 41] = [
     (Code::NoCard, "no_card", "not_found"),
     (Code::NoComment, "no_comment", "not_found"),
     (Code::NoAsk, "no_ask", "not_found"),
@@ -29,6 +32,8 @@ const CODES: [(Code, &str, &str); 38] = [
     (Code::PlatformColumn, "platform_column", "conflict"),
     (Code::BeforeAcceptance, "before_acceptance", "conflict"),
     (Code::NoSuchMove, "no_such_move", "conflict"),
+    (Code::Stale, "stale", "conflict"),
+    (Code::KeyReused, "key_reused", "conflict"),
     (Code::NotYours, "not_yours", "forbidden"),
     (Code::PersonOnly, "person_only", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
@@ -44,6 +49,7 @@ const CODES: [(Code, &str, &str); 38] = [
     (Code::NotACase, "not_a_case", "invalid"),
     (Code::UnknownRule, "unknown_rule", "invalid"),
     (Code::BadPolicy, "bad_policy", "invalid"),
+    (Code::Busy, "busy", "transient"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
 ];
@@ -174,4 +180,39 @@ fn a_refusal_writes_the_details_that_it_was_given() {
         serde_json::to_string(&refusal).unwrap(),
         r#"{"code":"bad_policy","class":"invalid","message":"Refused.","retryable":false,"details":{"file":"board.toml","line":3}}"#
     );
+}
+
+/// A refusal reads back as it was written, and one that says its class or whether to retry apart from its code does not read; an older program's, which says no class, reads.
+///
+/// Scenario: a refusal with details is written and read again; then its written form is read with its class changed, with whether to retry changed, and with no class.
+///
+/// Expected behavior:
+/// - the written refusal reads as the one that was written;
+/// - the one with another class, and the one with another answer to whether to retry, are refused;
+/// - the one with no class reads, with its code's class.
+#[test]
+fn a_refusal_reads_back_and_never_apart_from_its_code() {
+    let refusal = Refusal::new(Code::Stale, "Refused.").with_details(
+        [("revision".to_owned(), Value::from(3))]
+            .into_iter()
+            .collect(),
+    );
+    let written = serde_json::to_value(&refusal).unwrap();
+    let changed = |field: &str, value: Option<Value>| {
+        let mut changed = written.clone();
+        let fields = changed.as_object_mut().unwrap();
+        match value {
+            Some(value) => fields.insert(field.to_owned(), value),
+            None => fields.remove(field),
+        };
+        serde_json::from_value::<Refusal>(changed)
+    };
+
+    assert_eq!(
+        serde_json::from_value::<Refusal>(written.clone()).unwrap(),
+        refusal
+    );
+    assert!(changed("class", Some(Value::from("transient"))).is_err());
+    assert!(changed("retryable", Some(Value::from(true))).is_err());
+    assert_eq!(changed("class", None).unwrap(), refusal);
 }

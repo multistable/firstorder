@@ -160,3 +160,36 @@ name!(
     OptionKey,
     "option's key"
 );
+
+/// The key that a sender gives a command, so that the command sent again under it is answered as it was the first time and writes nothing: 1 to 255 visible ASCII characters, which the sender makes at random for each command. A key is its actor's: two actors' keys never meet, and a person's are one whatever door sent them.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CommandKey(String);
+
+impl CommandKey {
+    /// Returns the key as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl FromStr for CommandKey {
+    type Err = &'static str;
+
+    /// Reads the key, which is 1 to 255 characters of visible ASCII, from `!` to `~`. A malformed key is answered with the sentence that says what a key is, which the door that read it words as its refusal.
+    fn from_str(text: &str) -> Result<Self, &'static str> {
+        let visible = text.bytes().all(|byte| byte.is_ascii_graphic());
+        if text.is_empty() || text.len() > 255 || !visible {
+            return Err(
+                "A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`.",
+            );
+        }
+        Ok(Self(text.to_owned()))
+    }
+}
+
+impl Display for CommandKey {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
