@@ -185,7 +185,7 @@ fn an_open_pull_is_flawed_by_each_of_its_marks() {
     assert_eq!(of(&[programs], &[]), []);
 }
 
-/// A pull closed without merging is an earlier attempt, and nothing, where another pull of the change in its repository is open or merged; where none is, whatever is open or merged in another repository, it is a flaw, a person's to act on, and each such pull is one.
+/// A pull closed without merging is an earlier attempt, and nothing, where another pull of the change in its repository is open, merged or unread; where none is, whatever is open, merged or unread in another repository, it is a flaw, a person's to act on, and each such pull is one.
 ///
 /// Scenario: pull 1 of the first repository merged and pull 2 of the second closed without merging; then the same with pull 3 of the second open; then pull 2 closed beside pull 1 of the second, merged; then pull 2 closed beside pull 7 of the first, unread, with none merged; then pull 2 closed beside pull 1 of the first merged and pull 7 unread; then pull 2 closed beside pull 4 of the first, open; then pulls 5 and 2 of the second, both closed, alone; then pull 2 closed beside pull 7 of the second, unread.
 ///
@@ -195,7 +195,7 @@ fn an_open_pull_is_flawed_by_each_of_its_marks() {
 /// - the fourth's and the fifth's are pull 7, unread, and pull 2, closed, in the order of their repositories;
 /// - the sixth's is pull 2, closed;
 /// - the seventh's are pulls 2 and 5, each closed;
-/// - the last's are pull 2, closed, and pull 7, unread, since an unread pull is neither open nor merged.
+/// - the last's is pull 7, unread, alone, since it may be the pull that makes pull 2 an earlier attempt.
 #[test]
 fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_pull() {
     let merged = pull(CORE, 1, "merged", &json!({}));
@@ -232,7 +232,7 @@ fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_p
     );
     assert_eq!(
         of(&[closed], &[number(SITE, 7)]),
-        [two.clone(), Flaw::Unread(number(SITE, 7))]
+        [Flaw::Unread(number(SITE, 7))]
     );
     assert_eq!(two.acts(), WhoActs::Person);
 }

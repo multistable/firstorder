@@ -26,7 +26,7 @@ pub enum Flaw {
     Fork(PullRef),
     /// An open pull that a bot opened, and not the program.
     OtherBot(PullRef),
-    /// A pull closed without merging, in a repository that holds no other pull of the change that is open or merged.
+    /// A pull closed without merging, in a repository that holds no other pull of the change that is open, merged or unread.
     Closed(PullRef),
     /// Two or more pulls open in one repository that `repositories.toml` names.
     Several {
@@ -85,8 +85,9 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
                     pull: _,
                     statuses: _,
                 },
-            ) => Some(&pull.repository),
-            Pulled::Read(PullRead::Closed { pull: _ }) | Pulled::Unread => None,
+            )
+            | Pulled::Unread => Some(&pull.repository),
+            Pulled::Read(PullRead::Closed { pull: _ }) => None,
         })
         .collect();
     if pulls.each().next().is_none() {
