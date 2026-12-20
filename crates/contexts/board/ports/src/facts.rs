@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The given facts that the store reads for a decision, under the unit's locks.
+//! The given facts that the store reads for a decision, under the unit's locks, and the cause of its lines.
 
 use std::collections::BTreeMap;
 
@@ -16,13 +16,13 @@ pub struct Wanted {
     pub cited: Option<CommentId>,
 }
 
-/// The given facts that the store read, each as [`Wanted`] asked.
+/// The given facts that the store reads, each as [`Wanted`] asked, and the cause of the command's lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     /// How many cards each capped tag has brought today: the cards that a create made on the UTC day of the unit's time, with the tag among its tags. A split's pieces are not counted, and a tag removed since still counts.
     pub today: BTreeMap<TagName, u32>,
     /// The reporter of the card that a new card grows out of. Absent where none was wanted, or the card is not there.
     pub from_reporter: Option<ActorId>,
-    /// The `seq` of the line that wrote the cited words, which leads to the command's lines. Absent where none was wanted, or the comment is not on the card.
-    pub cited: Option<Seq>,
+    /// The `seq` of the line that wrote the cited words: the cause of the command's lines, as each [`Line`](crate::Line) carries it. Absent where none was wanted, or the comment is not on the card.
+    pub cause: Option<Seq>,
 }
