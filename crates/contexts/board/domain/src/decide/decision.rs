@@ -78,7 +78,7 @@ fn yes_or_no(
     act: &str,
 ) -> Result<Option<CommentId>, Refused> {
     let who = Who::of(caller);
-    let recorded = match who {
+    let (recorded, yes) = match who {
         Who::Build | Who::Investigation => {
             if to != Role::WaitingToStart {
                 return Err(refuse(
@@ -93,7 +93,7 @@ fn yes_or_no(
                 ));
             };
             cite(card, comment, to, given)?;
-            Some(comment)
+            (Some(comment), Yes::TurnsAccept)
         }
         Who::Laptop | Who::ReportersLaptop => {
             return Err(refuse(
@@ -104,7 +104,7 @@ fn yes_or_no(
         Who::Engineer | Who::Reporter | Who::Extension | Who::Platform => {
             may(who, &[Who::Engineer], act)?;
             on_card(card, cites)?;
-            None
+            (None, Yes::Persons)
         }
     };
     let from = card.known_role();
@@ -115,19 +115,48 @@ fn yes_or_no(
         ));
     }
     if let Some(from) = from {
-        judge_yes(card, from, to, given)?;
+        judge_yes(card, from, to, yes, given)?;
     }
     Ok(recorded)
 }
 
-/// Judges a yes, by every caller and by a move and `accept` alike: a card that leaves a role that waits for a yes for waiting to start is accepted, and a tag of the card that says that no one accepts it refuses that, until a person takes the card over. A no, and every other move, passes.
+/// Who says a yes, and by what, as [`judge_yes`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Yes {
+    /// A person, by their own right.
+    Persons,
+    /// A turn, by `accept` on an engineer's cited words.
+    TurnsAccept,
+    /// A turn, by a move into waiting to start on an engineer's cited words.
+    TurnsMove,
+}
+
+/// Judges a yes, by every caller and by a move and `accept` alike: a card that leaves a role that waits for a yes for waiting to start is accepted. A turn's cited words never overturn a no, so on a card that an engineer declined only a person says yes; and a tag of the card that says that no one accepts it refuses every yes, until a person takes the card over. A no, and every other move, passes.
 ///
 /// # Errors
 ///
-/// Returns `not_yours` where the card would be accepted and a tag of it says that no one accepts it.
-pub(super) fn judge_yes(card: &Card, from: Role, to: Role, given: &Given) -> Result<(), Refused> {
+/// Returns, where the card would be accepted: on a card that carries a no, a turn's yes as a turn's that cites nothing is refused, `person_only` by `accept` and `person_acceptance` by a move; and `not_yours` where a tag of the card says that no one accepts it.
+pub(super) fn judge_yes(
+    card: &Card,
+    from: Role,
+    to: Role,
+    yes: Yes,
+    given: &Given,
+) -> Result<(), Refused> {
     if !awaits_yes(from) || to != Role::WaitingToStart {
         return Ok(());
+    }
+    let after_a_no = match yes {
+        Yes::Persons => None,
+        Yes::TurnsAccept => Some(Code::PersonOnly),
+        Yes::TurnsMove => Some(Code::PersonAcceptance),
+    }
+    .filter(|_| card.decision == Decision::Declined);
+    if let Some(code) = after_a_no {
+        return Err(refuse(
+            code,
+            "An engineer declined the card, and a turn's citation never overturns a no: only a person accepts it now.",
+        ));
     }
     let nobody = card
         .tags

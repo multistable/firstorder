@@ -6,7 +6,7 @@ use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role,
 use wire::{Code, Open, Time};
 
 use super::citing::{cite, on_card};
-use super::decision::judge_yes;
+use super::decision::{Yes, judge_yes};
 use super::who::{Refused, Who, actor, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
@@ -72,7 +72,7 @@ pub(super) fn move_card(
         ],
         "move a card",
     )?;
-    let grounds = if let Some(turn) = super::who::turn(caller) {
+    let (grounds, yes) = if let Some(turn) = super::who::turn(caller) {
         let cited = match command.cites {
             Some(comment) => Some(cite(card, comment, to, given)?),
             None => None,
@@ -83,11 +83,13 @@ pub(super) fn move_card(
             Attempt::Ended
         };
         let facts = facts(card, given, attempt, cited);
-        judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?
+        let grounds =
+            judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?;
+        (grounds, Yes::TurnsMove)
     } else {
-        person_move(card, command, caller, from)?
+        (person_move(card, command, caller, from)?, Yes::Persons)
     };
-    judge_yes(card, from, to, given)?;
+    judge_yes(card, from, to, yes, given)?;
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
 

@@ -29,7 +29,7 @@ const MATRIX: &[(&str, &str)] = &[
     ),
     (
         "accept, after a no",
-        "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only card.accepted=accepted not_an_engineer not_yours not_yours",
+        "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only person_only not_an_engineer not_yours not_yours",
     ),
     (
         "decline",
@@ -53,7 +53,7 @@ const MATRIX: &[(&str, &str)] = &[
     ),
     (
         "move into waiting to start, after a no",
-        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
+        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance person_acceptance not_an_engineer not_yours not_yours",
     ),
     (
         "move into waiting for a yes",
