@@ -12,142 +12,13 @@ use wire::board::{
     Role, Take, Target, Why,
 };
 
+use self::rows::{FROM_INTAKE, FROM_WAITING};
 use crate::fixtures::{
     ada, apply, create_bug, decided, engineer, grace, id, now, person, platform_decided, reporter,
     turn,
 };
 
-/// What each way out of a role that waits for a yes meets from each sort of caller of [`columns`], in their order: the kinds of what it writes, joined by `+`, and after `=` the decision that the card holds after it; else its refusal's code; `-` where the caller cannot send it. A row whose name ends in a state is sent after the act that [`state`] gives it.
-const MATRIX: &[(&str, &str)] = &[
-    (
-        "accept",
-        "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only card.accepted=accepted not_an_engineer not_yours not_yours",
-    ),
-    (
-        "accept, after a yes",
-        "duplicate not_yours duplicate person_only person_only person_only person_only duplicate not_an_engineer not_yours not_yours",
-    ),
-    (
-        "accept, after a no",
-        "card.accepted=accepted not_yours card.accepted=accepted person_only person_only person_only person_only person_only not_an_engineer not_yours not_yours",
-    ),
-    (
-        "decline",
-        "card.declined=declined not_yours card.declined=declined person_only person_only person_only person_only person_only person_only not_yours not_yours",
-    ),
-    (
-        "decline, after a yes",
-        "card.declined=declined not_yours card.declined=declined person_only person_only person_only person_only person_only person_only not_yours not_yours",
-    ),
-    (
-        "decline, after a no",
-        "duplicate not_yours duplicate person_only person_only person_only person_only person_only person_only not_yours not_yours",
-    ),
-    (
-        "move into waiting to start",
-        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
-    ),
-    (
-        "move into waiting to start, after a yes",
-        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
-    ),
-    (
-        "move into waiting to start, after a no",
-        "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance person_acceptance not_an_engineer not_yours not_yours",
-    ),
-    (
-        "move into waiting for a yes",
-        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited no_brief not_citable not_citable not_yours not_yours",
-    ),
-    (
-        "move into working or landing",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited before_acceptance not_citable not_citable not_yours not_yours",
-    ),
-    (
-        "move into needs a person",
-        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited before_acceptance not_citable not_citable not_yours not_yours",
-    ),
-    (
-        "move into awaiting sign-off",
-        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited platform_column not_citable not_citable not_yours not_yours",
-    ),
-    (
-        "move into done",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited platform_column not_citable not_citable not_yours not_yours",
-    ),
-    (
-        "move into dropped",
-        "card.moved=declined card.moved=awaited card.moved=awaited person_only person_only person_only person_column not_the_reporter card.moved=awaited not_yours not_yours",
-    ),
-    (
-        "move into dropped, after a yes",
-        "card.moved=declined card.moved=accepted card.moved=accepted person_only person_only person_only person_column not_the_reporter card.moved=accepted not_yours not_yours",
-    ),
-    (
-        "move into dropped, after a no",
-        "card.moved=declined card.moved=declined card.moved=declined person_only person_only person_only person_column not_the_reporter card.moved=declined not_yours not_yours",
-    ),
-    (
-        "close as merged",
-        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
-    ),
-    (
-        "close as data",
-        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
-    ),
-    (
-        "close as answer",
-        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
-    ),
-    (
-        "close as duplicate",
-        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
-    ),
-    (
-        "close as not planned",
-        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance not_yours not_yours not_yours not_yours not_yours",
-    ),
-    (
-        "the platform's accepted",
-        "- - - - - - - - - - before_acceptance",
-    ),
-    (
-        "the platform's accepted, after a yes",
-        "- - - - - - - - - - card.moved+card.assigned=accepted",
-    ),
-    (
-        "the platform's declined",
-        "- - - - - - - - - - no_such_move",
-    ),
-    (
-        "the platform's declined, after a no",
-        "- - - - - - - - - - card.moved=declined",
-    ),
-    (
-        "the platform's duplicate",
-        "- - - - - - - - - - card.moved=awaited",
-    ),
-    (
-        "the platform's withdrawn",
-        "- - - - - - - - - - card.moved=awaited",
-    ),
-    (
-        "the platform's pull_opened",
-        "- - - - - - - - - - no_such_move",
-    ),
-    (
-        "the platform's pull_opened, a person holding the card",
-        "- - - - - - - - - - card.moved=awaited",
-    ),
-    (
-        "the platform's last_merged",
-        "- - - - - - - - - - no_such_move",
-    ),
-    (
-        "the platform's last_merged, a person holding the card",
-        "- - - - - - - - - - card.moved=awaited",
-    ),
-];
+mod rows;
 
 /// A sort of caller of the table: who sends, on which card, and the comment that a turn cites, with its author's sort.
 struct Column {
@@ -251,6 +122,7 @@ fn command(row: &str, cites: Option<CommentId>) -> Option<Command> {
             cites,
         })),
         "move into waiting for a yes" => moving(Role::WaitingForYes),
+        "move into intake" => moving(Role::Intake),
         "move into needs a person" => moving(Role::NeedsPerson),
         "move into awaiting sign-off" => moving(Role::AwaitingSignoff),
         "move into done" => moving(Role::Done),
@@ -321,21 +193,28 @@ fn said(met: Result<(Vec<Event>, Card), Code>) -> String {
     }
 }
 
-/// Returns what the row `row` meets from `column`, as the table writes it.
-fn cell(row: &str, column: &Column) -> String {
+/// Returns what the row `row` meets from `column` on the card in `from`, as the table writes it: in waiting for a yes, the card came there by ada's move.
+fn cell(from: Role, row: &str, column: &Column) -> String {
     let (way, before) = state(row);
     let reporter = if column.on_graces {
         person(grace(), PersonRole::Engineer)
     } else {
         person(reporter(), PersonRole::Reporter)
     };
-    let mut card = waiting(&reporter);
-    if let Some(act) = before {
-        let mut seq = 10;
-        card = apply(Some(card), &act, &engineer(), now(), &mut seq)
-            .0
-            .unwrap();
+    let mut acts: Vec<Command> = Vec::new();
+    if from == Role::WaitingForYes {
+        acts.push(Command::Move(Move {
+            to: Role::WaitingForYes,
+            cites: None,
+        }));
     }
+    acts.extend(before);
+    let mut seq = 10;
+    let card = acts.iter().fold(waiting(&reporter), |card, act| {
+        apply(Some(card), act, &engineer(), now(), &mut seq)
+            .0
+            .unwrap()
+    });
     let cites = column.cites.map(|(n, _)| id(n));
     let by = Author::Person(column.cites.map_or(PersonRole::Engineer, |(_, role)| role));
     let sent = commands(way, cites);
@@ -356,17 +235,25 @@ fn cell(row: &str, column: &Column) -> String {
 
 /// Every way a card leaves a role that waits for a yes meets, from each sort of caller, the cell of the page's table of yes and no: what it writes and what the card's decision folds into, or its refusal.
 ///
-/// Scenario: the bug that awaits a decision in intake, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; each way that decides, `accept`, `decline`, a move into waiting to start and a move into dropped, is sent where nothing was decided, after ada's `accept` and after her `decline`, and so are the platform's `accepted` and `declined`; those where a person holds the card follow ada's `take`; a row that names two roles sends a move into each.
+/// Scenario: the bug that awaits a decision, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller, in intake and in waiting for a yes, where ada's move took it and the round robin gave it its engineer; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; each way that decides, `accept`, `decline`, a move into waiting to start and a move into dropped, is sent where nothing was decided, after ada's `accept` and after her `decline`, and so are the platform's `accepted` and `declined`; those where a person holds the card follow ada's `take`; a row that names two roles sends a move into each.
 ///
 /// Expected behavior:
-/// - each row of [`MATRIX`] is met, cell for cell, as it is written, by each move that it names.
+/// - each row of [`FROM_INTAKE`] is met in intake, and each of [`FROM_WAITING`] in waiting for a yes, cell for cell, as it is written, by each move that it names.
 #[test]
 fn every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table() {
     let columns = columns();
 
-    for (row, expected) in MATRIX {
-        let met: Vec<String> = columns.iter().map(|column| cell(row, column)).collect();
+    for (from, rows) in [
+        (Role::Intake, FROM_INTAKE),
+        (Role::WaitingForYes, FROM_WAITING),
+    ] {
+        for (row, expected) in rows {
+            let met: Vec<String> = columns
+                .iter()
+                .map(|column| cell(from, row, column))
+                .collect();
 
-        assert_eq!(met.join(" "), *expected, "{row}");
+            assert_eq!(met.join(" "), *expected, "{from:?}: {row}");
+        }
     }
 }
