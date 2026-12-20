@@ -25,6 +25,6 @@ No reminder ladder is built. A wait on a person is a fact, which stands in that 
 
 ## Consequences
 
-- A `people.toml` that still sets one of the three keys is refused `bad_policy`. The problem is at the key's line, and names the key and the one key that `[reminders]` takes. Held by the test `a_people_file_of_the_older_shape_is_refused_with_its_key_named`, in [`crates/hosts/firstorder/tests/firstorder/policy.rs`](../../crates/hosts/firstorder/tests/firstorder/policy.rs).
+- A `people.toml` of the older shape sets all three keys, since each was required, and is refused `bad_policy` one key at a check. The one problem is at that key's line, and names the key and the one key that `[reminders]` takes, until all three are gone. Which of the three comes first is the order in which the TOML reader takes a table's keys. Held by the test `a_people_file_of_the_older_shape_is_refused_one_key_at_a_check`, in [`crates/hosts/firstorder/tests/firstorder/policy.rs`](../../crates/hosts/firstorder/tests/firstorder/policy.rs).
 - No contract changes. The shapes of the policy's files are read from a folder and published in no schema of `contracts/`, which is all that OUT-003 compares.
 - That list, and how a person learns what stands in it, are built with the code that owns them, and say then what they read.

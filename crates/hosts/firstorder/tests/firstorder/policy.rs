@@ -266,35 +266,53 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
     );
 }
 
-/// A `people.toml` that still counts a person's wait in working days is refused, with the key that the file no longer takes named.
+/// The three keys of `[reminders]` that counted a person's wait in working days, which the file's older shape required.
+const OLDER_KEYS: [&str; 3] = [
+    "remind_after_working_days",
+    "lead_after_working_days",
+    "someone_else_after_working_days",
+];
+
+/// A `people.toml` of the older shape is refused one of its three keys at a check, at that key's line.
 ///
-/// Scenario: the program checks a policy that holds but for its `people.toml`, whose `[reminders]` also sets `remind_after_working_days`, a key of the file's older shape.
+/// Scenario: the program checks a policy that holds but for its `people.toml`, written whole in the older shape: `[reminders]` sets `remind_after_working_days`, `lead_after_working_days` and `someone_else_after_working_days`, and then `unseen_after_hours`.
 ///
 /// Expected behavior:
 /// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
-/// - its one problem is at `people.toml`, at the key's line, and names the key and the one key that `[reminders]` takes.
+/// - its one problem is at `people.toml`, at the line of one of the three keys, and names that key and the one key that `[reminders]` takes. Which of the three comes first is the order in which the TOML reader takes a table's keys, by name or as written, and not the program's to say.
 #[test]
-fn a_people_file_of_the_older_shape_is_refused_with_its_key_named() {
+fn a_people_file_of_the_older_shape_is_refused_one_key_at_a_check() {
     let folder = folder("older-people", "OPS", "grace@example.com");
     let older = PEOPLE.replace(
         "[reminders]\n",
-        "[reminders]\nremind_after_working_days = 1\n",
+        "[reminders]\nremind_after_working_days = 1\nlead_after_working_days = 2\nsomeone_else_after_working_days = 3\n",
     );
-    fs::write(folder.join("people.toml"), older).unwrap();
+    fs::write(folder.join("people.toml"), &older).unwrap();
 
     let (exit, answer) = checked(&folder);
 
+    let problems = answer["error"]["details"]["problems"].as_array().unwrap();
+    let said = |key: &str| format!("Unknown field `{key}`, expected `unseen_after_hours`.");
+    let named = OLDER_KEYS
+        .iter()
+        .find(|key| problems[0]["message"] == said(key))
+        .unwrap();
+    let line = older
+        .lines()
+        .position(|text| text.starts_with(named))
+        .unwrap()
+        + 1;
     assert_eq!(exit, Some(6), "{answer}");
     assert!(admitted(&answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("bad_policy"));
     assert_eq!(
-        answer["error"]["details"]["problems"],
+        Value::Array(problems.clone()),
         json!([{
             "file": "people.toml",
             "location": "text",
-            "line": 17,
+            "line": line,
             "column": 1,
-            "message": "Unknown field `remind_after_working_days`, expected `unseen_after_hours`.",
+            "message": said(named),
         }])
     );
 }
