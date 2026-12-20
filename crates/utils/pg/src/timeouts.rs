@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-/// How long a connection waits for a lock, and how long one of its transactions may sit idle, as its caller gives them. Each is written to Postgres in whole milliseconds, rounded up, and Postgres reads zero as no limit.
+/// How long a connection waits for a lock, and how long one of its transactions may sit idle, as its caller gives them. Each is written to Postgres in whole milliseconds, rounded up from its nanoseconds, and Postgres reads zero alone as no limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeouts {
     /// How long a statement waits for a lock before it fails as [`Failure::Busy`](crate::Failure::Busy).
@@ -25,7 +25,10 @@ impl Timeouts {
     }
 }
 
-/// Returns `duration` in whole milliseconds, rounded up, as Postgres reads a time.
+/// Returns `duration` in whole milliseconds, rounded up from its nanoseconds, so that no time above zero becomes zero, which Postgres reads as no limit.
 fn milliseconds(duration: Duration) -> String {
-    format!("{}ms", duration.as_micros().div_ceil(1000))
+    format!("{}ms", duration.as_nanos().div_ceil(1_000_000))
 }
+
+#[cfg(test)]
+mod tests;
