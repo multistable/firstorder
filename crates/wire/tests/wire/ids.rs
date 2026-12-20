@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's events name, as each is made and read.
+//! The ids, the names, a card's key, a board's prefix and the priority, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::num::NonZeroU32;
 
 use firstorder_wire::Code;
-use firstorder_wire::board::{CardId, GREATEST_EXACT, LinkKind, Priority, TagName};
+use firstorder_wire::board::{
+    CardId, CardKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
+};
 use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, admits, definition, schema};
 
@@ -212,4 +214,91 @@ fn a_first_turn_and_session_are_numbered_1_and_the_next_stops_at_the_greatest() 
         SessionNumber::new(NonZeroU32::MAX).next(),
         SessionNumber::new(NonZeroU32::MAX)
     );
+}
+
+/// A board's prefix is one or more capitals from A to Z.
+///
+/// Scenario: a prefix is read from capitals, from small letters, from a capital and a digit, from capitals with a dash, and from the empty text.
+///
+/// Expected behavior:
+/// - the capitals are read as written;
+/// - each other is refused with `bad_ref`, and its refusal says what a prefix is.
+#[test]
+fn a_prefix_is_capitals_alone() {
+    assert_eq!(Prefix::try_from("FO".to_owned()).unwrap().as_str(), "FO");
+    for text in ["fo", "F1", "F-O", ""] {
+        let refusal = Prefix::try_from(text.to_owned()).unwrap_err();
+        assert_eq!(refusal.code(), Code::BadRef, "{text}");
+        assert_eq!(
+            refusal.to_string(),
+            "A board's prefix is one or more capitals from A to Z.",
+            "{text}"
+        );
+    }
+}
+
+/// The keys that a card's key is read from: a prefix of one capital and of several, the greatest number of a card, and a number of several digits.
+const KEYS: [&str; 4] = ["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
+
+/// The texts that are no card's key: small letters, no dash, no prefix, no number, a number of 0, a zero before a number, a sign, two dashes, a space, a digit in the prefix, and more after the number.
+const NO_KEYS: [&str; 12] = [
+    "fo-12", "FO12", "-12", "FO-", "FO-0", "FO-012", "FO-+12", "FO--12", "FO- 12", "F1-12",
+    "FO-12a", " FO-12",
+];
+
+/// A card's key is its board's prefix, `-`, and its number from 1 with no zero before it, and nothing else, read from text and from JSON alike.
+///
+/// Scenario: a key is read from each of [`KEYS`] and [`NO_KEYS`], as text and as JSON; then from `FO-4294967296`, one past the greatest number of a card.
+///
+/// Expected behavior:
+/// - each of [`KEYS`] is read, and written back as it was, in text and in JSON;
+/// - each of [`NO_KEYS`] is refused with `bad_ref`, whose refusal names the text and says what a key is, and refused from JSON;
+/// - the key past the greatest number is refused.
+#[test]
+fn a_cards_key_is_its_boards_prefix_and_its_number_from_one() {
+    for text in KEYS {
+        let key: CardKey = text.parse().unwrap();
+        assert_eq!(key.to_string(), text);
+        assert_eq!(key.as_str(), text);
+        assert_eq!(serde_json::to_value(&key).unwrap(), json!(text));
+        assert_eq!(serde_json::from_value::<CardKey>(json!(text)).unwrap(), key);
+    }
+    for text in NO_KEYS {
+        let refusal = text.parse::<CardKey>().unwrap_err();
+        assert_eq!(refusal.code(), Code::BadRef, "{text}");
+        assert_eq!(
+            refusal.to_string(),
+            format!(
+                "`{text}` is no card's key: a key is its board's prefix in capitals, `-`, and the card's number from 1, as `FO-12`."
+            )
+        );
+        assert!(
+            serde_json::from_value::<CardKey>(json!(text)).is_err(),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        "FO-4294967296".parse::<CardKey>().unwrap_err().code(),
+        Code::BadRef
+    );
+}
+
+/// The schema of a card's key admits each key that the program reads, and no text that it refuses, but a number past the greatest, which the schema does not bound.
+///
+/// Scenario: the schema of a key is written, and asked of each of [`KEYS`], each of [`NO_KEYS`], and a number that is no text.
+///
+/// Expected behavior:
+/// - it admits each of [`KEYS`];
+/// - it admits none of [`NO_KEYS`], and not the number.
+#[test]
+fn the_schema_of_a_cards_key_admits_the_keys_that_are_read() {
+    let schema: Value = schemars::schema_for!(CardKey).into();
+
+    for text in KEYS {
+        assert!(admits(&schema, &json!(text)), "{text}");
+    }
+    for text in NO_KEYS {
+        assert!(!admits(&schema, &json!(text)), "{text}");
+    }
+    assert!(!admits(&schema, &json!(12)));
 }

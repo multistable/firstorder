@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy's files, as a person writes them in TOML.
 
+use firstorder_wire::Sample;
 use firstorder_wire::access::Kind;
 use firstorder_wire::policy::{
-    Acceptance, ActorName, Boards, People, Prefix, Repositories, Requirement, Setter, Tags,
+    Acceptance, ActorName, Boards, People, Repositories, Requirement, Setter, Tags,
 };
-use firstorder_wire::{Code, Sample};
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
@@ -277,27 +277,6 @@ fn a_key_planted_in_any_table_refuses_its_file() {
         ],
         [14, 6, 15, 4]
     );
-}
-
-/// A board's prefix is one or more capitals from A to Z.
-///
-/// Scenario: a prefix is read from capitals, from small letters, from a capital and a digit, from capitals with a dash, and from the empty text.
-///
-/// Expected behavior:
-/// - the capitals are read as written;
-/// - each other is refused with `bad_ref`, and its refusal says what a prefix is.
-#[test]
-fn a_prefix_is_capitals_alone() {
-    assert_eq!(Prefix::try_from("FO".to_owned()).unwrap().as_str(), "FO");
-    for text in ["fo", "F1", "F-O", ""] {
-        let refusal = Prefix::try_from(text.to_owned()).unwrap_err();
-        assert_eq!(refusal.code(), Code::BadRef, "{text}");
-        assert_eq!(
-            refusal.to_string(),
-            "A board's prefix is one or more capitals from A to Z.",
-            "{text}"
-        );
-    }
 }
 
 /// Who may set a tag is a kind of session or an actor, each written with its own word before a colon.
