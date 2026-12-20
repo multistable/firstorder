@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use firstorder_board_domain::{Attempt, Card, Engineer, Given, Presence, decide, evolve};
+use firstorder_board_domain::{Attempt, Card, Declared, Engineer, Given, Presence, decide, evolve};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{ActorId, CardId, Command, Create, Entry, Event};
-use wire::{Open, Time};
+use wire::{Code, Open, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
 pub(crate) fn id<T: FromStr>(n: u128) -> T
@@ -173,5 +173,30 @@ pub(crate) fn in_role(card: &Card, role: wire::board::Role) -> Card {
     Card {
         role: Open::Known(role),
         ..card.clone()
+    }
+}
+
+/// Returns the code of the refusal that `command` by `caller` meets on the bug in `role`, with the facts `given`.
+pub(crate) fn refused(
+    command: &Command,
+    caller: &Caller,
+    role: wire::board::Role,
+    given: &Given,
+) -> Code {
+    let card = in_role(&bug().0, role);
+    let refusal = decide(Some(&card), command, caller, given, now()).unwrap_err();
+    assert!(!refusal.to_string().is_empty(), "{command:?}");
+    refusal.code()
+}
+
+/// Returns a declared tag with no effect but those given.
+pub(crate) fn declared() -> Declared {
+    Declared {
+        group: None,
+        setters: Vec::new(),
+        route: None,
+        card_type: None,
+        acceptance: None,
+        requires: Vec::new(),
     }
 }

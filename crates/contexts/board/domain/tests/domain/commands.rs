@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: the acts that a move means, closing, the guards of a turn, ids already on the card, and a declared tag's group and cap.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, and a declared tag's group and cap.
 
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Decision, Declared, Given, Route, Setter, TagType, closing_role, decide,
+    Acceptance, Attempt, Decision, Declared, Route, Setter, TagType, closing_role, decide,
 };
-use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::access::{Caller, Kind};
 use wire::board::{
-    CardAccepted, CardCreated, CardMoved, Close, Closing, Command, Comment, Create, Event, Grounds,
-    Holder, Link, LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
+    CardAccepted, CardCreated, Close, Closing, Command, Comment, Create, Event, Holder, Link,
+    LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
 };
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, create_bug, engineer, given, id, in_role, now, person, reporter, turn,
+    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, now, refused, turn,
 };
-
-/// Returns the code of the refusal that `command` by `caller` meets on the bug in `role`, with the facts `given`.
-fn refused(command: &Command, caller: &Caller, role: Role, given: &Given) -> Code {
-    let card = in_role(&bug().0, role);
-    let refusal = decide(Some(&card), command, caller, given, now()).unwrap_err();
-    assert!(!refusal.to_string().is_empty(), "{command:?}");
-    refusal.code()
-}
 
 /// Returns a comment of id `n`.
 fn comment(n: u128) -> Command {
@@ -34,18 +26,6 @@ fn comment(n: u128) -> Command {
         private: None,
         reply_to: None,
     })
-}
-
-/// Returns a declared tag with no effect but those given.
-fn declared() -> Declared {
-    Declared {
-        group: None,
-        setters: Vec::new(),
-        route: None,
-        card_type: None,
-        acceptance: None,
-        requires: Vec::new(),
-    }
 }
 
 /// Creating a card writes it in intake, its tags after it, and its acceptance where a tag lets its creator accept.
@@ -178,84 +158,6 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
 
     assert_eq!(over.code(), Code::OverCap);
     assert_eq!(conflict.code(), Code::TagConflict);
-}
-
-/// A drag writes only `card.moved`, and is judged as the act that it means: a drag into done closes the card by its role, a drag into waiting to start accepts it, and a laptop never accepts or declines.
-///
-/// Scenario: an engineer drags the bug from working into done; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped; the engineer drags it from intake into waiting to start while it carries a tag that says that no one accepts it.
-///
-/// Expected behavior:
-/// - the engineer's drag writes `card.moved` from working into done on their own grounds, and nothing else, and the card is then closed, with no `how`;
-/// - the reporter is refused `not_yours`;
-/// - the laptop is refused `person_only` both times;
-/// - the engineer's drag of the card that no one accepts is refused `not_yours`.
-#[test]
-fn a_drag_writes_only_its_move_and_is_judged_as_its_act() {
-    let working = in_role(&bug().0, Role::Working);
-    let to = |role| {
-        Command::Move(Move {
-            to: role,
-            cites: None,
-        })
-    };
-    let laptop = Caller::Laptop {
-        actor: ada(),
-        role: PersonRole::Engineer,
-    };
-    let mut seq = 10;
-
-    let (dragged, entries) = apply(Some(working), &to(Role::Done), &engineer(), now(), &mut seq);
-
-    let events: Vec<Event> = entries.into_iter().map(|line| line.event).collect();
-    assert_eq!(
-        events,
-        [Event::CardMoved(CardMoved {
-            from: Open::Known(Role::Working),
-            to: Open::Known(Role::Done),
-            grounds: Grounds::Own,
-        })]
-    );
-    let closed = dragged.unwrap().closed.unwrap();
-    assert_eq!(closed.how, None);
-    assert_eq!(
-        refused(
-            &to(Role::Done),
-            &person(reporter(), PersonRole::Reporter),
-            Role::Working,
-            &given()
-        ),
-        Code::NotYours
-    );
-    assert_eq!(
-        refused(&to(Role::WaitingToStart), &laptop, Role::Intake, &given()),
-        Code::PersonOnly
-    );
-    assert_eq!(
-        refused(&to(Role::Dropped), &laptop, Role::Intake, &given()),
-        Code::PersonOnly
-    );
-    let mut nobody = given();
-    let held = Declared {
-        acceptance: Some(Acceptance::Nobody),
-        ..declared()
-    };
-    nobody.tags.insert("held".parse().unwrap(), held);
-    let mut card = bug().0;
-    card.tags.insert(
-        "held".parse().unwrap(),
-        TagAdded {
-            name: "held".parse().unwrap(),
-            plain: false,
-        },
-    );
-    let accept = decide(
-        Some(&card),
-        &to(Role::WaitingToStart),
-        &engineer(),
-        &nobody,
-        now(),
-    );
-    assert_eq!(accept.unwrap_err().code(), Code::NotYours);
 }
 
 /// Closing puts the card in the role that its `how` names, and a close as a duplicate needs the link to the card that it duplicates.
