@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The policy as read whole from its files' texts, and refused problem by problem where a file does not read.
+
+use firstorder_wire::Sample;
+use firstorder_wire::policy::{Policy, PolicyFile};
+use serde_json::{Value, json};
+
+use crate::policy::{BOARDS, PEOPLE};
+
+use super::{files, refused};
+
+/// The policy reads whole from the texts of its three files.
+///
+/// Scenario: the texts of the sample `board.toml`, `people.toml` and `tags.toml` are read as one policy.
+///
+/// Expected behavior:
+/// - the policy is the sample of each file.
+#[test]
+fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
+    assert_eq!(
+        Policy::read(&files(&[], &[])).unwrap(),
+        Policy::samples()[0]
+    );
+}
+
+/// A file that is missing and a name that is no file of the policy are each a problem of the file as a whole.
+///
+/// Scenario: the sample policy is read with `tags.toml` left out, and with `README.md` and `kinds.toml` beside its files.
+///
+/// Expected behavior:
+/// - it is refused with `bad_policy`, of the class `invalid`;
+/// - the problems are the missing file first, then each other name in the order of the names, each at the file as a whole;
+/// - the message counts the problems and says the first.
+#[test]
+fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+
+    let (message, problems) = refused(&files(
+        &[("README.md", "# Read me"), ("kinds.toml", "")],
+        &["tags.toml"],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "tags.toml", "location": "whole", "message": "The file is missing, and the policy needs it."},
+            {"file": "README.md", "location": "whole", "message": other},
+            {"file": "kinds.toml", "location": "whole", "message": other},
+        ])
+    );
+    assert_eq!(
+        message,
+        "The policy has 3 problems, each in `details`; the first is at `tags.toml`: The file is missing, and the policy needs it."
+    );
+}
+
+/// A text that is no TOML of its file's shape is a problem at the line and the column where its reading stopped, the column counted in characters.
+///
+/// Scenario: the board's prefix is written in small letters on the file's fourth line; the working week's `zone` is misspelt `timezone` on the people file's 22nd line; and the tags file is one line whose tag's misspelt key stands after a character of two bytes.
+///
+/// Expected behavior:
+/// - the board file's problem is the prefix's value, at line 4, column 10, with the sentence that says what a prefix is;
+/// - the people file's problem is the misspelt key, at line 22, column 1, with the TOML reader's sentence, which names the key and the two that are known;
+/// - the tags file's problem is the misspelt key, at line 1, column 24.
+#[test]
+fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
+    let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
+    let people = PEOPLE.replace("zone", "timezone");
+    let tags = "tag.t = { means = \"é\", grop = \"g\" }\n";
+
+    let (_, problems) = refused(&files(
+        &[
+            ("board.toml", &boards),
+            ("people.toml", &people),
+            ("tags.toml", tags),
+        ],
+        &[],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
+            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "location": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+        ])
+    );
+}
+
+/// Each name that is no file of the policy is a problem beside three files that read, so that a file left in the folder is never passed over.
+///
+/// Scenario: the three sample files are read with `README.md` and `kinds.toml` beside them.
+///
+/// Expected behavior:
+/// - it is refused with `bad_policy`, whose problems are `README.md` and `kinds.toml`, each as a whole, in the order of the names;
+/// - the message counts the two problems and says the first.
+#[test]
+fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+
+    let (message, problems) = refused(&files(
+        &[("README.md", "# Read me"), ("kinds.toml", "")],
+        &[],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "README.md", "location": "whole", "message": other},
+            {"file": "kinds.toml", "location": "whole", "message": other},
+        ])
+    );
+    assert_eq!(
+        message,
+        format!(
+            "The policy has 2 problems, each in `details`; the first is at `README.md`: {other}"
+        )
+    );
+}
+
+/// Each file that is wrong is said, whichever file reads.
+///
+/// Scenario: the board file reads, the people file's `zone` is misspelt `timezone`, and the tags file's tag has a key that no tag has.
+///
+/// Expected behavior:
+/// - the problems are the people file's and then the tags file's, each at its line and column.
+#[test]
+fn each_wrong_file_is_said_whichever_file_reads() {
+    let people = PEOPLE.replace("zone", "timezone");
+    let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+
+    let (_, problems) = refused(&files(
+        &[("people.toml", &people), ("tags.toml", tags)],
+        &[],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "location": "text", "line": 3, "column": 1, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+        ])
+    );
+}
+
+/// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
+///
+/// Scenario: the board's prefix is written in small letters and the tags file's tag has a key that no tag has, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+///
+/// Expected behavior:
+/// - the problems are the board file's, the tags file's, `README.md` and `a.toml`, in that order.
+#[test]
+fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
+    let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
+    let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+
+    let (_, problems) = refused(&files(
+        &[
+            ("board.toml", &boards),
+            ("tags.toml", tags),
+            ("a.toml", ""),
+            ("README.md", "# Read me"),
+        ],
+        &[],
+    ));
+
+    assert_eq!(
+        problems
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|problem| problem["file"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["board.toml", "tags.toml", "README.md", "a.toml"]
+    );
+}
+
+/// A byte-order mark that opens a file is no column, so a problem on the first line stands where an editor shows it; a mark that opens a later line is text of that line, and a column.
+///
+/// Scenario: the tags file opens with a byte-order mark, and its one line holds a misspelt key after a character of two bytes; then a second tags file's third line opens with a mark, inside a string of several lines, and ends in a key with no value.
+///
+/// Expected behavior:
+/// - the first file's problem is at line 1, column 24, as it is without the mark;
+/// - the second file's problem is at line 3, column 7, the mark counted among the six characters before it.
+#[test]
+fn a_byte_order_mark_is_no_column() {
+    let opening = "\u{feff}tag.t = { means = \"é\", grop = \"g\" }\n";
+    let later = "[tag.t]\nmeans = \"\"\"\n\u{feff}m\"\"\" grop\n";
+
+    let (_, opened) = refused(&files(&[("tags.toml", opening)], &[]));
+    let (_, inside) = refused(&files(&[("tags.toml", later)], &[]));
+
+    assert_eq!(
+        (&opened[0]["line"], &opened[0]["column"]),
+        (&json!(1), &json!(24))
+    );
+    assert_eq!(
+        (&inside[0]["line"], &inside[0]["column"]),
+        (&json!(3), &json!(7))
+    );
+}
+
+/// The reading judges nothing across the entries of a file: whether two boards or two people are one is their owner's to say.
+///
+/// Scenario: a second board takes the first's id and prefix; a fourth person takes the second's email address and login on GitHub, written in capitals.
+///
+/// Expected behavior:
+/// - the policy reads, with both boards and all four people as written.
+#[test]
+fn the_reading_judges_nothing_across_entries() {
+    let boards = format!(
+        "{BOARDS}\n[[board]]\nid = \"main\"\nprefix = \"FO\"\nreopen_within_days = 1\ncolumns = []\ntypes = {{}}\n"
+    );
+    let people = format!(
+        "{PEOPLE}\n[[person]]\nemail = \"ADA@example.com\"\nname = \"Ada again\"\nrole = \"engineer\"\ngithub = \"ADA-L\"\n"
+    );
+
+    let read = Policy::read(&files(
+        &[("board.toml", &boards), ("people.toml", &people)],
+        &[],
+    ))
+    .unwrap();
+
+    assert_eq!(
+        read.boards
+            .board
+            .iter()
+            .map(|board| (board.id.as_str(), board.prefix.as_str()))
+            .collect::<Vec<_>>(),
+        [("main", "FO"), ("main", "FO")]
+    );
+    assert_eq!(
+        read.people
+            .person
+            .iter()
+            .map(|person| (
+                person.email.as_str(),
+                person
+                    .github
+                    .as_ref()
+                    .map(firstorder_wire::policy::Identity::as_str)
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("grace@example.com", None),
+            ("ada@example.com", Some("ada-l")),
+            ("alan@example.com", None),
+            ("ADA@example.com", Some("ADA-L")),
+        ]
+    );
+}
+
+/// Each file of the policy is read under its own name, which is how an answer writes it.
+///
+/// Scenario: each file that the policy reads is asked its name, and is written.
+///
+/// Expected behavior:
+/// - the files are `board.toml`, `people.toml` and `tags.toml`, in that order, and each is written as its name.
+#[test]
+fn each_file_of_the_policy_is_read_under_its_name() {
+    let named: Vec<(&str, Value)> = PolicyFile::ALL
+        .into_iter()
+        .map(|file| {
+            let expected = match file {
+                PolicyFile::Board => "board.toml",
+                PolicyFile::People => "people.toml",
+                PolicyFile::Tags => "tags.toml",
+            };
+            assert_eq!(file.name(), expected);
+            (expected, serde_json::to_value(file).unwrap())
+        })
+        .collect();
+
+    assert_eq!(
+        named,
+        [
+            ("board.toml", json!("board.toml")),
+            ("people.toml", json!("people.toml")),
+            ("tags.toml", json!("tags.toml")),
+        ]
+    );
+}

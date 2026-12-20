@@ -12,6 +12,7 @@ use super::who::{Refused, Who, may, refuse, words};
 use crate::card::{Card, Decision};
 use crate::given::{Acceptance, Given};
 use crate::moves::awaits_yes;
+use crate::tags::in_effect;
 
 /// Decides an acceptance.
 pub(super) fn accept(
@@ -160,11 +161,8 @@ pub(super) fn judge_yes(
             "An engineer declined the card, and a turn's citation never overturns a no: only a person accepts it now.",
         ));
     }
-    let nobody = card
-        .tags
-        .keys()
-        .filter_map(|name| given.tags.get(name))
-        .any(|declared| declared.acceptance == Some(Acceptance::Nobody));
+    let nobody = in_effect(card.tags.values(), given)
+        .any(|(_, declared)| declared.acceptance == Some(Acceptance::Nobody));
     if nobody && !card.held_by_a_person() {
         return Err(refuse(
             Code::NotYours,
