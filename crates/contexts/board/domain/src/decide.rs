@@ -176,7 +176,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
 ///
 /// # Errors
 ///
-/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave; and `taken` where only a card that the program holds may make it and a person holds this one.
+/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
 pub fn decide_platform(
     card: &Card,
     command: &PlatformCommand,

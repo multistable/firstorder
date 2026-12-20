@@ -54,20 +54,33 @@ pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec
     if let Some(said) = &command.words {
         words(said, "closing's words")?;
     }
-    let duplicate = card
-        .links
-        .values()
-        .any(|link| link.kind == wire::board::LinkKind::duplicate());
-    if command.how == Closing::Duplicate && !duplicate {
-        return Err(refuse(
-            Code::NoLink,
-            "The card has no link of the kind `duplicate`: link the card that it duplicates first.",
-        ));
+    if command.how == Closing::Duplicate {
+        duplicate_link(card)?;
     }
     Ok(vec![Event::CardClosed(CardClosed {
         how: Open::Known(command.how),
         words: command.words.clone(),
     })])
+}
+
+/// Holds a duplicate, by a close or by the platform's move, to the card's link of the kind `duplicate`, which names the card that stays.
+///
+/// # Errors
+///
+/// Returns `no_link` where the card has no such link.
+pub(super) fn duplicate_link(card: &Card) -> Result<(), Refused> {
+    let linked = card
+        .links
+        .values()
+        .any(|link| link.kind == wire::board::LinkKind::duplicate());
+    if linked {
+        Ok(())
+    } else {
+        Err(refuse(
+            Code::NoLink,
+            "The card has no link of the kind `duplicate`: link the card that it duplicates first.",
+        ))
+    }
 }
 
 /// Decides a reopen: a card that was done goes back to working, and one that was dropped to intake.

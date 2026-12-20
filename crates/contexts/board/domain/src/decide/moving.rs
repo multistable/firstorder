@@ -162,7 +162,7 @@ pub(super) fn platform_move(
     ))
 }
 
-/// Holds the platform's move to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, and `declined` an engineer's no, already on the card.
+/// Holds the platform's move to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, and `declined` an engineer's no, already on the card; and `duplicate`, which decides nothing, to the card's link of that kind.
 fn follows(card: &Card, why: Why) -> Result<(), Refused> {
     let accepted = match card.decision {
         Decision::Accepted { brief_revision: _ } => true,
@@ -179,6 +179,9 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
             Code::NoSuchMove,
             "No engineer has declined the card, so the platform has no no to follow into dropped: an engineer declines it.",
         ));
+    }
+    if why == Why::Duplicate {
+        super::card::duplicate_link(card)?;
     }
     Ok(())
 }

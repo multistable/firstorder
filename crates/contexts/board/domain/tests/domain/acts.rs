@@ -8,8 +8,8 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Assignment, CardAssigned, CardDeclined, CardMoved, Command, Comment, Decline, Entry,
-    Event, Grounds, Move, Role, TagAdded, Why,
+    Accept, Assignment, CardAssigned, CardClosed, CardDeclined, CardMoved, Close, Closing, Command,
+    Comment, Decline, Entry, Event, Grounds, Link, LinkKind, Move, Role, TagAdded, Target, Why,
 };
 use wire::{Code, Open};
 
@@ -420,6 +420,72 @@ fn the_platform_follows_a_yes_or_a_no_and_makes_neither() {
         Ok((
             vec![moved(Role::Dropped, Why::Declined)],
             Decision::Declined
+        ))
+    );
+}
+
+/// A duplicate decides nothing, on every path: the request goes on in the card that stays. The platform's move into dropped for `duplicate` and a close as a duplicate each need the card's link of the kind `duplicate`, and each leaves the card dropped and still awaiting a decision.
+///
+/// Scenario: on the bug, which awaits a decision in intake and has no link, the platform moves it into dropped for `duplicate`, and an engineer closes it as a duplicate. An engineer then links the card that it duplicates, and both are sent again.
+///
+/// Expected behavior:
+/// - without the link, both are refused `no_link`;
+/// - with it, the platform's move writes `card.moved` from intake into dropped for `duplicate`, and the close writes `card.closed` as a duplicate with no words; each card is then dropped and still awaits a decision.
+#[test]
+fn a_duplicate_decides_nothing_and_needs_its_link_on_every_path() {
+    let close = Command::Close(Close {
+        how: Closing::Duplicate,
+        words: None,
+    });
+    let link = Command::Link(Link {
+        link: id(20),
+        kind: LinkKind::duplicate(),
+        target: Target::Card(id(101)),
+    });
+    let mut seq = 10;
+    let linked = apply(Some(bug().0), &link, &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let ended = |card: Card| (card.known_role(), card.decision);
+    let by_the_platform = |card: &Card| {
+        platform_decided(card, Role::Dropped, Why::Duplicate)
+            .map(|(events, folded)| (events, ended(folded)))
+    };
+    let closed = |card: &Card| {
+        decided(
+            card,
+            &close,
+            &engineer(),
+            Author::Person(PersonRole::Engineer),
+        )
+        .map(|(events, folded)| (events, ended(folded)))
+    };
+    let dropped = (Some(Role::Dropped), Decision::Awaited);
+
+    let unlinked = [by_the_platform(&bug().0), closed(&bug().0)];
+    let platforms = by_the_platform(&linked);
+    let engineers = closed(&linked);
+
+    assert_eq!(unlinked, [Err(Code::NoLink), Err(Code::NoLink)]);
+    assert_eq!(
+        platforms,
+        Ok((
+            vec![Event::CardMoved(CardMoved {
+                from: Open::Known(Role::Intake),
+                to: Open::Known(Role::Dropped),
+                grounds: Grounds::Platform(Open::Known(Why::Duplicate)),
+            })],
+            dropped
+        ))
+    );
+    assert_eq!(
+        engineers,
+        Ok((
+            vec![Event::CardClosed(CardClosed {
+                how: Open::Known(Closing::Duplicate),
+                words: None,
+            })],
+            dropped
         ))
     );
 }
