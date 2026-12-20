@@ -45,11 +45,11 @@ Three things are refused wherever they stand: an import of a tool of `tools/`, w
 
 Held by MAP-001, whose finding stands at the line of the manifest that names the import.
 
-## A driver's door
+## The crates that name a driver
 
-**A driver enters by one door,** so that no second way to an outside system comes in unseen. [`deny.toml`](../../../../deny.toml) lists each driver under `[bans]`. A driver whose line names no door is refused everywhere. The crate that becomes its door is named in `wrappers` of that line, in the form that the comment above the list gives, in the change that adds the crate.
+**A driver is named only by the crates that its line lists,** so that no second way to an outside system comes in unseen. [`deny.toml`](../../../../deny.toml) lists each driver under `[bans]`, and a driver whose line lists no crate is refused everywhere. A driver may have several, by design, and its line's reason says which: a database's are its `infrastructure` crates and the one crate of `utils` that they share, since a crate that uses a driver's macros needs a dependency under the driver's name. [The record](../../../../docs/decisions/2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md) says why, and what was refused. A crate is added to `wrappers` of its driver's line, in the form that the comment above the list gives, in the change that adds the crate.
 
-Held by MAP-006, in the check `dependencies`.
+Held by MAP-006, in the check `dependencies`. That each crate listed is one that its line's reason allows is held by the two reads.
 
 ## Adding a crate
 
@@ -65,12 +65,12 @@ LINTS-001 holds the `[lints]` of the manifest, and MAP-002 the name.
 
 ## A crate from outside the workspace
 
-- **Ask first whether it is a driver:** a library that speaks to an outside system. A driver has a line in `deny.toml` and one door, as above.
+- **Ask first whether it is a driver:** a library that speaks to an outside system. A driver has a line in `deny.toml`, which lists the crates that name it, as above.
 - **Take the fewest features.** Write `default-features = false`, and name each feature that the code needs. Where a feature, or the crate, needs a reason, the reason stands in a comment above it: read [`crates/wire/Cargo.toml`](../../../../crates/wire/Cargo.toml) and the comment on `serde_json` in the root manifest.
 - **What only tests need goes under `[dev-dependencies]`,** with its reason, as `jsonschema` does in [`crates/hosts/firstorder/Cargo.toml`](../../../../crates/hosts/firstorder/Cargo.toml).
 - **It comes from crates.io, under a licence that `[licenses]` of `deny.toml` allows.** No git dependency, and no other registry. A new licence is a change to `deny.toml`, with its reason beside it.
 
-The check `dependencies` holds the source, the licence and the driver's door. The features and the reasons are held by review.
+The check `dependencies` holds the source, the licence and the crates that name a driver. The features and the reasons are held by review.
 
 ## Reading a finding
 

@@ -14,5 +14,5 @@ workspace = true
 [dependencies]
 # The fault of unused_dependencies and MAP-001: the row imports nothing, and nothing in the crate uses it.
 wire.workspace = true
-# The fault of MAP-006 and MAP-001: this crate is no driver's door, and the row imports nothing, its own crates among it.
+# The fault of MAP-006 and MAP-001: no driver's line lists this crate, and the row imports nothing, its own crates among it.
 sqlx = { path = "../sqlx" }

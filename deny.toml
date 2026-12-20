@@ -28,14 +28,16 @@ unused-allowed-license = "deny"
 include-dev = false
 
 [bans]
-# A driver enters by one door, an `infrastructure` crate. None is built yet, so each
-# is refused everywhere. The crate that becomes a driver's door is named on its line:
-#     { crate = "<driver>", wrappers = ["<the crate>"], reason = "<the system it speaks to>" },
+# A driver is named only by the crates that `wrappers` lists on its line: MAP-006. A
+# line that lists no crate refuses its driver everywhere. A crate that names a driver is
+# listed on its line in the change that adds the crate, and the line's reason says which
+# crates may name its driver:
+#     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system>: <which crates may name its driver>" },
 deny = [
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
     { crate = "object_store", reason = "an object store: only an infrastructure crate names its driver" },
     { crate = "octocrab", reason = "GitHub: only an infrastructure crate names its driver" },
-    { crate = "sqlx", wrappers = ["firstorder-pg"], reason = "Postgres" },
+    { crate = "sqlx", wrappers = ["firstorder-pg"], reason = "a database: only its infrastructure crates and the one crate of utils that they share name its driver" },
     { crate = "temporalio-sdk", reason = "Temporal: only its own crate of processes names its driver" },
 ]
 

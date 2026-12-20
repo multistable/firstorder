@@ -12,8 +12,8 @@ use super::{Told, number};
 /// The file that holds the policy.
 const POLICY: &str = "deny.toml";
 
-/// What to do about a crate that reaches a driver past its one door.
-const DOOR: &str = "reach the system through the crate that is its door, or name the new door in `wrappers` of its line in `deny.toml`";
+/// What to do about a crate that names a driver whose line does not list it.
+const UNLISTED: &str = "reach the system through a crate that its line lists, or add the crate to `wrappers` of that line in `deny.toml`";
 
 /// Returns each fault that the policy refuses.
 pub(super) fn read(root: &Path, stderr: &str) -> Vec<Told> {
@@ -137,6 +137,6 @@ fn fault(line: &str, manifests: &[(String, String, String)]) -> Option<Told> {
         Some(rule),
         Some(at),
         &format!("{of}{message}{says}{notes}"),
-        driver.then_some(DOOR),
+        driver.then_some(UNLISTED),
     ))
 }

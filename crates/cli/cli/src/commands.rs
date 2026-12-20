@@ -24,7 +24,7 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES];
+pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, POLICY_CHECK];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -37,5 +37,12 @@ pub(crate) const DESCRIBE: Command = Command {
 pub(crate) const DEV_CASES: Command = Command {
     words: "dev cases",
     says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
+    effect: Effect::Reads,
+};
+
+/// The policy in a folder, read and judged.
+pub(crate) const POLICY_CHECK: Command = Command {
+    words: "policy check",
+    says: "Read the policy in the folder named after these words, and refuse it with each problem that keeps it from holding, or say the files that it read; it is given no card, so it lists none.",
     effect: Effect::Reads,
 };

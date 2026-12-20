@@ -16,7 +16,7 @@ The crates of the program: the program itself, its commands and the published la
 - [`contexts/`](contexts/): the four contexts: the parts that decide, each with its own words.
 - [`contexts/board/`](contexts/board/AGENTS.md): what the work is, and what people decided about it.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
-- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words, its rules and its input to the commands, and exits with the status that they answer.
+- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It hands its words, its rules, its judgements and its input to the commands, and exits with the status that they answer.
 - [`mechanisms/`](mechanisms/AGENTS.md): closed languages and their readers, which know no word of the program.
 - [`utils/`](utils/AGENTS.md): helpers that decide nothing and know no part of the program. Each crate does one thing.
 - [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.
@@ -32,7 +32,7 @@ Owns:
 - **layer**: a level inside a context, which the map lists from `api` down to `domain`, and its folder of that context once it has code.
 - **crate**: one Cargo package of the workspace, in the folder that names it.
 - **host**: a crate of the row `hosts`: a program that somebody runs.
-- **driver (of an outside system)**: a library from outside the workspace that speaks to one. It enters by one door, the crate that its line of [`deny.toml`](../deny.toml) names: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
+- **driver (of an outside system)**: a library from outside the workspace that speaks to one. Only the crates that its line of [`deny.toml`](../deny.toml) lists may name it: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
 
 Reads from the specification: context, one of the four parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
 

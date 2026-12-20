@@ -9,7 +9,7 @@ A member that holds Markdown alone. No code depends on it; the code and the hubs
 - **A page states a law only with the test that holds it,** named in the same change, so that no page promises what nothing checks. Held by review.
 - **[`spec/contexts.md`](spec/contexts.md) says what [`crates/map.toml`](../crates/map.toml) says of the contexts and their order.** Where the two differ the map holds, since MAP-001 holds every crate to it, and the page is mended. That the two agree is held by review.
 - **The contexts, their order and the table of the words that change meaning are changed only in a pull request of their own,** which the maintainer approves, so that no change of code moves a word in passing. Held by review.
-- **A page and a record cite only what is in this repository,** so that every citation resolves. Held by review.
+- **A page cites only what is in this repository,** so that every citation resolves; a record cites as [`decisions/README.md`](decisions/README.md) says. Held by review.
 - **A decision that a reader will ask "why" about gets a record,** in the form that [`decisions/README.md`](decisions/README.md) gives, so that the reason is written once, as of its day, and no reader has to ask. Held by review.
 
 ## Map
@@ -30,7 +30,7 @@ Owns:
 - **law**: a statement of a context's page that code keeps and a named test holds.
 - **record**: one file of `decisions/`, which says why a decision was made.
 
-Never says: lane and ledger, which no part of the program says; a name, a path or a title that is not in this repository.
+Never says: lane and ledger, which no part of the program says; a name, a path or a title that is not in this repository, but for what a record may cite as [`decisions/README.md`](decisions/README.md) says.
 
 ## Commands
 
