@@ -31,7 +31,7 @@ Owns:
 - **rule**: what must hold of the tree, with its reason and what holds it. A finding names the one that is broken: a rule of ours by its id, as `MAP-001`, which `xtask/rules.toml` states; another tool's by that tool's name for it, as `clippy/unwrap_used`; or a check's own name.
 - **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
 - **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the specification and the licences.
-- **unread (of a head)**: how a head's tree differs from git's own merge of a commit that was read with `main`: what a reader of that commit has not read of the head.
+- **remainder (of a head)**: what a head holds beyond git's own merge of a commit that was read with `main`: how its tree differs from that merge, and the messages of its commits that neither holds. What a reader of that commit has not read of the head.
 
 Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
 
@@ -44,7 +44,7 @@ cargo xtask  # lists every command of the tool
 cargo xtask explain  # lists the rules; with an id, says what one holds, why, and what to do
 cargo xtask doctor  # says what the checkout lacks, and changes nothing
 cargo xtask land <number> --check  # says whether a pull request would land, and what it still owes; merges nothing
-cargo xtask unread <read> <head>  # prints what a read of the commit <read> left unread of the head, as REVIEW.md says
+cargo xtask remainder <read> <head>  # prints the remainder of the head beside the commit <read>, as REVIEW.md says
 cargo test --package xtask  # the tool's own tests
 ```
 
