@@ -68,7 +68,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
 
-    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's.
+    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's. It reads what the unit has written: called after [`Store::append`], a count holds the cards that the unit itself made, so a caller asks before it appends.
     ///
     /// # Errors
     ///
