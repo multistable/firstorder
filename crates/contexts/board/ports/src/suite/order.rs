@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The clause of a unit's order: each call out of it is refused, and the order that the port states is not.
+
+use std::collections::BTreeMap;
+
+use wire::board::BoardId;
+
+use crate::suite::Stores;
+use crate::suite::given::{board, card, case, created, kept_policy, note, policy, sure, written};
+use crate::{Failure, Store};
+
+/// A call out of the unit's order is `Misused`, and the order that the port states is not.
+///
+/// Scenario: a policy names the boards `a` and `b`, on which the cards 1 and 2 are created; then fresh units make, each, one call out of order: a board's lock after a card's, after the time, or after a greater board's; a card's lock after a greater card's, after the time, or after the head; an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, or of a line on a card that the store does not hold; a policy kept after a lock, or of files that do not read. Last, one unit locks `a`, `b`, the card 1 twice and the card 2.
+///
+/// Expected behavior:
+/// - each call out of order is `Misused`;
+/// - the last unit's locks are given.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let (a, b) = (board("a"), board("b"));
+    kept_policy(&store, &policy(&["a", "b"])).await;
+    let made = [created(card(1), &a, 1), created(card(2), &a, 2)];
+    written(&store, Some(&a), &[card(1), card(2)], &made).await;
+
+    locks_out_of_order(&store, &a, &b).await;
+    writes_out_of_order(&store, &a).await;
+
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock_board(unit, &a).await, "lock_board");
+    let (unit, _) = sure(store.lock_board(unit, &b).await, "lock_board");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.lock(unit, card(2)).await, "lock");
+    sure(store.finish(unit).await, "finish");
+}
+
+/// Asserts that each lock out of order is `Misused`: a board's after a card's, after the time or after a greater board's; a card's after a greater card's, after the time or after the head.
+async fn locks_out_of_order<S: Store>(store: &S, a: &BoardId, b: &BoardId) {
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let met = store.lock_board(unit, a).await.err();
+    assert_misused(met.as_ref(), "a board after a card");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let met = store.lock_board(unit, a).await.err();
+    assert_misused(met.as_ref(), "a board after the time");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock_board(unit, b).await, "lock_board");
+    let met = store.lock_board(unit, a).await.err();
+    assert_misused(met.as_ref(), "a board after a greater board");
+
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(2)).await, "lock");
+    let met = store.lock(unit, card(1)).await.err();
+    assert_misused(met.as_ref(), "a card after a greater card");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let met = store.lock(unit, card(1)).await.err();
+    assert_misused(met.as_ref(), "a card after the time");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let (unit, _) = sure(
+        store.append(unit, &[note(card(1), "noted")]).await,
+        "append",
+    );
+    let met = store.lock(unit, card(2)).await.err();
+    assert_misused(met.as_ref(), "a card after the head");
+}
+
+/// Asserts that each write out of order is `Misused`: an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, or of a line on a card that the store does not hold; a policy kept after a lock, or of files that do not read.
+async fn writes_out_of_order<S: Store>(store: &S, a: &BoardId) {
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let met = store.append(unit, &[note(card(1), "noted")]).await.err();
+    assert_misused(met.as_ref(), "an append before the time");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let met = store.append(unit, &[note(card(2), "noted")]).await.err();
+    assert_misused(met.as_ref(), "a line on a card that the unit did not lock");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(3)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let met = store.append(unit, &[created(card(3), a, 3)]).await.err();
+    assert_misused(met.as_ref(), "a card created without its board's lock");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(3)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let met = store.append(unit, &[note(card(3), "noted")]).await.err();
+    assert_misused(
+        met.as_ref(),
+        "a line on a card that the store does not hold",
+    );
+
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock_board(unit, a).await, "lock_board");
+    let met = store.keep_policy(unit, &policy(&["a"])).await.err();
+    assert_misused(met.as_ref(), "a policy kept after a lock");
+    let unit = sure(store.begin().await, "begin");
+    let met = store.keep_policy(unit, &BTreeMap::new()).await.err();
+    assert_misused(met.as_ref(), "a policy of files that do not read");
+}
+
+/// Asserts that `failure`, what a call out of order met, is `Misused`, naming the call by `what`.
+fn assert_misused(failure: Option<&Failure>, what: &str) {
+    assert_eq!(case(failure), Some("Misused"), "{what}: {failure:?}");
+}

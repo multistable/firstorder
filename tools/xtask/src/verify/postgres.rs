@@ -76,7 +76,7 @@ const LIMITS: Limits = Limits {
 };
 
 /// What to do where no server can be had.
-const FIX: &str = "Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg`; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
+const FIX: &str = "Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg` and of the board's store; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
 
 /// What to do where Docker answered and its server did not, within the wait's limit.
 const SLOW: &str = "Run it again, as a machine at work can start the server slowly; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 of your own whose user may make databases and roles";

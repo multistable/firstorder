@@ -8,6 +8,7 @@ resolver = "3"
 members = [
     "crates/cli/cli",
     "crates/contexts/board/domain",
+    "crates/contexts/board/infrastructure",
     "crates/contexts/board/ports",
     "crates/contexts/flow/domain",
     "crates/contexts/landing/domain",
@@ -38,17 +39,21 @@ publish = false
 # two different schemas.
 [workspace.dependencies]
 board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
+board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
+pg = { package = "firstorder-pg", path = "crates/utils/pg" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
 # Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
-# `postgres`, the one database, and `runtime-tokio`, the runtime that it runs on. No
-# macros, migrations or TLS until their first users.
-sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
+# `postgres`, the one database; `runtime-tokio`, the runtime that it runs on; `macros`,
+# the queries that are checked against the schema as they are built; `migrate`, each
+# context's history of migrations; and `uuid`, the type of an id's column. No TLS
+# until its first user.
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 # Tests only: a property holds of every value that a strategy draws.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # Tests only: the runtime that a test of a database runs on, and its `test` attribute.
