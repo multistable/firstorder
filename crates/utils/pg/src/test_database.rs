@@ -40,17 +40,38 @@ impl TestDatabase {
 
     /// Makes an empty database on `server`, and connects to it, each connection set as `timeouts` says.
     async fn create_on(server: PgConnectOptions, timeouts: Timeouts) -> Result<Self, NotMade> {
+        Self::create_named(
+            server,
+            format!("{PREFIX}{}", Uuid::new_v4().simple()),
+            timeouts,
+        )
+        .await
+    }
+
+    /// Makes an empty database of the name `name` on `server`, and connects to it, each connection set as `timeouts` says. Where it cannot connect, it drops the database that it made.
+    async fn create_named(
+        server: PgConnectOptions,
+        name: String,
+        timeouts: Timeouts,
+    ) -> Result<Self, NotMade> {
         let failed = |error: sqlx::Error| NotMade::Failed(Failure::of(&error));
-        let name = format!("{PREFIX}{}", Uuid::new_v4().simple());
         let mut maintenance = PgConnection::connect_with(&server).await.map_err(failed)?;
         let made = sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE {name}")))
             .execute(&mut maintenance)
             .await;
         made.map_err(failed)?;
+        let connected = Database::connect(server.clone().database(&name), timeouts).await;
+        let database = match connected {
+            Ok(database) => database,
+            Err(failure) => {
+                // The test is told why it could not connect; where the drop fails too, the database stays, known by its prefix.
+                let _ = sqlx::raw_sql(AssertSqlSafe(format!("DROP DATABASE {name}")))
+                    .execute(&mut maintenance)
+                    .await;
+                return Err(NotMade::Failed(failure));
+            }
+        };
         maintenance.close().await.map_err(failed)?;
-        let database = Database::connect(server.clone().database(&name), timeouts)
-            .await
-            .map_err(NotMade::Failed)?;
         Ok(Self {
             database,
             name,

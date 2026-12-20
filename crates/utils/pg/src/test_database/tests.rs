@@ -4,7 +4,10 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
-use super::{NotMade, TestDatabase, address, server};
+use sqlx::{Connection, PgConnection};
+use uuid::Uuid;
+
+use super::{NotMade, PREFIX, TestDatabase, address, server};
 use crate::{Failure, Timeouts};
 
 /// An unset variable and an empty one are both unset.
@@ -82,4 +85,44 @@ async fn a_failure_says_neither_the_address_nor_the_password() {
             assert!(!text.contains(secret), "{text}");
         }
     }
+}
+
+/// A test database whose connections the server refuses is dropped, and the server's failure is told.
+///
+/// Scenario: a test database of a known name is made on the tests' server with a wait for a lock of thirty days, longer than Postgres allows, so that the server refuses each of its connections; then the server is asked for a database of that name.
+///
+/// Expected behavior:
+/// - the failure is the server's own, reported with Postgres's code for a value that a setting does not take, `22023`;
+/// - the server holds no database of that name.
+#[tokio::test]
+async fn a_test_database_whose_connections_are_refused_is_dropped() {
+    let server = server().unwrap();
+    let name = format!("{PREFIX}{}", Uuid::new_v4().simple());
+    let timeouts = Timeouts {
+        lock: Duration::from_hours(30 * 24),
+        idle: Duration::from_secs(1),
+    };
+
+    let failure = TestDatabase::create_named(server.clone(), name.clone(), timeouts)
+        .await
+        .err()
+        .unwrap();
+    let mut asking = PgConnection::connect_with(&server).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_database WHERE datname = $1")
+        .bind(&name)
+        .fetch_one(&mut asking)
+        .await
+        .unwrap();
+    asking.close().await.unwrap();
+
+    let code = match failure {
+        NotMade::Failed(Failure::Reported { code, words: _ }) => code,
+        NotMade::Unset
+        | NotMade::Unreadable
+        | NotMade::Failed(Failure::Busy | Failure::Lost | Failure::Unique { constraint: _ }) => {
+            None
+        }
+    };
+    assert_eq!(code.as_deref(), Some("22023"));
+    assert_eq!(left, 0);
 }
