@@ -16,7 +16,7 @@ use crate::{Code, Refusal};
 /// A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problem {
-    /// The policy file, by its name: one of the policy's, or a name that is none of them.
+    /// The file, by its name: a policy file, or a name beside them that is none.
     pub file: String,
     /// Where in the file, as `location` says.
     #[serde(flatten)]

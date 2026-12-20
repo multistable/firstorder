@@ -431,7 +431,7 @@
       "properties": {
         "file": {
           "type": "string",
-          "description": "The policy file, by its name: one of the policy's, or a name that is none of them."
+          "description": "The file, by its name: a policy file, or a name beside them that is none."
         },
         "location": {
           "type": "string",
