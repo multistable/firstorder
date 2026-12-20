@@ -29,4 +29,4 @@ A layer of the map may name, in `tests_may_import`, layers of its own context th
 
 - A test of an `application` that imports its adapter needs whatever that adapter speaks to, so it is slower than a test of a `domain`. A rule that a fake port shows is still tested with a fake.
 - The code of an `application` still names no adapter: MAP-001 refuses the import outside `[dev-dependencies]`, and its finding says that the tests alone may.
-- Held by MAP-001, in [`tools/xtask/src/checks/map.rs`](../../tools/xtask/src/checks/map.rs), and by the test `a_layers_tests_import_what_the_map_names_for_them_alone` of [`tools/xtask/tests/xtask/map.rs`](../../tools/xtask/tests/xtask/map.rs).
+- Held by MAP-001, in [`tools/xtask/src/checks/map.rs`](../../tools/xtask/src/checks/map.rs), and by the tests of [`tools/xtask/tests/xtask/map/tests_may_import.rs`](../../tools/xtask/tests/xtask/map/tests_may_import.rs).

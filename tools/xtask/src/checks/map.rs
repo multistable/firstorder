@@ -314,7 +314,13 @@ impl Map {
                         "the tests of the layer `{layer}` alone may import `{to}`, under `[dev-dependencies]`"
                     ))
                 } else if tests && !more.is_empty() {
-                    let all: Vec<String> = may.iter().chain(more).cloned().collect();
+                    // A layer that both lists name, or that one names twice, is said once.
+                    let mut all: Vec<String> = Vec::new();
+                    for name in may.iter().chain(more) {
+                        if !names(&all, name) {
+                            all.push(name.clone());
+                        }
+                    }
                     Some(format!(
                         "the tests of the layer `{layer}` may import {}",
                         said(&all)

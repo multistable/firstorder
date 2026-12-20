@@ -6,6 +6,8 @@ use std::path::Path;
 
 use crate::tree::{Said, Tree};
 
+mod tests_may_import;
+
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
 const CRATES: [(&str, &[(&str, &str)]); 17] = [
     (
@@ -126,30 +128,6 @@ fn manifest(named: &str, imports: &[&str]) -> String {
     });
     let lines: String = lines.collect();
     format!("[package]\nname = \"{named}\"\nedition = \"2024\"\n[dependencies]\n{lines}")
-}
-
-/// Returns the text of a manifest as `manifest` writes it, and after it the crates that its tests alone import.
-fn tested(named: &str, imports: &[&str], tests: &[&str]) -> String {
-    let lines = tests.iter().map(|import| {
-        let name = name(import);
-        format!("{name} = {{ path = \"{{root}}/{import}\" }}\n")
-    });
-    let lines: String = lines.collect();
-    format!("{}[dev-dependencies]\n{lines}", manifest(named, imports))
-}
-
-/// Returns the text of a manifest that names the crate in `folder` twice: on its fifth line, under `[dev-dependencies]` and by the name `called`, and on its seventh, under the table `then` and by its package's name.
-fn twice(named: &str, folder: &str, called: &str, then: &str) -> String {
-    let package = name(folder);
-    let path = format!("path = \"{{root}}/{folder}\"");
-    let renamed = if called == package {
-        String::new()
-    } else {
-        format!(", package = \"{package}\"")
-    };
-    format!(
-        "[package]\nname = \"{named}\"\nedition = \"2024\"\n[dev-dependencies]\n{called} = {{ {path}{renamed} }}\n[{then}]\n{package} = {{ {path} }}\n"
-    )
 }
 
 /// Returns a workspace of `crates`, with the map of this repository.
@@ -366,118 +344,4 @@ fn what_is_outside_or_for_the_tests_is_held_too() {
         "{}",
         all.out
     );
-}
-
-/// A layer's tests import what the map names for them, and its code does not.
-///
-/// Scenario: the map lets the tests of an `application` import the `infrastructure` of their own context. One application imports it for its tests; one for its code; one both ways; one imports, for its tests, the `infrastructure` of another context and a layer above its own, and for its code another layer above, which neither of its lists names; and a `domain` imports the `infrastructure` of its own context for its tests.
-///
-/// Expected behavior:
-/// - the first is no finding;
-/// - each other import is one finding at the first line that names it, and says who may: the tests alone, what the tests may, or, for the code and for a layer with no list for its tests, what the layer may.
-#[test]
-fn a_layers_tests_import_what_the_map_names_for_them_alone() {
-    let of = |context: &str, layer: &str| format!("crates/contexts/{context}/{layer}");
-    let alone = |context: &str, layer: &str| {
-        let folder = of(context, layer);
-        let text = manifest(&name(&folder), &[]);
-        (folder, text)
-    };
-    let crate_of = |context: &str, layer: &str, imports: &[&str], tests: &[&str]| {
-        let folder = of(context, layer);
-        let text = tested(&name(&folder), imports, tests);
-        (folder, text)
-    };
-    let store = |context: &str| of(context, "infrastructure");
-    let (board, landing, access) = (store("board"), store("landing"), store("access"));
-    let (above, api) = (of("flow", "processes"), of("flow", "api"));
-    let crates = [
-        alone("board", "infrastructure"),
-        alone("landing", "infrastructure"),
-        alone("access", "infrastructure"),
-        alone("flow", "processes"),
-        alone("flow", "api"),
-        crate_of("board", "application", &[], &[&board]),
-        crate_of("landing", "application", &[&landing], &[]),
-        crate_of("access", "application", &[&access], &[&access]),
-        crate_of("flow", "application", &[&api], &[&board, &above]),
-        crate_of("access", "domain", &[], &[&access]),
-    ];
-    let crates: Vec<(&str, String)> = crates
-        .iter()
-        .map(|(folder, text)| (folder.as_str(), text.clone()))
-        .collect();
-    let tree = workspace("map-tests", &crates);
-
-    let (exit, mut found) = said(&tree.xtask("map"));
-    found.sort();
-
-    let code = "the tests of the layer `application` alone may import `infrastructure`, under `[dev-dependencies]`";
-    let mut owed = vec![
-        format!("[MAP-001] crates/contexts/landing/application/Cargo.toml:5: The crate imports `firstorder-landing-infrastructure`, and {code}."),
-        format!("[MAP-001] crates/contexts/access/application/Cargo.toml:5: The crate imports `firstorder-access-infrastructure`, and {code}."),
-        "[MAP-001] crates/contexts/flow/application/Cargo.toml:5: The crate imports `firstorder-flow-api`, and the layer `application` may import `ports`, `domain`, `mechanisms`, `wire` alone.".to_owned(),
-        "[MAP-001] crates/contexts/flow/application/Cargo.toml:7: The crate imports `firstorder-board-infrastructure`, and of another context, the layer `application` may import `application` alone.".to_owned(),
-        "[MAP-001] crates/contexts/flow/application/Cargo.toml:8: The crate imports `firstorder-flow-processes`, and the tests of the layer `application` may import `ports`, `domain`, `mechanisms`, `wire`, `infrastructure` alone.".to_owned(),
-        "[MAP-001] crates/contexts/access/domain/Cargo.toml:6: The crate imports `firstorder-access-infrastructure`, and the layer `domain` may import `mechanisms`, `wire` alone.".to_owned(),
-    ];
-    owed.sort();
-    assert_eq!((exit, found), (Some(1), owed));
-}
-
-/// A crate that a manifest names for its tests first and for its code after is one import of the code, held at the line that names it for the code and under that line's name.
-///
-/// Scenario: the map lets the tests of an `application` import the `infrastructure` of their own context. Three applications each name theirs under `[dev-dependencies]` and then again: one under `[dependencies]`, one under `[build-dependencies]`, and one under `[dependencies]` after a line of `[dev-dependencies]` that gives it another name.
-///
-/// Expected behavior:
-/// - each is one finding, at the line under its second table, under the package's own name, and says that the tests alone may import it;
-/// - nothing else is.
-#[test]
-fn a_crate_named_for_the_tests_and_then_the_code_is_held_at_the_codes_line() {
-    let of = |context: &str, layer: &str| format!("crates/contexts/{context}/{layer}");
-    let store = |context: &str| {
-        let folder = of(context, "infrastructure");
-        let text = manifest(&name(&folder), &[]);
-        (folder, text)
-    };
-    let both = |context: &str, called: &str, then: &str| {
-        let folder = of(context, "application");
-        let text = twice(&name(&folder), &of(context, "infrastructure"), called, then);
-        (folder, text)
-    };
-    let crates = [
-        store("board"),
-        store("landing"),
-        store("access"),
-        both("board", "firstorder-board-infrastructure", "dependencies"),
-        both(
-            "landing",
-            "firstorder-landing-infrastructure",
-            "build-dependencies",
-        ),
-        both("access", "store", "dependencies"),
-    ];
-    let crates: Vec<(&str, String)> = crates
-        .iter()
-        .map(|(folder, text)| (folder.as_str(), text.clone()))
-        .collect();
-    let tree = workspace("map-both", &crates);
-
-    let (exit, mut found) = said(&tree.xtask("map"));
-    found.sort();
-
-    let code = "the tests of the layer `application` alone may import `infrastructure`, under `[dev-dependencies]`";
-    let mut owed = vec![
-        format!(
-            "[MAP-001] crates/contexts/board/application/Cargo.toml:7: The crate imports `firstorder-board-infrastructure`, and {code}."
-        ),
-        format!(
-            "[MAP-001] crates/contexts/landing/application/Cargo.toml:7: The crate imports `firstorder-landing-infrastructure`, and {code}."
-        ),
-        format!(
-            "[MAP-001] crates/contexts/access/application/Cargo.toml:7: The crate imports `firstorder-access-infrastructure`, and {code}."
-        ),
-    ];
-    owed.sort();
-    assert_eq!((exit, found), (Some(1), owed));
 }
