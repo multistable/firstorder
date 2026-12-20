@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces.
 
-use firstorder_board_domain::{Acceptance, Attempt, Declared, Setter, Written, decide};
-use wire::access::{Caller, Kind};
+use firstorder_board_domain::{
+    Acceptance, Attempt, Declared, Given, Route, Setter, TagType, Written, decide,
+};
+use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     CardCreated, CardSplit, Close, Closing, Command, Create, Event, Holder, Piece, Priority, Role,
-    Split,
+    Split, Tag, TagAdded,
 };
+use wire::policy::Runner;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    apply, bug, card_id, declared, engineer, given, id, in_role, now, reporter, turn,
+    ada, apply, bug, card_id, declared, engineer, given, grace, id, in_role, now, person, reporter,
+    turn,
 };
 
 /// Returns the pieces 101 and 102 of a split.
@@ -144,4 +148,182 @@ fn a_create_judges_its_tags_as_a_whole_and_its_creator_by_the_tags_actors() {
     assert_eq!(conflict.unwrap_err().code(), Code::TagConflict);
     assert_eq!(kinds, ["card.created", "tag.added"]);
     assert_eq!(late.unwrap_err().code(), Code::NotLive);
+}
+
+/// Returns the kinds of what `command` by `caller` writes, joined by spaces, or the code of its refusal.
+fn written(command: &Command, caller: &Caller, given: &Given) -> Result<String, Code> {
+    decide(None, command, caller, given, now())
+        .map(|lines| {
+            lines
+                .iter()
+                .map(|line| line.event.kind())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .map_err(|refused| refused.code())
+}
+
+/// A create accepts the card only where one of its tags lets its creator accept and names them, and the creator is a person, from a page, the command line or a connector, or an extension: a turn's, a laptop's and the platform's create never accepts.
+///
+/// Scenario: the tag `form` lets its creator accept, and names as its actors and its setters ada, the reporter, the turns' actor 50, the extension 60 and the platform 70; the turns of both kinds may set it too. Each sort of caller creates a card with `form`: ada on a page, ada through a connector, the reporter, ada's laptop, the reporter's laptop, a build's turn, an investigation's turn, the extension 60 and the platform.
+///
+/// Expected behavior:
+/// - ada, on a page and through a connector, the reporter and the extension write `card.created`, `tag.added` and `card.accepted`;
+/// - the investigation's turn and the platform write `card.created` and `tag.added` alone: the card is created waiting;
+/// - each laptop is refused `person_only`, since a declared tag is never a laptop's;
+/// - the build's turn is refused `not_yours`, since it creates no card.
+#[test]
+fn a_create_accepts_only_by_a_person_or_an_extension_that_its_tag_names() {
+    let actors = vec![ada(), reporter(), id(50), id(60), id(70)];
+    let mut given = given();
+    let mut setters: Vec<Setter> = actors.iter().copied().map(Setter::Actor).collect();
+    setters.extend([Setter::Kind(Kind::Build), Setter::Kind(Kind::Investigate)]);
+    let form = Declared {
+        setters,
+        acceptance: Some(Acceptance::Creator(actors)),
+        ..declared()
+    };
+    given.tags.insert("form".parse().unwrap(), form);
+    let callers = [
+        engineer(),
+        Caller::Connector {
+            connector: Connector::Slack,
+            actor: ada(),
+            role: PersonRole::Engineer,
+        },
+        person(reporter(), PersonRole::Reporter),
+        Caller::Laptop {
+            actor: ada(),
+            role: PersonRole::Engineer,
+        },
+        Caller::Laptop {
+            actor: reporter(),
+            role: PersonRole::Reporter,
+        },
+        turn(Kind::Build, Attempt::Live),
+        turn(Kind::Investigate, Attempt::Live),
+        Caller::Extension { actor: id(60) },
+        Caller::Platform { actor: id(70) },
+    ];
+
+    let met: Vec<Result<String, Code>> = callers
+        .iter()
+        .map(|caller| written(&create_tagged(&["form"]), caller, &given))
+        .collect();
+
+    let accepted = Ok("card.created tag.added card.accepted".to_owned());
+    let waiting = Ok("card.created tag.added".to_owned());
+    assert_eq!(
+        met,
+        [
+            accepted.clone(),
+            accepted.clone(),
+            accepted.clone(),
+            Err(Code::PersonOnly),
+            Err(Code::PersonOnly),
+            Err(Code::NotYours),
+            waiting.clone(),
+            accepted,
+            waiting,
+        ]
+    );
+}
+
+/// Returns, for each effect that takes one value on a card, its name and two declared tags that give it two values: for `accept`, one that lets its creator ada accept and one that says that no one accepts.
+fn two_values() -> [(&'static str, Declared, Declared); 4] {
+    let route = |lead| Declared {
+        route: Some(Route {
+            lead,
+            cap_per_day: None,
+        }),
+        ..declared()
+    };
+    let typed = |is: &str| Declared {
+        card_type: Some(TagType {
+            is: is.parse().unwrap(),
+            gated: None,
+        }),
+        ..declared()
+    };
+    let accept = |acceptance| Declared {
+        acceptance: Some(acceptance),
+        ..declared()
+    };
+    let runner = |model: &str| Declared {
+        runner: Some(Runner {
+            model: Some(model.to_owned()),
+            fallback: None,
+            effort: None,
+            steps: None,
+            fake: false,
+            runs_as: None,
+        }),
+        ..declared()
+    };
+    [
+        ("route", route(ada()), route(grace())),
+        ("type", typed("bug"), typed("question")),
+        (
+            "accept",
+            accept(Acceptance::Creator(vec![ada()])),
+            accept(Acceptance::Nobody),
+        ),
+        ("runner", runner("a-model"), runner("another-model")),
+    ]
+}
+
+/// A card takes one value of each of `route`, `type`, `accept` and `runner`: a tag that gives one of them a value that differs from another tag's is refused `tag_conflict`, at create and at tag, as a second tag of a group is; one that gives the same value passes. So a tag that says that no one accepts never meets one that lets the creator accept.
+///
+/// Scenario: for each of the four effects, the tags `one` and `two` give it two values, and `same` the value that `one` gives. Ada creates a card with `one` and `two`, and one with `one` and `same`, and tags the bug that carries `one` with `two`.
+///
+/// Expected behavior:
+/// - for each effect, the create with `one` and `two` and the tag of `two` are refused `tag_conflict`;
+/// - the create with `one` and `same` writes `card.created` and both `tag.added`, and for `accept`, the creator's `card.accepted` after them.
+#[test]
+fn a_card_takes_one_route_type_acceptance_and_runner_at_create_and_at_tag() {
+    let tag_two = Command::Tag(Tag {
+        name: "two".parse().unwrap(),
+    });
+    let mut bug = bug().0;
+    bug.tags.insert(
+        "one".parse().unwrap(),
+        TagAdded {
+            name: "one".parse().unwrap(),
+            plain: false,
+        },
+    );
+
+    let met: Vec<_> = two_values()
+        .into_iter()
+        .map(|(effect, one, two)| {
+            let mut given = given();
+            given.tags.insert("same".parse().unwrap(), one.clone());
+            given.tags.insert("one".parse().unwrap(), one);
+            given.tags.insert("two".parse().unwrap(), two);
+            let tagged = decide(Some(&bug), &tag_two, &engineer(), &given, now());
+            (
+                effect,
+                written(&create_tagged(&["one", "two"]), &engineer(), &given),
+                tagged.unwrap_err().code(),
+                written(&create_tagged(&["one", "same"]), &engineer(), &given),
+            )
+        })
+        .collect();
+
+    let both = Ok("card.created tag.added tag.added".to_owned());
+    let conflict = Err(Code::TagConflict);
+    assert_eq!(
+        met,
+        [
+            ("route", conflict.clone(), Code::TagConflict, both.clone()),
+            ("type", conflict.clone(), Code::TagConflict, both.clone()),
+            (
+                "accept",
+                conflict.clone(),
+                Code::TagConflict,
+                Ok("card.created tag.added tag.added card.accepted".to_owned()),
+            ),
+            ("runner", conflict, Code::TagConflict, both),
+        ]
+    );
 }

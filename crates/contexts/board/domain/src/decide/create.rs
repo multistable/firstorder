@@ -6,18 +6,19 @@ use std::collections::BTreeSet;
 use wire::access::Caller;
 use wire::board::{
     CardAccepted, CardCreated, CardSplit, Create, Event, Holder, Priority, Role, Split, TagAdded,
+    TagName,
 };
 use wire::{Code, Open};
 
 use super::Written;
-use super::marks::may_set;
+use super::marks::{may_set, one_value};
 use super::moving::gate_of;
 use super::who::{Refused, Who, actor, live, may, refuse, words};
 use crate::card::Card;
-use crate::given::{Acceptance, Given};
+use crate::given::{Acceptance, Declared, Given};
 use crate::round_robin::{Entering, engineer_for};
 
-/// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and the creator is the caller.
+/// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
     command: &Create,
     caller: &Caller,
@@ -105,22 +106,30 @@ fn holder(command: &Create, caller: &Caller) -> Result<Holder, Refused> {
     }
 }
 
-/// Returns whether creating the card accepts it: one of its tags lets its creator accept, and names the caller among its actors.
+/// Returns whether creating the card accepts it: one of its tags lets its creator accept and names the caller among its actors, and the caller is a person, from a page, the command line or a connector, or an extension. A turn's, a laptop's and the platform's create never accepts: the card is created waiting.
 fn creator_accepts(command: &Create, caller: &Caller, given: &Given) -> bool {
-    command
-        .tags
-        .iter()
-        .filter_map(|name| given.tags.get(name))
-        .any(|declared| match &declared.acceptance {
-            Some(Acceptance::Creator(actors)) => actors.contains(&actor(caller)),
-            Some(Acceptance::Engineer | Acceptance::Nobody) | None => false,
-        })
+    let says_yes = match Who::of(caller) {
+        Who::Engineer | Who::Reporter | Who::Extension => true,
+        Who::Laptop | Who::ReportersLaptop | Who::Build | Who::Investigation | Who::Platform => {
+            false
+        }
+    };
+    says_yes
+        && command
+            .tags
+            .iter()
+            .filter_map(|name| given.tags.get(name))
+            .any(|declared| match &declared.acceptance {
+                Some(Acceptance::Creator(actors)) => actors.contains(&actor(caller)),
+                Some(Acceptance::Engineer | Acceptance::Nobody) | None => false,
+            })
 }
 
-/// Returns the tags that a create adds, each judged as a `tag` would be, with the day's cap of each route.
+/// Returns the tags that a create adds, each judged as a `tag` would be beside those named before it, with the day's cap of each route.
 fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded>, Refused> {
     let mut seen = BTreeSet::new();
     let mut groups = BTreeSet::new();
+    let mut named: Vec<(&TagName, &Declared)> = Vec::new();
     let mut added = Vec::new();
     for name in &command.tags {
         if !seen.insert(name.clone()) {
@@ -140,6 +149,20 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
                     "Two tags of the group `{group}` are named, and a card carries one at most."
                 ),
             ));
+        }
+        if let Some(declared) = declared {
+            let differs = named.iter().find_map(|(other, earlier)| {
+                one_value(declared, earlier).map(|effect| (other, effect))
+            });
+            if let Some((other, effect)) = differs {
+                return Err(refuse(
+                    Code::TagConflict,
+                    &format!(
+                        "The tags `{other}` and `{name}` give two values of `{effect}`, and a card takes one."
+                    ),
+                ));
+            }
+            named.push((name, declared));
         }
         let cap = declared
             .and_then(|declared| declared.route.as_ref())

@@ -15,7 +15,7 @@ use crate::given::{Declared, Given, Setter};
 /// Who may mark a card: an engineer, their laptop, and either kind of turn.
 const MARKERS: &[Who] = &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation];
 
-/// Decides a tag, and the type that a declared tag gives the card.
+/// Decides a tag, and the type that a declared tag gives the card: a card carries one tag of a group at most, and one value of each effect that [`one_value`] names.
 pub(super) fn tag(
     card: &Card,
     command: &Tag,
@@ -43,6 +43,24 @@ pub(super) fn tag(
             ));
         }
     }
+    if let Some(declared) = declared {
+        let differs = card.tags.keys().find_map(|beside| {
+            given
+                .tags
+                .get(beside)
+                .and_then(|other| one_value(declared, other))
+                .map(|effect| (beside, effect))
+        });
+        if let Some((beside, effect)) = differs {
+            return Err(refuse(
+                Code::TagConflict,
+                &format!(
+                    "The card carries `{beside}`, whose `{effect}` differs from that of `{}`, and a card takes one `{effect}`: untag it first.",
+                    command.name
+                ),
+            ));
+        }
+    }
     let mut events = vec![Event::TagAdded(TagAdded {
         name: command.name.clone(),
         plain: declared.is_none(),
@@ -60,6 +78,34 @@ pub(super) fn tag(
         }));
     }
     Ok(events)
+}
+
+/// Returns the effect that two declared tags give two values of, of those that take one value on a card: `route`, `type`, `accept` and `runner`, by the words of the policy's file. Absent where they agree on each, or one of them says nothing of it.
+pub(super) fn one_value(declared: &Declared, other: &Declared) -> Option<&'static str> {
+    /// Returns whether both give a value, and they differ.
+    fn differ<T: PartialEq>(one: Option<&T>, other: Option<&T>) -> bool {
+        one.zip(other).is_some_and(|(one, other)| one != other)
+    }
+    [
+        (
+            "route",
+            differ(declared.route.as_ref(), other.route.as_ref()),
+        ),
+        (
+            "type",
+            differ(declared.card_type.as_ref(), other.card_type.as_ref()),
+        ),
+        (
+            "accept",
+            differ(declared.acceptance.as_ref(), other.acceptance.as_ref()),
+        ),
+        (
+            "runner",
+            differ(declared.runner.as_ref(), other.runner.as_ref()),
+        ),
+    ]
+    .into_iter()
+    .find_map(|(effect, differs)| differs.then_some(effect))
 }
 
 /// Decides an untag.
