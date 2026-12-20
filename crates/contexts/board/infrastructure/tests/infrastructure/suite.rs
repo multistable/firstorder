@@ -70,7 +70,7 @@ async fn a_wait_for_a_lock_past_its_time_is_busy() {
     fresh.remove().await;
 }
 
-/// A unit's time is read once, after its locks and not when it began, and every line that it writes carries it.
+/// A unit's time is read once, after all of its locks and not when it began or asked for its first, and every line that it writes carries it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
 ///

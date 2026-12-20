@@ -5,13 +5,13 @@ use crate::Store;
 use crate::suite::Stores;
 use crate::suite::given::{board, card, created, kept_policy, note, policy, sure, written};
 
-/// A unit's time is read once, after its locks and not when it began, and every line that it writes carries it.
+/// A unit's time is read once, after all of its locks and not when it began or asked for its first, and every line that it writes carries it.
 ///
-/// Scenario: a card is created; a second unit begins; a first unit then locks the card, reads its time, notes the card twice and reads its time again; the second unit locks the card, which the first holds, and the first finishes once the second waits; the second then reads its time twice.
+/// Scenario: two cards are created. A second unit begins and locks the first card. A first unit then locks the second card, reads its time, notes the card twice and reads its time again. The second unit locks the second card, which the first holds, and the first finishes once the second waits; the second then reads its time twice.
 ///
 /// Expected behavior:
 /// - the first unit's two reads give one time, and each of its lines carries it;
-/// - the second unit's two reads give one time, later than the first unit's, though the second began first.
+/// - the second unit's two reads give one time, later than the first unit's, though the second began first and took its first lock before the first unit read its time.
 ///
 /// # Panics
 ///
@@ -22,23 +22,19 @@ pub async fn a_units_time_is_read_once_after_its_locks_and_every_line_carries_it
     let store = stores.store();
     let main = board("main");
     kept_policy(&store, &policy(&["main"])).await;
-    written(
-        &store,
-        Some(&main),
-        &[card(1)],
-        &[created(card(1), &main, 1)],
-    )
-    .await;
+    let made = [created(card(1), &main, 1), created(card(2), &main, 2)];
+    written(&store, Some(&main), &[card(1), card(2)], &made).await;
     let later = sure(store.begin().await, "begin");
+    let (later, _) = sure(store.lock(later, card(1)).await, "lock");
     let unit = sure(store.begin().await, "begin");
-    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.lock(unit, card(2)).await, "lock");
     let (unit, first) = sure(store.now(unit).await, "now");
-    let lines = [note(card(1), "one"), note(card(1), "two")];
+    let lines = [note(card(2), "one"), note(card(2), "two")];
     let (unit, entries) = sure(store.append(unit, &lines).await, "append");
     let (holding, again) = sure(store.now(unit).await, "now");
 
     let (locked, finished) = stores
-        .both(store.lock(later, card(1)), async {
+        .both(store.lock(later, card(2)), async {
             stores.waiting().await;
             store.finish(holding).await
         })
