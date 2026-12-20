@@ -22,10 +22,11 @@ fn changed(mut base: Value, changes: &Value) -> Value {
     base
 }
 
-/// Returns an open pull that the program opened on the main branch, in step with it, with no status, thread or review, changed by `changes`.
+/// Returns pull 1 of `multistable/firstorder`, open, which the program opened on the main branch, in step with it, with no status, thread or review, changed by `changes`.
 pub(crate) fn open(changes: &Value) -> OpenPull {
     read(changed(
         json!({
+            "pull": {"repository": "multistable/firstorder", "number": 1},
             "author": {"bot": PROGRAM},
             "draft": false,
             "fork": false,
@@ -51,14 +52,13 @@ pub(crate) fn repository(changes: &Value) -> Repository {
 
 /// Returns the read of pull `number` of `repository` in `state`, an open one as [`open`] changes it.
 pub(crate) fn pull(repository: &str, number: u32, state: &str, changes: &Value) -> PullRead {
-    let pull = json!({"pull": {"repository": repository, "number": number}});
+    let pull = json!({"pull": {"repository": repository, "number": number}, "state": state});
     match state {
         "open" => {
-            let mut whole = serde_json::to_value(open(changes)).unwrap();
-            whole["state"] = json!("open");
-            read(changed(pull, &whole))
+            let whole = serde_json::to_value(open(changes)).unwrap();
+            read(changed(whole, &pull))
         }
-        other => read(changed(pull, &json!({"state": other}))),
+        _ => read(pull),
     }
 }
 

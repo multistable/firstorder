@@ -118,13 +118,17 @@ fn bytes(case: &Value, name: &str) -> Result<Vec<u8>, String> {
 
 /// Reads a case's arguments into `T`, and answers with what `rule` makes of them.
 fn answer<T: DeserializeOwned>(case: &Value, rule: impl FnOnce(T) -> Value) -> Ruled {
-    let Some(args) = case.get("args") else {
-        return Ruled::Unreadable("gives no `args`.".to_owned());
-    };
-    match serde_json::from_value::<T>(args.clone()) {
+    match args(case) {
         Ok(args) => Ruled::Outcome(Outcome::Ok(rule(args))),
-        Err(error) => {
-            Ruled::Unreadable(format!("gives `args` that the rule cannot read: {error}."))
-        }
+        Err(why) => Ruled::Unreadable(why),
     }
+}
+
+/// Reads a case's arguments into `T`, or says why the rule cannot read them.
+fn args<T: DeserializeOwned>(case: &Value) -> Result<T, String> {
+    let Some(args) = case.get("args") else {
+        return Err("gives no `args`.".to_owned());
+    };
+    serde_json::from_value::<T>(args.clone())
+        .map_err(|error| format!("gives `args` that the rule cannot read: {error}."))
 }

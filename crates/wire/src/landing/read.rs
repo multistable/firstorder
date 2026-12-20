@@ -2,6 +2,8 @@
 //! A pull as the forge was read: its state (of a pull), and of an open one what landing judges of it.
 //!
 //! A pull is one value, so that a merged pull carries no statuses and a closed one no reviews. Each field is one that a law of landing's page reads; the forge's own words stop at the reader that fills these types.
+//!
+//! A pull as read only enters the program, as a policy file does, so each of its shapes refuses a key that it does not know: a misspelt key never reads as one left out, which could pass a pull that should wait. A sum that its tag sorts carries its shared fields in each case, never in a flattened field, since serde refuses no unknown key beside a flattened one.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,31 +12,41 @@ use crate::landing::{BranchName, Login, PullNumber, PullRef, RepositoryName, Sta
 use crate::open::{Grows, Open};
 use crate::sample::Sample;
 
-/// What the forge says of one pull at one moment: which pull, and its state with what holds in it.
+/// What the forge says of one pull at one moment, sorted by its state (of a pull), which is written under the key `state`: open, with what landing judges of it; merged into its base; or closed without merging.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PullRead {
-    /// The pull.
-    pub pull: PullRef,
-    /// Its state (of a pull), under the key `state`, with the fields that hold in it beside it.
-    #[serde(flatten)]
-    pub state: PullState,
-}
-
-/// Where a pull stands: open, merged, or closed without merging.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum PullState {
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PullRead {
     /// Open, with what landing judges of it.
     Open(OpenPull),
     /// Merged into its base.
-    Merged,
+    Merged {
+        /// The pull.
+        pull: PullRef,
+    },
     /// Closed without merging.
-    Closed,
+    Closed {
+        /// The pull.
+        pull: PullRef,
+    },
+}
+
+impl PullRead {
+    /// Returns the pull that was read.
+    #[must_use]
+    pub const fn pull(&self) -> &PullRef {
+        match self {
+            Self::Open(open) => &open.pull,
+            Self::Merged { pull } | Self::Closed { pull } => pull,
+        }
+    }
 }
 
 /// What landing judges of an open pull.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OpenPull {
+    /// The pull.
+    pub pull: PullRef,
     /// The account that opened it.
     pub author: Account,
     /// Whether it is a draft, which its author has not yet offered to merge.
@@ -69,6 +81,7 @@ pub enum Account {
 
 /// One run of a named status, as the forge reports it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NamedStatus {
     /// Its name.
     pub name: StatusName,
@@ -99,39 +112,51 @@ impl Grows for StatusState {}
 
 /// An open thread: a conversation on a pull, by the account that opened it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Thread {
     /// The account that opened it.
     pub by: Account,
 }
 
-/// A review: an account's word on a pull as a whole.
+/// A review: an account's word on a pull as a whole, sorted by what it says, which is written under the key `said`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Review {
-    /// The account that gave it.
-    pub by: Account,
-    /// What it says, under the key `said`, with what holds in it beside it.
-    #[serde(flatten)]
-    pub said: Said,
-}
-
-/// What a review says.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "said", rename_all = "snake_case")]
-pub enum Said {
+#[serde(tag = "said", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Review {
     /// The pull may merge, as far as the reviewer is concerned.
-    Approved,
+    Approved {
+        /// The account that gave it.
+        by: Account,
+    },
     /// The pull needs changes first.
-    ChangesAsked,
-    /// The reviewer's earlier review was taken back.
+    ChangesAsked {
+        /// The account that gave it.
+        by: Account,
+    },
+    /// The forge took back the reviewer's earlier review.
     Dismissed {
+        /// The account whose review was taken back.
+        by: Account,
         /// What was taken back, and by whom. Absent where the forge did not say.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dismissal: Option<Dismissal>,
     },
 }
 
+impl Review {
+    /// Returns the account that gave it.
+    #[must_use]
+    pub const fn by(&self) -> &Account {
+        match self {
+            Self::Approved { by }
+            | Self::ChangesAsked { by }
+            | Self::Dismissed { by, dismissal: _ } => by,
+        }
+    }
+}
+
 /// A dismissal: what it took back, and the account that took it back, with that account's rights.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Dismissal {
     /// What the dismissed review had said.
     pub was: Was,
@@ -177,6 +202,7 @@ impl Sample for PullRead {
             at,
         };
         let open = OpenPull {
+            pull: pull.clone(),
             author: Account::Bot(Login::named("firstorder")),
             draft: false,
             fork: false,
@@ -193,40 +219,29 @@ impl Sample for PullRead {
             ],
             threads: vec![Thread { by: person.clone() }],
             reviews: vec![
-                Review {
+                Review::ChangesAsked { by: person.clone() },
+                Review::Dismissed {
                     by: person.clone(),
-                    said: Said::ChangesAsked,
-                },
-                Review {
-                    by: person.clone(),
-                    said: Said::Dismissed {
-                        dismissal: Some(Dismissal {
-                            was: Was::ChangesAsked,
-                            by: person.clone(),
-                            rights: Rights::Write,
-                        }),
-                    },
+                    dismissal: Some(Dismissal {
+                        was: Was::ChangesAsked,
+                        by: person.clone(),
+                        rights: Rights::Write,
+                    }),
                 },
             ],
         };
         let unsaid = OpenPull {
-            reviews: vec![Review {
+            reviews: vec![Review::Dismissed {
                 by: person,
-                said: Said::Dismissed { dismissal: None },
+                dismissal: None,
             }],
             ..open.clone()
         };
-        [
-            PullState::Open(open),
-            PullState::Open(unsaid),
-            PullState::Merged,
-            PullState::Closed,
+        vec![
+            Self::Open(open),
+            Self::Open(unsaid),
+            Self::Merged { pull: pull.clone() },
+            Self::Closed { pull },
         ]
-        .into_iter()
-        .map(|state| Self {
-            pull: pull.clone(),
-            state,
-        })
-        .collect()
     }
 }

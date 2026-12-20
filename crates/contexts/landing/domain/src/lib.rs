@@ -5,10 +5,12 @@
 
 mod flaws;
 pub mod policy;
+mod pulls;
 mod reviews;
 mod statuses;
 mod who_acts;
 
 pub use flaws::{Flaw, flaws};
+pub use pulls::{NamedTwice, Pulls};
 pub use statuses::{BEHIND_MOST, Status, statuses};
 pub use who_acts::WhoActs;

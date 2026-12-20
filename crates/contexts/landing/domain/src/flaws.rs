@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wire::landing::{Account, Login, PullNumber, PullRead, PullRef, PullState, RepositoryName};
+use wire::landing::{Account, Login, OpenPull, PullNumber, PullRead, PullRef, RepositoryName};
 use wire::policy::Repositories;
 
+use crate::pulls::{Pulled, Pulls};
 use crate::who_acts::WhoActs;
 
 /// A flaw of a change: what keeps the pulls of a card from being one change that may merge.
@@ -27,7 +28,7 @@ pub enum Flaw {
     OtherBot(PullRef),
     /// A pull closed without merging, while no pull is open and another merged.
     Closed(PullRef),
-    /// Two or more pulls open in one repository.
+    /// Two or more pulls open in one repository that `repositories.toml` names.
     Several {
         /// The repository.
         repository: RepositoryName,
@@ -57,76 +58,76 @@ impl Flaw {
     }
 }
 
-/// Returns the flaws of the change whose pulls are `reads`, as read, and `unread`, which the read did not reach, under `table`, where the program's own account is `program`. The flaws come in this order: no pull, alone; then each pull's, in the order of its repository's name and its number; then several open in one repository, in the order of the repositories' names. Empty where the pulls are one change that may merge.
+/// Returns the flaws of the change whose pulls are `pulls`, under `table`, where the program's own account is `program`. The flaws come in this order: no pull, alone; then each pull's, in the order of its repository's name and its number; then several open in one repository, in the order of the repositories' names. Empty where the pulls are one change that may merge.
 #[must_use]
-pub fn flaws(
-    reads: &[PullRead],
-    unread: &[PullRef],
-    table: &Repositories,
-    program: &Login,
-) -> Vec<Flaw> {
+pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> {
     let named: BTreeSet<&RepositoryName> = table.repository.iter().map(|it| &it.name).collect();
-    let open = reads.iter().filter(|read| match read.state {
-        PullState::Open(_) => true,
-        PullState::Merged | PullState::Closed => false,
+    let open: Vec<&OpenPull> = pulls
+        .each()
+        .filter_map(|(_, pulled)| match pulled {
+            Pulled::Read(PullRead::Open(open)) => Some(open),
+            Pulled::Read(PullRead::Merged { pull: _ } | PullRead::Closed { pull: _ })
+            | Pulled::Unread => None,
+        })
+        .collect();
+    let merged = pulls.each().any(|(_, pulled)| match pulled {
+        Pulled::Read(PullRead::Merged { pull: _ }) => true,
+        Pulled::Read(PullRead::Open(_) | PullRead::Closed { pull: _ }) | Pulled::Unread => false,
     });
-    let merged = reads.iter().any(|read| match read.state {
-        PullState::Merged => true,
-        PullState::Open(_) | PullState::Closed => false,
+    let unread = pulls.each().any(|(_, pulled)| match pulled {
+        Pulled::Unread => true,
+        Pulled::Read(_) => false,
     });
-    let opened = open.clone().count();
-    if opened == 0 && unread.is_empty() && !merged {
+    if open.is_empty() && !unread && !merged {
         return vec![Flaw::NoPull];
     }
-    let mut each: BTreeMap<&PullRef, Vec<Flaw>> = BTreeMap::new();
-    for pull in unread {
-        let flaw = if named.contains(&pull.repository) {
-            Flaw::Unread(pull.clone())
-        } else {
-            Flaw::Unnamed(pull.clone())
-        };
-        each.entry(pull).or_default().push(flaw);
-    }
-    for read in reads {
-        let found = match &read.state {
-            PullState::Open(_) if !named.contains(&read.pull.repository) => {
-                vec![Flaw::Unnamed(read.pull.clone())]
+    let each = pulls.each().flat_map(|(pull, pulled)| {
+        let unnamed = !named.contains(&pull.repository);
+        match pulled {
+            Pulled::Unread | Pulled::Read(PullRead::Open(_)) if unnamed => {
+                vec![Flaw::Unnamed(pull.clone())]
             }
-            PullState::Open(pull) => [
-                pull.draft.then(|| Flaw::Draft(read.pull.clone())),
-                (pull.base != pull.main).then(|| Flaw::OtherBase(read.pull.clone())),
-                pull.fork.then(|| Flaw::Fork(read.pull.clone())),
-                match &pull.author {
-                    Account::Bot(login) if login != program => {
-                        Some(Flaw::OtherBot(read.pull.clone()))
-                    }
-                    Account::Bot(_) | Account::Person(_) => None,
-                },
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            PullState::Closed if opened == 0 && merged => vec![Flaw::Closed(read.pull.clone())],
-            PullState::Closed | PullState::Merged => Vec::new(),
-        };
-        each.entry(&read.pull).or_default().extend(found);
-    }
+            Pulled::Unread => vec![Flaw::Unread(pull.clone())],
+            Pulled::Read(PullRead::Open(open)) => marks(open, program),
+            Pulled::Read(PullRead::Closed { pull: _ }) if open.is_empty() && merged => {
+                vec![Flaw::Closed(pull.clone())]
+            }
+            Pulled::Read(PullRead::Closed { pull: _ } | PullRead::Merged { pull: _ }) => Vec::new(),
+        }
+    });
     let mut several: BTreeMap<&RepositoryName, Vec<PullNumber>> = BTreeMap::new();
-    for read in open.filter(|read| named.contains(&read.pull.repository)) {
+    for pull in open
+        .iter()
+        .filter(|open| named.contains(&open.pull.repository))
+    {
         several
-            .entry(&read.pull.repository)
+            .entry(&pull.pull.repository)
             .or_default()
-            .push(read.pull.number);
+            .push(pull.pull.number);
     }
     let several = several
         .into_iter()
         .filter(|(_, pulls)| pulls.len() > 1)
-        .map(|(repository, mut pulls)| {
-            pulls.sort_unstable();
-            Flaw::Several {
-                repository: repository.clone(),
-                pulls,
-            }
+        .map(|(repository, pulls)| Flaw::Several {
+            repository: repository.clone(),
+            pulls,
         });
-    each.into_values().flatten().chain(several).collect()
+    each.chain(several).collect()
+}
+
+/// Returns the flaws of `open`, an open pull in a repository that the policy names, in this order: a draft, another base, a fork, and another bot's.
+fn marks(open: &OpenPull, program: &Login) -> Vec<Flaw> {
+    let pull = &open.pull;
+    [
+        open.draft.then(|| Flaw::Draft(pull.clone())),
+        (open.base != open.main).then(|| Flaw::OtherBase(pull.clone())),
+        open.fork.then(|| Flaw::Fork(pull.clone())),
+        match &open.author {
+            Account::Bot(login) if login != program => Some(Flaw::OtherBot(pull.clone())),
+            Account::Bot(_) | Account::Person(_) => None,
+        },
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

@@ -8,4 +8,6 @@ mod flaws;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod pulls;
+#[cfg(test)]
 mod statuses;

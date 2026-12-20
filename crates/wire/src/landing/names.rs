@@ -109,12 +109,6 @@ impl PullNumber {
     }
 }
 
-impl From<NonZeroU32> for PullNumber {
-    fn from(number: NonZeroU32) -> Self {
-        Self(number)
-    }
-}
-
 impl Display for PullNumber {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, formatter)
@@ -123,6 +117,7 @@ impl Display for PullNumber {
 
 /// A pull, by its repository and its number there.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PullRef {
     /// Its repository.
     pub repository: RepositoryName,
