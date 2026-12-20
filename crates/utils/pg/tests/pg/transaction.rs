@@ -97,6 +97,51 @@ async fn a_transaction_in_which_a_statement_failed_keeps_nothing_and_finish_fail
     assert_eq!(rows, [1]);
 }
 
+/// A failure with no code, the driver's own, leaves the transaction standing, and `finish` keeps what it wrote.
+///
+/// Scenario: a table holds the row 1; one transaction writes the row 2, then asks for one row of the table where it holds none, which the driver answers with no code of Postgres, and is finished; a new transaction reads the table.
+///
+/// Expected behavior:
+/// - the read fails as `Failure::Reported`, with no code and the driver's words for no row;
+/// - `finish` answers `Ok`;
+/// - the table holds the rows 1 and 2.
+#[tokio::test]
+async fn a_failure_with_no_code_leaves_the_transaction_standing_and_finish_keeps_its_writes() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let mut standing = database.begin().await.unwrap();
+    sqlx::query("INSERT INTO marks VALUES (2)")
+        .execute(standing.connection())
+        .await
+        .unwrap();
+    let none: Result<i32, Failure> = sqlx::query_scalar("SELECT n FROM marks WHERE n = 3")
+        .fetch_one(standing.connection())
+        .await
+        .map_err(|error| Failure::of(&error));
+    let finished = standing.finish().await;
+    let rows = marks(database).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        none,
+        Err(Failure::Reported {
+            code: None,
+            words: "no rows returned by a query that expected to return at least one row"
+                .to_owned(),
+        })
+    );
+    assert_eq!(finished, Ok(()));
+    assert_eq!(rows, [1, 2]);
+}
+
 /// A commit that itself fails keeps nothing, and `finish` answers its failure.
 ///
 /// Scenario: a table whose one column is a unique key checked at commit holds the row 1; one transaction writes the row 2, then the row 1 again, and is finished; a new transaction reads the table.
