@@ -10,7 +10,8 @@ use firstorder_board_domain::{
 };
 use serde_json::json;
 use wire::access::Role as PersonRole;
-use wire::board::{CheckState, Event, Grounds, Holder, PlatformCommand, Role, Why};
+use wire::board::{CheckState, Grounds, Holder, PlatformCommand, Role, Why};
+use wire::log::Event;
 use wire::{Code, Open, Time};
 
 use crate::fixtures::{ada, at, bug, given, id, now, platform_decided, reporter};

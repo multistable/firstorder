@@ -7,7 +7,8 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::board::{Command, Entry};
+use crate::board::Command;
+use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope};

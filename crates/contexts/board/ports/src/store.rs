@@ -6,7 +6,8 @@ use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use wire::Time;
-use wire::board::{BoardId, CardId, Entry, PolicyNumber, Seq};
+use wire::board::{BoardId, CardId, PolicyNumber, Seq};
+use wire::log::Entry;
 
 use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 

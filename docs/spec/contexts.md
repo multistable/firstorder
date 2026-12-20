@@ -61,6 +61,8 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | reporter | the context board | the person who asked for a card, whatever their role, stated as **reporter (of a card)** |
 | reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | a finer cause, in a refusal, where its code groups several, stated as **reason (of a refusal)** |
 | reason | the context board | why, given in words, as a decline's or a withdrawal's, stated as **reason (in words)** |
+| line | the context flow | the cards that wait for a slot, in their order |
+| line | the context board | one record of the log, about one card or about the install, stated as **line (of the log)** |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 

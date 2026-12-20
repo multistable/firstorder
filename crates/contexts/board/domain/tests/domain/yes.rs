@@ -15,9 +15,10 @@ use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
-    CheckWaived, Command, Comment, CommentId, Decline, Event, Grounds, Holder, Move, Role, Subject,
-    Tag, TagAdded, Waive,
+    CheckWaived, Command, Comment, CommentId, Decline, Grounds, Holder, Move, Role, Subject, Tag,
+    TagAdded, Waive,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::acts::to;

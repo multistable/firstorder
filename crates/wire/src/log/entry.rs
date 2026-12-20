@@ -3,14 +3,15 @@
 //!
 //! Inside the program a stored payload is read into today's type of its kind where it is read. Outside, a kind's payload has one definition, which only grows, so a reader of an older shape still reads a newer entry. Which shape the store wrote, its `v`, stays inside: [`Event::KINDS`] gives it to the store, and no entry carries it, since an outside reader has nothing to branch on it for, and a change that cannot grow is a new kind.
 
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::NonZeroU32;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{ActorId, CardId, Event};
+use crate::board::{ActorId, CardId, PolicyNumber, Seq, Spot, Via};
+use crate::log::Event;
 use crate::sample::Sample;
-use crate::{Grows, Open, Time};
+use crate::{Open, Time};
 
 /// One line of the log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -34,15 +35,6 @@ pub struct Entry {
     /// The `seq` of the line that led to this one. Absent from a line that no other line led to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Seq>,
-}
-
-/// A line's spot: the card that it is about, and the card's revision after it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Spot {
-    /// The card that the line is about.
-    pub card: CardId,
-    /// The card's revision after the line: how many lines the card has, this one the last, from 1.
-    pub revision: NonZeroU32,
 }
 
 /// An entry as it is written: its spot as two fields, present together or absent together.
@@ -115,93 +107,6 @@ impl TryFrom<Line> for Entry {
     }
 }
 
-/// The greatest whole number that every reader of JSON holds exactly, 2^53 − 1: a reader that keeps a number as a double, as JavaScript does, rounds one past it. Each whole number wider than 32 bits stops here, in its type and in its schema alike.
-pub const GREATEST_EXACT: u64 = (1 << 53) - 1;
-
-/// A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(try_from = "NonZeroU64")]
-pub struct Seq(#[schemars(range(max = 9_007_199_254_740_991_u64))] NonZeroU64);
-
-impl Seq {
-    /// Returns the line's number `n`, which is none where `n` is 0 or past [`GREATEST_EXACT`].
-    #[must_use]
-    pub const fn new(n: u64) -> Option<Self> {
-        if n > GREATEST_EXACT {
-            return None;
-        }
-        match NonZeroU64::new(n) {
-            Some(n) => Some(Self(n)),
-            None => None,
-        }
-    }
-
-    /// Returns the number.
-    #[must_use]
-    pub const fn get(self) -> NonZeroU64 {
-        self.0
-    }
-}
-
-impl TryFrom<NonZeroU64> for Seq {
-    type Error = String;
-
-    /// Reads a line's number, which is at most [`GREATEST_EXACT`].
-    fn try_from(n: NonZeroU64) -> Result<Self, String> {
-        Self::new(n.get()).ok_or_else(|| {
-            format!("{n} is no line's number: a line's number is at most {GREATEST_EXACT}.")
-        })
-    }
-}
-
-/// The number of a policy that the install took, from 1. A policy with a greater number was taken later.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(transparent)]
-pub struct PolicyNumber(NonZeroU32);
-
-impl PolicyNumber {
-    /// Returns the policy numbered `n`.
-    #[must_use]
-    pub const fn new(n: NonZeroU32) -> Self {
-        Self(n)
-    }
-
-    /// Returns the number.
-    #[must_use]
-    pub const fn get(self) -> NonZeroU32 {
-        self.0
-    }
-}
-
-/// The door through which an act came, from a set that may grow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[schemars(transform = crate::open::open)]
-#[serde(rename_all = "snake_case")]
-pub enum Via {
-    /// The web page.
-    Page,
-    /// A person's command line.
-    Cli,
-    /// An agent on a person's own machine.
-    Laptop,
-    /// An agent that the program started, in a pod of its own.
-    Turn,
-    /// The connector to Linear, for the person it heard.
-    Linear,
-    /// The connector to Slack, for the person it heard.
-    Slack,
-    /// An extension.
-    Extension,
-    /// The program itself, on its own account.
-    Engine,
-}
-
-impl Grows for Via {}
-
 impl Sample for Entry {
     /// Returns one line of each kind, each on a card, the first with no cause.
     fn samples() -> Vec<Self> {
@@ -209,9 +114,8 @@ impl Sample for Entry {
             .into_iter()
             .zip(1_u64..)
             .filter_map(|(event, n)| {
-                let seq = NonZeroU64::new(n)?;
                 Some(Self {
-                    seq: Seq(seq),
+                    seq: Seq::new(n)?,
                     spot: Some(Spot {
                         card: CardId::numbered(1),
                         revision: NonZeroU32::new(u32::try_from(n).ok()?)?,
@@ -220,8 +124,8 @@ impl Sample for Entry {
                     actor: ActorId::numbered(2),
                     via: Via::Laptop.into(),
                     event,
-                    policy: PolicyNumber(NonZeroU32::MIN),
-                    cause: NonZeroU64::new(n - 1).map(Seq),
+                    policy: PolicyNumber::new(NonZeroU32::MIN),
+                    cause: Seq::new(n - 1),
                 })
             })
             .collect()

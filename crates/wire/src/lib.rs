@@ -8,8 +8,8 @@ pub mod board;
 mod cases;
 mod description;
 mod envelope;
+pub mod flow;
 mod generated;
-pub mod landing;
 mod map;
 mod next;
 mod open;
@@ -17,6 +17,29 @@ pub mod policy;
 mod refusal;
 mod sample;
 mod time;
+
+/// The log's shapes: an entry, one line of the log, and the one sum of its events, each case the payload of the context that states it. The module stands above the contexts' modules: it reads the board's and the flow's, and none of them reads it. Its files stand in `src/log/`, and it has no file of its own, since this folder holds as many files as a folder may.
+pub mod log {
+    mod entry;
+    mod event;
+
+    pub use entry::Entry;
+    pub use event::Event;
+}
+
+/// Landing's shapes: a pull as the forge was read, and the names that it is written in.
+///
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. No schema is written of them yet: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+pub mod landing {
+    mod names;
+    mod read;
+
+    pub use names::{BranchName, Login, PullNumber, PullRef, RepositoryName, StatusName};
+    pub use read::{
+        Account, Dismissal, NamedStatus, OpenPull, PullRead, Review, Rights, StatusState, Thread,
+        Was,
+    };
+}
 
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;

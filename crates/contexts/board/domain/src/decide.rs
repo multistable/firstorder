@@ -15,7 +15,8 @@ mod who;
 mod words;
 
 use wire::access::Caller;
-use wire::board::{CardId, Command, Event, PlatformCommand};
+use wire::board::{CardId, Command, PlatformCommand};
+use wire::log::Event;
 use wire::{Code, Refusal, Time};
 
 use crate::card::Card;

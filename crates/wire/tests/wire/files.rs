@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The committed files against the types that they are written from.
 
-use firstorder_wire::board::{Entry, GREATEST_EXACT};
+use firstorder_wire::board::GREATEST_EXACT;
+use firstorder_wire::log::Entry;
 use firstorder_wire::{Generated, Sample, generated};
 use serde_json::{Value, json};
 

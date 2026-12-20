@@ -9,6 +9,7 @@ members = [
     "crates/cli/cli",
     "crates/contexts/board/domain",
     "crates/contexts/board/ports",
+    "crates/contexts/flow/domain",
     "crates/contexts/landing/domain",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
