@@ -30,5 +30,5 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo xtask verify --member crates  # the crate's tests, against the Postgres that the door starts
+cargo xtask verify --member crates  # the crate's tests, against the Postgres that `verify` starts
 ```
