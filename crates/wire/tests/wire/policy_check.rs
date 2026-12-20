@@ -240,10 +240,10 @@ fn each_file_of_the_policy_is_read_under_its_name() {
 
 /// What `policy check` answers of a policy that holds is written as its contract says, which takes a newer file and a newer key and refuses a malformed entry.
 ///
-/// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without what its tags disagree over, and with its card null; then the files read and what one entry disagrees over are each given a value that no program knows.
+/// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without the keys that its tags disagree over, with none, and with its card null; then the files read and a key of one entry are each given a value that no program knows.
 ///
 /// Expected behavior:
-/// - the answer is admitted, its files read are the three in their order, and its first entry is a card, two tags in the order of their names, and `group`;
+/// - the answer is admitted, its files read are the three in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
 /// - each key that two tags may disagree over is written as `tags.toml` writes it, and the sample lists each;
 /// - each planted entry is refused;
 /// - each newer value is admitted.
@@ -291,7 +291,7 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
     );
     assert_eq!(
         answer["result"]["disagreeing"][0],
-        json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel:manual", "channel:night"], "over": "group"})
+        json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel:manual", "channel:night"], "over": ["group", "accept"]})
     );
     for over in all {
         let (written, expected) = written_over(over);
@@ -301,23 +301,48 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|entry| entry["over"] == expected),
+                .any(|entry| entry["over"].as_array().unwrap().contains(&expected)),
             "{expected}"
         );
     }
     for planting in [
         planted("/result/disagreeing/0/tags", json!(["a", "b", "c"])),
         without_over,
+        planted("/result/disagreeing/0/over", json!([])),
         planted("/result/disagreeing/0/card", Value::Null),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
     }
     for newer in [
         planted("/result/read/0", json!("kinds.toml")),
-        planted("/result/disagreeing/0/over", json!("scope")),
+        planted("/result/disagreeing/0/over/1", json!("scope")),
     ] {
         assert!(admits(&contract, &newer), "{newer}");
     }
+}
+
+/// The keys of one pair stand in the order of the keys in `tags.toml`, whatever order a caller finds them in.
+///
+/// Scenario: the keys that two tags may disagree over are sorted from their reverse order.
+///
+/// Expected behavior:
+/// - they stand as `group`, `route`, `type`, `accept`, `runner`.
+#[test]
+fn the_keys_stand_in_the_order_of_the_file() {
+    let mut keys = vec![
+        Over::Runner,
+        Over::Accept,
+        Over::Type,
+        Over::Route,
+        Over::Group,
+    ];
+
+    keys.sort();
+
+    assert_eq!(
+        serde_json::to_value(keys).unwrap(),
+        json!(["group", "route", "type", "accept", "runner"])
+    );
 }
 
 /// A problem says its kind by `at`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.

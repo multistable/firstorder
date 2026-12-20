@@ -19,19 +19,20 @@ pub struct Checked {
     pub disagreeing: Vec<Disagreeing>,
 }
 
-/// An open card two of whose tags disagree under the policy, and what they disagree over.
+/// An open card two of whose tags disagree under the policy, and every key that they disagree over.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Disagreeing {
     /// The card.
     pub card: CardId,
     /// The two tags, in the order of their names.
     pub tags: [TagName; 2],
-    /// What they disagree over.
-    pub over: Over,
+    /// Every key that they disagree over, each once, in the order of the keys in `tags.toml`: `group`, `route`, `type`, `accept`, `runner`. Never empty.
+    #[schemars(length(min = 1))]
+    pub over: Vec<Over>,
 }
 
-/// What two tags of one card disagree over, by its key in `tags.toml`, from a set that may grow: their group, or an effect that takes one value on a card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+/// A key of `tags.toml` that two tags of one card may disagree over, from a set that may grow: their group, or an effect that takes one value on a card. The cases stand in the order of the keys in the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Over {
@@ -48,15 +49,18 @@ pub enum Over {
 }
 
 impl Sample for Checked {
-    /// Returns an answer that read every file and lists one card, whose tags disagree pair by pair over each key, in the answer's order.
+    /// Returns an answer that read every file and lists one card, whose tags disagree pair by pair over every key, one pair over two, in the answer's order.
     fn samples() -> Vec<Self> {
         let pair = |first: &str, second: &str| [TagName::named(first), TagName::named(second)];
         let disagreeing = [
-            (pair("channel:manual", "channel:night"), Over::Group),
-            (pair("channel:manual", "product"), Over::Accept),
-            (pair("channel:night", "routed"), Over::Route),
-            (pair("channel:night", "run-fake"), Over::Runner),
-            (pair("channel:night", "typed"), Over::Type),
+            (
+                pair("channel:manual", "channel:night"),
+                vec![Over::Group, Over::Accept],
+            ),
+            (pair("channel:manual", "product"), vec![Over::Accept]),
+            (pair("channel:night", "routed"), vec![Over::Route]),
+            (pair("channel:night", "run-fake"), vec![Over::Runner]),
+            (pair("channel:night", "typed"), vec![Over::Type]),
         ]
         .into_iter()
         .map(|(tags, over)| Disagreeing {
