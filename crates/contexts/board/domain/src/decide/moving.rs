@@ -13,7 +13,7 @@ use crate::card::{Card, Decision, Standing};
 use crate::citation::{Cited, judge_citation};
 use crate::given::{Acceptance, Given};
 use crate::moves::{
-    AgentFacts, Attempt, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
+    AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
     judge_platform_move, said,
 };
 use crate::round_robin::{Entering, engineer_for};
@@ -76,7 +76,7 @@ pub(super) fn move_card(
     )?;
     let grounds = if let Some(turn) = super::who::turn(caller) {
         let cited = match command.cites {
-            Some(comment) => Some((comment, cite(card, comment, to, given)?)),
+            Some(comment) => Some(cite(card, comment, to, given)?),
             None => None,
         };
         let attempt = if turn.live {
@@ -208,7 +208,7 @@ pub(super) fn decline(
     })])
 }
 
-/// Judges who may say yes or no to the card: a person, or an agent that cites a person's words; and only while the card waits for a yes.
+/// Judges who may say yes or no to the card: an engineer, or a turn that cites a person's words, judged as a turn's move that cites them is; never a laptop's session; and only while the card waits for a yes.
 fn yes_or_no(
     card: &Card,
     caller: &Caller,
@@ -218,16 +218,27 @@ fn yes_or_no(
     act: &str,
 ) -> Result<(), Refused> {
     let who = Who::of(caller);
-    if who.agent() {
-        let Some(comment) = cites else {
+    match who {
+        Who::Build | Who::Investigation => {
+            let Some(comment) = cites else {
+                return Err(refuse(
+                    Code::PersonOnly,
+                    &format!("Only a person may {act}, or a turn that cites a person's words."),
+                ));
+            };
+            cite(card, comment, to, given)?;
+        }
+        Who::Laptop | Who::ReportersLaptop => {
             return Err(refuse(
                 Code::PersonOnly,
-                &format!("Only a person may {act}, or an agent that cites a person's words."),
+                &format!(
+                    "A laptop's session may not {act}, citing or not: a person does it, or a turn that cites their words."
+                ),
             ));
-        };
-        cite(card, comment, to, given)?;
-    } else {
-        may(who, &[Who::Engineer], act)?;
+        }
+        Who::Engineer | Who::Reporter | Who::Extension | Who::Platform => {
+            may(who, &[Who::Engineer], act)?;
+        }
     }
     let from = card.known_role();
     if !from.is_some_and(awaits_yes) {
@@ -273,20 +284,15 @@ fn brief(
     }
 }
 
-/// Judges a citation of `comment` for a move into `to`, and returns its author.
-fn cite(
-    card: &Card,
-    comment: CommentId,
-    to: Role,
-    given: &Given,
-) -> Result<wire::board::ActorId, Refused> {
+/// Judges a citation of `comment` for a move into `to`, and returns it as the agent's table reads it.
+fn cite(card: &Card, comment: CommentId, to: Role, given: &Given) -> Result<Citing, Refused> {
     let on_card = card
         .comments
         .get(&comment)
         .filter(|words| words.standing == Standing::Stands);
     let cited = on_card.map(|words| Cited {
         author: words.author,
-        sort: given.cited.unwrap_or(crate::given::Author::Agent),
+        by: given.cited.unwrap_or(crate::given::Author::Agent),
         at: words.at,
     });
     judge_citation(
@@ -296,16 +302,16 @@ fn cite(
         card.brief.map(|brief| brief.at),
     )
     .map_err(|code| citation_refusal(code, to))?;
-    Ok(cited.map_or(card.reporter, |cited| cited.author))
+    let by = cited.map_or(crate::given::Author::Agent, |cited| cited.by);
+    Ok(Citing {
+        comment,
+        author: cited.map_or(card.reporter, |cited| cited.author),
+        by,
+    })
 }
 
 /// Returns what the agent's table reads of the card.
-fn facts(
-    card: &Card,
-    given: &Given,
-    attempt: Attempt,
-    cited: Option<(CommentId, wire::board::ActorId)>,
-) -> AgentFacts {
+fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) -> AgentFacts {
     AgentFacts {
         gate: gate(card, given),
         attempt,
@@ -314,11 +320,6 @@ fn facts(
         change_signoff: card.change_signoff,
         closed_at: card.closed.as_ref().map(|closed| closed.at),
         cited,
-        engineers: given
-            .engineers
-            .iter()
-            .map(|engineer| engineer.actor)
-            .collect(),
         reporter: card.reporter,
         reopen_within_days: given.board.reopen_within_days,
     }

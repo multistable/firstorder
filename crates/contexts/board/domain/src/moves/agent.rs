@@ -5,6 +5,8 @@ use wire::board::{ActorId, CheckState, CommentId, Grounds, Holder, Role};
 use wire::{Code, Open, Time};
 
 use super::{accepted_work, awaits_yes};
+use crate::citation::speaks_for;
+use crate::given::Author;
 
 /// What the agent's table reads of the card, the turn and the round robin when it judges a move.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,14 +23,23 @@ pub struct AgentFacts {
     pub change_signoff: Option<CheckState>,
     /// When the card entered done or dropped. Absent while it is open.
     pub closed_at: Option<Time>,
-    /// The comment that the move cites, with its author. Absent where it cites none.
-    pub cited: Option<(CommentId, ActorId)>,
-    /// The engineers of the round robin, present or not.
-    pub engineers: Vec<ActorId>,
+    /// The comment that the move cites. Absent where it cites none.
+    pub cited: Option<Citing>,
     /// Who asked for the card.
     pub reporter: ActorId,
     /// How many whole days after its close the board lets a card be taken back into work.
     pub reopen_within_days: u32,
+}
+
+/// A comment that a turn's move cites, as the agent's table reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Citing {
+    /// The comment.
+    pub comment: CommentId,
+    /// Who wrote it.
+    pub author: ActorId,
+    /// What sort of actor they are, and their role where they are a person.
+    pub by: Author,
 }
 
 /// Whether a card's work waits for a person's yes, as its type says: the board's word for the type, or a tag's that gives it.
@@ -165,12 +176,11 @@ pub fn agent_choices(
         .collect()
 }
 
-/// Returns the cited comment where it permits the move: from a role that awaits a yes, into waiting to start by an engineer's words, or into dropped by the reporter's.
+/// Returns the cited comment where it permits the move: from a role that awaits a yes, by words that make the move as a citation's judgement says, an engineer's or an owner's into waiting to start and the reporter's into dropped.
 fn permitted(from: Role, to: Role, facts: &AgentFacts) -> Option<CommentId> {
-    let (comment, author) = facts.cited?;
-    let accepts = to == Role::WaitingToStart && facts.engineers.contains(&author);
-    let withdraws = to == Role::Dropped && author == facts.reporter;
-    (awaits_yes(from) && (accepts || withdraws)).then_some(comment)
+    let citing = facts.cited?;
+    let speaks = speaks_for(to, &citing.author, citing.by, &facts.reporter).is_ok();
+    (awaits_yes(from) && speaks).then_some(citing.comment)
 }
 
 /// Returns whether `condition` holds of the card at `now`.

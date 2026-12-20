@@ -20,8 +20,8 @@ pub use given::{
     TagType,
 };
 pub use moves::{
-    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, Held, PLATFORM_MOVES, PlatformRow,
-    ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move, judge_person_move,
-    judge_platform_move,
+    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,
+    PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
+    judge_person_move, judge_platform_move,
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};

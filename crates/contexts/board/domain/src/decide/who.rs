@@ -3,11 +3,12 @@
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
-use wire::access::{Caller, Kind, Role as PersonRole, Turn};
+use wire::access::{Caller, Kind, Turn};
 use wire::board::ActorId;
 use wire::{Code, Refusal};
 
 use crate::card::Card;
+use crate::given::counts_as_engineer;
 
 /// A caller, by the rights that the command table gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,14 +45,14 @@ impl Who {
                 actor: _,
                 role,
             } => {
-                if engineer(*role) {
+                if counts_as_engineer(*role) {
                     Self::Engineer
                 } else {
                     Self::Reporter
                 }
             }
             Caller::Laptop { actor: _, role } => {
-                if engineer(*role) {
+                if counts_as_engineer(*role) {
                     Self::Laptop
                 } else {
                     Self::ReportersLaptop
@@ -85,14 +86,6 @@ impl Who {
             | Self::Extension
             | Self::Platform => false,
         }
-    }
-}
-
-/// Returns whether a person of `role` is an engineer: an engineer or an owner.
-pub(crate) const fn engineer(role: PersonRole) -> bool {
-    match role {
-        PersonRole::Owner | PersonRole::Engineer => true,
-        PersonRole::Reporter | PersonRole::Guest => false,
     }
 }
 

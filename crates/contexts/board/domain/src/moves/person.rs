@@ -5,6 +5,8 @@ use wire::Code;
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, Role};
 
+use crate::given::counts_as_engineer;
+
 /// Judges a person's move of a card from `from` to `to`, where `role` is what the person may do, `mover` is who they are and `reporter` is who asked for the card.
 ///
 /// # Errors
@@ -20,14 +22,9 @@ pub fn judge_person_move(
     if from == to {
         return Err(Code::NoSuchMove);
     }
-    match role {
-        PersonRole::Owner | PersonRole::Engineer => Ok(()),
-        PersonRole::Reporter | PersonRole::Guest => {
-            if to == Role::Dropped && mover == reporter {
-                Ok(())
-            } else {
-                Err(Code::NotYours)
-            }
-        }
+    if counts_as_engineer(role) || (to == Role::Dropped && mover == reporter) {
+        Ok(())
+    } else {
+        Err(Code::NotYours)
     }
 }

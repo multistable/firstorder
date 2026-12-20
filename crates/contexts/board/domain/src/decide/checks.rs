@@ -157,7 +157,7 @@ pub(super) fn waive(
             .filter(|words| words.standing == Standing::Stands)
             .map(|words| Cited {
                 author: words.author,
-                sort: given.cited.unwrap_or(Author::Agent),
+                by: given.cited.unwrap_or(Author::Agent),
                 at: words.at,
             });
         if command.cites.is_none() {

@@ -2,8 +2,8 @@
 //! The three tables of moves: an agent's, a person's and the platform's own, against the board's page.
 
 use firstorder_board_domain::{
-    AgentFacts, Attempt, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices, judge_agent_move,
-    judge_person_move, judge_platform_move,
+    AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices,
+    judge_agent_move, judge_person_move, judge_platform_move,
 };
 use serde_json::json;
 use wire::access::Role as PersonRole;
@@ -40,7 +40,6 @@ fn met(gate: Gate) -> AgentFacts {
         change_signoff: None,
         closed_at: Some(at("2026-12-18T12:00:00Z")),
         cited: None,
-        engineers: vec![ada()],
         reporter: reporter(),
         reopen_within_days: 14,
     }
@@ -216,41 +215,61 @@ fn a_rows_condition_that_does_not_hold_refuses_its_move() {
     );
 }
 
-/// A cited comment lets a turn accept a card on an engineer's words, or drop it on the reporter's, and only from a role that waits for a yes.
+/// A cited comment lets a turn accept a card on an engineer's or an owner's words, by their role, or drop it on the reporter's, and only from a role that waits for a yes.
 ///
-/// Scenario: a card in intake is moved into waiting to start citing an engineer's comment, then the reporter's; into dropped citing the reporter's, then an engineer's; and a card that is working is moved into waiting to start citing an engineer's.
+/// Scenario: a card in intake is moved into waiting to start citing an engineer's comment, an owner's, the reporter's, and an agent's; into dropped citing the reporter's, an engineer's, and an agent's that the reporter's id wrote; and a card that is working is moved into waiting to start citing an engineer's.
 ///
 /// Expected behavior:
-/// - the engineer's words accept it, on the cited grounds, and the reporter's do not: `person_acceptance`;
-/// - the reporter's words drop it, on the cited grounds, and an engineer's do not: `person_column`;
+/// - the engineer's and the owner's words accept it, on the cited grounds, and the reporter's and the agent's do not: `person_acceptance`;
+/// - the reporter's words drop it, on the cited grounds, and the engineer's and the agent's do not: `person_column`;
 /// - the working card is refused `person_acceptance`.
 #[test]
 fn cited_words_allow_a_turn_to_accept_or_drop_a_card_that_waits_for_a_yes() {
     let comment = id(9);
-    let citing = |author| AgentFacts {
-        cited: Some((comment, author)),
+    let citing = |author, by| AgentFacts {
+        cited: Some(Citing {
+            comment,
+            author,
+            by,
+        }),
         ..met(Gate::Gated)
     };
-    let judge = |from, to, author| judge_agent_move(from, to, &citing(author), now());
+    let judge = |from, to, author, by| judge_agent_move(from, to, &citing(author, by), now());
+    let engineer = Author::Person(PersonRole::Engineer);
+    let owner = Author::Person(PersonRole::Owner);
+    let reporters = Author::Person(PersonRole::Reporter);
+    let cited = Ok(Grounds::Cited(comment));
 
     assert_eq!(
-        judge(Role::Intake, Role::WaitingToStart, ada()),
-        Ok(Grounds::Cited(comment))
+        judge(Role::Intake, Role::WaitingToStart, ada(), engineer),
+        cited
     );
     assert_eq!(
-        judge(Role::Intake, Role::WaitingToStart, reporter()),
+        judge(Role::Intake, Role::WaitingToStart, id(5), owner),
+        cited
+    );
+    assert_eq!(
+        judge(Role::Intake, Role::WaitingToStart, reporter(), reporters),
         Err(Code::PersonAcceptance)
     );
     assert_eq!(
-        judge(Role::Intake, Role::Dropped, reporter()),
-        Ok(Grounds::Cited(comment))
+        judge(Role::Intake, Role::WaitingToStart, ada(), Author::Agent),
+        Err(Code::PersonAcceptance)
     );
     assert_eq!(
-        judge(Role::Intake, Role::Dropped, ada()),
+        judge(Role::Intake, Role::Dropped, reporter(), reporters),
+        cited
+    );
+    assert_eq!(
+        judge(Role::Intake, Role::Dropped, ada(), engineer),
         Err(Code::PersonColumn)
     );
     assert_eq!(
-        judge(Role::Working, Role::WaitingToStart, ada()),
+        judge(Role::Intake, Role::Dropped, reporter(), Author::Agent),
+        Err(Code::PersonColumn)
+    );
+    assert_eq!(
+        judge(Role::Working, Role::WaitingToStart, ada(), engineer),
         Err(Code::PersonAcceptance)
     );
 }

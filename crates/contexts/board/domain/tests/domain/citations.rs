@@ -8,16 +8,16 @@ use wire::board::Role;
 
 use crate::fixtures::{ada, at, reporter};
 
-/// Returns words that `sort` wrote at noon of 19 December 2026, as the reporter where `sort` is a reporter, else as the present engineer.
-fn words(sort: Author) -> Cited {
-    let author = if sort == Author::Person(PersonRole::Reporter) {
+/// Returns words that an actor of the sort `by` wrote at noon of 19 December 2026, as the reporter where `by` is a reporter, else as the present engineer.
+fn words(by: Author) -> Cited {
+    let author = if by == Author::Person(PersonRole::Reporter) {
         reporter()
     } else {
         ada()
     };
     Cited {
         author,
-        sort,
+        by,
         at: at("2026-12-19T12:00:00Z"),
     }
 }

@@ -62,6 +62,15 @@ pub enum Author {
     Platform,
 }
 
+/// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.
+#[must_use]
+pub(crate) const fn counts_as_engineer(role: PersonRole) -> bool {
+    match role {
+        PersonRole::Owner | PersonRole::Engineer => true,
+        PersonRole::Reporter | PersonRole::Guest => false,
+    }
+}
+
 /// A declared tag, with the effects that the board judges. The others belong to the contexts that judge them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {

@@ -5,7 +5,9 @@
 
 use std::num::NonZeroU32;
 
-use board_domain::{AgentFacts, Attempt, Author, Cited, Engineer, Entering, Gate, Presence};
+use board_domain::{
+    AgentFacts, Attempt, Author, Cited, Citing, Engineer, Entering, Gate, Presence,
+};
 use cli::Ruled;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -58,8 +60,6 @@ struct Facts {
     closed_at: Option<Time>,
     /// The comment that the move cites.
     cited: Option<CitedComment>,
-    /// The engineers.
-    engineers: Vec<ActorId>,
     /// Who asked for the card.
     reporter: ActorId,
     /// The reopen window, in whole days.
@@ -74,6 +74,8 @@ struct CitedComment {
     comment: CommentId,
     /// Who wrote it.
     author: ActorId,
+    /// What sort of actor wrote it.
+    by: ByWord,
 }
 
 /// A gate, as a case writes it.
@@ -239,7 +241,7 @@ pub(super) fn citation(case: &Value) -> Ruled {
     answer(case, |args: Citation| {
         let cited = args.cited.map(|words| Cited {
             author: words.author,
-            sort: author(words.by),
+            by: author(words.by),
             at: words.at,
         });
         let verdict =
@@ -321,8 +323,11 @@ fn facts(facts: Facts) -> AgentFacts {
         brief: facts.brief,
         change_signoff: facts.change_signoff,
         closed_at: facts.closed_at,
-        cited: facts.cited.map(|cited| (cited.comment, cited.author)),
-        engineers: facts.engineers,
+        cited: facts.cited.map(|cited| Citing {
+            comment: cited.comment,
+            author: cited.author,
+            by: author(cited.by),
+        }),
         reporter: facts.reporter,
         reopen_within_days: facts.reopen_within_days,
     }

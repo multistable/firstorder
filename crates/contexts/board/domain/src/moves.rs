@@ -8,7 +8,8 @@ mod person;
 mod platform;
 
 pub use agent::{
-    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, agent_choices, judge_agent_move,
+    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, agent_choices,
+    judge_agent_move,
 };
 pub use person::judge_person_move;
 pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move};

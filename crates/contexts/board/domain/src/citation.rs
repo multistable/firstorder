@@ -7,7 +7,7 @@ use wire::access::Role as PersonRole;
 use wire::board::{ActorId, Role};
 use wire::{Code, Time};
 
-use crate::given::Author;
+use crate::given::{Author, counts_as_engineer};
 
 /// A comment that a command cites, as the card and the given facts say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,7 +15,7 @@ pub struct Cited {
     /// Who wrote it.
     pub author: ActorId,
     /// What sort of actor they are, and their role where they are a person.
-    pub sort: Author,
+    pub by: Author,
     /// When it was first written.
     pub at: Time,
 }
@@ -52,17 +52,36 @@ pub fn judge_citation(
     let Some(cited) = cited else {
         return Err(Code::NotOnCard);
     };
-    let role = person(cited.sort)?;
+    person(cited.by)?;
     if brief_at.is_some_and(|brief| cited.at.seconds_since(brief) <= 0) {
         return Err(Code::BeforeBrief);
     }
-    if to == Role::WaitingToStart {
-        return engineer(role);
-    }
-    if cited.author == *reporter {
-        Ok(())
-    } else {
-        Err(Code::NotTheReporter)
+    speaks_for(to, &cited.author, cited.by, reporter)
+}
+
+/// Judges whether words by `author`, of the sort `by`, make a move into `to` on a card whose reporter is `reporter`: the one judgement of a yes or a no, which a citation and the agent's table share. An engineer's or an owner's words accept, and the reporter's withdraw.
+///
+/// # Errors
+///
+/// Returns `not_citable` where the move takes no citation, `not_a_person` where no person wrote the words, and `not_an_engineer` or `not_the_reporter` where their author may not make the act.
+pub(crate) fn speaks_for(
+    to: Role,
+    author: &ActorId,
+    by: Author,
+    reporter: &ActorId,
+) -> Result<(), Code> {
+    let role = person(by)?;
+    match to {
+        Role::WaitingToStart => engineer(role),
+        Role::Dropped if author == reporter => Ok(()),
+        Role::Dropped => Err(Code::NotTheReporter),
+        Role::Intake
+        | Role::WaitingForYes
+        | Role::Working
+        | Role::NeedsPerson
+        | Role::AwaitingSignoff
+        | Role::Landing
+        | Role::Done => Err(Code::NotCitable),
     }
 }
 
@@ -75,15 +94,16 @@ pub fn judge_waiver_citation(cited: Option<&Cited>) -> Result<(), Code> {
     let Some(cited) = cited else {
         return Err(Code::NotOnCard);
     };
-    let role = person(cited.sort)?;
+    let role = person(cited.by)?;
     engineer(role)
 }
 
-/// Returns whether a person of `role` may accept: an engineer or an owner.
+/// Refuses a person of `role` who does not count as an engineer.
 const fn engineer(role: PersonRole) -> Result<(), Code> {
-    match role {
-        PersonRole::Owner | PersonRole::Engineer => Ok(()),
-        PersonRole::Reporter | PersonRole::Guest => Err(Code::NotAnEngineer),
+    if counts_as_engineer(role) {
+        Ok(())
+    } else {
+        Err(Code::NotAnEngineer)
     }
 }
 
