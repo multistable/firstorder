@@ -101,7 +101,7 @@ impl TryFrom<String> for Setter {
 pub struct Route {
     /// The lead: the person whom the cards go to, by their email address.
     pub lead: Email,
-    /// How many cards the tag may bring in a day. Absent where there is no limit.
+    /// How many cards the tag may bring to a board in a day. Absent where there is no limit.
     pub cap_per_day: Option<NonZeroU32>,
 }
 

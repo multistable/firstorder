@@ -167,7 +167,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
             return Err(refuse(
                 Code::OverCap,
                 &format!(
-                    "The tag `{name}` has brought its {cap} cards today, its cap: create the card tomorrow, or without the tag."
+                    "The tag `{name}` has brought its {cap} cards to the board today, its cap: create the card tomorrow, or without the tag."
                 ),
             ));
         }
