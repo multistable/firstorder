@@ -89,7 +89,9 @@ fn yes_or_no(
             let Some(comment) = cites else {
                 return Err(refuse(
                     Code::PersonOnly,
-                    &format!("Only a person may {act}, or a turn that cites an engineer's words."),
+                    &format!(
+                        "Only a person may {act}, or a turn that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it."
+                    ),
                 ));
             };
             cite(card, comment, to, given)?;

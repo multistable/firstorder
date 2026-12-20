@@ -173,7 +173,7 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
     if why == Why::Accepted && !accepted {
         return Err(refuse(
             Code::BeforeAcceptance,
-            "No one has accepted the card, so the platform has no yes to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words.",
+            "The card carries no yes for the platform to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
         ));
     }
     if why == Why::Declined && card.decision != Decision::Declined {
@@ -289,7 +289,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::PersonAcceptance,
-        "A move into {to} accepts the card, which only a person does, or an agent that cites an engineer's words.",
+        "A move into {to} accepts the card, which only a person does, or an agent that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
     ),
     (
         Code::PlatformColumn,
