@@ -48,7 +48,8 @@ fn a_check_that_says_no_problem_refuses_nothing() {
 ///
 /// Expected behavior:
 /// - the answer is admitted, its files read are the three in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
-/// - each key that two tags may disagree over is written as `tags.toml` writes it, and the sample lists each;
+/// - each key that two tags may disagree over is written, and named, as `tags.toml` writes it, and the sample lists each;
+/// - the keys that the contract knows are every key of `Over::ALL`, in its order, which is the file's.
 /// - each planted entry is refused;
 /// - each newer value is admitted.
 #[test]
@@ -78,15 +79,15 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
             Over::Accept => "accept",
             Over::Runner => "runner",
         };
+        assert_eq!(over.name(), expected);
         (serde_json::to_value(over).unwrap(), json!(expected))
     };
-    let all = [
-        Over::Group,
-        Over::Route,
-        Over::Type,
-        Over::Accept,
-        Over::Runner,
-    ];
+    let known: Vec<&str> = contract["$defs"]["Over"]["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
 
     assert!(admits(&contract, &answer), "{answer}");
     assert_eq!(
@@ -97,7 +98,9 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
         answer["result"]["disagreeing"][0],
         json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel:manual", "channel:night"], "over": ["group", "accept"]})
     );
-    for over in all {
+    assert_eq!(known, Over::ALL.map(Over::name));
+    assert_eq!(known, ["group", "route", "type", "accept", "runner"]);
+    for over in Over::ALL {
         let (written, expected) = written_over(over);
         assert_eq!(written, expected);
         assert!(

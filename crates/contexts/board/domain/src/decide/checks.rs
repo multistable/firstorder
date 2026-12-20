@@ -12,6 +12,7 @@ use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::{Card, Standing};
 use crate::citation::{Cited, judge_waiver_citation};
 use crate::given::{Author, Given};
+use crate::tags::in_effect;
 
 /// The three checks that board knows by name, continuous integration, a sign-off and an approval: no agent sets them, and no one waives them or says that they are not needed.
 pub const NEVER_WAIVED: [&str; 3] = ["ci", "signoff", "approval"];
@@ -54,11 +55,8 @@ pub(super) fn check(
         caller,
         Saying::Set,
     )?;
-    let required: Vec<Stage> = card
-        .tags
-        .keys()
-        .filter_map(|name| given.tags.get(name))
-        .flat_map(|declared| &declared.requires)
+    let required: Vec<Stage> = in_effect(card.tags.values(), given)
+        .flat_map(|(_, declared)| &declared.requires)
         .filter(|required| required.check == command.check)
         .map(|required| required.before)
         .collect();

@@ -10,6 +10,7 @@ mod evolve;
 mod given;
 mod moves;
 mod round_robin;
+mod tags;
 
 pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
@@ -25,3 +26,4 @@ pub use moves::{
     judge_person_move, judge_platform_move,
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
+pub use tags::{disagreement, in_effect};

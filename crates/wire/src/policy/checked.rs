@@ -52,6 +52,29 @@ pub enum Over {
     Runner,
 }
 
+impl Over {
+    /// Every key, in the order of the keys in `tags.toml`.
+    pub const ALL: [Self; 5] = [
+        Self::Group,
+        Self::Route,
+        Self::Type,
+        Self::Accept,
+        Self::Runner,
+    ];
+
+    /// Returns the key's name, as `tags.toml` and an answer write it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Group => "group",
+            Self::Route => "route",
+            Self::Type => "type",
+            Self::Accept => "accept",
+            Self::Runner => "runner",
+        }
+    }
+}
+
 impl Sample for Checked {
     /// Returns an answer that read every file and lists one card, whose tags disagree pair by pair over every key, one pair over two, in the answer's order.
     fn samples() -> Vec<Self> {
