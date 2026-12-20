@@ -6,6 +6,7 @@ use wire::Open;
 use wire::access::Kind;
 use wire::board::{Grounds, Role, Via, Why};
 use wire::flow::{Ending, Occasion};
+use wire::log::Event;
 
 use crate::fixtures::{
     Log, actor, at, begun, created, declined, dropped, ended, moved, person, platform, sample,
@@ -20,6 +21,11 @@ fn begin(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Step {
         kind,
         occasion,
     })
+}
+
+/// Returns the platform's move of a declined card from waiting for a yes into dropped, for `declined`.
+fn declined_by_the_platform() -> Event {
+    platform(Role::WaitingForYes, Role::Dropped, Why::Declined)
 }
 
 /// Returns a log in which an investigation ran its first turn in session 1, and a build its second in session 2.
@@ -41,7 +47,7 @@ fn built() -> Log {
 /// - the dropped card begins turn 2, to tell its decline, in the investigation's session 1;
 /// - the card opened into working begins turn 3, for its reopen, in the build's session 2, over the comment;
 /// - the card opened into intake begins turn 2, for its reopen, in the investigation's session 1;
-/// - the card that needs a person begins turn 3, of the kind that acted last, a build, for the news, in session 2.
+/// - the card that needs a person begins turn 4, of the kind that acted last, a build, for the news, in session 2.
 #[test]
 fn each_occasion_begins_the_turn_that_it_owes() {
     let investigated = Log::default()
@@ -65,7 +71,7 @@ fn each_occasion_begins_the_turn_that_it_owes() {
             investigated
                 .clone()
                 .person(0, sample("card.declined"))
-                .program(sample("card.moved"))
+                .program(declined_by_the_platform())
                 .person(5, sample("comment.added")),
             declined(Role::Dropped),
             begin(2, 1, Kind::Investigate, Occasion::Declined),
@@ -137,9 +143,9 @@ fn a_role_that_gives_no_kind_begins_no_turn() {
 /// Scenario: an investigated card is declined and dropped, and its telling turn begins and ends; a built card is opened again into working, and its reopen's turn begins and ends; a card that no turn worked is declined and dropped; an investigated card is declined and dropped, and a person holds it; an investigated card in working, gated, is declined. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
-/// - the dropped card closes its run once its decline was told;
+/// - the dropped card retires its run once its decline was told;
 /// - the reopened card waits for no time once its reopen's turn ended;
-/// - the card that no turn acted on, and the card that a person holds, each close their run;
+/// - the card that no turn acted on, and the card that a person holds, each retire their run;
 /// - the card in working waits for no time: it is open, and carries a no.
 #[test]
 fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
@@ -147,7 +153,7 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"))
-        .program(sample("card.moved"))
+        .program(declined_by_the_platform())
         .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
         .program(ended(2, 1, Ending::Completed));
     let reopened = built()
@@ -156,7 +162,7 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
         .program(ended(3, 1, Ending::Completed));
     let untold = Log::default()
         .person(0, sample("card.declined"))
-        .program(sample("card.moved"));
+        .program(declined_by_the_platform());
     let said_no = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
@@ -172,7 +178,7 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
 
     assert_eq!(
         next_step(&told.run(), &declined(Role::Dropped), at(60)),
-        Step::Close
+        Step::Retire
     );
     assert_eq!(
         next_step(&reopened.run(), &situation(Role::Working), at(60)),
@@ -180,15 +186,15 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
     );
     assert_eq!(
         next_step(&untold.run(), &declined(Role::Dropped), at(60)),
-        Step::Close
+        Step::Retire
     );
     assert_eq!(
         next_step(
-            &said_no.clone().program(sample("card.moved")).run(),
+            &said_no.clone().program(declined_by_the_platform()).run(),
             &taken,
             at(60)
         ),
-        Step::Close
+        Step::Retire
     );
     assert_eq!(
         next_step(&said_no.run(), &refused, at(60)),
@@ -225,7 +231,7 @@ fn a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session()
 
 /// A turn that a stop ended is owed again, for its own occasion and in its own session, once nothing that stops a turn stands, with no news: a hold lifted, or a card handed back; and not where the card's role now gives another kind, nor a decline's telling on a card that is open again.
 ///
-/// Scenario: a hold of turns stands on a card in working while a build's first turn goes, and the program stops it; the card is asked its step while the hold stands, and after a person removes a tag at noon and the hold no longer stands; a build's turn for a comment is stopped the same way, and the hold lifted; the build's turn begun again then completes; a stopped build's card is moved by the program into intake; a decline's telling on a dropped card is stopped while a person holds the card, and the card is handed back; the same telling is stopped, and the person moves the card from dropped into intake and hands it back. Each is asked its step a minute after noon.
+/// Scenario: a hold of turns stands on a card in working while a build's first turn goes, and the program stops it; the card is asked its step while the hold stands, and after a person removes a tag at noon and the hold no longer stands; a build's turn for a comment is stopped the same way, and the hold lifted; the build's turn begun again then completes; a person moves a stopped build's card from working into intake; a decline's telling on a dropped card is stopped while a person holds the card, and the card is handed back; the same telling is stopped, and the person moves the card from dropped into intake and hands it back. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - while the hold stands, the card waits for no time; once it no longer stands, turn 2 begins again in the build's session 1, for its first session, with no news;
@@ -261,7 +267,7 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"))
-        .program(sample("card.moved"))
+        .program(declined_by_the_platform())
         .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
         .program(stopping(2, 1))
         .program(ended(2, 1, Ending::Stopped));
@@ -288,7 +294,7 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
         ("redone", redone, working, Step::Wait { until: None }),
         (
             "moved into intake",
-            held.program(sample("card.moved")),
+            held.person(0, moved(Role::Working, Role::Intake, Grounds::Own)),
             situation(Role::Intake),
             begin(2, 2, Kind::Investigate, Occasion::First),
         ),
@@ -317,7 +323,7 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
 ///
 /// Expected behavior:
 /// - the engineer's move out of waiting for a yes owes the telling, and begins turn 2 to tell the decline, in the investigation's session 1;
-/// - the reporter's move, the turn's, the move out of working and the card that no turn worked each owe nothing, and close their run.
+/// - the reporter's move, the turn's, the move out of working and the card that no turn worked each owe nothing, and retire their run.
 #[test]
 fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
     let reported = Log::default().program(created(actor(7)));
@@ -359,7 +365,7 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
             ),
             awaited.clone(),
             None,
-            Step::Close,
+            Step::Retire,
         ),
         (
             "a turn's move on cited words",
@@ -372,21 +378,21 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
             ),
             awaited.clone(),
             None,
-            Step::Close,
+            Step::Retire,
         ),
         (
             "an engineer's move out of working",
             by(&investigated, 5, Via::Page, Role::Working, Grounds::Own),
             awaited,
             None,
-            Step::Close,
+            Step::Retire,
         ),
         (
             "an engineer's move of a card that no turn worked",
             by(&reported, 5, Via::Page, Role::WaitingForYes, Grounds::Own),
             declined(Role::Dropped),
             None,
-            Step::Close,
+            Step::Retire,
         ),
     ];
 
@@ -403,8 +409,8 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
 /// Scenario: while an investigation's first turn runs on a card that waits for a yes, an engineer declines it and then accepts it; the turn completes, the platform moves the card into waiting to start, a build runs in session 2, and the card closes in done, carrying the yes. Another card that actor 7 reported, which no turn worked, is moved into dropped out of waiting for a yes by actor 5, an engineer, and back into intake by them; an investigation runs, and its reporter moves it into dropped, where it still carries the no. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
-/// - the done card closes its run, with no telling of the no that the yes undid;
-/// - the card that its reporter withdrew closes its run, with no telling of the no that no turn acted on.
+/// - the done card retires its run, with no telling of the no that the yes undid;
+/// - the card that its reporter withdrew retires its run, with no telling of the no that no turn acted on.
 #[test]
 fn a_no_is_told_only_while_it_stands_and_one_that_no_turn_acted_on_owes_nothing() {
     let undone = Log::default()
@@ -440,10 +446,10 @@ fn a_no_is_told_only_while_it_stands_and_one_that_no_turn_acted_on_owes_nothing(
 
     assert_eq!(
         next_step(&undone.run(), &situation(Role::Done), at(60)),
-        Step::Close
+        Step::Retire
     );
     assert_eq!(
         next_step(&withdrawn.run(), &declined(Role::Dropped), at(60)),
-        Step::Close
+        Step::Retire
     );
 }

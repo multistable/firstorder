@@ -14,7 +14,7 @@ use crate::flow::{AttemptNumber, SessionNumber, Spend, TurnNumber, UsdMicros};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
-/// Why a turn began, from a set that may grow.
+/// Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]

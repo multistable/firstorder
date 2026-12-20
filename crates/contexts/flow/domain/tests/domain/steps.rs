@@ -98,7 +98,7 @@ fn turns_settled() -> Vec<Case> {
                 holder: Open::Known(person()),
                 ..situation(Role::Working)
             },
-            Step::Hand { turn: turn(1) },
+            Step::HandOn { turn: turn(1) },
         ),
         (
             "an accepted card short of the gate, held",
@@ -119,7 +119,7 @@ fn turns_settled() -> Vec<Case> {
             "a done card that owes nothing",
             investigated.clone().person(0, sample("comment.added")),
             situation(Role::Done),
-            Step::Close,
+            Step::Retire,
         ),
         (
             "a card that waits to start, with a free slot",
@@ -182,13 +182,13 @@ fn cards_wait() -> Vec<Case> {
 /// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
 ///
 /// Expected behavior:
-/// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or closes;
+/// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or retires the run;
 /// - the stopping turn and the decline's telling wait for their ends;
 /// - the lost turn's card is handed on, though a person took it;
 /// - the accepted card is moved into waiting to start, for `accepted`, though it is held;
 /// - the held card that waits to start waits, though a slot is free;
 /// - the card in intake that a person took waits, though it owes a first session; the card with no slot free waits, though it heard a comment;
-/// - the done card closes its run, though it heard a comment;
+/// - the done card retires its run, though it heard a comment;
 /// - the card that waits to start moves into working, for `begun`;
 /// - the accepted card in working begins turn 2, a build's first, in session 2;
 /// - the card that waits for a yes waits, for no time.
@@ -207,7 +207,7 @@ fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
     }
 }
 
-/// A hold of turns stops turns in one sense, on an open card and a closed one: it stops a decline's telling that goes, and keeps one that is owed from beginning, until it no longer stands; a closed card that owes nothing closes its run under it.
+/// A hold of turns stops turns in one sense, on an open card and a closed one: it stops a decline's telling that goes, and keeps one that is owed from beginning, until it no longer stands; a closed card that owes nothing retires its run under it.
 ///
 /// Scenario: an investigated card is declined and dropped while a hold of turns stands on it: its telling goes; its telling is owed and has not begun; its telling was stopped. The hold is then lifted from the card whose telling was stopped. An investigated card, done, that owes nothing stands under the same hold. Each is asked its step a minute after noon.
 ///
@@ -215,7 +215,7 @@ fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
 /// - the telling that goes is stopped, turn 2 at its first attempt;
 /// - the card that owes its telling, and the one whose telling was stopped, wait for a line (of the log) while the hold stands;
 /// - once the hold is lifted, the stopped telling begins again, as turn 3 in the investigation's session 1;
-/// - the done card closes its run.
+/// - the done card retires its run.
 #[test]
 fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
     let investigated = Log::default()
@@ -261,7 +261,7 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
     );
     assert_eq!(
         next_step(&investigated.run(), &held(situation(Role::Done)), at(60)),
-        Step::Close
+        Step::Retire
     );
 }
 

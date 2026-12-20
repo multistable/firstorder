@@ -4,11 +4,12 @@
 use firstorder_flow_domain::{Begin, Situation, Step, next_step};
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Holder, Role, Why};
+use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, duplicate, ended, person, sample, session, situation, started, turn, unlinked,
+    Log, at, duplicate, ended, moved, person, platform, sample, session, situation, started, turn,
+    unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
@@ -35,7 +36,7 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
 
 /// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it; the duplicate's move ends with its link.
 ///
-/// Scenario: an investigated card in waiting for a yes is accepted; declined; linked as a duplicate; linked as a duplicate by link 1, which is then removed; linked as a duplicate by link 1, and link 2 removed; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
+/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. An investigated card in intake is linked as a duplicate by link 1; then link 1 is removed; or link 2 is removed instead. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
 ///
 /// Expected behavior:
 /// - the accepted card moves into waiting to start, for `accepted`; the declined one into dropped, for `declined`; the duplicate into dropped, for `duplicate`;
@@ -79,8 +80,12 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
             "moved, and moved back",
             accepted
                 .clone()
-                .program(sample("card.moved"))
-                .person(0, sample("card.moved")),
+                .program(platform(
+                    Role::WaitingForYes,
+                    Role::WaitingToStart,
+                    Why::Accepted,
+                ))
+                .person(0, moved(Role::WaitingToStart, Role::Intake, Grounds::Own)),
             situation(Role::Intake),
             second(1, Kind::Investigate, Occasion::News),
         ),
@@ -161,7 +166,7 @@ fn a_lost_turn_hands_its_card_on_once() {
 
     assert_eq!(
         next_step(&lost.run(), &taken, at(60)),
-        Step::Hand { turn: turn(1) }
+        Step::HandOn { turn: turn(1) }
     );
     assert_eq!(
         next_step(&handed.run(), &situation(Role::NeedsPerson), at(60)),
@@ -169,6 +174,6 @@ fn a_lost_turn_hands_its_card_on_once() {
     );
     assert_eq!(
         next_step(&again.run(), &situation(Role::NeedsPerson), at(60)),
-        Step::Hand { turn: turn(2) }
+        Step::HandOn { turn: turn(2) }
     );
 }

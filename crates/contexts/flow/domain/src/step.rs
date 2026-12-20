@@ -26,7 +26,7 @@ pub enum Step {
         until: Option<Time>,
     },
     /// Hand the card on to a person, as the end of `turn`, lost, owes.
-    Hand {
+    HandOn {
         /// The turn whose end owes it.
         turn: TurnNumber,
     },
@@ -37,8 +37,8 @@ pub enum Step {
         /// The platform's code for the move.
         why: Why,
     },
-    /// Close the card's run: the card is closed, and nothing is owed on it.
-    Close,
+    /// Retire the card's run: the card is closed, and owes nothing.
+    Retire,
     /// Begin a turn.
     Begin(Begin),
 }
@@ -48,10 +48,10 @@ pub enum Step {
 pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
     stop(run, situation)
         .or_else(|| running(run))
-        .or_else(|| hand(run))
+        .or_else(|| hand_on(run))
         .or_else(|| follow(run, situation))
-        .or_else(|| standing(run, situation))
-        .or_else(|| close(run, situation))
+        .or_else(|| held(run, situation))
+        .or_else(|| retire(run, situation))
         .or_else(|| begun(situation))
         .unwrap_or_else(|| match due(run, situation, now) {
             Due::Begin(begin) => Step::Begin(begin),
@@ -89,14 +89,14 @@ const fn running(run: &Run) -> Option<Step> {
 }
 
 /// The third row: the last turn ended lost, and the card was not handed on since.
-fn hand(run: &Run) -> Option<Step> {
+fn hand_on(run: &Run) -> Option<Step> {
     match &run.turn {
         Turn::Settled(Some(Ended {
             turn,
             session: _,
             occasion: _,
             how: Open::Known(Ending::Lost),
-        })) => (!run.handed_on).then_some(Step::Hand { turn: *turn }),
+        })) => (!run.handed_on).then_some(Step::HandOn { turn: *turn }),
         Turn::Settled(
             Some(Ended {
                 turn: _,
@@ -120,15 +120,15 @@ fn follow(run: &Run, situation: &Situation) -> Option<Step> {
 }
 
 /// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
-fn standing(run: &Run, situation: &Situation) -> Option<Step> {
+fn held(run: &Run, situation: &Situation) -> Option<Step> {
     let open = !situation.closed() && (!situation.program_holds() || situation.turns_held);
     let telling = situation.closed() && situation.turns_held && declining(run, situation).is_some();
     (open || telling).then_some(Step::Wait { until: None })
 }
 
-/// The sixth row: a closed card that owes no decline's telling closes its run.
-fn close(run: &Run, situation: &Situation) -> Option<Step> {
-    (situation.closed() && declining(run, situation).is_none()).then_some(Step::Close)
+/// The sixth row: the run of a closed card that owes no decline's telling is retired.
+fn retire(run: &Run, situation: &Situation) -> Option<Step> {
+    (situation.closed() && declining(run, situation).is_none()).then_some(Step::Retire)
 }
 
 /// The seventh row: a card that waits to start moves into working, for `begun`, where a slot is free for it.

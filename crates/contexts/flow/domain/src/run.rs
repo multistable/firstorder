@@ -34,7 +34,7 @@ pub struct Run {
     pub reporter: Option<ActorId>,
 }
 
-/// The platform's move that a line (of the log) calls for.
+/// The platform's move that a line (of the log) calls for, which follows that line, as the run's definition on the flow's page says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Follow {
     /// `accepted`, into waiting to start, after `card.accepted`.
@@ -69,7 +69,7 @@ impl Follow {
     }
 }
 
-/// A turn that a line (of the log) owes a card with no news.
+/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
     /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.

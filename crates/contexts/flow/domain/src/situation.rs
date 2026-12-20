@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card, so that the flow keeps no second copy of the board's rules.
+//! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card, so that the flow keeps no second copy of the board's rules but one: the reading of a move as a no, which `declines` restates from the table of yes and no of `docs/spec/board.md`, with the reporter that the run keeps for it.
 
 use wire::Open;
 use wire::board::{Holder, Role};
@@ -61,21 +61,9 @@ impl Situation {
         }
     }
 
-    /// Returns whether the card stands short of the gate: in intake or waiting for a yes.
+    /// Returns whether the card stands short of the gate, as its role says.
     pub(crate) const fn short_of_the_gate(&self) -> bool {
-        match &self.role {
-            Open::Known(Role::Intake | Role::WaitingForYes) => true,
-            Open::Known(
-                Role::WaitingToStart
-                | Role::Working
-                | Role::NeedsPerson
-                | Role::AwaitingSignoff
-                | Role::Landing
-                | Role::Done
-                | Role::Dropped,
-            )
-            | Open::Unknown(_) => false,
-        }
+        short_of_the_gate(&self.role)
     }
 
     /// Returns whether the program holds the card, so that its agents may work on it. A holder that the program does not know does not.
@@ -92,5 +80,22 @@ impl Situation {
             Open::Known(Holder::Person { actor: _ }) => true,
             Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => false,
         }
+    }
+}
+
+/// Returns whether a card in `role` stands short of the gate: in intake or waiting for a yes. A role that the program does not know does not.
+pub(crate) const fn short_of_the_gate(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(Role::Intake | Role::WaitingForYes) => true,
+        Open::Known(
+            Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing
+            | Role::Done
+            | Role::Dropped,
+        )
+        | Open::Unknown(_) => false,
     }
 }
