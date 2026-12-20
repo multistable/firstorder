@@ -68,52 +68,62 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
 
 /// No line that the door prints holds the server's password, nor any argument of a program that it runs, though a check prints its address; the check's own log keeps what it wrote.
 ///
-/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address prints it and fails; and where the container stops before its server answers.
+/// Scenario: the members are checked four times: with every check passing; where the member's first test check prints the address on both streams and waits until it is stopped at a limit of 1 s; where that check prints it on both and fails; and where the container stops before its server answers.
 ///
 /// Expected behavior:
 /// - each run starts a server with a password of its own;
 /// - neither stream of any run, nor any command that Docker is given, holds that password;
-/// - the door quotes the failing check's last line with the password masked;
+/// - the door quotes the stopped check's last lines of both streams, and the failing check's last line, with the password masked;
 /// - the check's log under `target/xtask` holds the address as the check wrote it.
 #[test]
 fn no_line_that_the_door_prints_holds_the_password() {
     let tree = needing("postgres-unsaid");
+    let members = tree.read("members.toml");
 
     let passed = tree.xtask("verify");
-    tree.write("examples.fails", "");
+    tree.write(
+        "members.toml",
+        &members.replacen("limit = 60", "limit = 1", 1),
+    );
+    tree.write("test.hangs", "");
+    let hung = tree.xtask("verify");
+    tree.write("members.toml", &members);
+    tree.run("mv test.hangs test.fails");
     let failed = tree.xtask("verify");
+    let log = tree.read("target/xtask/crates-test.log");
     tree.write("stopped", "");
     let stopped = tree.xtask("verify");
     let given = given(&tree);
     let passwords = passwords(&tree);
 
+    let runs = [&passed, &hung, &failed, &stopped];
     assert_eq!(
-        [passed.exit, failed.exit, stopped.exit],
-        [Some(0), Some(2), Some(2)],
-        "{}{}{}",
+        runs.map(|said| said.exit),
+        [Some(0), Some(1), Some(2), Some(2)],
+        "{}{}{}{}",
         passed.err,
+        hung.err,
         failed.err,
         stopped.err
     );
-    assert_eq!(passwords.len(), 3, "{passwords:?}");
+    assert_eq!(passwords.len(), 4, "{passwords:?}");
     for password in &passwords {
         assert_eq!(password.len(), 32, "{password}");
-        for said in [&passed, &failed, &stopped] {
+        for said in runs {
             assert!(!said.out.contains(password.as_str()), "{}", said.out);
             assert!(!said.err.contains(password.as_str()), "{}", said.err);
         }
         assert!(given.iter().all(|line| !line.contains(password.as_str())));
     }
-    let printed = passwords.get(1).map_or("", String::as_str);
-    let masked =
-        "Its last line: connecting to postgresql://firstorder:***@127.0.0.1:49153/postgres. — fix:";
-    assert!(failed.err.contains(masked), "{}", failed.err);
-    let written =
-        format!("connecting to postgresql://firstorder:{printed}@127.0.0.1:49153/postgres");
-    assert!(
-        tree.read("target/xtask/crates-examples.log")
-            .contains(&written)
-    );
+    let url = "postgresql://firstorder:***@127.0.0.1:49153/postgres";
+    let lasts = format!("The last lines that it printed: connecting to {url} | refused by {url}.");
+    assert!(hung.out.contains(&lasts), "{}", hung.out);
+    let last = format!("Its last line: refused by {url}. — fix:");
+    assert!(failed.err.contains(&last), "{}", failed.err);
+    let printed = passwords.get(2).map_or("", String::as_str);
+    let url = format!("postgresql://firstorder:{printed}@127.0.0.1:49153/postgres");
+    let written = [format!("connecting to {url}"), format!("refused by {url}")];
+    assert!(written.iter().all(|line| log.contains(line)), "{log}");
 }
 
 /// A run starts no server where none is asked for or needed, and the caller's own is taken as it is.
