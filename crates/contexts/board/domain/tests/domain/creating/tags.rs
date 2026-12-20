@@ -385,12 +385,12 @@ fn every_key(pick: fn((&'static str, Declared, Declared)) -> Declared) -> Declar
 
 /// One judgement says whether a card may carry two declared tags: it gives every key that they disagree over, empty where a card may carry both. It reads both alike, finds each key that both give two values of, two keys as well as one, and a tag that says nothing of an effect disagrees with none over it.
 ///
-/// Scenario: for each of `route`, `type`, `accept` and `runner`, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`. Two tags of the group `channel` are judged, one letting its creator ada accept and the other saying that no one accepts, as the first pair of the published answer of `policy check` does; then two tags that give the type bug, one saying that it waits for a yes and the other that it does not; then two tags that differ in every key; then a tag that routes to ada and gives the type bug beside one that routes to ada and says nothing of a type.
+/// Scenario: for each of `route`, `type`, `accept` and `runner`, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`. Two tags of the group `channel` are judged as the first pair of the sample that `policy check` publishes: `manual` lets an engineer accept, and `night` lets its creator ada accept and gives a route, a type and a runner that `manual` says nothing of; then two tags that give the type bug, one saying that it waits for a yes and the other that it does not; then two tags that differ in every key; then a tag that routes to ada and gives the type bug beside one that routes to ada and says nothing of a type.
 ///
 /// Expected behavior:
 /// - each pair of two values disagrees over its key alone, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, disagrees over nothing;
 /// - the two tags of `side` disagree over `group`, and those of `side` and `other` over nothing;
-/// - the two tags of `channel` disagree over `group` and `accept`; the two tags of the type bug over `type`, since a type is given with its word on the gate;
+/// - `manual` and `night` disagree over `group` and `accept`, and over nothing that one of them says nothing of; the two tags of the type bug over `type`, since a type is given with its word on the gate;
 /// - the two tags that differ in every key disagree over `group`, `route`, `type`, `accept` and `runner`;
 /// - the tag that gives a type beside the one that says nothing of it disagrees over nothing.
 #[test]
@@ -410,10 +410,14 @@ fn two_declared_tags_disagree_over_every_key_that_they_give_two_values_of() {
         group: Some(group.parse().unwrap()),
         ..declared()
     };
-    let [route, typed, accept, _] = two_values();
-    let channel = |acceptance: &Declared| Declared {
-        acceptance: acceptance.acceptance.clone(),
+    let [route, typed, _, _] = two_values();
+    let manual = Declared {
+        acceptance: Some(Acceptance::Engineer),
         ..of("channel")
+    };
+    let night = Declared {
+        group: Some("channel".parse().unwrap()),
+        ..every_key(|(_, one, _)| one)
     };
     let gated = |waits| Declared {
         card_type: Some(TagType {
@@ -433,7 +437,7 @@ fn two_declared_tags_disagree_over_every_key_that_they_give_two_values_of() {
     let pairs = [
         disagreement(&of("side"), &of("side")),
         disagreement(&of("side"), &of("other")),
-        disagreement(&channel(&accept.1), &channel(&accept.2)),
+        disagreement(&manual, &night),
         disagreement(&gated(true), &gated(false)),
         disagreement(&every_key(|(_, one, _)| one), &every_key(|(_, _, two)| two)),
         disagreement(&routed_and_typed, &silent),
