@@ -17,6 +17,7 @@
 
 mod git;
 mod github;
+pub(crate) mod resolution;
 mod words;
 
 use std::io::{self, Write};

@@ -7,38 +7,38 @@ use super::{Pull, landed, record, repository};
 use crate::tree::Tree;
 
 /// The folder of `origin`, a repository beside the checkout that holds the pull requests' commits.
-const ORIGIN: &str = "target/origin";
+pub(super) const ORIGIN: &str = "target/origin";
 
 /// The commits of `origin`, each by what it stands for.
-struct Commits {
+pub(super) struct Commits {
     /// The change that was read: `crates/a.rs`, on the branch `work`.
-    read: String,
+    pub(super) read: String,
     /// The read commit with `main` merged into it once, by git alone.
-    once: String,
+    pub(super) once: String,
     /// The read commit with `main` merged into it twice, as `main` moved: once at its first commit and once at its second.
-    twice: String,
+    pub(super) twice: String,
     /// The read change picked onto a branch of its own, in a commit of another id, with `main` merged in.
-    picked: String,
+    pub(super) picked: String,
     /// The read commit, a commit of the author's own, and then `main` merged in.
-    own: String,
+    pub(super) own: String,
     /// A change to the line of `crates/m.rs` that `main` changed too, with `main` merged in and the conflict resolved by hand.
-    by_hand: String,
+    pub(super) by_hand: String,
     /// The change to that line alone, before the merge.
-    by_hand_read: String,
+    pub(super) by_hand_read: String,
     /// The commit of another pull request: `crates/p.rs`.
-    other: String,
+    pub(super) other: String,
     /// A commit that shares no history with `main`: `crates/l.rs`, on a branch of its own.
-    lone: String,
+    pub(super) lone: String,
 }
 
 /// Runs git with the words of `line` in `origin`, and returns what it printed, trimmed.
-fn origin(tree: &Tree, line: &str) -> String {
+pub(super) fn origin(tree: &Tree, line: &str) -> String {
     let said = tree.run(&format!("git -C {ORIGIN} {line}"));
     said.out.trim().to_owned()
 }
 
 /// Commits `text` as `file` on the branch that `origin` stands on, and returns the commit.
-fn commit(tree: &Tree, file: &str, text: &str, message: &str) -> String {
+pub(super) fn commit(tree: &Tree, file: &str, text: &str, message: &str) -> String {
     tree.write(&format!("{ORIGIN}/{file}"), text);
     origin(tree, "add --all");
     origin(tree, &format!("commit --quiet --message {message}"));
@@ -52,7 +52,7 @@ fn merge(tree: &Tree) -> String {
 }
 
 /// Moves the checkout to `origin`'s `main`, by its commits alone, where GitHub has `main` too.
-fn pull_main(tree: &Tree) {
+pub(super) fn pull_main(tree: &Tree) {
     tree.run("git fetch --quiet origin main");
     tree.run("git merge --quiet --ff-only FETCH_HEAD");
     let main = tree.run("git rev-parse HEAD").out;
@@ -60,7 +60,7 @@ fn pull_main(tree: &Tree) {
 }
 
 /// Returns a repository on `main`, as `repository` gives it, and the commits of its `origin`, of which the checkout holds `main`'s alone.
-fn upstream(name: &str) -> (Tree, Commits) {
+pub(super) fn upstream(name: &str) -> (Tree, Commits) {
     let tree = repository(name);
     tree.run(&format!("git clone --quiet --no-local . {ORIGIN}"));
     origin(&tree, "switch --quiet --create work");
@@ -112,7 +112,7 @@ fn upstream(name: &str) -> (Tree, Commits) {
 }
 
 /// Returns the pull request that lands, at the head `head`, with one record of `read`, by a member.
-fn at(head: &str, read: &str) -> Pull {
+pub(super) fn at(head: &str, read: &str) -> Pull {
     Pull::landing()
         .set("head", json!({ "ref": "work", "sha": head }))
         .with(
