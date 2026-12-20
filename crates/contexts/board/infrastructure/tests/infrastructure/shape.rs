@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What only Postgres shows of the store: its history of migrations, and how a shape that is not whole, a value that does not read and a connection gone read as the store's failures.
 
+use std::num::NonZeroU16;
+
 use board_ports::suite::{Stores, board, card, created};
-use board_ports::{Failure, Store};
+use board_ports::{Failure, Replayed, Store};
 use firstorder_board_infrastructure::migrate;
 use wire::board::CardId;
 
@@ -138,13 +140,14 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(versions, [1]);
 }
 
-/// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps.
+/// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps; and a replay names such a card as drifted.
 ///
-/// Scenario: a card is created on `main`; its lines are deleted by hand, and it is locked; then the head is deleted by hand, and a unit creates a second card.
+/// Scenario: a card is created on `main`; its lines are deleted by hand, and it is locked, read and replayed; then the head is deleted by hand, a unit creates a second card, and the log is followed.
 ///
 /// Expected behavior:
-/// - the card with no line is `Corrupt`, saying so of its id;
-/// - the second card's append is `Corrupt`, saying that the head is missing.
+/// - the card with no line is `Corrupt` through `lock` and `read_card`, saying so of its id;
+/// - the replay folds no card and reads no line, and names that card drifted;
+/// - the second card's append, and the follower, are `Corrupt`, saying that the head is missing.
 #[tokio::test]
 async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     let fresh = Fresh::create().await;
@@ -157,19 +160,30 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
 
     let unit = store.begin().await.unwrap();
     let lineless = store.lock(unit, card(1)).await.err();
+    let unread = store.read_card(card(1)).await.err();
+    let replayed = store.replay().await;
     fresh.kept("DELETE FROM head").await;
     let headless = appended(&store, card(2), 2).await.err();
+    let unfollowed = store.follow(None, NonZeroU16::MAX).await.err();
     fresh.remove().await;
 
+    let no_line = Failure::Corrupt(
+        "The card `00000000-0000-0000-0000-000000000001` is kept, and no line of the log creates it.".to_owned()
+    );
+    let no_head = Failure::Corrupt("The log's head is missing.".to_owned());
+    assert_eq!((lineless, unread), (Some(no_line.clone()), Some(no_line)));
     assert_eq!(
-        lineless,
-        Some(Failure::Corrupt(
-            "The card `00000000-0000-0000-0000-000000000001` is kept, and no line of the log creates it.".to_owned()
-        ))
+        replayed,
+        Ok(Replayed {
+            cards: 0,
+            newer: 0,
+            lines: 0,
+            drifted: vec![card(1)]
+        })
     );
     assert_eq!(
-        headless,
-        Some(Failure::Corrupt("The log's head is missing.".to_owned()))
+        (headless, unfollowed),
+        (Some(no_head.clone()), Some(no_head))
     );
 }
 
