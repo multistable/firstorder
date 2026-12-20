@@ -235,8 +235,11 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # program, `doctor --install`, its settings and the shape of `concurrency`; and the frame of
 # the tool that `tools/xtask/**` credits), https://github.com/multistable/munus at
 # 21c629d7dfd0cb433554f2958fdadfdf7690979c (the plan, `ci-ok` and its verdict, the rules of
-# `main`, zizmor's and Dependabot's settings), and https://github.com/multistable/ordy at
-# decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner of the base, asked beside the change's).
+# `main`, zizmor's and Dependabot's settings), https://github.com/multistable/ordy at
+# decee970da9a4dbe318b07f5bfa0e2aabfc1d071 (the planner of the base, asked beside the change's),
+# and https://github.com/multistable/kinegraph at 5c02834e974e5facb296e7e423539c949ee75735 (in
+# `tools/xtask/src/ci/land.rs` and `land/git.rs`: a record of an earlier commit judged by git's
+# merge with `main`, the move of its refusal, and no record judged on a head behind `main`).
 [[annotations]]
 path = [
     ".github/CODEOWNERS",

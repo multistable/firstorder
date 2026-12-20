@@ -10,11 +10,12 @@ use board_domain::{
 };
 use cli::Ruled;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, CheckState, CommentId, Grounds, Holder, Role};
-use wire::{Code, Outcome, Time};
+use wire::{Code, Time};
+
+use super::answer;
 
 /// The arguments of `board.agent_move`.
 #[derive(Deserialize)]
@@ -285,19 +286,6 @@ pub(super) fn reassignee(case: &Value) -> Ruled {
             args.current.as_ref()
         ))
     })
-}
-
-/// Reads a case's arguments into `T`, and answers with what `rule` makes of them.
-fn answer<T: DeserializeOwned>(case: &Value, rule: impl FnOnce(T) -> Value) -> Ruled {
-    let Some(args) = case.get("args") else {
-        return Ruled::Unreadable("gives no `args`.".to_owned());
-    };
-    match serde_json::from_value::<T>(args.clone()) {
-        Ok(args) => Ruled::Outcome(Outcome::Ok(rule(args))),
-        Err(error) => {
-            Ruled::Unreadable(format!("gives `args` that the rule cannot read: {error}."))
-        }
-    }
 }
 
 /// Writes a judgement: allowed, with the comment it cites where it cites one, or refused with its code.
