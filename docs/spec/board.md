@@ -6,7 +6,7 @@ What the work is, and what people decided about it. board is a core context, and
 
 Owns:
 
-- **card**: the unit of work: what is asked, where it stands and who may act on it. Two of its facts no event sets yet, so a card's log leaves them empty: its brief, which `brief.given` sets, and the sign-off on its change, which `check.set` sets once a check may be said of the change.
+- **card**: a request for work, as the board keeps it: what is asked, where it stands and who may act on it. Two of its facts no event sets yet, so a card's log leaves them empty: its brief, which `brief.given` sets, and the sign-off on its change, which `check.set` sets once a check may be said of the change.
 - **title**: a card's name, in one line, above its body.
 - **number (of a card)**: a card's number on its board, from 1, which its key is written with. A command takes one number for each card that it creates, in order, starting at the number that the store gives it: a create takes one, and a split one for each piece.
 - **priority**: how urgent a card is, from 0 to 4: 1 is the most urgent and 4 the least, and 0 says that no one has said, never that a card is the most urgent.
@@ -60,6 +60,10 @@ Owns:
 - **log**: the record of what happened, in the order it happened: the truth of it.
 - **feed**: the log as a reader outside follows it, in order, from the place that the reader names.
 - **follower**: a reader of the feed that keeps its own place in it.
+- **head (of the log)**: the `seq` of the log's last line, after which the next line is numbered.
+- **store**: what keeps the log, the cards, the receipts and the policies, behind one port that each database meets.
+- **unit (of the store)**: one transaction of the store, all of whose writes are kept or lost together. It takes its locks in one order, reads the time once, and every line that it writes carries that time.
+- **fault (of the store)**: why the store did not do what it was asked: it was busy, it lost its connection, another unit raced it, it was called out of order, or what it holds is corrupt. A unit that meets one writes nothing.
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
