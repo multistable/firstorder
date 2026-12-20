@@ -2,11 +2,12 @@
 //! A card's turn, as its run keeps it: one runs, working or stopping, or none does and the last one ended as it says. Each line of a turn moves it as the table of the flow's page says, matched by the turn's state first.
 
 use wire::Open;
-use wire::board::{Event, Seq};
+use wire::board::Seq;
 use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, SessionNumber, TurnEnded, TurnNumber, TurnStarted,
     TurnStopping,
 };
+use wire::log::Event;
 
 /// A card's turn: one that runs, or how the last one ended.
 #[derive(Clone, Debug, PartialEq, Eq)]

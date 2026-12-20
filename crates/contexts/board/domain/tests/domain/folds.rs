@@ -15,7 +15,8 @@ use std::num::NonZeroU32;
 
 use firstorder_board_domain::{Card, Decision, evolve};
 use wire::access::Caller;
-use wire::board::{Event, Holder, Priority, Role};
+use wire::board::{Holder, Priority, Role};
+use wire::log::Event;
 use wire::{Open, Time};
 
 use crate::fixtures::{at, card_id, entry, reporter};

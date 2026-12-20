@@ -10,9 +10,10 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, CardAccepted, CardEdited, Check, CheckSet, CheckState, Command, Event, Stage, Subject,
+    Accept, CardAccepted, CardEdited, Check, CheckSet, CheckState, Command, Stage, Subject,
     TagAdded, TagRemoved, Untag,
 };
+use wire::log::Event;
 use wire::policy::Over;
 use wire::{Code, Open};
 

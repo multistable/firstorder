@@ -11,9 +11,9 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, CardId, Command, Create, Entry, Event, Move, PlatformCommand, PolicyNumber,
-    Reopen, Seq, Why,
+    Accept, ActorId, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen, Seq, Why,
 };
+use wire::log::{Entry, Event};
 use wire::{Code, Open, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.

@@ -5,8 +5,8 @@ use firstorder_flow_domain::{AfterLoss, Running, Turn, judge_loss};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::Event;
 use wire::flow::{AttemptLost, Ending, Loss};
+use wire::log::Event;
 
 use crate::fixtures::{attempt, folded, lost, started, stopping, turn};
 

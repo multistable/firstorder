@@ -4,9 +4,8 @@
 use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{
-    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Event, Subject, Waive,
-};
+use wire::board::{Check, CheckSet, CheckState, CheckWaived, Command, Comment, Subject, Waive};
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{ada, apply, bug, engineer, given, id, now, person, reporter, turn};

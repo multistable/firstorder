@@ -3,7 +3,8 @@
 
 use std::num::{NonZeroU16, NonZeroU64};
 
-use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq, Why};
+use firstorder_wire::board::{Bytes, CardMoved, GREATEST_EXACT, Seq, Why};
+use firstorder_wire::log::{Entry, Event};
 use firstorder_wire::{Sample, Time};
 use jiff::Timestamp;
 use serde_json::{Value, json};

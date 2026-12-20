@@ -7,8 +7,8 @@ use firstorder_flow_domain::{Ended, Phase, Run, Running, Turn, fold};
 use wire::Open;
 use wire::Sample;
 use wire::access::Kind;
-use wire::board::Event;
 use wire::flow::{Ending, Loss};
+use wire::log::Event;
 
 use crate::fixtures::{attempt, ended, entry, folded, lost, session, started, stopping, turn};
 

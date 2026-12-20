@@ -13,9 +13,10 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    CardAccepted, CardClosed, CardCreated, Close, Closing, Command, Comment, Create, Event, Holder,
-    Link, LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
+    CardAccepted, CardClosed, CardCreated, Close, Closing, Command, Comment, Create, Holder, Link,
+    LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{

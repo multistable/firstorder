@@ -11,10 +11,11 @@ use proptest::test_runner::TestRunner;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
-    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, Entry,
-    HandBack, Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
+    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take, Target,
+    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
+use wire::log::Entry;
 
 use crate::fixtures::{
     ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,

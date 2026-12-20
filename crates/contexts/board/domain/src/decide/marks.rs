@@ -3,9 +3,10 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Attach, CardEdited, Event, FileAttached, Link, LinkAdded, LinkKind, LinkRemoved, Tag, TagAdded,
+    Attach, CardEdited, FileAttached, Link, LinkAdded, LinkKind, LinkRemoved, Tag, TagAdded,
     TagName, TagRemoved, Target, Unlink, Untag,
 };
+use wire::log::Event;
 use wire::policy::Over;
 use wire::{Code, Open};
 

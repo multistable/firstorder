@@ -6,11 +6,12 @@ use std::num::NonZeroU32;
 use firstorder_flow_domain::{Run, fold};
 use serde_json::json;
 use wire::access::Kind;
-use wire::board::{ActorId, CardId, Entry, Event, PolicyNumber, Seq, Spot, Via};
+use wire::board::{ActorId, CardId, PolicyNumber, Seq, Spot, Via};
 use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, Spend, TurnEnded,
     TurnNumber, TurnStarted, TurnStopping, UsdMicros,
 };
+use wire::log::{Entry, Event};
 use wire::{Open, Time};
 
 /// Returns the turn numbered `n`.

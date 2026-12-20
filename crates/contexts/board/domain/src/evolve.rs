@@ -5,9 +5,10 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, Entry, Event,
-    Grounds, Holder, Role,
+    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, Grounds, Holder,
+    Role,
 };
+use wire::log::{Entry, Event};
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
 use crate::moves::awaits_yes;

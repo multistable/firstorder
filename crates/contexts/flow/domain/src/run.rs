@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's run: what the program keeps of the card's progress, folded from the lines of the card's log, so that folding them again, in their order, gives the run again.
 
-use wire::board::Entry;
+use wire::log::Entry;
 
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnLine};
