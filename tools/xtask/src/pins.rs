@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is.
+//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers a run starts, each by the digest of its index.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,46 @@ struct Tools {
     /// Its rows.
     #[serde(default)]
     tool: Vec<Tool>,
+    /// Its images.
+    #[serde(default)]
+    image: Vec<Image>,
+}
+
+/// An image whose container a run starts. One row serves every machine: the digest is of its index, which names an image for each.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Image {
+    /// Its name, by which the tool asks for it.
+    pub(crate) name: String,
+    /// The release.
+    pub(crate) version: String,
+    /// The repository, the tag and the digest, as `<repository>:<version>@sha256:<digest>`.
+    pub(crate) reference: String,
+}
+
+impl Image {
+    /// Returns what is wrong with the row, where its reference is not of its version or names no digest.
+    fn wrong(&self) -> Option<String> {
+        let Self {
+            name,
+            version,
+            reference,
+        } = self;
+        let (tagged, digest) = reference.rsplit_once("@sha256:").unwrap_or((reference, ""));
+        let hex = digest.len() == 64
+            && digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        if !hex {
+            return Some(format!(
+                "the image `{name}` is not named by the digest of its index: `{reference}` holds no `@sha256:` and 64 hex digits"
+            ));
+        }
+        let tag = tagged.rsplit_once(':').map(|(_, tag)| tag);
+        (tag != Some(version)).then(|| {
+            format!("the tag of the image `{name}`, in `{reference}`, is not its version {version}")
+        })
+    }
 }
 
 /// A tool for one kind of machine.
@@ -95,17 +135,34 @@ pub(crate) fn bin(root: &Path) -> PathBuf {
     root.join(FOLDER).join("bin")
 }
 
+/// Returns the failure of the file `FILE`, for what is wrong with it.
+fn wrong(what: &str) -> Failure {
+    Failure::new("xtask", &format!("`{FILE}`: {what}"), "correct the file")
+}
+
+/// Returns the whole file, where each image's row is pinned by its version and its digest.
+fn read(root: &Path) -> Result<Tools, Failure> {
+    let text =
+        std::fs::read_to_string(root.join(FILE)).map_err(|error| wrong(&error.to_string()))?;
+    let read: Tools = toml::from_str(&text).map_err(|error| wrong(&error.to_string()))?;
+    match read.image.iter().find_map(Image::wrong) {
+        Some(what) => Err(wrong(&what)),
+        None => Ok(read),
+    }
+}
+
+/// Returns the images that a run may start a container of.
+pub(crate) fn images(root: &Path) -> Result<Vec<Image>, Failure> {
+    read(root).map(|read| read.image)
+}
+
 /// Returns the tools for this machine.
 pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
-    let fails =
-        |what: &str| Failure::new("xtask", &format!("`{FILE}`: {what}"), "correct the file");
-    let text =
-        std::fs::read_to_string(root.join(FILE)).map_err(|error| fails(&error.to_string()))?;
-    let Tools { tool: all } = toml::from_str(&text).map_err(|error| fails(&error.to_string()))?;
+    let Tools { tool: all, .. } = read(root)?;
     if let Some(Tool { url, version, .. }) =
         all.iter().find(|tool| !tool.url.contains(&tool.version))
     {
-        return Err(fails(&format!("`{url}` is not of the version {version}")));
+        return Err(wrong(&format!("`{url}` is not of the version {version}")));
     }
     // The rows of one tool share one version, so that every machine runs the same release, and a reader of the file may take any row's.
     let split = all.iter().find_map(|tool| {
@@ -115,7 +172,7 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
         Some((&tool.name, &tool.version, &other.version))
     });
     if let Some((name, one, other)) = split {
-        return Err(fails(&format!(
+        return Err(wrong(&format!(
             "`{name}` has rows of the versions {one} and {other}, and a tool pins one version"
         )));
     }
@@ -135,7 +192,7 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
         return Err(Failure::new("xtask", &what, fix));
     }
     match others.iter().find(lacks) {
-        Some(Tool { name, .. }) => Err(fails(&format!("`{name}` has no row for {machine}"))),
+        Some(Tool { name, .. }) => Err(wrong(&format!("`{name}` has no row for {machine}"))),
         None => Ok(here),
     }
 }

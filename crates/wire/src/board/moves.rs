@@ -51,6 +51,31 @@ pub enum Why {
     LastMerged,
 }
 
+impl Why {
+    /// Returns the code's name, as an entry writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Declined => "declined",
+            Self::Duplicate => "duplicate",
+            Self::Withdrawn => "withdrawn",
+            Self::Begun => "begun",
+            Self::SignoffNeeded => "signoff_needed",
+            Self::SignedOff => "signed_off",
+            Self::ChangesAsked => "changes_asked",
+            Self::SignoffVoided => "signoff_voided",
+            Self::BuildOwed => "build_owed",
+            Self::HandedOn => "handed_on",
+            Self::Answered => "answered",
+            Self::AllMerged => "all_merged",
+            Self::Reverted => "reverted",
+            Self::PullOpened => "pull_opened",
+            Self::LastMerged => "last_merged",
+        }
+    }
+}
+
 impl Grows for Why {}
 
 /// What allowed a move.

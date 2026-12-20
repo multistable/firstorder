@@ -221,6 +221,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-board-ports"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-board-domain",
+ "firstorder-wire",
+]
+
+[[package]]
 name = "firstorder-cli"
 version = "0.1.0-alpha.1"
 dependencies = [

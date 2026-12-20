@@ -195,6 +195,14 @@ fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
 case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
 
+[PIN-002]
+rule = "Each image whose container a run starts is pinned in `tools/xtask/tools.toml` by its version and the digest of its index."
+because = "so that a laptop and CI run the same servers"
+fix = "Name the image there as `<repository>:<version>@sha256:<digest>`."
+held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
+case = "tools/xtask/tests/xtask/doctor.rs::an_image_is_pinned_by_its_digest"
+unseen = "A digest of one machine's image, and not of the release's index, which names an image for each machine: it reads the reference's form alone, and review holds that the digest is of the index."
+
 [SECRET-001]
 rule = "No file of the checkout holds a secret, whatever its name or its first bytes."
 because = "because what is pushed once has been read"

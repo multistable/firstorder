@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, and git's hook.
+//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, and git's hook. It names the pinned images, and asks nothing of Docker.
 
 use std::fs;
 use std::io::{self, Write};
@@ -39,9 +39,20 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
         .iter()
         .map(|tool| format!("{} {}", tool.name, tool.version));
     let held = held.collect::<Vec<_>>().join(", ");
+    // An image is pulled by the run that starts its container, so it is named here and never looked for.
+    let images = pins::images(&root).unwrap_or_default();
+    let images = images
+        .iter()
+        .map(|image| format!("{} {}", image.name, image.version));
+    let images = images.collect::<Vec<_>>().join(", ");
+    let images = if images.is_empty() {
+        String::new()
+    } else {
+        format!(". The pinned images, which `verify` pulls: {images}")
+    };
     writeln!(
         err,
-        "doctor: {} out of place. The pinned tools: {held}",
+        "doctor: {} out of place. The pinned tools: {held}{images}",
         found.len()
     )?;
     Ok(u8::from(!found.is_empty()))

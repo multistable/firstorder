@@ -8,6 +8,7 @@ resolver = "3"
 members = [
     "crates/cli/cli",
     "crates/contexts/board/domain",
+    "crates/contexts/board/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
     "crates/wire",

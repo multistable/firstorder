@@ -8,11 +8,11 @@ use firstorder_board_domain::{
     Acceptance, Card, Declared, Given, Route, TagType, decide, disagreement,
 };
 use wire::Code;
-use wire::board::{ActorId, Command, Tag, TagAdded};
+use wire::board::{ActorId, Command};
 use wire::policy::{Over, Runner};
 
-use super::create_tagged;
-use crate::fixtures::{ada, bug, declared, engineer, given, grace, now};
+use super::{carrying, create_tagged, tag};
+use crate::fixtures::{ada, declared, engineer, given, grace, now};
 
 /// Returns a declared tag that routes to `lead`, with `cap` cards a day where one is given.
 fn route(lead: ActorId, cap: Option<u32>) -> Declared {
@@ -33,24 +33,6 @@ fn of(group: &str) -> Declared {
     }
 }
 
-/// Returns the bug, carrying each of `names` in effect.
-fn carrying(names: &[&str]) -> Card {
-    let mut card = bug().0;
-    for name in names {
-        let name: wire::board::TagName = name.parse().unwrap();
-        card.tags
-            .insert(name.clone(), TagAdded { name, plain: false });
-    }
-    card
-}
-
-/// Returns an engineer's tag of `name`.
-fn tag(name: &str) -> Command {
-    Command::Tag(Tag {
-        name: name.parse().unwrap(),
-    })
-}
-
 /// Returns the code and the sentence of the refusal that an engineer's `command` meets on `card`, or as a create where there is none, with the facts `given`.
 fn refusal(card: Option<&Card>, command: &Command, given: &Given) -> (Code, String) {
     let refused = decide(card, command, &engineer(), given, now()).unwrap_err();
@@ -62,7 +44,7 @@ fn refusal(card: Option<&Card>, command: &Command, given: &Given) -> (Code, Stri
 /// Scenario: `channel:manual` and `channel:night` are the first pair of the sample that `policy check` publishes: both of the group `channel`, the first letting an engineer accept, the second letting its creator ada accept and giving a route, a type and a runner. `one` routes to ada and `two` to grace. An engineer creates a card with each pair, and tags a bug that carries the first of each pair with the second.
 ///
 /// Expected behavior:
-/// - the create with `channel:manual` and `channel:night` is refused `tag_conflict`: "Two tags of the group `channel` are named, and a card carries one at most.";
+/// - the create with `channel:manual` and `channel:night` is refused `tag_conflict`: "The tags `channel:manual` and `channel:night` are both of the group `channel`, and a card carries one at most.";
 /// - the tag of `channel:night` is refused `tag_conflict`: "The card carries `channel:manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first.";
 /// - the create with `one` and `two` is refused `tag_conflict`: "The tags `one` and `two` give two values of `route`, and a card takes one.";
 /// - the tag of `two` is refused `tag_conflict`: "The card carries `one`, whose `route` differs from that of `two`, and a card takes one `route`: untag it first."
@@ -102,7 +84,7 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
     let met = [("channel:manual", "channel:night"), ("one", "two")].map(|(first, second)| {
         [
             refusal(None, &create_tagged(&[first, second]), &given),
-            refusal(Some(&carrying(&[first])), &tag(second), &given),
+            refusal(Some(&carrying(&[(first, false)])), &tag(second), &given),
         ]
     });
 
@@ -112,7 +94,7 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
         [
             [
                 conflict(
-                    "Two tags of the group `channel` are named, and a card carries one at most."
+                    "The tags `channel:manual` and `channel:night` are both of the group `channel`, and a card carries one at most."
                 ),
                 conflict(
                     "The card carries `channel:manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first."
@@ -136,7 +118,7 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
 ///
 /// Expected behavior:
 /// - where `aaa` routes to grace, the tag is refused naming `aaa` by its route: "The card carries `aaa`, whose `route` differs from that of `mid`, and a card takes one `route`: untag it first.", and the create "The tags `aaa` and `mid` give two values of `route`, and a card takes one.";
-/// - where `aaa` is of `side`, the tag is refused naming `aaa` by its group: "The card carries `aaa`, of the same group `side`, and a card carries one tag of a group at most: untag it first.", and the create "Two tags of the group `side` are named, and a card carries one at most."
+/// - where `aaa` is of `side`, the tag is refused naming `aaa` by its group: "The card carries `aaa`, of the same group `side`, and a card carries one tag of a group at most: untag it first.", and the create "The tags `aaa` and `mid` are both of the group `side`, and a card carries one at most."
 #[test]
 fn a_tag_that_meets_two_tags_names_the_first() {
     let mid = Declared {
@@ -153,7 +135,12 @@ fn a_tag_that_meets_two_tags_names_the_first() {
             given.tags.insert(name.parse().unwrap(), declared);
         }
         [
-            refusal(Some(&carrying(&["aaa", "zzz"])), &tag("mid"), &given).1,
+            refusal(
+                Some(&carrying(&[("aaa", false), ("zzz", false)])),
+                &tag("mid"),
+                &given,
+            )
+            .1,
             refusal(None, &create_tagged(&["aaa", "zzz", "mid"]), &given).1,
         ]
     });
@@ -167,7 +154,7 @@ fn a_tag_that_meets_two_tags_names_the_first() {
             ],
             [
                 "The card carries `aaa`, of the same group `side`, and a card carries one tag of a group at most: untag it first.",
-                "Two tags of the group `side` are named, and a card carries one at most.",
+                "The tags `aaa` and `mid` are both of the group `side`, and a card carries one at most.",
             ],
         ]
     );
@@ -192,7 +179,7 @@ fn two_routes_to_one_lead_disagree_over_their_caps() {
         disagreement(&five, &free),
         disagreement(&five, &five),
     ];
-    let tagged = refusal(Some(&carrying(&["five"])), &tag("six"), &given);
+    let tagged = refusal(Some(&carrying(&[("five", false)])), &tag("six"), &given);
 
     let route = BTreeSet::from([Over::Route]);
     assert_eq!(judged, [route.clone(), route, BTreeSet::new()]);
