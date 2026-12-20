@@ -175,6 +175,34 @@ fn what_the_board_refuses_in_a_made_up_policy_refuses_it() {
     );
 }
 
+/// The line that a refusal offers again quotes a folder that holds an apostrophe so that a shell reads it back as that folder.
+///
+/// Scenario: the program checks a folder named `it's here`, whose second board repeats the first's prefix `FO`; the folder of the line that it offers is then read back by `sh`.
+///
+/// Expected behavior:
+/// - the line offered is `policy check` of the folder between single quotes, its apostrophe written as `'\''`;
+/// - `sh` reads that folder back as the folder checked.
+#[test]
+fn a_folder_with_an_apostrophe_is_offered_again_as_a_shell_reads_it_back() {
+    let folder = folder("it's here", "FO", "grace@example.com");
+    let path = folder.to_str().unwrap();
+    let above = folder.parent().unwrap().to_str().unwrap();
+
+    let (_, answer) = checked(&folder);
+
+    let offered = answer["next_actions"][0]["command"].as_str().unwrap();
+    assert_eq!(
+        offered,
+        format!("firstorder policy check '{above}/it'\\''s here'")
+    );
+    let quoted = offered.strip_prefix("firstorder policy check ").unwrap();
+    let read_back = Command::new("sh")
+        .args(["-c", &format!("printf %s {quoted}")])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(read_back.stdout).unwrap(), path);
+}
+
 /// A policy that does not read is refused by its reading alone: what the board would refuse in it is never said.
 ///
 /// Scenario: the program checks a folder whose `board.toml` repeats the prefix `FO`, with `people.toml`, `notes.txt`, and no `tags.toml`.
