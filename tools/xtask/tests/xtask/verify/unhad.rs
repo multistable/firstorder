@@ -120,7 +120,7 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
 /// Scenario: Docker answers the wait until the server answers that there is no such container, as where its server stopped and the container was removed.
 ///
 /// Expected behavior:
-/// - Docker is given the wait once;
+/// - Docker is given the wait once, and then the container's removal, its last call;
 /// - the run's one failure says that the wait ended before the server answered, with what Docker printed.
 #[test]
 fn a_container_that_stops_ends_the_start() {
@@ -150,6 +150,7 @@ fn a_container_that_stops_ends_the_start() {
             .count(),
         1
     );
+    assert_eq!(given.last(), Some(&format!("rm --force {name}")));
 }
 
 /// Only the test checks of the member that holds the crate wait for the server: those of the others run meanwhile.
