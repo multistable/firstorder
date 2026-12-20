@@ -296,7 +296,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::BeforeAcceptance,
-        "No person has accepted the card yet, so its work cannot begin: a move from {from} into {to} waits for the yes.",
+        "A card in {from} is not moved into {to} by an agent: only a card past the gate is.",
     ),
     (Code::NoSuchMove, "No move leads from {from} to {to}."),
     (

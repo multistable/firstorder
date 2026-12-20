@@ -11,7 +11,8 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    ActorId, CardId, Command, Create, Entry, Event, PlatformCommand, PolicyNumber, Seq, Why,
+    Accept, ActorId, CardId, Command, Create, Entry, Event, Move, PlatformCommand, PolicyNumber,
+    Reopen, Seq, Why,
 };
 use wire::{Code, Open, Time};
 
@@ -154,6 +155,42 @@ pub(crate) fn bug() -> (Card, Vec<Entry>) {
         &mut seq,
     );
     (card.unwrap(), entries)
+}
+
+/// Returns three copies of the bug that stand short of the gate, each made by its own commands: accepted by ada in intake; accepted, then moved by ada into waiting for a yes; and withdrawn by its reporter into dropped, then reopened by ada into intake, with nothing decided.
+pub(crate) fn short_of_the_gate() -> [Card; 3] {
+    let mut seq = 10;
+    let accept = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
+    let to = |role| {
+        Command::Move(Move {
+            to: role,
+            cites: None,
+        })
+    };
+    let reopen = Command::Reopen(Reopen {
+        reason: "It came back.".to_owned(),
+    });
+    let mut step = |card, command: &Command, caller| {
+        apply(Some(card), command, &caller, now(), &mut seq)
+            .0
+            .unwrap()
+    };
+    let accepted = step(bug().0, &accept, engineer());
+    let moved = step(
+        accepted.clone(),
+        &to(wire::board::Role::WaitingForYes),
+        engineer(),
+    );
+    let withdrawn = step(
+        bug().0,
+        &to(wire::board::Role::Dropped),
+        person(reporter(), PersonRole::Reporter),
+    );
+    let reopened = step(withdrawn, &reopen, engineer());
+    [accepted, moved, reopened]
 }
 
 /// Returns the reporter's create of the card of the tests: a bug with no tags.
