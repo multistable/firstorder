@@ -2,6 +2,8 @@
 //! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces; and a card's tags in effect, which a create and every later rule read alike.
 
 #[cfg(test)]
+mod conflicts;
+#[cfg(test)]
 mod split;
 #[cfg(test)]
 mod tags;
