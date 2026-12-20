@@ -11,7 +11,7 @@ use wire::board::{ActorId, CardId, Entry, Event, PolicyNumber, Seq, Via};
 /// Every line is about a card. A line about the install, with no card, enters with its first writer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
-    /// The card that it is about, which the unit has locked.
+    /// The card that it is about, which the unit has named by [`Store::lock`](crate::Store::lock).
     pub card: CardId,
     /// What happened.
     pub event: Event,

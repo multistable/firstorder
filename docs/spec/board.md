@@ -56,13 +56,13 @@ Owns:
 - **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
 - **holder**: who may act on a card: the program, a person, or no one.
 - **log**: the record of what happened, in the order it happened: the truth of it.
-- **line (of the log)**: one record of the log about one card, which the store numbers, and which leaves the program as an entry.
+- **line (of the log)**: one record of the log, about one card or about the install, which the store numbers, and which leaves the program as an entry.
 - **feed**: the log as a reader outside follows it, in order, from the place that the reader names.
 - **follower**: a reader of the feed that keeps its own place in it.
-- **head (of the log)**: the `seq` of the log's last line, after which the next line is numbered.
+- **head (of the log)**: the `seq` of the log's last kept line, after which the next line is numbered.
 - **store**: what keeps the log, the cards and the policies, behind one port that each database meets.
 - **unit (of the store)**: one transaction of the store, all of whose writes are kept or lost together. It takes its locks in one order, reads the time once, and every line that it writes carries that time.
-- **failure (of the store)**: why the store did not do what it was asked: it was busy, it lost its connection, another unit raced it, it was called out of order, or what it holds is corrupt. A unit that meets one before it finishes wrote nothing, and a connection lost while it finishes leaves it unknown whether the unit was kept. A refusal of the database's own is busy where it may pass, and corrupt where the store's shape is missing.
+- **failure (of the store)**: why the store did not do what it was asked: it was busy, it lost its connection, another unit raced it, it was called out of order, or what it holds is corrupt. A unit that meets one before it finishes wrote nothing, and a connection lost while it finishes leaves it unknown whether the unit was kept. A failure that the database itself reports is busy where it may pass, and corrupt where the store's shape is missing.
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.

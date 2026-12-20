@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, which holds two crates today: `domain/`, its rules, in the package `firstorder-board-domain`, and `ports/`, its store as a port, in `firstorder-board-ports`. This hub speaks for both. What the board does, in its words and its laws, is its page's: [`docs/spec/board.md`](../../../docs/spec/board.md). This hub says where the code of it stands.
+The context `board`, which holds two crates today: `domain/`, its rules, in the package `firstorder-board-domain`, and `ports/`, its store as a port, in `firstorder-board-ports`. This hub speaks for both. Its one port, `Store`, is earned by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store, on another database, is decided. What the board does, in its words and its laws, is its page's: [`docs/spec/board.md`](../../../docs/spec/board.md). This hub says where the code of it stands.
 
 ## Rules
 

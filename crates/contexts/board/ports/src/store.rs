@@ -12,7 +12,7 @@ use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 
 /// The board's store: what keeps the log, the cards and the policies.
 ///
-/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its cards', each card that its lines touch by ascending id, then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order is refused as [`Failure::Misused`], so that two units never wait on each other.
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its cards', each card that its lines touch by ascending id, then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`].
 ///
@@ -32,7 +32,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept; [`Failure::Raced`] where another unit kept the same new thing first, and [`Failure::Busy`] where the database broke a tie against this unit, in either of which the unit wrote nothing.
+    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Busy`] where the database broke a tie against this unit, which then wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Locks `board` as kept, first of the unit's locks, and returns the number that the board's next card takes.
@@ -46,7 +46,7 @@ pub trait Store: Send + Sync {
         board: &BoardId,
     ) -> impl Future<Output = Result<(Self::Unit, NonZeroU32), Failure>> + Send;
 
-    /// Locks `card` as kept, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and a second unit that creates it too meets [`Failure::Raced`] at [`Store::append`].
+    /// Locks `card` as kept, and returns the card folded from its lines, read after the lock. Every card that the unit's lines touch is named here first, in ascending id, any number of them. None where the store holds no such card: it is the unit's to create, under its board's lock, and of two units that create a card of one id on two boards at once, the later meets [`Failure::Raced`] at [`Store::append`].
     ///
     /// # Errors
     ///
@@ -82,7 +82,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], or for a card created without its board's lock; [`Failure::Raced`] where another unit kept a card or a number first; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], or for a card created without its board's lock; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn append(
         &self,
         unit: Self::Unit,
