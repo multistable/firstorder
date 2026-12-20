@@ -7,7 +7,7 @@ use wire::board::{
 };
 use wire::{Code, Open};
 
-use super::moving::citation_refusal;
+use super::citing::{citation_refusal, on_card};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::{Card, Standing};
 use crate::citation::{Cited, judge_waiver_citation};
@@ -142,7 +142,7 @@ fn may_say(
     Ok(())
 }
 
-/// Decides a waiver: by an engineer, or by a build that cites an engineer's words.
+/// Decides a waiver: by an engineer, whose citation, where they send one, must stand on the card and is not recorded; or by a build that cites an engineer's words, which the waiver records.
 pub(super) fn waive(
     card: &Card,
     command: &Waive,
@@ -150,7 +150,7 @@ pub(super) fn waive(
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
     let who = Who::of(caller);
-    if who == Who::Build {
+    let cites = if who == Who::Build {
         let cited = command
             .cites
             .and_then(|comment| card.comments.get(&comment))
@@ -168,9 +168,12 @@ pub(super) fn waive(
         }
         judge_waiver_citation(cited.as_ref())
             .map_err(|code| citation_refusal(code, Role::WaitingToStart))?;
+        command.cites
     } else {
         may(who, &[Who::Engineer], "waive a check")?;
-    }
+        on_card(card, command.cites)?;
+        None
+    };
     let Some(on) = card
         .checks
         .iter()
@@ -197,6 +200,6 @@ pub(super) fn waive(
         check: command.check.clone(),
         subject: Open::Known(command.subject),
         reason: command.reason.clone(),
-        cites: command.cites,
+        cites,
     })])
 }

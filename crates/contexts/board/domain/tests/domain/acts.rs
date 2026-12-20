@@ -9,8 +9,9 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Assignment, CardAssigned, CardMoved, Command, Comment, Decline, Entry, Event, Grounds,
-    Move, Role, TagAdded,
+    Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
+    CheckWaived, Command, Comment, Decline, Entry, Event, Grounds, Move, Role, Subject, TagAdded,
+    Waive,
 };
 use wire::{Code, Open};
 
@@ -257,5 +258,105 @@ fn one_yes_is_judged_alike_by_a_move_and_by_accept() {
             (expected, expected),
             "{as_an_act:?}"
         );
+    }
+}
+
+/// Returns the bug of [`commented`], carrying the check `lint` as a build's turn set it, failing.
+fn failing_lint() -> Card {
+    let mut seq = 10;
+    let failing = Command::Check(Check {
+        check: "lint".parse().unwrap(),
+        subject: Subject::Card,
+        state: CheckState::Failed,
+        detail: None,
+        url: None,
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    apply(Some(commented()), &failing, &build, now(), &mut seq)
+        .0
+        .unwrap()
+}
+
+/// Returns a move into working, an acceptance, a decline and a waiver of `lint`, each citing comment `n`.
+fn cited_acts(n: u128) -> [Command; 4] {
+    let first = NonZeroU32::MIN;
+    [
+        Command::Move(Move {
+            to: Role::Working,
+            cites: Some(id(n)),
+        }),
+        Command::Accept(Accept {
+            brief_revision: first,
+            cites: Some(id(n)),
+        }),
+        Command::Decline(Decline {
+            brief_revision: first,
+            cites: Some(id(n)),
+            reason: "Not ours to fix.".to_owned(),
+        }),
+        Command::Waive(Waive {
+            check: "lint".parse().unwrap(),
+            subject: Subject::Card,
+            reason: "It runs in the nightly job.".to_owned(),
+            cites: Some(id(n)),
+        }),
+    ]
+}
+
+/// A person acts by their own right: a comment that they cite must stand on the card, and is never written as the grounds of their act.
+///
+/// Scenario: the bug in intake carries the engineer's comment 33 and the check `lint`, which a build's turn set failing. The engineer moves it into working, accepts it, declines it and waives `lint`, each citing comment 33, then each citing comment 99, which is not on the card.
+///
+/// Expected behavior:
+/// - citing comment 33, the move writes `card.moved` on the engineer's own grounds, the acceptance `card.accepted` and the waiver `check.waived`, each with no citation, and the decline `card.declined` with none;
+/// - citing comment 99, each of the four is refused `not_on_card`.
+#[test]
+fn a_persons_citation_must_stand_on_the_card_and_their_grounds_are_their_own() {
+    let card = failing_lint();
+    let written = |command: &Command| -> Vec<Event> {
+        decide(Some(&card), command, &engineer(), &given(), now())
+            .unwrap()
+            .into_iter()
+            .map(|line| line.event)
+            .collect()
+    };
+    let [moving, accepting, declining, waiving] = cited_acts(33);
+
+    assert_eq!(
+        written(&moving),
+        [Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Intake),
+            to: Open::Known(Role::Working),
+            grounds: Grounds::Own,
+        })]
+    );
+    assert_eq!(
+        written(&accepting),
+        [Event::CardAccepted(CardAccepted {
+            brief_revision: None,
+            cites: None,
+        })]
+    );
+    assert_eq!(
+        written(&declining),
+        [Event::CardDeclined(CardDeclined {
+            brief_revision: None,
+            cites: None,
+            reason: "Not ours to fix.".to_owned(),
+        })]
+    );
+    assert_eq!(
+        written(&waiving),
+        [Event::CheckWaived(CheckWaived {
+            check: "lint".parse().unwrap(),
+            subject: Open::Known(Subject::Card),
+            reason: "It runs in the nightly job.".to_owned(),
+            cites: None,
+        })]
+    );
+    for command in cited_acts(99) {
+        let refused = decide(Some(&card), &command, &engineer(), &given(), now());
+
+        assert_eq!(refused.unwrap_err().code(), Code::NotOnCard, "{command:?}");
     }
 }

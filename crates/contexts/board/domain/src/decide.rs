@@ -6,7 +6,9 @@
 mod asks;
 mod card;
 mod checks;
+mod citing;
 mod create;
+mod decision;
 mod marks;
 mod moving;
 mod who;
@@ -112,8 +114,8 @@ fn on_card(
         )),
         Command::Edit(edit) => card::edit(card, edit, caller),
         Command::Move(command) => moving::move_card(card, command, caller, given, now),
-        Command::Accept(accept) => moving::accept(card, accept, caller, given),
-        Command::Decline(decline) => moving::decline(card, decline, caller, given),
+        Command::Accept(accept) => decision::accept(card, accept, caller, given),
+        Command::Decline(decline) => decision::decline(card, decline, caller, given),
         Command::Close(close) => card::close(card, close, caller),
         Command::Reopen(reopen) => card::reopen(card, reopen, caller),
         Command::Split(split) => create::split(card, split, caller),

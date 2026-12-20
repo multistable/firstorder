@@ -2,16 +2,14 @@
 //! A card's moves, and the acceptance and the decline that a move into waiting to start or dropped means: who may make each, by whose table, and the engineer that a card entering a role is given.
 
 use wire::access::Caller;
-use wire::board::{
-    Accept, CardAccepted, CardAssigned, CardDeclined, CardMoved, CardType, CommentId, Decline,
-    Event, Grounds, Move, Role, TagName, Why,
-};
+use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role, TagName, Why};
 use wire::{Code, Open, Time};
 
-use super::who::{Refused, Who, actor, may, refuse, words};
-use crate::card::{Card, Decision, Standing};
-use crate::citation::{Cited, judge_citation};
-use crate::given::{Acceptance, Given};
+use super::citing::{cite, on_card};
+use super::decision::someone_accepts;
+use super::who::{Refused, Who, actor, may, refuse};
+use crate::card::Card;
+use crate::given::Given;
 use crate::moves::{
     AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
     judge_platform_move, said,
@@ -92,7 +90,7 @@ pub(super) fn move_card(
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
 
-/// Judges a person's move, or their laptop's, with the act that it means.
+/// Judges a person's move, or their laptop's, with the act that it means. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
 fn person_move(
     card: &Card,
     command: &Move,
@@ -126,7 +124,8 @@ fn person_move(
     if awaits_yes(from) && to == Role::WaitingToStart {
         someone_accepts(card, given)?;
     }
-    Ok(command.cites.map_or(Grounds::Own, Grounds::Cited))
+    on_card(card, command.cites)?;
+    Ok(Grounds::Own)
 }
 
 /// Decides the platform's own move.
@@ -151,163 +150,6 @@ pub(super) fn platform_move(
         None,
         given,
     ))
-}
-
-/// Decides an acceptance.
-pub(super) fn accept(
-    card: &Card,
-    command: &Accept,
-    caller: &Caller,
-    given: &Given,
-) -> Result<Vec<Event>, Refused> {
-    yes_or_no(
-        card,
-        caller,
-        given,
-        Role::WaitingToStart,
-        command.cites,
-        "accept a card",
-    )?;
-    match card.decision {
-        Decision::Accepted { brief_revision: _ } => {
-            return Err(refuse(Code::Duplicate, "The card is accepted already."));
-        }
-        Decision::Awaited | Decision::Declined => {}
-    }
-    let brief_revision = brief(card, command.brief_revision)?;
-    Ok(vec![Event::CardAccepted(CardAccepted {
-        brief_revision,
-        cites: command.cites,
-    })])
-}
-
-/// Decides a decline.
-pub(super) fn decline(
-    card: &Card,
-    command: &Decline,
-    caller: &Caller,
-    given: &Given,
-) -> Result<Vec<Event>, Refused> {
-    yes_or_no(
-        card,
-        caller,
-        given,
-        Role::Dropped,
-        command.cites,
-        "decline a card",
-    )?;
-    if card.decision == Decision::Declined {
-        return Err(refuse(Code::Duplicate, "The card is declined already."));
-    }
-    words(&command.reason, "reason")?;
-    let brief_revision = brief(card, command.brief_revision)?;
-    Ok(vec![Event::CardDeclined(CardDeclined {
-        brief_revision,
-        cites: command.cites,
-        reason: command.reason.clone(),
-    })])
-}
-
-/// Judges who may say yes or no to the card: an engineer, or a turn that cites a person's words, judged as a turn's move that cites them is; never a laptop's session; and only while the card waits for a yes.
-fn yes_or_no(
-    card: &Card,
-    caller: &Caller,
-    given: &Given,
-    to: Role,
-    cites: Option<CommentId>,
-    act: &str,
-) -> Result<(), Refused> {
-    let who = Who::of(caller);
-    match who {
-        Who::Build | Who::Investigation => {
-            let Some(comment) = cites else {
-                return Err(refuse(
-                    Code::PersonOnly,
-                    &format!("Only a person may {act}, or a turn that cites a person's words."),
-                ));
-            };
-            cite(card, comment, to, given)?;
-        }
-        Who::Laptop | Who::ReportersLaptop => {
-            return Err(refuse(
-                Code::PersonOnly,
-                &format!(
-                    "A laptop's session may not {act}, citing or not: a person does it, or a turn that cites their words."
-                ),
-            ));
-        }
-        Who::Engineer | Who::Reporter | Who::Extension | Who::Platform => {
-            may(who, &[Who::Engineer], act)?;
-        }
-    }
-    let from = card.known_role();
-    if !from.is_some_and(awaits_yes) {
-        return Err(refuse(
-            Code::NoSuchMove,
-            "Only a card in intake or waiting for a yes is accepted or declined.",
-        ));
-    }
-    someone_accepts(card, given)
-}
-
-/// Refuses an acceptance where a tag of the card says that no one accepts it, until a person takes the card over.
-fn someone_accepts(card: &Card, given: &Given) -> Result<(), Refused> {
-    let nobody = card
-        .tags
-        .keys()
-        .filter_map(|name| given.tags.get(name))
-        .any(|declared| declared.acceptance == Some(Acceptance::Nobody));
-    if nobody && !card.held_by_a_person() {
-        return Err(refuse(
-            Code::NotYours,
-            "A tag of the card says that no one accepts it until a person takes it over.",
-        ));
-    }
-    Ok(())
-}
-
-/// Returns the brief's revision that an acceptance or a decline records: the one named, where the card's brief is at it; none where the card has no brief.
-fn brief(
-    card: &Card,
-    named: std::num::NonZeroU32,
-) -> Result<Option<std::num::NonZeroU32>, Refused> {
-    match card.brief {
-        None => Ok(None),
-        Some(brief) if brief.revision == named => Ok(Some(named)),
-        Some(brief) => Err(refuse(
-            Code::NoBrief,
-            &format!(
-                "The card has no brief at revision {named}: its brief is at revision {}. Read it, and answer that one.",
-                brief.revision
-            ),
-        )),
-    }
-}
-
-/// Judges a citation of `comment` for a move into `to`, and returns it as the agent's table reads it.
-fn cite(card: &Card, comment: CommentId, to: Role, given: &Given) -> Result<Citing, Refused> {
-    let on_card = card
-        .comments
-        .get(&comment)
-        .filter(|words| words.standing == Standing::Stands);
-    let cited = on_card.map(|words| Cited {
-        author: words.author,
-        by: given.cited.unwrap_or(crate::given::Author::Agent),
-        at: words.at,
-    });
-    judge_citation(
-        to,
-        cited.as_ref(),
-        &card.reporter,
-        card.brief.map(|brief| brief.at),
-    )
-    .map_err(|code| citation_refusal(code, to))?;
-    let by = cited.map_or(crate::given::Author::Agent, |cited| cited.by);
-    Ok(Citing {
-        comment,
-        author: cited.map_or(card.reporter, |cited| cited.author),
-        by,
-    })
 }
 
 /// Returns what the agent's table reads of the card.
@@ -443,41 +285,4 @@ fn move_refusal(code: Code, from: Role, to: Role) -> Refused {
             .replace("{from}", said(from))
             .replace("{to}", said(to)),
     )
-}
-
-/// The sentence of each refusal that a citation gives, with `{to}` for the role that the move enters.
-const CITATION_SENTENCES: &[(Code, &str)] = &[
-    (
-        Code::NotCitable,
-        "A move into {to} takes no citation: only a move into waiting to start or dropped does.",
-    ),
-    (
-        Code::NotOnCard,
-        "The cited comment is not on the card, or was withdrawn.",
-    ),
-    (
-        Code::NotAPerson,
-        "The cited words are no person's, and only a person's words allow the move.",
-    ),
-    (
-        Code::BeforeBrief,
-        "The cited words came before the card's brief, which they would answer: cite words written after it.",
-    ),
-    (
-        Code::NotAnEngineer,
-        "The cited words are not an engineer's, and only an engineer's accept a card.",
-    ),
-    (
-        Code::NotTheReporter,
-        "The cited words are not the reporter's, and only the reporter's drop a card.",
-    ),
-];
-
-/// Returns the refusal of a citation for a move into `to`, with its sentence.
-pub(super) fn citation_refusal(code: Code, to: Role) -> Refused {
-    let sentence = CITATION_SENTENCES
-        .iter()
-        .find(|(known, _)| *known == code)
-        .map_or("The citation is refused.", |(_, sentence)| sentence);
-    refuse(code, &sentence.replace("{to}", said(to)))
 }
