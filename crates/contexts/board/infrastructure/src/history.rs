@@ -16,7 +16,7 @@ const HISTORY: &str = "board_migrations";
 ///
 /// # Errors
 ///
-/// [`Failure::Busy`] where the lock was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, or where the history that the database keeps does not fit the board's migrations, as one that was run and has since changed.
+/// [`Failure::Busy`] where the lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, or where the history that the database keeps does not fit the board's migrations, as one that was run and has since changed.
 pub async fn migrate(database: &Database) -> Result<(), Failure> {
     let mut migrator = sqlx::migrate!();
     // The call is dangerous where a database keeps its history under the name that the
