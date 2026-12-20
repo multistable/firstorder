@@ -123,42 +123,53 @@ fn a_text_of_another_shape_is_a_place_at_its_line_and_column() {
     );
 }
 
-/// A name that a file gives twice where it names one thing is a place at the later entry's value, and a name given once in each of two outside places is none.
+/// The reading judges nothing across the entries of a file: whether two boards or two people are one is their owner's to say.
 ///
-/// Scenario: a second board takes the first's id, and a third its prefix; a fourth person takes the second's email address and login on GitHub; and a fifth takes the second's member id in Slack and user id in Linear, with the second's member id in Slack as their login on GitHub.
+/// Scenario: a second board takes the first's id and prefix; a fourth person takes the second's email address and login on GitHub, written in capitals.
 ///
 /// Expected behavior:
-/// - each board's place is the value that it gives twice, by its pointer, in the order of the boards;
-/// - each person's place is the value that they give twice, by its pointer, in the order of the people and then of the keys in the file;
-/// - a login on GitHub that is another's member id in Slack is no place.
+/// - the policy reads, with both boards and all four people as written.
 #[test]
-fn a_name_given_twice_is_a_place_at_the_later_entry() {
+fn the_reading_judges_nothing_across_entries() {
     let boards = format!(
-        "{BOARDS}\n[[board]]\nid = \"main\"\nprefix = \"SD\"\nreopen_within_days = 1\ncolumns = []\ntypes = {{}}\n\n[[board]]\nid = \"side\"\nprefix = \"FO\"\nreopen_within_days = 1\ncolumns = []\ntypes = {{}}\n"
+        "{BOARDS}\n[[board]]\nid = \"main\"\nprefix = \"FO\"\nreopen_within_days = 1\ncolumns = []\ntypes = {{}}\n"
     );
     let people = format!(
-        "{PEOPLE}\n[[person]]\nemail = \"ada@example.com\"\nname = \"Ada again\"\nrole = \"engineer\"\ngithub = \"ada-l\"\n\n[[person]]\nemail = \"bea@example.com\"\nname = \"Bea\"\nrole = \"guest\"\ngithub = \"U0ADA\"\nslack = \"U0ADA\"\nlinear = \"ada-in-linear\"\n"
+        "{PEOPLE}\n[[person]]\nemail = \"ADA@example.com\"\nname = \"Ada again\"\nrole = \"engineer\"\ngithub = \"ADA-L\"\n"
     );
 
-    let (message, places) = refused(&files(
+    let read = Policy::read(&files(
         &[("board.toml", &boards), ("people.toml", &people)],
         &[],
-    ));
+    ))
+    .unwrap();
 
     assert_eq!(
-        places,
-        json!([
-            {"file": "board.toml", "pointer": "/board/1/id", "message": "Two boards have the id `main`, and a card names its board by its id."},
-            {"file": "board.toml", "pointer": "/board/2/prefix", "message": "Two boards have the prefix `FO`, and a card's key opens with its board's prefix."},
-            {"file": "people.toml", "pointer": "/person/3/email", "message": "Two people have the email address `ada@example.com`, which names one person."},
-            {"file": "people.toml", "pointer": "/person/3/github", "message": "Two people have the login on GitHub `ada-l`, which names one person."},
-            {"file": "people.toml", "pointer": "/person/4/slack", "message": "Two people have the member id in Slack `U0ADA`, which names one person."},
-            {"file": "people.toml", "pointer": "/person/4/linear", "message": "Two people have the user id in Linear `ada-in-linear`, which names one person."},
-        ])
+        read.boards
+            .board
+            .iter()
+            .map(|board| (board.id.as_str(), board.prefix.as_str()))
+            .collect::<Vec<_>>(),
+        [("main", "FO"), ("main", "FO")]
     );
     assert_eq!(
-        message,
-        "The policy does not hold in 6 places, each in `details`; the first is at `board.toml`, `/board/1/id`: Two boards have the id `main`, and a card names its board by its id."
+        read.people
+            .person
+            .iter()
+            .map(|person| (
+                person.email.as_str(),
+                person
+                    .github
+                    .as_ref()
+                    .map(firstorder_wire::policy::Identity::as_str)
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("grace@example.com", None),
+            ("ada@example.com", Some("ada-l")),
+            ("alan@example.com", None),
+            ("ADA@example.com", Some("ADA-L")),
+        ]
     );
 }
 

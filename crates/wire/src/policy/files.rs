@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy as one value, read from its files' texts, and the files that it is read from.
 //!
-//! The reading refuses what one file shows to be wrong on its own: a file that is missing or is none of the policy's, a text that is no TOML of its file's shape, and a name that a file gives twice where it names one thing. What needs a second file, or the meaning of a value, is the check of the context that judges it.
+//! The reading refuses what the shape of one file shows to be wrong: a file that is missing or is none of the policy's, and a text that is no TOML of its file's shape. It judges nothing across the entries of a file, nor across files: whether two boards or two people are one, what needs a second file, and what a value means are each the check of the context that owns its words.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 
 use crate::Refusal;
 use crate::policy::places::bad_policy;
-use crate::policy::{Board, Boards, Identity, People, Person, Place, Tags, Where};
+use crate::policy::{Boards, People, Place, Tags, Where};
 use crate::sample::Sample;
 
 /// A file of the policy, by its name, from a set that may grow.
@@ -55,7 +55,7 @@ pub struct Policy {
     pub tags: Tags,
 }
 
-/// What is wrong with a file: one place at least, the first and the rest.
+/// What is wrong with the files: one place at least, the first and the rest.
 type Wrong = (Place, Vec<Place>);
 
 impl Policy {
@@ -63,12 +63,12 @@ impl Policy {
     ///
     /// # Errors
     ///
-    /// Refuses the policy with `bad_policy`, saying each place, where a file of [`PolicyFile::ALL`] is missing, a name is none of them, a text is no TOML of its file's shape, two boards have one id or one prefix, or two people have one email address or one identity in one outside place.
+    /// Refuses the policy with `bad_policy`, saying each place, where a file of [`PolicyFile::ALL`] is missing, a name is none of them, or a text is no TOML of its file's shape.
     pub fn read(files: &BTreeMap<String, String>) -> Result<Self, Box<Refusal>> {
         let read = all(
-            one(files, PolicyFile::Board, boards_named_twice),
-            one(files, PolicyFile::People, people_named_twice),
-            one(files, PolicyFile::Tags, |_: &Tags| Vec::new()),
+            one(files, PolicyFile::Board),
+            one(files, PolicyFile::People),
+            one(files, PolicyFile::Tags),
         );
         let names: Vec<String> = PolicyFile::ALL
             .iter()
@@ -102,59 +102,43 @@ impl Policy {
     }
 }
 
-/// Returns the three files as read, or what is wrong with each that is wrong, in their order.
+/// Returns the three files as read, or the place of each that is wrong, in their order.
 fn all<A, B, C>(
-    first: Result<A, Wrong>,
-    second: Result<B, Wrong>,
-    third: Result<C, Wrong>,
+    first: Result<A, Place>,
+    second: Result<B, Place>,
+    third: Result<C, Place>,
 ) -> Result<(A, B, C), Wrong> {
-    let rest = |wrong: Wrong, later: [Option<Wrong>; 2]| {
-        let (first, mut rest) = wrong;
-        for (place, more) in later.into_iter().flatten() {
-            rest.push(place);
-            rest.extend(more);
-        }
-        (first, rest)
-    };
     match (first, second, third) {
         (Ok(first), Ok(second), Ok(third)) => Ok((first, second, third)),
-        (Err(wrong), second, third) => Err(rest(wrong, [second.err(), third.err()])),
-        (Ok(_), Err(wrong), third) => Err(rest(wrong, [third.err(), None])),
-        (Ok(_), Ok(_), Err(wrong)) => Err(wrong),
+        (Err(wrong), second, third) => Err((
+            wrong,
+            [second.err(), third.err()].into_iter().flatten().collect(),
+        )),
+        (Ok(_), Err(wrong), third) => Err((wrong, third.err().into_iter().collect())),
+        (Ok(_), Ok(_), Err(wrong)) => Err((wrong, Vec::new())),
     }
 }
 
-/// Returns the file `file` of `files` read as a `T`, where it reads and `named_twice` finds nothing in it, or what is wrong with it.
+/// Returns the file `file` of `files` read as a `T`, or the place that says what is wrong with it.
 fn one<T: DeserializeOwned>(
     files: &BTreeMap<String, String>,
     file: PolicyFile,
-    named_twice: fn(&T) -> Vec<Place>,
-) -> Result<T, Wrong> {
+) -> Result<T, Place> {
     let name = file.name();
     let Some(text) = files.get(name) else {
-        let missing = Place::new(
+        return Err(Place::new(
             name,
             Where::Whole,
             "The file is missing, and the policy needs it.",
-        );
-        return Err((missing, Vec::new()));
+        ));
     };
-    match toml::from_str::<T>(text) {
-        Ok(read) => {
-            let mut twice = named_twice(&read).into_iter();
-            match twice.next() {
-                None => Ok(read),
-                Some(first) => Err((first, twice.collect())),
-            }
-        }
-        Err(error) => {
-            let at = error
-                .span()
-                .and_then(|span| Where::in_text(text, span.start))
-                .unwrap_or(Where::Whole);
-            Err((Place::new(name, at, &sentence(error.message())), Vec::new()))
-        }
-    }
+    toml::from_str::<T>(text).map_err(|error| {
+        let at = error
+            .span()
+            .and_then(|span| Where::in_text(text, span.start))
+            .unwrap_or(Where::Whole);
+        Place::new(name, at, &sentence(error.message()))
+    })
 }
 
 /// Returns `said` as a sentence: its first letter a capital, and a full stop at its end.
@@ -169,82 +153,6 @@ fn sentence(said: &str) -> String {
     } else {
         format!("{opened}.")
     }
-}
-
-/// Returns the index of each entry of `names` whose name an earlier entry has, with the name.
-fn seconds<'a>(names: impl IntoIterator<Item = (usize, &'a str)>) -> Vec<(usize, &'a str)> {
-    let mut seen = BTreeSet::new();
-    names
-        .into_iter()
-        .filter(|(_, name)| !seen.insert(*name))
-        .collect()
-}
-
-/// Returns the places that `lists` hold, each list a key's, in the order of the entries that they name and, within one entry, of the lists.
-fn in_order(lists: Vec<Vec<(usize, Place)>>) -> Vec<Place> {
-    let mut places: Vec<(usize, Place)> = lists.into_iter().flatten().collect();
-    places.sort_by_key(|(index, _)| *index);
-    places.into_iter().map(|(_, place)| place).collect()
-}
-
-/// Returns a place for each board whose id or prefix an earlier board has.
-fn boards_named_twice(boards: &Boards) -> Vec<Place> {
-    let named = |key: &str, name: fn(&Board) -> &str, why: &str| {
-        let listed = boards.board.iter().map(name).enumerate();
-        seconds(listed)
-            .into_iter()
-            .map(|(index, text)| {
-                let at = Where::value(&["board", &index.to_string(), key]);
-                let message = format!("Two boards have the {key} `{text}`, and {why}.");
-                (index, Place::new(PolicyFile::Board.name(), at, &message))
-            })
-            .collect()
-    };
-    in_order(vec![
-        named(
-            "id",
-            |board| board.id.as_str(),
-            "a card names its board by its id",
-        ),
-        named(
-            "prefix",
-            |board| board.prefix.as_str(),
-            "a card's key opens with its board's prefix",
-        ),
-    ])
-}
-
-/// Returns a place for each person whose email address an earlier person has, or whose identity in an outside place an earlier person has there.
-fn people_named_twice(people: &People) -> Vec<Place> {
-    let named = |key: &str, what: &str, name: fn(&Person) -> Option<&str>| {
-        let listed = people
-            .person
-            .iter()
-            .enumerate()
-            .filter_map(|(index, person)| Some((index, name(person)?)));
-        seconds(listed)
-            .into_iter()
-            .map(|(index, text)| {
-                let at = Where::value(&["person", &index.to_string(), key]);
-                let message = format!("Two people have {what} `{text}`, which names one person.");
-                (index, Place::new(PolicyFile::People.name(), at, &message))
-            })
-            .collect()
-    };
-    in_order(vec![
-        named("email", "the email address", |person| {
-            Some(person.email.as_str())
-        }),
-        named("github", "the login on GitHub", |person| {
-            person.github.as_ref().map(Identity::as_str)
-        }),
-        named("slack", "the member id in Slack", |person| {
-            person.slack.as_ref().map(Identity::as_str)
-        }),
-        named("linear", "the user id in Linear", |person| {
-            person.linear.as_ref().map(Identity::as_str)
-        }),
-    ])
 }
 
 impl Sample for Policy {
