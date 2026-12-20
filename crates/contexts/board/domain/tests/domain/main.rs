@@ -14,6 +14,8 @@ mod fixtures;
 #[cfg(test)]
 mod folds;
 #[cfg(test)]
+mod guards;
+#[cfg(test)]
 mod moves;
 #[cfg(test)]
 mod replay;

@@ -111,22 +111,22 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     ))
 }
 
-/// Holds a turn to its own card while its attempt runs and the program holds the card. Every other caller passes.
+/// Holds a turn to its own card, and on it to the time while its attempt runs and the program holds the card. Every other caller passes.
 ///
 /// # Errors
 ///
-/// Returns `not_live` where the turn's attempt ended, `not_yours` where the card is not the turn's, and `taken` where a person holds the card.
+/// Returns, in this order: `not_yours` where the card is not the turn's, before any other reason; then `not_live` where the turn's attempt ended, and `taken` where a person holds the card.
 pub(crate) fn turn_guard(caller: &Caller, card: &Card) -> Result<(), Refused> {
     let Some(turn) = turn(caller) else {
         return Ok(());
     };
-    live(turn)?;
     if turn.card != card.id {
         return Err(refuse(
             Code::NotYours,
-            "The card is not the one that this turn works on.",
+            "The card is not the one that this turn works on, and a turn acts on its own card alone.",
         ));
     }
+    live(turn)?;
     if card.held_by_a_person() {
         return Err(refuse(
             Code::Taken,
