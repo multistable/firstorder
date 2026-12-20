@@ -70,7 +70,7 @@ pub async fn a_unit_dropped_or_failed_writes_nothing<S: Stores>(stores: &S) {
     assert_eq!(super::given::places(&entries), [(1, 1)]);
 }
 
-/// `lock` reads a card that holds a line of a kind, or of a shape of its kind, that this program does not know as the first such line, and the lines before it fold as ever.
+/// `lock` reads a card that holds a line of a kind, or of a shape of its kind, that this program does not know as the first such line.
 ///
 /// Scenario: three cards are created and noted; a line of the kind `card.unknown` in its first shape is written by hand on the first card, and one of `note.added` in its second shape on the second; each card is locked.
 ///

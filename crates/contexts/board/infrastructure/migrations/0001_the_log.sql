@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The log and what is kept beside it: the boards, the cards, the head and the policies.
--- A number of the program that is unsigned is a `bigint` here, so that a column holds
--- each value of its type, and the store refuses one past the type's bound.
+-- A number of the program that is unsigned is a `bigint` here, or an `integer` for a
+-- `u16`, so that a column holds each value of its type, and the store refuses one past
+-- the type's bound.
 
 -- Each board that a policy named, with the number that its next card takes.
 CREATE TABLE boards (
