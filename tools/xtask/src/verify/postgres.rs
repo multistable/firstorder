@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with trust for every connection and its data in memory. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. Every program it runs has a limit, in a process group of its own.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with trust for every connection and its data in memory. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. Every program it runs has a limit, in a process group of its own.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
@@ -21,6 +22,9 @@ pub(crate) const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 
 /// The crate whose member's tests need a Postgres.
 pub(crate) const CRATE: &str = "firstorder-pg";
+
+/// The file whose lock a run that starts a server holds until its container is gone, from the root: one checkout's runs share the container's name.
+const LOCK: &str = "target/xtask/postgres.lock";
 
 /// The image's name in `tools/xtask/tools.toml`.
 const IMAGE: &str = "postgres";
@@ -79,6 +83,8 @@ struct Container {
     image: String,
     /// The address that the tests take.
     url: String,
+    /// The checkout's lock, held until the container is gone.
+    lock: File,
 }
 
 /// The server, as a run starts it beside its checks: each check that needs it waits for it.
@@ -145,7 +151,11 @@ impl Starting {
                     "the tests of `{}` ran on a throwaway Postgres of `{}`, which `verify` started and then removed",
                     started.member, started.image
                 )),
-                removed(place, &started.name).err(),
+                {
+                    let removal = removed(place, &started.name).err();
+                    drop(started.lock);
+                    removal
+                },
             ),
         }
     }
@@ -161,6 +171,10 @@ fn started(place: (&Path, &OsStr), testing: &[String]) -> Server {
     if std::env::var_os(VARIABLE).is_some_and(|set| !set.is_empty()) {
         return Server::Given(member);
     }
+    let lock = match locked(place.0) {
+        Ok(lock) => lock,
+        Err(failure) => return Server::Failed(member, failure),
+    };
     let name = named(place.0);
     match up(place, &name) {
         Ok((image, url)) => Server::Started(Container {
@@ -168,13 +182,54 @@ fn started(place: (&Path, &OsStr), testing: &[String]) -> Server {
             name,
             image,
             url,
+            lock,
         }),
         Err(failure) => {
             // What could not be removed, the next run removes.
             let _ = removed(place, &name);
+            drop(lock);
             Server::Failed(member, failure)
         }
     }
+}
+
+/// Returns the checkout's lock, [`LOCK`], once no other run holds it; and says, while another does, that this one waits.
+fn locked(root: &Path) -> Result<File, Failure> {
+    let unlocked = |error: std::io::Error| {
+        let what = format!("`{LOCK}` cannot be locked: {error}");
+        Failure::new(
+            "xtask",
+            &what,
+            "make `target/xtask` a folder that can be written to",
+        )
+    };
+    let path = root.join(LOCK);
+    let made = path.parent().map_or(Ok(()), fs::create_dir_all);
+    let file = made.and_then(|()| {
+        File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+    });
+    let file = file.map_err(unlocked)?;
+    match file.try_lock() {
+        Ok(()) => return Ok(file),
+        Err(TryLockError::Error(error)) => return Err(unlocked(error)),
+        Err(TryLockError::WouldBlock) => waits(),
+    }
+    file.lock().map(|()| file).map_err(unlocked)
+}
+
+/// Says that the run waits for another run of the checkout, which holds [`LOCK`].
+#[expect(
+    clippy::print_stderr,
+    reason = "a run that waits says so while it waits, which its report comes too late for"
+)]
+fn waits() {
+    eprintln!(
+        "note: waits for another run of this checkout, which holds `{LOCK}` until it has removed its throwaway Postgres"
+    );
 }
 
 /// Returns the member that holds [`CRATE`], which is the top folder of its manifest as cargo lists the crates; none where no crate is so named. A repository with no `Cargo.toml` holds no crate.
