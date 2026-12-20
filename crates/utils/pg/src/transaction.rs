@@ -6,6 +6,8 @@ use sqlx::{PgConnection, Postgres};
 use crate::Failure;
 
 /// One transaction: all of its writes are kept by [`Transaction::finish`], or none is. After any of its statements fails, the transaction is over: nothing of it is kept, `finish` answers a failure, and it is dropped; a try is a new transaction.
+///
+/// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
     /// The driver's transaction, which rolls back when it is dropped.
     inner: sqlx::Transaction<'static, Postgres>,
