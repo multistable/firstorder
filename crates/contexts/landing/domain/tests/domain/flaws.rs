@@ -237,6 +237,27 @@ fn a_pull_closed_without_merging_is_a_flaw_where_its_repository_holds_no_other_p
     assert_eq!(two.acts(), WhoActs::Person);
 }
 
+/// A pull closed without merging is judged by its repository whether or not the policy names it: beside a merged pull of its own repository that the policy does not name it is nothing, and alone there it is the flaw of a closed pull, since only an open or an unread pull there is unnamed.
+///
+/// Scenario: pull 1 of a repository that the policy does not name merged, and its pull 2 closed without merging; then pull 2 closed alone.
+///
+/// Expected behavior:
+/// - the first change has no flaw;
+/// - the second's one flaw is pull 2, closed.
+#[test]
+fn a_closed_pull_in_a_repository_that_the_policy_does_not_name_is_judged_by_its_repository() {
+    let closed = pull(OTHER, 2, "closed", &json!({}));
+
+    assert_eq!(
+        of(&[pull(OTHER, 1, "merged", &json!({})), closed.clone()], &[]),
+        []
+    );
+    assert_eq!(
+        of(std::slice::from_ref(&closed), &[]),
+        [Flaw::Closed(number(OTHER, 2))]
+    );
+}
+
 /// Two or more pulls open in one named repository are one flaw, their author's to act on, with the pulls from the lowest number.
 ///
 /// Scenario: pulls 9, 4 and 6 are open in the first repository, and pull 1 in the second.
