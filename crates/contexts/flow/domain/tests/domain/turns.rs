@@ -24,11 +24,12 @@ fn running(a: u32, crashes: u32, phase: Phase) -> Turn {
     })
 }
 
-/// Returns the tests' first turn, which ran in session 1, ended as `how` says.
+/// Returns the tests' first turn, which ran in session 1 as the card's first of its kind, ended as `how` says.
 fn settled(how: Ending) -> Turn {
     Turn::Settled(Some(Ended {
         turn: turn(1),
         session: session(1),
+        occasion: Open::Known(Occasion::First),
         how: Open::Known(how),
     }))
 }

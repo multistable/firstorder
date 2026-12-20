@@ -53,6 +53,8 @@ pub enum Ending {
     Stopped,
     /// Its attempts were lost past what a turn survives.
     Lost,
+    /// It did its work, and ended by itself.
+    Completed,
 }
 
 impl Grows for Ending {}

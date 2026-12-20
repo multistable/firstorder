@@ -57,6 +57,8 @@ pub struct Ended {
     pub turn: TurnNumber,
     /// The session that it ran in.
     pub session: SessionNumber,
+    /// Why it began, as its start said.
+    pub occasion: Open<Occasion>,
     /// How it ended, as its end says.
     pub how: Open<Ending>,
 }
@@ -156,6 +158,7 @@ impl Running {
                 Turn::Settled(Some(Ended {
                     turn: ended.turn,
                     session: self.session,
+                    occasion: self.occasion,
                     how: ended.how.clone(),
                 })),
                 Moved::Settled {

@@ -3,7 +3,7 @@
 
 use wire::access::Kind;
 use wire::board::Role;
-use wire::flow::{Occasion, SessionNumber, TurnNumber};
+use wire::flow::{Ending, Occasion, SessionNumber, TurnNumber};
 use wire::{Open, Time};
 
 use crate::news::gathered;
@@ -35,7 +35,7 @@ pub(crate) enum Due {
     Nothing,
 }
 
-/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else, of the kind that its role gives, the first of a reopen, a first session and news that wakes.
+/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else, of the kind that its role gives, the first of a reopen, the turn that a stop ended, a first session and news that wakes.
 pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
     if let Some((ended, kind)) = declining(run, situation) {
         return Due::Begin(Begin {
@@ -67,11 +67,12 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             .last_key_value()
             .map_or(SessionNumber::FIRST, |(number, _)| number.next())
     };
-    match (run.owed, found) {
-        (Some(Owed::Reopened), Some((number, _))) => begin(*number, Occasion::Reopened),
-        (Some(Owed::Reopened), None) => begin(new(), Occasion::Reopened),
-        (Some(Owed::Declined) | None, None) => begin(new(), Occasion::First),
-        (Some(Owed::Declined) | None, Some((number, session))) => {
+    match (run.owed, again(run, kind), found) {
+        (Some(Owed::Reopened), _, Some((number, _))) => begin(*number, Occasion::Reopened),
+        (Some(Owed::Reopened), _, None) => begin(new(), Occasion::Reopened),
+        (Some(Owed::Declined) | None, Some((session, occasion)), _) => begin(session, occasion),
+        (Some(Owed::Declined) | None, None, None) => begin(new(), Occasion::First),
+        (Some(Owed::Declined) | None, None, Some((number, session))) => {
             match gathered(&run.wakes, session.woken_through()) {
                 Some(at) if at <= now => begin(*number, Occasion::News),
                 Some(at) => Due::Gathering(at),
@@ -81,13 +82,33 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
     }
 }
 
-/// Returns the last turn, and the kind that it ran as, where the card owes its reporter the telling of a decline: `card.declined` came after the last turn that told one, the card is closed and the program holds it, and a turn of a kind that the program knows ran on it.
+/// Returns the session and the occasion of the card's last turn where a stop ended it and it ran as `kind`, an occasion that the program knows: that turn is owed again, once nothing that stops a turn stands.
+fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
+    let ended = settled(&run.turn)?;
+    let session = run.sessions.get(&ended.session)?;
+    match (&ended.how, &ended.occasion) {
+        (Open::Known(Ending::Stopped), Open::Known(occasion))
+            if session.kind == Open::Known(kind) =>
+        {
+            Some((ended.session, *occasion))
+        }
+        (Open::Known(Ending::Stopped | Ending::Lost | Ending::Completed) | Open::Unknown(_), _) => {
+            None
+        }
+    }
+}
+
+/// Returns the last turn, and the kind that it ran as, where the card owes its reporter the telling of a decline: a no came after the last turn that began to tell one, or a stop ended that turn; the card is closed and the program holds it; and a turn of a kind that the program knows ran on it.
 pub(crate) fn declining<'a>(run: &'a Run, situation: &Situation) -> Option<(&'a Ended, Kind)> {
-    let owed = run.owed == Some(Owed::Declined);
-    if !(owed && situation.closed() && situation.program_holds()) {
+    if !(situation.closed() && situation.program_holds()) {
         return None;
     }
     let ended = settled(&run.turn)?;
+    let stopped_telling = ended.how == Open::Known(Ending::Stopped)
+        && ended.occasion == Open::Known(Occasion::Declined);
+    if !(run.owed == Some(Owed::Declined) || stopped_telling) {
+        return None;
+    }
     acted(run, ended).map(|kind| (ended, kind))
 }
 

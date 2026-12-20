@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use firstorder_flow_domain::{Ended, Session, Turn};
 use wire::Open;
 use wire::access::Kind;
-use wire::flow::Ending;
+use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
 
@@ -76,6 +76,7 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
         Turn::Settled(Some(Ended {
             turn: turn(1),
             session: session(1),
+            occasion: Open::Known(Occasion::First),
             how: Open::Known(Ending::Stopped),
         }))
     );

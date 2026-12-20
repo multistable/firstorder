@@ -30,7 +30,7 @@ fn turns_run() -> Vec<Case> {
     };
     let telling = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"))
         .program(begun(2, 1, Kind::Investigate, Occasion::Declined));
     vec![
@@ -84,7 +84,7 @@ fn turns_settled() -> Vec<Case> {
         .program(ended(1, 1, Ending::Lost));
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped));
+        .program(ended(1, 1, Ending::Completed));
     let held = |role| Situation {
         turns_held: true,
         slot_free: true,
@@ -195,7 +195,7 @@ fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
     };
     let log = Log::default()
         .program(started(1, 3, Kind::Build))
-        .program(ended(1, 1, Ending::Stopped));
+        .program(ended(1, 1, Ending::Completed));
     Run {
         sessions: order
             .into_iter()

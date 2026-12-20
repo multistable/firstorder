@@ -19,7 +19,7 @@ use crate::fixtures::{Log, at, ended, sample, session, situation, started, turn}
 fn no_build_begins_on_a_card_that_carries_no_yes() {
     let run = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .person(0, sample("comment.added"))
         .run();
     let build = Step::Begin(Begin {

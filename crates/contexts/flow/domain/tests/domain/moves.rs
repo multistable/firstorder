@@ -15,7 +15,7 @@ use crate::fixtures::{
 fn investigated() -> Log {
     Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
 }
 
 /// Returns the step that moves a card into `to`, for `why`.

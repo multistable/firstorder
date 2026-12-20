@@ -77,7 +77,7 @@ fn heard(lines: &[(u32, Event)], now: u32) -> Step {
     let log = lines.iter().cloned().fold(
         Log::default()
             .program(started(1, 1, Kind::Build))
-            .program(ended(1, 1, Ending::Stopped)),
+            .program(ended(1, 1, Ending::Completed)),
         |log, (s, event)| log.person(s, event),
     );
     next_step(&log.run(), &situation(Role::Working), at(now))
@@ -130,7 +130,7 @@ fn news_gathers_ten_seconds_after_its_last_line_and_never_past_thirty_after_its_
 
 /// A line written before the start of a session's last turn wakes it no more, and one that its turn read wakes it no more; one written after both wakes it.
 ///
-/// Scenario: a person comments on a card, and then a build's turn starts in session 1 and ends stopped, naming nothing read; on another card, a turn starts, the person comments while it runs, and it ends stopped; on a third, the person comments while it runs, and it ends with a result that read through the comment. Each is asked its step a minute after noon.
+/// Scenario: a person comments on a card, and then a build's turn starts in session 1 and completes, naming nothing read; on another card, a turn starts, the person comments while it runs, and it completes; on a third, the person comments while it runs, and it ends with a result that read through the comment. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - the first card waits for no time: the comment came before its turn began;
@@ -142,11 +142,11 @@ fn a_line_before_the_start_of_its_sessions_last_turn_wakes_it_no_more() {
     let before = Log::default()
         .person(0, sample("comment.added"))
         .program(started(1, 1, Kind::Build))
-        .program(ended(1, 1, Ending::Stopped));
+        .program(ended(1, 1, Ending::Completed));
     let during = Log::default()
         .program(started(1, 1, Kind::Build))
         .person(0, sample("comment.added"))
-        .program(ended(1, 1, Ending::Stopped));
+        .program(ended(1, 1, Ending::Completed));
     let read = Log::default()
         .program(started(1, 1, Kind::Build))
         .person(0, sample("comment.added"))

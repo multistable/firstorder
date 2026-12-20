@@ -67,7 +67,7 @@ pub(crate) fn stopping(n: u32, a: u32) -> Event {
     })
 }
 
-/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, naming no line (of the log) that its session read through, as an end that brought no result does.
+/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, naming no line (of the log) that its session read through.
 pub(crate) fn ended(n: u32, a: u32, how: Ending) -> Event {
     Event::TurnEnded(TurnEnded {
         turn: turn(n),

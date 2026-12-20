@@ -7,7 +7,9 @@ use wire::access::Kind;
 use wire::board::Role;
 use wire::flow::{Ending, Occasion};
 
-use crate::fixtures::{Log, at, begun, ended, person, sample, session, situation, started, turn};
+use crate::fixtures::{
+    Log, at, begun, ended, person, sample, session, situation, started, stopping, turn,
+};
 
 /// Returns the step that begins turn `n` in session `s`, of `kind`, for `occasion`.
 fn begin(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Step {
@@ -23,9 +25,9 @@ fn begin(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Step {
 fn built() -> Log {
     Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .program(started(2, 2, Kind::Build))
-        .program(ended(2, 1, Ending::Stopped))
+        .program(ended(2, 1, Ending::Completed))
 }
 
 /// Each occasion begins the turn that it owes, of the kind that the card's role gives, the first that holds of a decline to tell, a reopen, a first session and news that wakes.
@@ -43,7 +45,7 @@ fn built() -> Log {
 fn each_occasion_begins_the_turn_that_it_owes() {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped));
+        .program(ended(1, 1, Ending::Completed));
     let cases: [(&str, Log, Situation, Step); 6] = [
         (
             "a card that no turn worked",
@@ -111,21 +113,21 @@ fn each_occasion_begins_the_turn_that_it_owes() {
 fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
     let told = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"))
         .program(sample("card.moved"))
         .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
-        .program(ended(2, 1, Ending::Stopped));
+        .program(ended(2, 1, Ending::Completed));
     let reopened = built()
         .person(0, sample("card.reopened"))
         .program(begun(3, 2, Kind::Build, Occasion::Reopened))
-        .program(ended(3, 1, Ending::Stopped));
+        .program(ended(3, 1, Ending::Completed));
     let untold = Log::default()
         .person(0, sample("card.declined"))
         .program(sample("card.moved"));
     let declined = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"));
     let taken = Situation {
         holder: Open::Known(person()),
@@ -173,9 +175,9 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
 fn a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session() {
     let run = Log::default()
         .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Stopped))
+        .program(ended(1, 1, Ending::Completed))
         .program(started(2, 3, Kind::Investigate))
-        .program(ended(2, 1, Ending::Stopped))
+        .program(ended(2, 1, Ending::Completed))
         .person(0, sample("comment.added"))
         .run();
 
@@ -187,4 +189,81 @@ fn a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session()
         next_step(&run, &situation(Role::Working), at(60)),
         begin(3, 4, Kind::Build, Occasion::First)
     );
+}
+
+/// A turn that a stop ended is owed again, for its own occasion and in its own session, once nothing that stops a turn stands, with no news: a hold lifted, or a card handed back; and not where the card's role now gives another kind.
+///
+/// Scenario: a hold of turns stands on a card in working while a build's first turn goes, and the program stops it; the card is asked its step while the hold stands, and after a person removes a tag at noon and the hold no longer stands; a build's turn for a comment is stopped the same way, and the hold lifted; the build's turn begun again then completes; a stopped build's card is moved by the program into intake; a decline's telling on a dropped card is stopped while a person holds the card, and the card is handed back. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - while the hold stands, the card waits for no time; once it no longer stands, turn 2 begins again in the build's session 1, for its first session, with no news;
+/// - the turn for the comment begins again as turn 3, for news, in session 1;
+/// - once the turn begun again has completed, the card waits for no time;
+/// - the card moved into intake begins an investigation's first session, as session 2, and not the build again;
+/// - the handed-back card begins turn 3, to tell its decline, in the investigation's session 1.
+#[test]
+fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
+    let held = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(stopping(1, 1))
+        .program(ended(1, 1, Ending::Stopped));
+    let holding = Situation {
+        turns_held: true,
+        ..situation(Role::Working)
+    };
+    let lifted = held.clone().person(0, sample("tag.removed"));
+    let news = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(ended(1, 1, Ending::Completed))
+        .person(0, sample("comment.added"))
+        .program(begun(2, 1, Kind::Build, Occasion::News))
+        .program(stopping(2, 1))
+        .program(ended(2, 1, Ending::Stopped))
+        .person(5, sample("tag.removed"));
+    let redone = lifted
+        .clone()
+        .program(begun(2, 1, Kind::Build, Occasion::First))
+        .program(ended(2, 1, Ending::Completed));
+    let telling = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .person(0, sample("card.declined"))
+        .program(sample("card.moved"))
+        .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
+        .program(stopping(2, 1))
+        .program(ended(2, 1, Ending::Stopped))
+        .person(0, sample("card.handed_back"));
+    let working = situation(Role::Working);
+    let cases: [(&str, Log, Situation, Step); 6] = [
+        ("held", held.clone(), holding, Step::Wait { until: None }),
+        (
+            "lifted",
+            lifted,
+            working.clone(),
+            begin(2, 1, Kind::Build, Occasion::First),
+        ),
+        (
+            "news",
+            news,
+            working.clone(),
+            begin(3, 1, Kind::Build, Occasion::News),
+        ),
+        ("redone", redone, working, Step::Wait { until: None }),
+        (
+            "moved into intake",
+            held.program(sample("card.moved")),
+            situation(Role::Intake),
+            begin(2, 2, Kind::Investigate, Occasion::First),
+        ),
+        (
+            "a telling handed back",
+            telling,
+            situation(Role::Dropped),
+            begin(3, 1, Kind::Investigate, Occasion::Declined),
+        ),
+    ];
+
+    for (name, log, card, expected) in cases {
+        assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
+    }
 }

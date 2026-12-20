@@ -94,13 +94,15 @@ fn hand(run: &Run) -> Option<Step> {
         Turn::Settled(Some(Ended {
             turn,
             session: _,
+            occasion: _,
             how: Open::Known(Ending::Lost),
         })) => (!run.handed_on).then_some(Step::Hand { turn: *turn }),
         Turn::Settled(
             Some(Ended {
                 turn: _,
                 session: _,
-                how: Open::Known(Ending::Stopped) | Open::Unknown(_),
+                occasion: _,
+                how: Open::Known(Ending::Stopped | Ending::Completed) | Open::Unknown(_),
             })
             | None,
         )
