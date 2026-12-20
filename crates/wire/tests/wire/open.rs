@@ -3,14 +3,15 @@
 
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, admits, schema};
+use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, admits, schema};
 
 /// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else.
-const CONTRACTS: [(&str, &str, &[&str]); 4] = [
+const CONTRACTS: [(&str, &str, &[&str]); 5] = [
     ("describe", DESCRIBE, &[]),
     ("dev cases", DEV_CASES, &["CaseAnswer"]),
     ("events", EVENTS, &[]),
     ("commands", COMMANDS, &[]),
+    ("policy check", POLICY_CHECK, &[]),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed: those that list their values, and the unions.
@@ -46,7 +47,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, the events 15 and the commands 10, the link's kind among them.
+/// - `describe` tells 5 such sets, `dev cases` 2, the events 15, the commands 10, the link's kind among them, and `policy check` 4: a refusal's code and class, a policy file and what two tags disagree over.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -86,7 +87,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("describe", 5),
             ("dev cases", 2),
             ("events", 15),
-            ("commands", 10)
+            ("commands", 10),
+            ("policy check", 4)
         ]
     );
 }

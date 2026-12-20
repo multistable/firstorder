@@ -15,6 +15,9 @@ pub(crate) const EVENTS: &str = include_str!("../../../../contracts/events.json"
 /// The definitions of the commands' arguments, as the repository holds them.
 pub(crate) const COMMANDS: &str = include_str!("../../../../contracts/commands.json");
 
+/// The schema of `policy check`, as the repository holds it.
+pub(crate) const POLICY_CHECK: &str = include_str!("../../../../contracts/policy-check.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()

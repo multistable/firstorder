@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::contracts::{DESCRIBE, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
-const CODES: [(Code, &str, &str); 37] = [
+const CODES: [(Code, &str, &str); 38] = [
     (Code::NoCard, "no_card", "not_found"),
     (Code::NoComment, "no_comment", "not_found"),
     (Code::NoAsk, "no_ask", "not_found"),
@@ -43,6 +43,7 @@ const CODES: [(Code, &str, &str); 37] = [
     (Code::BadRef, "bad_ref", "invalid"),
     (Code::NotACase, "not_a_case", "invalid"),
     (Code::UnknownRule, "unknown_rule", "invalid"),
+    (Code::BadPolicy, "bad_policy", "invalid"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
 ];
@@ -145,5 +146,32 @@ fn a_refusal_does_not_require_its_class() {
     assert_eq!(
         root["$defs"]["Refusal"]["required"],
         Value::from(vec!["code", "message", "retryable"])
+    );
+}
+
+/// A refusal's details are written under `details` as they were given, and the last that were given are kept.
+///
+/// Scenario: a refusal is given details twice, the second time a file and a line.
+///
+/// Expected behavior:
+/// - it is written with the second details whole under `details`, after whether to retry.
+#[test]
+fn a_refusal_writes_the_details_that_it_was_given() {
+    let details = |pairs: &[(&str, Value)]| {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect()
+    };
+    let refusal = Refusal::new(Code::BadPolicy, "Refused.")
+        .with_details(details(&[("first", Value::from(true))]))
+        .with_details(details(&[
+            ("file", Value::from("board.toml")),
+            ("line", Value::from(3)),
+        ]));
+
+    assert_eq!(
+        serde_json::to_string(&refusal).unwrap(),
+        r#"{"code":"bad_policy","class":"invalid","message":"Refused.","retryable":false,"details":{"file":"board.toml","line":3}}"#
     );
 }

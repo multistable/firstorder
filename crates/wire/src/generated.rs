@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::{Command, Entry};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
+use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope};
 
 /// A file that is written from a type.
@@ -48,6 +49,11 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/commands.json",
             text: written(commands()),
+        },
+        // Not bounded either: its envelope holds the same scalar as the two above, whose whole number is any 64-bit one, and the bounds of that would pass 2^53 − 1. It holds no other whole number.
+        Generated {
+            path: "contracts/policy-check.json",
+            text: written(said(schema::<Envelope<Checked>>(), KEPT)),
         },
     ]
 }
@@ -128,7 +134,7 @@ fn schema<T: JsonSchema>() -> Map<String, Value> {
 
 /// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
 ///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does.
+/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. Nor is `policy check`, whose one whole number is the same scalar's.
 fn bounded(value: &mut Value) {
     match value {
         Value::Object(object) => {

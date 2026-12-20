@@ -18,11 +18,11 @@ jiff = { version = "1.1.0", default-features = false, features = ["serde", "std"
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std", "uuid1"] }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
+# The policy's files, which a person writes by hand; the tests read `crates/map.toml` with it too.
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 # The ids, which a caller makes: this crate reads them and makes none.
 uuid = { version = "1.29.3", default-features = false, features = ["serde", "std"] }
 
 [dev-dependencies]
 # The tests hold each sample to its own schema.
 jsonschema = { version = "0.64.1", default-features = false }
-# The tests read `crates/map.toml`.
-toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
