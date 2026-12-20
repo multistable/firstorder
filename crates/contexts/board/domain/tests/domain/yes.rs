@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A yes and a no, through `decide`: one judgement of a yes, whether a move or `accept` brings it, a turn that never declines, a tag that says that no one accepts, and a person's citation, which only has to stand on the card.
 
+#[cfg(test)]
+mod matrix;
+
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{

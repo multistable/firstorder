@@ -46,7 +46,7 @@ pub(super) fn edit(card: &Card, command: &Edit, caller: &Caller) -> Result<Vec<E
     Ok(vec![Event::CardEdited(edited)])
 }
 
-/// Decides a close, which puts the card in the role that its `how` names. A card that waits for a yes is not closed as not planned: its no is an engineer's decline or drag, or its reporter's withdrawal.
+/// Decides a close, which puts the card in the role that its `how` names. A card that waits for a yes is not closed as not planned: its no is an engineer's decline or drag, or its reporter's withdrawal. Nor is its work closed as merged, done to data or answered before its yes or no: a close as a duplicate alone ends it then, and decides nothing.
 pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), ENGINEERS, "close a card")?;
     if card.closed.is_some() {
@@ -58,11 +58,25 @@ pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec
     if command.how == Closing::Duplicate {
         duplicate_link(card)?;
     }
-    if command.how == Closing::NotPlanned && card.known_role().is_some_and(awaits_yes) {
-        return Err(refuse(
-            Code::BeforeAcceptance,
-            "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped.",
-        ));
+    let awaiting = card.known_role().is_some_and(awaits_yes);
+    match command.how {
+        Closing::NotPlanned if awaiting => {
+            return Err(refuse(
+                Code::BeforeAcceptance,
+                "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped.",
+            ));
+        }
+        Closing::Merged | Closing::Data | Closing::Answer if awaiting => {
+            return Err(refuse(
+                Code::BeforeAcceptance,
+                "The card waits for a yes or a no, and its work is not closed before it: a person accepts it, or an engineer declines it, first; a card that duplicates another is closed as a duplicate.",
+            ));
+        }
+        Closing::Merged
+        | Closing::Data
+        | Closing::Answer
+        | Closing::Duplicate
+        | Closing::NotPlanned => {}
     }
     Ok(vec![Event::CardClosed(CardClosed {
         how: Open::Known(command.how),
