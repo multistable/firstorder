@@ -1,0 +1,518 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Checked",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Checked": {
+      "type": "object",
+      "properties": {
+        "read": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PolicyFile"
+          },
+          "description": "The policy's files that were read, in the order in which they are read."
+        },
+        "disagreeing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Disagreeing"
+          },
+          "description": "Each open card two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names. Empty where none do."
+        }
+      },
+      "required": [
+        "read",
+        "disagreeing"
+      ],
+      "description": "What `policy check` answers of a policy that holds.\n\nTwo tags *disagree* when a card may not carry both, as one group's or as two values of one key, which is the word's one sense in this language; `tag_conflict`, of the class `conflict`, is the code of the refusal that reports a disagreement at `create` and at `tag`."
+    },
+    "PolicyFile": {
+      "description": "A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags.",
+      "type": "string",
+      "examples": [
+        "board.toml",
+        "people.toml",
+        "tags.toml"
+      ],
+      "x-known-values": {
+        "board.toml": "The boards.",
+        "people.toml": "The people, the working week and the reminders.",
+        "tags.toml": "The declared tags."
+      }
+    },
+    "Disagreeing": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The card."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The two tags, in the order of their names."
+        },
+        "over": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Over"
+          },
+          "description": "Every key that they disagree over, each once, in the order of the keys in `tags.toml`: `group`, `route`, `type`, `accept`, `runner`. Never empty.",
+          "minItems": 1
+        }
+      },
+      "required": [
+        "card",
+        "tags",
+        "over"
+      ],
+      "description": "An open card two of whose tags disagree under the policy, and every key that they disagree over."
+    },
+    "CardId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A card's id."
+    },
+    "TagName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A tag's name."
+    },
+    "Over": {
+      "description": "A key of `tags.toml` that two tags of one card may disagree over, from a set that may grow: their group, or an effect that takes one value on a card. The cases stand in the order of the keys in the file. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `group`: Both are of one group, and a card carries one tag of a group at most. `route`: Each gives a route, and the two differ: in the lead, or in the cap. `type`: Each gives a type of card, and the two differ: in the type, or in its gate. `accept`: Each says who may accept the card, and the two differ. `runner`: Each says how the card's turns run, and the two differ.",
+      "type": "string",
+      "examples": [
+        "group",
+        "route",
+        "type",
+        "accept",
+        "runner"
+      ],
+      "x-known-values": {
+        "group": "Both are of one group, and a card carries one tag of a group at most.",
+        "route": "Each gives a route, and the two differ: in the lead, or in the cap.",
+        "type": "Each gives a type of card, and the two differ: in the type, or in its gate.",
+        "accept": "Each says who may accept the card, and the two differ.",
+        "runner": "Each says how the card's turns run, and the two differ."
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "class": {
+          "$ref": "#/$defs/Class",
+          "description": "The class of the code. Absent from the refusal of an older program."
+        },
+        "message": {
+          "type": "string",
+          "description": "What went wrong, in a sentence."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the same command, run again unchanged, may succeed."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The finer cause, where `code` groups several."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The facts of the failure, so that a caller need not read them out of the message."
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "description": "One failure. Its class and whether to retry follow from its code, and are never said apart from it.",
+      "if": {
+        "properties": {
+          "code": {
+            "const": "bad_policy"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "details": {
+            "$ref": "#/$defs/Problems"
+          }
+        },
+        "required": [
+          "details"
+        ]
+      }
+    },
+    "Code": {
+      "description": "What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class. Known values: `no_card`: No card has this id, key or alias. `no_comment`: The card has no comment with this id. `no_ask`: The card has no ask with this id. `no_link`: The card has no link with this id. `no_check`: The card has no check of this name. `no_tag`: The card carries no tag of this name. `tag_conflict`: The tag cannot stand beside a tag that the card already has. `held`: A hold on the card stops what was asked. `already_settled`: The ask is settled already: answered, withdrawn or defaulted. `duplicate`: What the command would add is on the card already. `over_cap`: A limit of the policy is reached. `not_live`: The agent that asked no longer works on the card. `taken`: A person took the card over, and no agent acts on it. `no_brief`: The move needs a brief, and the card has none. `person_signoff`: The card's work waits for a sign-off, which only a person gives. `reopen_window`: The card closed too long ago to be taken back into work. `person_column`: A person moves a card into that role, never an agent. `person_acceptance`: A move to waiting to start accepts the card, which only a person does. `platform_column`: The platform moves a card into that role, never an agent. `before_acceptance`: The card has not passed the gate: it stands in a role that waits for a yes. `no_such_move`: No move leads from the card's role to that one. `not_yours`: The card, or what was asked of it, is another's. `person_only`: Only a person may ask this, never an agent. `never_waivable`: No one may waive this check: continuous integration, a sign-off or an approval. `not_an_engineer`: The cited words are not an engineer's, and only an engineer's accept a card. `not_the_reporter`: The cited words are not the reporter's, and only the reporter's drop a card. `not_citable`: The move takes no citation. `not_on_card`: The cited words are not on the card. `not_a_person`: The cited words are no person's. `before_brief`: The cited words came before the brief that they would answer. `empty_words`: The words are empty. `too_long`: The words are longer than the program takes. `bad_ref`: A reference is malformed, or names something of the wrong sort. `not_a_case`: A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference. `unknown_rule`: A case names a rule that this program does not know. `bad_policy`: The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems. `bug`: The program failed, and its trace says where. `usage`: The command line names no command, or gives one what it does not take.",
+      "type": "string",
+      "examples": [
+        "no_card",
+        "no_comment",
+        "no_ask",
+        "no_link",
+        "no_check",
+        "no_tag",
+        "tag_conflict",
+        "held",
+        "already_settled",
+        "duplicate",
+        "over_cap",
+        "not_live",
+        "taken",
+        "no_brief",
+        "person_signoff",
+        "reopen_window",
+        "person_column",
+        "person_acceptance",
+        "platform_column",
+        "before_acceptance",
+        "no_such_move",
+        "not_yours",
+        "person_only",
+        "never_waivable",
+        "not_an_engineer",
+        "not_the_reporter",
+        "not_citable",
+        "not_on_card",
+        "not_a_person",
+        "before_brief",
+        "empty_words",
+        "too_long",
+        "bad_ref",
+        "not_a_case",
+        "unknown_rule",
+        "bad_policy",
+        "bug",
+        "usage"
+      ],
+      "x-known-values": {
+        "no_card": "No card has this id, key or alias.",
+        "no_comment": "The card has no comment with this id.",
+        "no_ask": "The card has no ask with this id.",
+        "no_link": "The card has no link with this id.",
+        "no_check": "The card has no check of this name.",
+        "no_tag": "The card carries no tag of this name.",
+        "tag_conflict": "The tag cannot stand beside a tag that the card already has.",
+        "held": "A hold on the card stops what was asked.",
+        "already_settled": "The ask is settled already: answered, withdrawn or defaulted.",
+        "duplicate": "What the command would add is on the card already.",
+        "over_cap": "A limit of the policy is reached.",
+        "not_live": "The agent that asked no longer works on the card.",
+        "taken": "A person took the card over, and no agent acts on it.",
+        "no_brief": "The move needs a brief, and the card has none.",
+        "person_signoff": "The card's work waits for a sign-off, which only a person gives.",
+        "reopen_window": "The card closed too long ago to be taken back into work.",
+        "person_column": "A person moves a card into that role, never an agent.",
+        "person_acceptance": "A move to waiting to start accepts the card, which only a person does.",
+        "platform_column": "The platform moves a card into that role, never an agent.",
+        "before_acceptance": "The card has not passed the gate: it stands in a role that waits for a yes.",
+        "no_such_move": "No move leads from the card's role to that one.",
+        "not_yours": "The card, or what was asked of it, is another's.",
+        "person_only": "Only a person may ask this, never an agent.",
+        "never_waivable": "No one may waive this check: continuous integration, a sign-off or an approval.",
+        "not_an_engineer": "The cited words are not an engineer's, and only an engineer's accept a card.",
+        "not_the_reporter": "The cited words are not the reporter's, and only the reporter's drop a card.",
+        "not_citable": "The move takes no citation.",
+        "not_on_card": "The cited words are not on the card.",
+        "not_a_person": "The cited words are no person's.",
+        "before_brief": "The cited words came before the brief that they would answer.",
+        "empty_words": "The words are empty.",
+        "too_long": "The words are longer than the program takes.",
+        "bad_ref": "A reference is malformed, or names something of the wrong sort.",
+        "not_a_case": "A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.",
+        "unknown_rule": "A case names a rule that this program does not know.",
+        "bad_policy": "The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.",
+        "bug": "The program failed, and its trace says where.",
+        "usage": "The command line names no command, or gives one what it does not take."
+      }
+    },
+    "Class": {
+      "description": "The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know keeps it as it came, as a case of its own, never as a known class: the command line exits 1 for it, as for a bug, and retries only where `retryable` says so. Known values: `not_found`: What was named does not exist. `conflict`: What was asked does not fit the card as it stands. `forbidden`: The caller may not ask this. `unauthenticated`: The caller is not signed in. `invalid`: What was given is malformed. `transient`: The program cannot answer now, and may later. `bug`: The program failed. `usage`: The command line is wrong. Only the command line says so, before it asks a server anything.",
+      "type": "string",
+      "examples": [
+        "not_found",
+        "conflict",
+        "forbidden",
+        "unauthenticated",
+        "invalid",
+        "transient",
+        "bug",
+        "usage"
+      ],
+      "x-known-values": {
+        "not_found": "What was named does not exist.",
+        "conflict": "What was asked does not fit the card as it stands.",
+        "forbidden": "The caller may not ask this.",
+        "unauthenticated": "The caller is not signed in.",
+        "invalid": "What was given is malformed.",
+        "transient": "The program cannot answer now, and may later.",
+        "bug": "The program failed.",
+        "usage": "The command line is wrong. Only the command line says so, before it asks a server anything."
+      }
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The file, by its name: a policy file, or a name beside them that is none."
+        },
+        "location": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: The file as a whole: it is missing, or it is none of the policy's. `text`: A line and a column of the file's text, where its reading as TOML of its shape stopped. `value`: A value that a check refuses.",
+          "examples": [
+            "whole",
+            "text",
+            "value"
+          ],
+          "x-known-values": {
+            "whole": "The file as a whole: it is missing, or it is none of the policy's.",
+            "text": "A line and a column of the file's text, where its reading as TOML of its shape stopped.",
+            "value": "A value that a check refuses."
+          }
+        },
+        "message": {
+          "type": "string",
+          "description": "What is wrong, in a sentence."
+        }
+      },
+      "required": [
+        "file",
+        "location",
+        "message"
+      ],
+      "description": "A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong."
+    },
+    "Problems": {
+      "type": "object",
+      "properties": {
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Problem"
+          },
+          "description": "The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the order of the names; a context's check's in the order that it gives them.",
+          "minItems": 1
+        }
+      },
+      "required": [
+        "problems"
+      ],
+      "description": "The `details` of a refusal whose code is `bad_policy`."
+    },
+    "Problem.whole": {
+      "type": "object"
+    },
+    "Problem.text": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The line, from 1."
+        },
+        "column": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The column, from 1, in characters."
+        }
+      },
+      "required": [
+        "line",
+        "column"
+      ]
+    },
+    "Problem.value": {
+      "type": "object",
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "description": "The value's JSON pointer from the top of the file, as RFC 6901 writes one: `/board/1/prefix` is the prefix of the file's second board."
+        }
+      },
+      "required": [
+        "pointer"
+      ]
+    }
+  }
+}

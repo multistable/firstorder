@@ -84,6 +84,8 @@ pub enum Code {
     NotACase,
     /// A case names a rule that this program does not know.
     UnknownRule,
+    /// The policy does not hold: a file of it is missing or is none of its files, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
+    BadPolicy,
     /// The program failed, and its trace says where.
     Bug,
     /// The command line names no command, or gives one what it does not take.
@@ -129,7 +131,8 @@ impl Code {
             | Self::TooLong
             | Self::BadRef
             | Self::NotACase
-            | Self::UnknownRule => Class::Invalid,
+            | Self::UnknownRule
+            | Self::BadPolicy => Class::Invalid,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
         }
@@ -249,6 +252,15 @@ impl Refusal {
             retryable: code.retryable(),
             reason: None,
             details: None,
+        }
+    }
+
+    /// Returns the refusal with `details`, the facts of the failure, each under its key, in place of any that it had.
+    #[must_use]
+    pub fn with_details(self, details: Map<String, Value>) -> Self {
+        Self {
+            details: Some(details),
+            ..self
         }
     }
 
