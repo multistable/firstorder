@@ -5,10 +5,10 @@
 //!
 //! - it is open, against `main`, opened by an owner or a member of the repository or by Dependabot, and no draft;
 //! - its description fills each section of `.github/pull_request_template.md`;
-//! - a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git merges it with `main`, with no resolution by hand, into the head's tree ([`git`]); two such for a change to a held path, each counting in either way;
+//! - it is not behind `main`; and, since its records are judged only on a head that holds `main`'s tip, a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git merges it with `main`, with no resolution by hand, into the head's tree ([`git`]); two such for a change to a held path, each counting in either way;
 //! - a change that Dependabot opens on a held path is approved on its head by an owner or a member;
 //! - the newest check run named `ci-ok` on its head, by GitHub Actions, passed;
-//! - it is not behind `main`, and no review thread is open;
+//! - no review thread is open;
 //! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
 //! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's: of git it asks only the objects of commits that GitHub named, which their ids fix ([`git`]).
@@ -98,7 +98,12 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
         .any(|file| judging.iter().any(|path| within(file, path)));
     let mut refused = whose(root, &pull, number);
     let reach = if touches { Reach::Held } else { Reach::Other };
-    refused.extend(accepted(root, &pull, &main, number, reach)?);
+    // A record of an earlier commit is judged against `main`'s tip, so records are judged only on a head that holds it.
+    match behind(root, number, &pull.head.sha)? {
+        Some(behind) => refused.push(behind),
+        None => refused.extend(accepted(root, &pull, &main, number, reach)?),
+    }
+    refused.extend(approval(root, &pull, number, reach)?);
     refused.extend(current(root, number, &pull.head.sha)?);
     if !refused.is_empty() {
         return Ok(Err(refused));
@@ -179,16 +184,15 @@ fn whose(root: &Path, pull: &Pull, number: u64) -> Vec<Finding> {
     refused
 }
 
-/// Returns a refusal where the head has fewer records that count for it than it owes, two for a change that `touches` a held path, and where Dependabot's change to a held path has no code owner's approval of its head. A record counts where it names the head, or a commit that git merges with `main`, the checkout's commit, into the head's tree.
+/// Returns a refusal where the head, which holds `main`'s tip, has fewer records that count for it than it owes, two for a change that `touches` a held path. A record counts where it names the head, or a commit that git merges with `main`, the checkout's commit, into the head's tree.
 fn accepted(
     root: &Path,
     pull: &Pull,
     main: &str,
     number: u64,
     reach: Reach,
-) -> Result<Vec<Finding>, Failure> {
+) -> Result<Option<Finding>, Failure> {
     let head = pull.head.sha.as_str();
-    let mut refused = Vec::new();
     let comments: Vec<Said> = list(
         root,
         &format!("repos/{{owner}}/{{repo}}/issues/{number}/comments"),
@@ -211,24 +215,30 @@ fn accepted(
         let fix = format!(
             "Read the change at that commit, and say so in the conversation of the pull request, by `gh pr comment`, in a comment whose first line is `Accepted at {head}`: a record of an earlier commit holds only where `main` was merged into it since, with no resolution by hand, and nothing else changed."
         );
-        refused.push(refusal(&what, &fix));
+        return Ok(Some(refusal(&what, &fix)));
     }
-    if pull.user.login == DEPENDABOT && reach == Reach::Held {
-        let reviews: Vec<Said> = list(
-            root,
-            &format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews"),
-        )?;
-        if !approved(&reviews, head) {
-            let what = format!(
-                "#{number}, which Dependabot opened, changes a held path, and no code owner approved its head."
-            );
-            refused.push(refusal(
-                &what,
-                "The maintainer approves it on GitHub, on its head.",
-            ));
-        }
+    Ok(None)
+}
+
+/// Returns a refusal where Dependabot's change to a held path has no code owner's approval of its head.
+fn approval(
+    root: &Path,
+    pull: &Pull,
+    number: u64,
+    reach: Reach,
+) -> Result<Option<Finding>, Failure> {
+    if pull.user.login != DEPENDABOT || reach != Reach::Held {
+        return Ok(None);
     }
-    Ok(refused)
+    let reviews: Vec<Said> = list(
+        root,
+        &format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews"),
+    )?;
+    let what = format!(
+        "#{number}, which Dependabot opened, changes a held path, and no code owner approved its head."
+    );
+    let fix = "The maintainer approves it on GitHub, on its head.";
+    Ok((!approved(&reviews, &pull.head.sha)).then(|| refusal(&what, fix)))
 }
 
 /// Whether a reviewer's last review that decides approves `head`: by an owner or a member, on that commit. A review that only comments decides nothing; an approval followed by the same reviewer's request for changes is none.
@@ -294,7 +304,7 @@ fn verdict(root: &Path, number: u64) -> Result<Option<Finding>, Failure> {
     ))
 }
 
-/// Returns a refusal where `ci-ok` did not pass on the head in its last run, where the head is behind `main`, and where a review thread is open.
+/// Returns a refusal where `ci-ok` did not pass on the head in its last run, and where a review thread is open.
 fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure> {
     let mut refused = Vec::new();
     let runs: serde_json::Value = read(
@@ -346,6 +356,18 @@ fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure
             "Wait for its run, or read the job that it names, mend it, and push.",
         ));
     }
+    let threads = github::open_threads(root, number)?;
+    if threads > 0 {
+        refused.push(refusal(
+            &format!("#{number} has {threads} review threads that are not resolved."),
+            "Answer each, and resolve it.",
+        ));
+    }
+    Ok(refused)
+}
+
+/// Returns a refusal where the head is behind `main`, as GitHub compares them: its records are judged once it holds `main`'s tip.
+fn behind(root: &Path, number: u64, head: &str) -> Result<Option<Finding>, Failure> {
     let compared: serde_json::Value = read(
         root,
         &format!("repos/{{owner}}/{{repo}}/compare/main...{head}"),
@@ -360,22 +382,10 @@ fn current(root: &Path, number: u64, head: &str) -> Result<Vec<Finding>, Failure
                 "Run `land` again.",
             )
         })?;
-    if behind > 0 {
-        let commits = if behind == 1 { "commit" } else { "commits" };
-        let what = format!("#{number} is {behind} {commits} behind `main`.");
-        refused.push(refusal(
-            &what,
-            "Merge `main` into the branch, and push: it is never rebased.",
-        ));
-    }
-    let threads = github::open_threads(root, number)?;
-    if threads > 0 {
-        refused.push(refusal(
-            &format!("#{number} has {threads} review threads that are not resolved."),
-            "Answer each, and resolve it.",
-        ));
-    }
-    Ok(refused)
+    let commits = if behind == 1 { "commit" } else { "commits" };
+    let what = format!("#{number} is {behind} {commits} behind `main`.");
+    let fix = "Merge `main` into the branch, and push: it is never rebased. Its records are judged once it holds `main`'s tip.";
+    Ok((behind > 0).then(|| refusal(&what, fix)))
 }
 
 /// Whether a change touches a held path, whose landing owes more.

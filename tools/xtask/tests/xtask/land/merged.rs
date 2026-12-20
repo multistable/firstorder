@@ -29,55 +29,69 @@ struct Commits {
     other: String,
 }
 
-/// Returns a repository on `main`, as `repository` gives it, and the commits of its `origin`, of which the checkout holds `main`'s alone.
-fn upstream(name: &str) -> (Tree, Commits) {
-    let tree = repository(name);
-    let origin = |line: &str| tree.run(&format!("git -C {ORIGIN} {line}"));
-    let commit = |file: &str, text: &str, message: &str| {
-        tree.write(&format!("{ORIGIN}/{file}"), text);
-        origin("add --all");
-        origin(&format!("commit --quiet --message {message}"));
-        origin("rev-parse HEAD").out.trim().to_owned()
-    };
-    let merge = || {
-        origin("merge --quiet --no-edit main");
-        origin("rev-parse HEAD").out.trim().to_owned()
-    };
-    tree.run(&format!("git clone --quiet --no-local . {ORIGIN}"));
-    origin("switch --quiet --create work");
-    let read = commit("crates/a.rs", "a\n", "read");
-    origin("switch --quiet --create own");
-    commit("crates/b.rs", "b\n", "own");
-    origin("switch --quiet --create other main");
-    let other = commit("crates/p.rs", "p\n", "other");
-    origin("switch --quiet --create hand main");
-    let by_hand_read = commit("crates/m.rs", "theirs\n", "hand");
-    origin("switch --quiet main");
-    commit("crates/m.rs", "one\n", "one");
-    origin("switch --quiet --create twice work");
-    merge();
-    origin("switch --quiet main");
-    commit("crates/n.rs", "two\n", "two");
-    origin("switch --quiet work");
-    let once = merge();
-    origin("switch --quiet twice");
-    let twice = merge();
-    origin("switch --quiet own");
-    let own = merge();
-    origin("switch --quiet --create picked main~2");
-    origin(&format!("cherry-pick -x {read}"));
-    let picked = merge();
-    origin("switch --quiet hand");
-    origin("merge --quiet main");
-    tree.write(&format!("{ORIGIN}/crates/m.rs"), "theirs\none\n");
-    origin("add --all");
-    origin("commit --quiet --no-edit");
-    let by_hand = origin("rev-parse HEAD").out.trim().to_owned();
-    tree.run(&format!("git remote add origin {ORIGIN}"));
+/// Runs git with the words of `line` in `origin`, and returns what it printed, trimmed.
+fn origin(tree: &Tree, line: &str) -> String {
+    let said = tree.run(&format!("git -C {ORIGIN} {line}"));
+    said.out.trim().to_owned()
+}
+
+/// Commits `text` as `file` on the branch that `origin` stands on, and returns the commit.
+fn commit(tree: &Tree, file: &str, text: &str, message: &str) -> String {
+    tree.write(&format!("{ORIGIN}/{file}"), text);
+    origin(tree, "add --all");
+    origin(tree, &format!("commit --quiet --message {message}"));
+    origin(tree, "rev-parse HEAD")
+}
+
+/// Merges `origin`'s `main` into the branch that it stands on, by git alone, and returns the merge.
+fn merge(tree: &Tree) -> String {
+    origin(tree, "merge --quiet --no-edit main");
+    origin(tree, "rev-parse HEAD")
+}
+
+/// Moves the checkout to `origin`'s `main`, by its commits alone, where GitHub has `main` too.
+fn pull_main(tree: &Tree) {
     tree.run("git fetch --quiet origin main");
     tree.run("git merge --quiet --ff-only FETCH_HEAD");
     let main = tree.run("git rev-parse HEAD").out;
     tree.write("target/gh/main", &json!({ "sha": main.trim() }).to_string());
+}
+
+/// Returns a repository on `main`, as `repository` gives it, and the commits of its `origin`, of which the checkout holds `main`'s alone.
+fn upstream(name: &str) -> (Tree, Commits) {
+    let tree = repository(name);
+    tree.run(&format!("git clone --quiet --no-local . {ORIGIN}"));
+    origin(&tree, "switch --quiet --create work");
+    let read = commit(&tree, "crates/a.rs", "a\n", "read");
+    origin(&tree, "switch --quiet --create own");
+    commit(&tree, "crates/b.rs", "b\n", "own");
+    origin(&tree, "switch --quiet --create other main");
+    let other = commit(&tree, "crates/p.rs", "p\n", "other");
+    origin(&tree, "switch --quiet --create hand main");
+    let by_hand_read = commit(&tree, "crates/m.rs", "theirs\n", "hand");
+    origin(&tree, "switch --quiet main");
+    commit(&tree, "crates/m.rs", "one\n", "one");
+    origin(&tree, "switch --quiet --create twice work");
+    merge(&tree);
+    origin(&tree, "switch --quiet main");
+    commit(&tree, "crates/n.rs", "two\n", "two");
+    origin(&tree, "switch --quiet work");
+    let once = merge(&tree);
+    origin(&tree, "switch --quiet twice");
+    let twice = merge(&tree);
+    origin(&tree, "switch --quiet own");
+    let own = merge(&tree);
+    origin(&tree, "switch --quiet --create picked main~2");
+    origin(&tree, &format!("cherry-pick -x {read}"));
+    let picked = merge(&tree);
+    origin(&tree, "switch --quiet hand");
+    origin(&tree, "merge --quiet main");
+    tree.write(&format!("{ORIGIN}/crates/m.rs"), "theirs\none\n");
+    origin(&tree, "add --all");
+    origin(&tree, "commit --quiet --no-edit");
+    let by_hand = origin(&tree, "rev-parse HEAD");
+    tree.run(&format!("git remote add origin {ORIGIN}"));
+    pull_main(&tree);
     let commits = Commits {
         read,
         once,
@@ -219,5 +233,34 @@ fn a_held_path_counts_a_record_of_each_kind() {
     let head = record(&format!("Accepted at {}", commits.once), "OWNER", "t");
     let both = format!("{}\n{head}", one.answer("comments"));
     let (exit, said) = landed(&tree, &one.with("comments", &both), " --check");
+    assert_eq!(exit, Some(0), "{said}");
+}
+
+/// No record is judged on a head that is behind `main`, since a record of an earlier commit is judged against `main`'s tip: the head is told to take `main` in, and the record counts again once it has.
+///
+/// Scenario: the read commit with `main` merged in once has a member's record of the read commit; then `main` moves, and GitHub says that the head is 1 commit behind; then the branch merges `main` again, by git alone.
+///
+/// Expected behavior:
+/// - behind, it is refused with one line, that it is behind, whose move says that its records are judged once it holds `main`'s tip;
+/// - with `main` merged in again, it lands on the same record.
+#[test]
+fn records_are_judged_once_the_head_holds_main() {
+    let (tree, commits) = upstream("land-merged-behind");
+    origin(&tree, "switch --quiet main");
+    commit(&tree, "crates/q.rs", "q\n", "three");
+    pull_main(&tree);
+    let behind = json!({ "behind_by": 1 }).to_string();
+    let pull = at(&commits.once, &commits.read).with("compare", &behind);
+    let (exit, said) = landed(&tree, &pull, " --check");
+    assert!(
+        exit == Some(1)
+            && said.lines().count() == 1
+            && said.contains("#7 is 1 commit behind `main`.")
+            && said.contains("Its records are judged once it holds `main`'s tip."),
+        "{said}"
+    );
+    origin(&tree, "switch --quiet work");
+    let again = merge(&tree);
+    let (exit, said) = landed(&tree, &at(&again, &commits.read), " --check");
     assert_eq!(exit, Some(0), "{said}");
 }
