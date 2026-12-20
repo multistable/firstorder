@@ -7,20 +7,21 @@ mod matrix;
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Author, Card, Decision, Declared, Given, decide,
+    Acceptance, Attempt, Author, Card, Decision, Declared, Given, Setter, TagType, decide, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
     CheckWaived, Command, Comment, CommentId, Decline, Event, Grounds, Holder, Move, Role, Subject,
-    TagAdded, Waive,
+    Tag, TagAdded, Waive,
 };
 use wire::{Code, Open};
 
 use crate::acts::to;
 use crate::fixtures::{
-    ada, apply, bug, decided, declared, engineer, given, grace, id, now, person, reporter, turn,
+    ada, apply, bug, decided, declared, engineer, entry, given, grace, id, now, person, reporter,
+    turn,
 };
 
 /// One judgement of a yes holds for every caller and both ways of saying it: a tag that says that no one accepts a card refuses a turn's cited move and its `accept`, and a person's drag and `accept`, until a person takes the card over; it refuses no decline.
@@ -346,4 +347,82 @@ fn a_persons_citation_must_stand_on_the_card_and_their_grounds_are_their_own() {
 
         assert_eq!(refused.unwrap_err().code(), Code::NotOnCard, "{command:?}");
     }
+}
+
+/// Returns the kinds of what `command` by `caller` writes on `card`, decided with `given`, and the card that they fold into; or the code of its refusal.
+fn step(
+    card: &Card,
+    command: &Command,
+    caller: &Caller,
+    given: &Given,
+) -> Result<(Vec<&'static str>, Card), Code> {
+    let written =
+        decide(Some(card), command, caller, given, now()).map_err(|refused| refused.code())?;
+    let kinds = written.iter().map(|line| line.event.kind()).collect();
+    let folded = written
+        .iter()
+        .zip(20_u64..)
+        .fold(card.clone(), |card, (line, seq)| {
+            evolve(Some(card), &entry(seq, caller, now(), &line.event)).unwrap()
+        });
+    Ok((kinds, folded))
+}
+
+/// A tag's setter sets all that the tag carries, as the policy declares it, its word on the type's gate and on who accepts among it: board holds a caller to the policy's setters without judging them. So a kind of turn that the policy names a setter of a tag that says that a bug waits for no yes lifts the gate by adding it, and one that it names a setter of a tag that says that no one accepts stops every yes.
+///
+/// Scenario: the board's bugs wait for a yes; the tag `quick` says that a bug waits for none, and `held` that no one accepts; a build's turns set both. On the bug in intake, the turn moves it into working; it tags it `quick`, then moves it into working again. On the bug in intake, the turn tags it `held`, and an engineer then accepts it.
+///
+/// Expected behavior:
+/// - the first move is refused `before_acceptance`;
+/// - the tag writes `tag.added`, and the second move writes `card.moved` and `card.assigned`, and leaves the card in working with nothing decided;
+/// - the tag `held` writes `tag.added`, and the engineer's `accept` is refused `not_yours`.
+#[test]
+fn a_tags_setter_sets_its_word_on_the_gate_and_on_who_accepts() {
+    let mut given = given();
+    let build = turn(Kind::Build, Attempt::Live);
+    let quick = Declared {
+        setters: vec![Setter::Kind(Kind::Build)],
+        card_type: Some(TagType {
+            is: "bug".parse().unwrap(),
+            gated: Some(false),
+        }),
+        ..declared()
+    };
+    let held = Declared {
+        setters: vec![Setter::Kind(Kind::Build)],
+        acceptance: Some(Acceptance::Nobody),
+        ..declared()
+    };
+    given.tags.insert("quick".parse().unwrap(), quick);
+    given.tags.insert("held".parse().unwrap(), held);
+    let tag = |name: &str| {
+        Command::Tag(Tag {
+            name: name.parse().unwrap(),
+        })
+    };
+    let working = Command::Move(Move {
+        to: Role::Working,
+        cites: None,
+    });
+    let accept = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
+    let waiting = bug().0;
+
+    let before = step(&waiting, &working, &build, &given).map(|(kinds, _)| kinds);
+    let (tagged, quick_card) = step(&waiting, &tag("quick"), &build, &given).unwrap();
+    let (begun, begun_card) = step(&quick_card, &working, &build, &given).unwrap();
+    let (stopped, held_card) = step(&waiting, &tag("held"), &build, &given).unwrap();
+    let accepted = step(&held_card, &accept, &engineer(), &given).map(|(kinds, _)| kinds);
+
+    assert_eq!(before, Err(Code::BeforeAcceptance));
+    assert_eq!(tagged, ["tag.added"]);
+    assert_eq!(begun, ["card.moved", "card.assigned"]);
+    assert_eq!(
+        (begun_card.known_role(), begun_card.decision),
+        (Some(Role::Working), Decision::Awaited)
+    );
+    assert_eq!(stopped, ["tag.added"]);
+    assert_eq!(accepted, Err(Code::NotYours));
 }
