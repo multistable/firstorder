@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Answers, for each line on standard input, whether the program takes it: the words that a caller types after the program's name. `cargo xtask guides` runs it, to hold each `firstorder …` line that a guide quotes to the program's own commands (`GUIDE-008`).
 //!
-//! Each answer is one line, in the order of the lines asked: `yes`, or `no` and why. Today a line is taken where its words name a command of [`firstorder_cli::COMMANDS`]; when the commands take flags and values, the same answer holds them.
+//! Each answer is one line, in the order of the lines asked: `yes`, or `no` and why. A line is taken where the program's own reading of words takes it, [`firstorder_cli::takes`]: the words of a command of [`firstorder_cli::COMMANDS`], and after them what that command takes, as `policy check` takes one folder.
 
+use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 
-use firstorder_cli::COMMANDS;
+use firstorder_cli::{COMMANDS, takes};
 
 #[expect(
     clippy::disallowed_methods,
@@ -20,16 +21,14 @@ fn answer(asked: impl BufRead, out: &mut impl Write) -> io::Result<()> {
     for line in asked.lines() {
         let line = line?;
         let words: Vec<&str> = line.split_whitespace().collect();
-        let taken = COMMANDS
-            .iter()
-            .any(|command| command.words.split(' ').eq(words.iter().copied()));
-        if taken {
+        let asked: Vec<OsString> = words.iter().map(OsString::from).collect();
+        if takes(&asked) {
             writeln!(out, "yes")?;
         } else {
             let all: Vec<&str> = COMMANDS.iter().map(|command| command.words).collect();
             writeln!(
                 out,
-                "no `{}` is no command: the commands are `{}`",
+                "no `{}` is no command, or gives one what it does not take: the commands are `{}`",
                 words.join(" "),
                 all.join("`, `")
             )?;
@@ -40,37 +39,37 @@ fn answer(asked: impl BufRead, out: &mut impl Write) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, answer};
+    use super::answer;
 
-    /// Each line asked has one answer, in its order: a command of the list is taken, and another is not, with why.
+    /// Each line asked has one answer, in its order: a command of the list with what it takes is taken, and another line is not, with why.
     ///
-    /// Scenario: the words of each command of `COMMANDS`, then `nosuch`, then the first command with a word after it, are asked at once.
+    /// Scenario: `describe`, `dev cases` and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `policy check` with no folder and `policy check` with two.
     ///
     /// Expected behavior:
-    /// - one line for each line asked: `yes` for each command, and `no` for the other two, naming the words and the commands.
+    /// - one line for each line asked: `yes` for the first three, and `no` for the other four, naming the words and the commands.
     #[test]
     fn each_line_has_one_answer() {
-        let first = COMMANDS.first().map(|command| command.words).unwrap();
-        let mut asked: Vec<String> = COMMANDS
-            .iter()
-            .map(|command| command.words.to_owned())
-            .collect();
-        asked.extend(["nosuch".to_owned(), format!("{first} more")]);
+        let asked = [
+            "describe",
+            "dev cases",
+            "policy check <folder>",
+            "nosuch",
+            "describe more",
+            "policy check",
+            "policy check one two",
+        ];
         let mut out = Vec::new();
         answer(asked.join("\n").as_bytes(), &mut out).unwrap();
         let said = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines.len(), asked.len(), "{said}");
-        let (taken, refused) = lines.split_at(COMMANDS.len());
-        assert!(taken.iter().all(|line| *line == "yes"), "{said}");
-        assert!(
-            refused[0].starts_with("no `nosuch` is no command: the commands are `"),
-            "{said}"
-        );
-        assert!(
-            refused[1].starts_with(&format!("no `{first} more` is no command")),
-            "{said}"
-        );
-        assert!(refused[0].contains(&format!("`{first}`")), "{said}");
+        let (taken, refused) = lines.split_at(3);
+        assert_eq!(taken, ["yes"; 3], "{said}");
+        for (line, words) in refused.iter().zip(&asked[3..]) {
+            let why = format!(
+                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `policy check`"
+            );
+            assert_eq!(*line, why, "{said}");
+        }
     }
 }
