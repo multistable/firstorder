@@ -193,19 +193,20 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
+    use std::process::Command;
 
     use super::super::Limits;
     use super::up;
     use crate::finding::Form;
     use crate::tool::Scratch;
 
-    /// A stand-in for Docker. It writes its first word as a line of `docker.log`; it never answers, the first time, the call whose first word the file `hang` holds; and else it answers as a daemon that holds no image would, but that a pull takes 2 s where the file `slow` is there.
+    /// A stand-in for Docker. It writes its first word as a line of `docker.log`; it never answers, the first time, the call whose first word the file `hang` holds; and else it answers as a daemon that holds no image would, but that a pull takes 4 s where the file `slow` is there.
     const DOCKER: &str = "#!/bin/sh
 echo $1 >> docker.log
 if [ \"$(cat hang)\" = \"$1\" ] && [ ! -e hung ]; then touch hung; exec sleep 30; fi
 case $1 in
     image) exit 1 ;;
-    pull) [ -e slow ] && sleep 2; exit 0 ;;
+    pull) [ -e slow ] && sleep 4; exit 0 ;;
     run) echo 0123abcd ;;
     port) echo 127.0.0.1:49153 ;;
 esac
@@ -215,17 +216,17 @@ exit 0
     /// The image, by its digest.
     const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-    /// Short limits, of which a pull's is the longest.
+    /// Short limits, of which a pull's is the longest: long enough that a machine at work starts the stand-in within them.
     const SHORT: Limits = Limits {
-        call: 1,
-        pull: 3,
-        ready: 1,
+        call: 3,
+        pull: 10,
+        ready: 3,
     };
 
     /// The first word of each call of a start that goes well, in their order.
     const CALLS: [&str; 6] = ["image", "pull", "rm", "run", "port", "exec"];
 
-    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 2 s where it is `slow`. Returns the image or the failure, and the calls that Docker was given.
+    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`. Returns the image or the failure, and the calls that Docker was given.
     fn started(kind: &str, (hang, slow): (&str, bool)) -> (Result<String, String>, Vec<String>) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let scratch = Scratch::new(&root, kind).unwrap();
@@ -241,6 +242,13 @@ exit 0
         if slow {
             fs::write(at.join("slow"), "").unwrap();
         }
+        // The system reads a program that is new before its first run, which can take a second.
+        Command::new(at.join("docker"))
+            .arg("new")
+            .current_dir(at)
+            .status()
+            .unwrap();
+        fs::remove_file(at.join("docker.log")).unwrap();
         let path = format!("{}:/bin:/usr/bin", at.display());
         let ended = up(
             (at, path.as_ref()),
@@ -256,20 +264,28 @@ exit 0
 
     /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over.
     ///
-    /// Scenario: with short limits, the stand-in never answers, in turn, the image's inspection, the pull, the removal of what an earlier run left, the start, its address, and the wait until the server answers.
+    /// Scenario: with short limits, at once in six folders, the stand-in never answers the image's inspection, the pull, the removal of what an earlier run left, the start, its address, or the wait until the server answers.
     ///
     /// Expected behavior:
     /// - each start fails, and says that the call ran for its kind's limit and ended the start, or that the server did not answer within it;
     /// - Docker is given no call after the one that it did not answer.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
-        for (at, hung) in CALLS.iter().enumerate() {
-            let (ended, calls) = started(&format!("postgres-limits-{hung}"), (hung, false));
+        let ended: Vec<_> = std::thread::scope(|scope| {
+            let starts = CALLS.map(|hung| {
+                scope.spawn(move || started(&format!("postgres-limits-{hung}"), (hung, false)))
+            });
+            starts
+                .into_iter()
+                .map(|start| start.join().unwrap())
+                .collect()
+        });
 
-            let limit = if *hung == "pull" { 3 } else { 1 };
+        for (at, ((ended, calls), hung)) in ended.into_iter().zip(CALLS).enumerate() {
+            let limit = if hung == "pull" { 10 } else { 3 };
             let failure = ended.unwrap_err();
-            let outlasted = if *hung == "exec" {
-                "did not answer within its limit of 1 s.".to_owned()
+            let outlasted = if hung == "exec" {
+                "did not answer within its limit of 3 s.".to_owned()
             } else {
                 format!(
                     "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
@@ -282,7 +298,7 @@ exit 0
 
     /// A pull has a limit of its own, longer than the other calls'.
     ///
-    /// Scenario: with short limits, the pull takes 2 s, longer than a call's limit of 1 s and shorter than a pull's of 3 s.
+    /// Scenario: with short limits, the pull takes 4 s, longer than a call's limit of 3 s and shorter than a pull's of 10 s.
     ///
     /// Expected behavior:
     /// - the start succeeds, with the pinned image;
