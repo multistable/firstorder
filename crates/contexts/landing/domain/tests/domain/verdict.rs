@@ -78,23 +78,53 @@ fn check(name: &str) -> Kept {
     Kept::Check(name.parse().unwrap())
 }
 
-/// A change with a flaw waits on its flaws alone: neither its pulls' statuses nor the checks that hold up `merge` are said.
+/// A change with a flaw waits on its flaws alone: neither its pulls' statuses nor the checks that hold up `merge` are said, and it has not ended merged though each of its pulls that was read merged; a failed status that nothing requires is still named.
 ///
-/// Scenario: `multistable/firstorder`'s pull passed, `multistable/site`'s is a draft whose `ci-ok` failed, and the board gives the check `signoff`.
+/// Scenario: `multistable/firstorder`'s pull passed, `multistable/site`'s is a draft whose `ci-ok` and `lint` failed, and the board gives the check `signoff`; then `multistable/firstorder`'s pull 1 and `multistable/site`'s pull 2 merged, and the read did not reach `multistable/site`'s pull 3.
 ///
 /// Expected behavior:
-/// - the change waits on the draft alone.
+/// - the first waits on the draft alone, and names `lint`;
+/// - the second waits on pull 3, unread.
 #[test]
 fn a_flawed_change_waits_on_its_flaws_alone() {
-    let draft = open(SITE, 2, &[run("ci-ok", "failed")], &json!({"draft": true}));
+    let draft = open(
+        SITE,
+        2,
+        &[run("ci-ok", "failed"), run("lint", "failed")],
+        &json!({"draft": true}),
+    );
     let given = Given {
         checks: &["signoff"],
         ..PLAIN
     };
+    let merged = Change {
+        pulls: Pulls::new(
+            vec![
+                pull(CORE, 1, "merged", &json!({})),
+                pull(SITE, 2, "merged", &json!({})),
+            ],
+            vec![number(SITE, 3)],
+        )
+        .unwrap(),
+        require: Vec::new(),
+        checks: Vec::new(),
+    };
+    let began: Time = read(json!("2026-12-20T09:00:00Z"));
+    let program: Login = PROGRAM.parse().unwrap();
 
     assert_eq!(
         judge(&[passed(CORE, 1), draft], &both(), &given),
-        waits(vec![Kept::Flaw(Flaw::Draft(number(SITE, 2)))])
+        Verdict::Waits {
+            kept: vec![Kept::Flaw(Flaw::Draft(number(SITE, 2)))],
+            unrequired: vec![Unrequired {
+                pull: number(SITE, 2),
+                status: status("lint"),
+            }],
+        }
+    );
+    assert_eq!(
+        verdict(&merged, &both(), &program, began, began.plus_seconds(HOUR)),
+        waits(vec![Kept::Flaw(Flaw::Unread(number(SITE, 3)))])
     );
 }
 
@@ -280,33 +310,75 @@ fn a_change_ends_merged_once_each_of_its_repositories_landed() {
     );
 }
 
-/// A change that waits runs out of time once three days passed since its landing began, with what it still waited on; a change that may merge never does.
+/// A change that waits runs out of time once three days passed since its landing began, with what it still waited on, the checks among them, and still names the failed statuses that nothing requires; a change with a flaw runs out of time as well; a change that may merge never does.
 ///
-/// Scenario: `multistable/firstorder`'s pull, whose `ci-ok` failed, is judged a second short of three days in, and at three days; then one that passed, at four days.
+/// Scenario: `multistable/firstorder`'s pull, whose `ci-ok` and `lint` failed, with the board's check `signoff`, is judged a second short of three days in, and at three days; then the same pull as a draft, at three days; then one that passed, with no check, at four days.
 ///
 /// Expected behavior:
-/// - a second short, it waits on the failed `ci-ok`;
-/// - at three days, its landing ended out of time, with the failed `ci-ok`;
-/// - the one that passed may merge.
+/// - a second short, it waits on the failed `ci-ok` and on `signoff`, and names `lint`;
+/// - at three days, its landing ended out of time, with the failed `ci-ok` and `signoff`, and names `lint`;
+/// - the draft's ended out of time, with the draft, and names `lint`;
+/// - the one that passed, with no check, may merge.
 #[test]
 fn a_change_that_waits_three_days_runs_out_of_time() {
-    let failed = || open(CORE, 1, &[run("ci-ok", "failed")], &json!({}));
-    let at = |waited: u32| Given { waited, ..PLAIN };
-    let still = vec![kept(CORE, 1, Status::Failed(status("ci-ok")))];
+    let failed = |changes: &Value| {
+        open(
+            CORE,
+            1,
+            &[run("ci-ok", "failed"), run("lint", "failed")],
+            changes,
+        )
+    };
+    let at = |waited: u32| Given {
+        checks: &["signoff"],
+        waited,
+        ..PLAIN
+    };
+    let still = vec![
+        kept(CORE, 1, Status::Failed(status("ci-ok"))),
+        check("signoff"),
+    ];
+    let lint = vec![Unrequired {
+        pull: number(CORE, 1),
+        status: status("lint"),
+    }];
+    let out = |kept: Vec<Kept>| Verdict::Ended {
+        ended: Ended::OutOfTime(kept),
+        unrequired: lint.clone(),
+    };
 
     assert_eq!(
-        judge(&[failed()], &both(), &at(WAITS_AT_MOST_SECONDS - 1)),
-        waits(still.clone())
-    );
-    assert_eq!(
-        judge(&[failed()], &both(), &at(WAITS_AT_MOST_SECONDS)),
-        Verdict::Ended {
-            ended: Ended::OutOfTime(still),
-            unrequired: Vec::new(),
+        judge(
+            &[failed(&json!({}))],
+            &both(),
+            &at(WAITS_AT_MOST_SECONDS - 1)
+        ),
+        Verdict::Waits {
+            kept: still.clone(),
+            unrequired: lint.clone(),
         }
     );
     assert_eq!(
-        judge(&[passed(CORE, 1)], &both(), &at(4 * 24 * 60 * 60)),
+        judge(&[failed(&json!({}))], &both(), &at(WAITS_AT_MOST_SECONDS)),
+        out(still)
+    );
+    assert_eq!(
+        judge(
+            &[failed(&json!({"draft": true}))],
+            &both(),
+            &at(WAITS_AT_MOST_SECONDS)
+        ),
+        out(vec![Kept::Flaw(Flaw::Draft(number(CORE, 1)))])
+    );
+    assert_eq!(
+        judge(
+            &[passed(CORE, 1)],
+            &both(),
+            &Given {
+                waited: 4 * 24 * 60 * 60,
+                ..PLAIN
+            }
+        ),
         may_merge(CORE, 1, Vec::new())
     );
 }
@@ -357,21 +429,24 @@ fn a_status_that_a_tag_requires_is_owed_by_the_pull_of_its_repository() {
     );
 }
 
-/// A named status that failed on an open pull, as law 1 reads one, and that nothing requires of that pull keeps nothing, and the verdict names it, whatever the verdict and whichever the repository: once, with its pull, in the order of the repositories' names and of the names' first runs. One that runs, only skipped or passed is not named, nor one that a tag requires.
+/// A named status that failed on an open pull, as law 1 reads one, and that nothing requires of that pull keeps nothing, and the verdict names it, whatever the verdict and whichever the repository: once, with its pull, in the order of the repositories' names and of the names' first runs. One that runs, only skipped or passed is not named, nor one that a tag requires of that pull's repository; one that another repository, or a tag of another repository, requires is named.
 ///
-/// Scenario: under the table that names `multistable/site` first, `multistable/site`'s pull passed `ci-ok` and failed `spell`; `multistable/firstorder`'s passed `ci-ok`, failed `lint` twice, runs `preview`, skipped `docs`, was cancelled and skipped in `flaky`, and failed `design`, which a tag requires of it. Then the same, with `multistable/site`'s pull merged.
+/// Scenario: under the table that names `multistable/site` first, requiring `ci-ok` and `lint` of it and `ci-ok` of `multistable/firstorder`, where tags require `design` and `spell` of `multistable/firstorder`: `multistable/site`'s pull passed `ci-ok` and `lint` and failed `spell`; `multistable/firstorder`'s passed `ci-ok`, failed `lint` twice, runs `preview`, skipped `docs`, was cancelled and skipped in `flaky`, and failed `design`. Then the same, with `multistable/site`'s pull merged.
 ///
 /// Expected behavior:
 /// - the first may merge `multistable/site`'s pull, and names `lint` and `flaky` of `multistable/firstorder`, then `spell` of `multistable/site`;
-/// - the second waits on `design`, and names `lint` and `flaky`.
+/// - the second waits on `design` failed and on `spell`, which has not reported, and names `lint` and `flaky`.
 #[test]
 fn a_failed_status_that_nothing_requires_keeps_nothing_and_the_verdict_names_it() {
     let given = Given {
-        require: json!([{"status": "design", "repository": CORE, "before": "merge"}]),
+        require: json!([
+            {"status": "design", "repository": CORE, "before": "merge"},
+            {"status": "spell", "repository": CORE, "before": "merge"},
+        ]),
         ..PLAIN
     };
     let site_first = table(&json!([
-        {"name": SITE, "required": ["ci-ok"], "merge": "direct"},
+        {"name": SITE, "required": ["ci-ok", "lint"], "merge": "direct"},
         {"name": CORE, "required": ["ci-ok"], "merge": "direct"},
     ]));
     let core = open(
@@ -392,7 +467,11 @@ fn a_failed_status_that_nothing_requires_keeps_nothing_and_the_verdict_names_it(
     let site = open(
         SITE,
         2,
-        &[run("ci-ok", "passed"), run("spell", "failed")],
+        &[
+            run("ci-ok", "passed"),
+            run("lint", "passed"),
+            run("spell", "failed"),
+        ],
         &json!({}),
     );
     let named = |pull: PullRef, name: &str| Unrequired {
@@ -423,7 +502,10 @@ fn a_failed_status_that_nothing_requires_keeps_nothing_and_the_verdict_names_it(
             &given
         ),
         Verdict::Waits {
-            kept: vec![kept(CORE, 1, Status::Failed(status("design")))],
+            kept: vec![
+                kept(CORE, 1, Status::Failed(status("design"))),
+                kept(CORE, 1, Status::Waiting(status("spell"))),
+            ],
             unrequired: lint_and_flaky,
         }
     );

@@ -79,7 +79,7 @@ pub(crate) fn first<'a>(pulls: &'a Pulls, table: &'a Repositories) -> Option<Fir
     })
 }
 
-/// Returns what keeps the apply of a merge whose commit's named statuses are `statuses`, where the apply is reported by the named statuses whose names begin with `applied_by`: that none has reported; or each such name, once, in the order of its first run, that waits or failed, as law 1 reads a required named status. Empty where one at least reported and each passed.
+/// Returns what keeps the apply of a merge whose commit's named statuses are `statuses`, where the apply is reported by the named statuses whose names begin with `applied_by`: that none has reported; or each such name, once, in the order of its first run, that waits or failed, as law 1 reads a required named status. Empty where one at least reported and each passed: a status of the apply that has not reported is not known, and keeps nothing.
 fn applies(applied_by: &StatusBeginning, statuses: &[StatusRun]) -> Vec<Apply> {
     let mut names: Vec<&StatusName> = Vec::new();
     for run in statuses {

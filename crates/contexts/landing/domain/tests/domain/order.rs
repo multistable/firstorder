@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 6: the repositories of a change land in the table's order, a repository has landed once its pulls merged and, where it names its apply, the apply passed, and the first repository that has not landed is the one that the verdict judges.
+//! Law 6: the repositories of a change land in the table's order, a repository has landed once a pull of the change in it merged and none is open and, where it names its apply, the apply of each merge passed, and the first repository that has not landed is the one that the verdict judges.
 
 use firstorder_landing_domain::{
     Apply, Ended, Kept, Status, Verdict, WAITS_AT_MOST_SECONDS, WhoActs,
@@ -223,5 +223,83 @@ fn an_apply_that_never_reports_waits_until_the_change_runs_out_of_time() {
             ended: Ended::Merged,
             unrequired: Vec::new(),
         }
+    );
+}
+
+/// A closed pull beside an open one in the first repository that has not landed is an earlier attempt: the open pull is judged, and the repository has not landed.
+///
+/// Scenario: in `multistable/firstorder`, pull 1 closed without merging and pull 2 open, passed; in `multistable/site`, pull 3 open, passed.
+///
+/// Expected behavior:
+/// - `multistable/firstorder`'s pull 2 may merge, and `multistable/site`'s waits its turn.
+#[test]
+fn a_closed_pull_beside_an_open_one_leaves_its_repository_to_the_open_one() {
+    let reads = [
+        pull(CORE, 1, "closed", &json!({})),
+        open(CORE, 2, "passed"),
+        open(SITE, 3, "passed"),
+    ];
+
+    assert_eq!(judge(&reads, &ordered(), &PLAIN), may_merge(CORE, 2));
+}
+
+/// Each merge of an applied repository has its apply read, and an apply's name that keeps the change is said once, however often it ran; a name that holds the beginning anywhere but at its start is no apply's.
+///
+/// Scenario: `multistable/infrastructure`'s pulls 7 and 8 merged: 7's apply passed and 8's `apply/one` failed; then 7's failed and 8's passed; then 7 alone, with `apply/one` failed twice; then 7 alone, with only `pre-apply/one` passed.
+///
+/// Expected behavior:
+/// - the first waits on pull 8's apply, the second on pull 7's;
+/// - the third waits on `apply/one` once;
+/// - the fourth waits on the apply that has not reported.
+#[test]
+fn each_merges_apply_is_read_and_each_name_said_once() {
+    let passed = [run("apply/one", "passed", 9)];
+    let failed = [run("apply/one", "failed", 9)];
+    let on = |reads: &[PullRead]| judge(reads, &ordered(), &PLAIN);
+    let kept = |at: u32| waits(vec![apply(at, Apply::Failed(status("apply/one")))]);
+
+    assert_eq!(
+        on(&[merged(INFRA, 7, &passed), merged(INFRA, 8, &failed)]),
+        kept(8)
+    );
+    assert_eq!(
+        on(&[merged(INFRA, 7, &failed), merged(INFRA, 8, &passed)]),
+        kept(7)
+    );
+    assert_eq!(
+        on(&[merged(
+            INFRA,
+            7,
+            &[run("apply/one", "failed", 9), run("apply/one", "failed", 9)]
+        )]),
+        kept(7)
+    );
+    assert_eq!(
+        on(&[merged(INFRA, 7, &[run("pre-apply/one", "passed", 9)])]),
+        waits(vec![apply(7, Apply::Unreported("apply/".parse().unwrap()))])
+    );
+}
+
+/// An apply is read from the named statuses that have reported: a repository has landed once each of those has passed, though another status of the same beginning may start after them, since the program cannot know of a status that has not reported.
+///
+/// Scenario: `multistable/infrastructure`'s pull 7 merged, and on its merge's commit `apply/plan` passed, while `apply/production`, which starts after it, has not reported; alone, then beside `multistable/firstorder`'s pull 1, open, passed.
+///
+/// Expected behavior:
+/// - alone, its landing ended merged;
+/// - beside the open pull, `multistable/firstorder`'s pull 1 may merge.
+#[test]
+fn an_apply_is_read_from_the_statuses_that_have_reported() {
+    let infra = merged(INFRA, 7, &[run("apply/plan", "passed", 9)]);
+
+    assert_eq!(
+        judge(std::slice::from_ref(&infra), &ordered(), &PLAIN),
+        Verdict::Ended {
+            ended: Ended::Merged,
+            unrequired: Vec::new(),
+        }
+    );
+    assert_eq!(
+        judge(&[infra, open(CORE, 1, "passed")], &ordered(), &PLAIN),
+        may_merge(CORE, 1)
     );
 }
