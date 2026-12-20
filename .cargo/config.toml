@@ -9,6 +9,8 @@ xtask = "run --locked --quiet --package xtask --"
 # machine builds them alike and no build reaches one: a `DATABASE_URL` in the
 # environment or in a `.env` would otherwise make sqlx's macros describe each query
 # live. A variable that the environment already holds wins over this one, which is how
-# the descriptions are written again.
+# the descriptions are written again, after `cargo clean --package <the crate>`: nothing
+# that the macros read is tracked but the migrations, so a crate already built would
+# keep its build, and write none.
 [env]
 SQLX_OFFLINE = "true"
