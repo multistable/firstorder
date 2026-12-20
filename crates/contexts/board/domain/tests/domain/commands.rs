@@ -4,12 +4,12 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Declared, Given, Route, Setter, TagType, closing_role, decide,
+    Acceptance, Attempt, Decision, Declared, Given, Route, Setter, TagType, closing_role, decide,
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     CardAccepted, CardCreated, CardMoved, Close, Closing, Command, Comment, Create, Event, Grounds,
-    Holder, Link, LinkKind, Move, Priority, Role, Tag, TagAdded, Target, Untag,
+    Holder, Link, LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
 };
 use wire::{Code, Open};
 
@@ -380,4 +380,42 @@ fn untagging_a_tag_that_the_card_does_not_carry_is_refused_no_tag() {
         refused(&untag, &engineer(), Role::Intake, &given()),
         Code::NoTag
     );
+}
+
+/// A reopen takes a card that was done back to working, and one that was dropped back to intake, where its decision is unset again.
+///
+/// Scenario: an engineer closes the bug as merged and reopens it; the engineer drags another copy of the bug from intake into dropped, which declines it, and reopens it.
+///
+/// Expected behavior:
+/// - the merged card is working again, and no longer closed;
+/// - the dropped card is in intake again, no longer closed, and awaits a decision.
+#[test]
+fn a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake() {
+    let reopen = Command::Reopen(Reopen {
+        reason: "It came back.".to_owned(),
+    });
+    let close = Command::Close(Close {
+        how: Closing::Merged,
+        words: None,
+    });
+    let drop = Command::Move(Move {
+        to: Role::Dropped,
+        cites: None,
+    });
+    let mut seq = 10;
+
+    let (merged, _) = apply(Some(bug().0), &close, &engineer(), now(), &mut seq);
+    let (reworked, _) = apply(merged, &reopen, &engineer(), now(), &mut seq);
+    let (dropped, _) = apply(Some(bug().0), &drop, &engineer(), now(), &mut seq);
+    let declined = dropped.as_ref().unwrap().decision;
+    let (back, _) = apply(dropped, &reopen, &engineer(), now(), &mut seq);
+
+    let reworked = reworked.unwrap();
+    let back = back.unwrap();
+    assert_eq!(reworked.role, Open::Known(Role::Working));
+    assert_eq!(reworked.closed, None);
+    assert_eq!(declined, Decision::Declined);
+    assert_eq!(back.role, Open::Known(Role::Intake));
+    assert_eq!(back.closed, None);
+    assert_eq!(back.decision, Decision::Awaited);
 }
