@@ -26,4 +26,4 @@ pub use moves::{
     judge_person_move, judge_platform_move,
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
-pub use tags::{Disagreement, OneValue, disagreement, in_effect};
+pub use tags::{disagreement, in_effect};

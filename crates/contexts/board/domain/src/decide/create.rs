@@ -8,6 +8,7 @@ use wire::board::{
     CardAccepted, CardCreated, CardSplit, Create, Event, Holder, Priority, Role, Split, TagAdded,
     TagName,
 };
+use wire::policy::Over;
 use wire::{Code, Open};
 
 use super::Written;
@@ -18,7 +19,7 @@ use crate::card::Card;
 use crate::given::{Acceptance, Declared, Given};
 use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
-use crate::tags::{Disagreement, disagreement, in_effect};
+use crate::tags::{disagreement, in_effect, key_name};
 
 /// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
@@ -136,18 +137,20 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         may_set(name, declared, caller)?;
         if let Some(declared) = declared {
             let disagreeing = named.iter().find_map(|(other, earlier)| {
-                disagreement(declared, earlier).map(|disagreement| (other, disagreement))
+                disagreement(declared, earlier)
+                    .first()
+                    .map(|first| (other, *first))
             });
-            if let Some((other, disagreement)) = disagreeing {
+            if let Some((other, first)) = disagreeing {
                 return Err(refuse(
                     Code::TagConflict,
-                    &match disagreement {
-                        Disagreement::Group(group) => format!(
+                    &match (first, declared.group.as_ref()) {
+                        (Over::Group, Some(group)) => format!(
                             "Two tags of the group `{group}` are named, and a card carries one at most."
                         ),
-                        Disagreement::Value(effect) => format!(
+                        (key, _) => format!(
                             "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
-                            effect.word()
+                            key_name(key)
                         ),
                     },
                 ));

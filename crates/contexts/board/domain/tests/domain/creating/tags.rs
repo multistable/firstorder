@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's tags in effect, which every rule that reads a tag's effects reads, and the one judgement of whether two declared tags may stand on one card.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Card, Declared, Disagreement, Gate, Given, OneValue, Required, Route,
-    TagType, decide, disagreement, evolve, gate,
+    Acceptance, Attempt, Card, Declared, Gate, Given, Required, Route, TagType, decide,
+    disagreement, evolve, gate,
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, CardAccepted, CardEdited, Check, CheckSet, CheckState, Command, Event, Stage, Subject,
     Tag, TagAdded, TagRemoved, Untag,
 };
+use wire::policy::Over;
 use wire::{Code, Open};
 
 use super::{create_tagged, two_values};
@@ -368,46 +370,50 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
     assert_eq!(not_carried, [Err(Code::PersonOnly), Err(Code::NoTag)]);
 }
 
-/// One judgement says whether a card may carry two declared tags, and what they disagree over where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect disagrees with none over it.
+/// Returns a tag of the group `side` that gives each of `route`, `type`, `accept` and `runner` the value of [`two_values`] that `pick` takes of its two tags.
+fn every_key(pick: fn((&'static str, Declared, Declared)) -> Declared) -> Declared {
+    let [route, typed, accept, runner] = two_values().map(pick);
+    Declared {
+        group: Some("side".parse().unwrap()),
+        route: route.route,
+        card_type: typed.card_type,
+        acceptance: accept.acceptance,
+        runner: runner.runner,
+        ..declared()
+    }
+}
+
+/// One judgement says whether a card may carry two declared tags: it gives every key that they disagree over, empty where a card may carry both. It reads both alike, finds each key that both give two values of, two keys as well as one, and a tag that says nothing of an effect disagrees with none over it.
 ///
-/// Scenario: for each of the four effects, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`; then one of `side` beside one of `side` that routes elsewhere; then two tags that differ in their route and their type; then two tags that give the type bug, one saying that it waits for a yes and the other that it does not.
+/// Scenario: for each of `route`, `type`, `accept` and `runner`, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`. Two tags of the group `channel` are judged, one letting its creator ada accept and the other saying that no one accepts, as the first pair of the published answer of `policy check` does; then two tags that give the type bug, one saying that it waits for a yes and the other that it does not; then two tags that differ in every key; then a tag that routes to ada and gives the type bug beside one that routes to ada and says nothing of a type.
 ///
 /// Expected behavior:
-/// - each pair of two values disagrees over its effect, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, disagrees over nothing;
-/// - the two tags of `side` disagree over `side`, and the tags of `side` and `other` over nothing;
-/// - the tags of `side` that route apart disagree over `side`, and the tags that differ in route and type disagree over `route`;
-/// - the two tags of the type bug disagree over `type`, since a type is given with its word on the gate.
+/// - each pair of two values disagrees over its key alone, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, disagrees over nothing;
+/// - the two tags of `side` disagree over `group`, and those of `side` and `other` over nothing;
+/// - the two tags of `channel` disagree over `group` and `accept`; the two tags of the type bug over `type`, since a type is given with its word on the gate;
+/// - the two tags that differ in every key disagree over `group`, `route`, `type`, `accept` and `runner`;
+/// - the tag that gives a type beside the one that says nothing of it disagrees over nothing.
 #[test]
-fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_one_value() {
+fn two_declared_tags_disagree_over_every_key_that_they_give_two_values_of() {
     let values: Vec<_> = two_values()
         .into_iter()
         .map(|(_, one, two)| {
-            (
+            [
                 disagreement(&one, &two),
                 disagreement(&two, &one),
                 disagreement(&one, &one),
                 disagreement(&one, &declared()),
-            )
+            ]
         })
         .collect();
     let of = |group: &str| Declared {
         group: Some(group.parse().unwrap()),
         ..declared()
     };
-    let [route, typed] = [0, 1].map(|at| two_values().into_iter().nth(at).unwrap());
-    let routed_apart = Declared {
-        route: route.2.route.clone(),
-        ..of("side")
-    };
-    let one_way = Declared {
-        route: route.1.route.clone(),
-        card_type: typed.1.card_type.clone(),
-        ..declared()
-    };
-    let other_way = Declared {
-        route: route.2.route.clone(),
-        card_type: typed.2.card_type.clone(),
-        ..declared()
+    let [route, typed, accept, _] = two_values();
+    let channel = |acceptance: &Declared| Declared {
+        acceptance: acceptance.acceptance.clone(),
+        ..of("channel")
     };
     let gated = |waits| Declared {
         card_type: Some(TagType {
@@ -416,38 +422,49 @@ fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_
         }),
         ..declared()
     };
-    let grouped = [
+    let silent = Declared {
+        card_type: None,
+        ..route.1.clone()
+    };
+    let routed_and_typed = Declared {
+        card_type: typed.1.card_type.clone(),
+        ..route.1.clone()
+    };
+    let pairs = [
         disagreement(&of("side"), &of("side")),
         disagreement(&of("side"), &of("other")),
-        disagreement(
-            &Declared {
-                route: route.1.route.clone(),
-                ..of("side")
-            },
-            &routed_apart,
-        ),
-        disagreement(&one_way, &other_way),
+        disagreement(&channel(&accept.1), &channel(&accept.2)),
         disagreement(&gated(true), &gated(false)),
+        disagreement(&every_key(|(_, one, _)| one), &every_key(|(_, _, two)| two)),
+        disagreement(&routed_and_typed, &silent),
     ];
 
-    let disagree = |effect| Some(Disagreement::Value(effect));
+    let over = |keys: &[Over]| keys.iter().copied().collect::<BTreeSet<_>>();
+    let none = over(&[]);
     assert_eq!(
         values,
-        OneValue::ALL.map(|effect| (disagree(effect), disagree(effect), None, None))
+        [Over::Route, Over::Type, Over::Accept, Over::Runner].map(|key| [
+            over(&[key]),
+            over(&[key]),
+            none.clone(),
+            none.clone()
+        ])
     );
     assert_eq!(
-        OneValue::ALL.map(OneValue::word),
-        ["route", "type", "accept", "runner"]
-    );
-    let side = Some(Disagreement::Group("side".parse().unwrap()));
-    assert_eq!(
-        grouped,
+        pairs,
         [
-            side.clone(),
-            None,
-            side,
-            disagree(OneValue::Route),
-            disagree(OneValue::Type)
+            over(&[Over::Group]),
+            none.clone(),
+            over(&[Over::Group, Over::Accept]),
+            over(&[Over::Type]),
+            over(&[
+                Over::Group,
+                Over::Route,
+                Over::Type,
+                Over::Accept,
+                Over::Runner
+            ]),
+            none,
         ]
     );
 }
