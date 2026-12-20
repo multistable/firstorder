@@ -13,7 +13,7 @@ use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, R
 use wire::log::Entry;
 
 use crate::failures::{of, read};
-use crate::lines::{fold, number, of_card, time, uuid};
+use crate::lines::{Readable, fold, number, of_card, readable, time, uuid};
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, log, policies, reads};
 
@@ -104,6 +104,31 @@ impl Store for PostgresStore {
         let rows = of_card(&mut unit, id).await?;
         let folded = fold(id, rows)?;
         Ok((unit, Some(folded)))
+    }
+
+    async fn lines(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<(Transaction, Vec<Entry>), Failure> {
+        if !unit.taken(CARD, &steps::card(card)) {
+            return Err(Failure::Misused(
+                "`lines` came for a card that the unit has not locked.",
+            ));
+        }
+        let rows = of_card(&mut unit, uuid(&card)?).await?;
+        let mut entries = Vec::with_capacity(rows.len());
+        for row in rows {
+            match readable(row)? {
+                Readable::Entry(entry) => entries.push(*entry),
+                Readable::Newer { kind: _, v: _ } => {
+                    return Err(Failure::Misused(
+                        "`lines` came for a card that holds a line that a newer program wrote, which its lock read as newer.",
+                    ));
+                }
+            }
+        }
+        Ok((unit, entries))
     }
 
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {

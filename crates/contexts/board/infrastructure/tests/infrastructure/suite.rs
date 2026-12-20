@@ -265,3 +265,16 @@ async fn a_keys_call_out_of_the_units_order_is_misused() {
     suite::a_keys_call_out_of_the_units_order_is_misused(&fresh).await;
     fresh.remove().await;
 }
+
+/// A unit reads every line of a card that it locked, in the card's order, its own among them, and reads none of a card that it did not lock or that holds a line that a newer program wrote.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them() {
+    let fresh = Fresh::create().await;
+    suite::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them(&fresh).await;
+    fresh.remove().await;
+}

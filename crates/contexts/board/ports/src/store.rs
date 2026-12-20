@@ -70,6 +70,17 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
+    /// Returns every line of `card`, in the card's order, as the unit sees them. Misused without the card's lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn lines(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
+
     /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
     ///
     /// # Errors
