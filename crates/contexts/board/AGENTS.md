@@ -22,7 +22,7 @@ The context `board`, which holds three crates today: `domain/`, its rules, in th
 ```sh
 cargo test --package firstorder-board-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's tests alone (the address: `../../utils/AGENTS.md`):
+# The store's tests alone (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-board-infrastructure
 # The descriptions, into an emptied `.sqlx/`, from a migrated Postgres of the pin:
 cargo clean --package firstorder-board-infrastructure

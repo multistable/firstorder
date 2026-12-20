@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A line of the log as its row holds it, the card that its lines fold into, and the numbers and the time as Postgres holds them.
+//! A line of the log as its row holds it, the reads of a card's lines and the card that they fold into, and the numbers, the ids and the time as Postgres holds them.
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
+use pg::Transaction;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::Time;
-use wire::board::{Seq, Via};
+use wire::board::{CardCreated, CardId, Seq, Via};
 use wire::log::{Entry, Event};
+
+use crate::failures::of;
 
 /// A row of the log as the store reads it, its time in microseconds since the Unix epoch.
 pub(crate) struct Row {
@@ -39,7 +42,7 @@ pub(crate) struct Row {
 }
 
 /// What a row reads as: a line of a kind and a shape that this program knows, or one that a newer program wrote.
-enum Readable {
+pub(crate) enum Readable {
     /// A line that this program reads.
     Entry(Box<Entry>),
     /// A line of a kind, or of a shape of its kind, that this program does not know.
@@ -61,30 +64,88 @@ pub(crate) fn body(event: &Event) -> Result<String, Failure> {
         .to_string())
 }
 
+/// Returns the lines of the card `id`, in the order of its revisions, as `unit` reads them.
+///
+/// # Errors
+///
+/// The failure that the database answered, as the store reads it.
+pub(crate) async fn of_card(unit: &mut Transaction, id: Uuid) -> Result<Vec<Row>, Failure> {
+    sqlx::query_as!(
+        Row,
+        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+            actor, via, kind, v, body, policy, cause
+        FROM events WHERE card = $1 ORDER BY revision"#,
+        id
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))
+}
+
+/// Returns the lines of the cards `ids`, each card's in the order of its revisions, the cards by id, as `unit` reads them.
+///
+/// # Errors
+///
+/// The failure that the database answered, as the store reads it.
+pub(crate) async fn of_cards(unit: &mut Transaction, ids: &[Uuid]) -> Result<Vec<Row>, Failure> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_as!(
+        Row,
+        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+            actor, via, kind, v, body, policy, cause
+        FROM events WHERE card = ANY($1) ORDER BY card, revision"#,
+        ids
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))
+}
+
+/// Returns the card that `event` creates, where it creates one.
+pub(crate) const fn creation(event: &Event) -> Option<&CardCreated> {
+    if let Event::CardCreated(card) = event {
+        return Some(card);
+    }
+    None
+}
+
 /// Folds `rows`, a card's lines in the order of its revisions, into the card that the store reads, or into the first line that this program cannot read.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or where the lines make no card.
 pub(crate) fn fold(card: Uuid, rows: Vec<Row>) -> Result<Read, Failure> {
+    folded(rows)?.ok_or_else(|| {
+        Failure::Corrupt(format!(
+            "The card `{card}` is kept, and no line of the log creates it."
+        ))
+    })
+}
+
+/// Folds `rows`, a card's lines in the order of its revisions, as [`fold`] does. None where they make no card.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read.
+pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Read>, Failure> {
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
         match readable(row)? {
             Readable::Entry(entry) => entries.push(*entry),
-            Readable::Newer { kind, v } => return Ok(Read::Newer { kind, v }),
+            Readable::Newer { kind, v } => return Ok(Some(Read::Newer { kind, v })),
         }
     }
-    board_domain::replay(&entries)
-        .map(|folded| Read::Card(Box::new(folded)))
-        .ok_or_else(|| {
-            Failure::Corrupt(format!(
-                "The card `{card}` is kept, and no line of the log creates it."
-            ))
-        })
+    Ok(board_domain::replay(&entries).map(|folded| Read::Card(Box::new(folded))))
 }
 
 /// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole.
-fn readable(row: Row) -> Result<Readable, Failure> {
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is of a kind and a shape that this program knows, and does not read.
+pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
     let unreadable = || {
         Failure::Corrupt(format!(
             "The line {} of the log does not read as a line of `{}`.",
@@ -134,6 +195,28 @@ pub(crate) fn time(time: i64) -> Result<Time, Failure> {
                 "The database's clock reads {time} µs since 1970, past what a time holds."
             ))
         })
+}
+
+/// Returns the `seq` that a column holds.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's number: below 1, or past 2^53 − 1.
+pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
+    u64::try_from(seq)
+        .ok()
+        .and_then(Seq::new)
+        .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
+}
+
+/// Returns the id of the card that a column holds as `id`.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it reads as no card's id.
+pub(crate) fn card_id(id: Uuid) -> Result<CardId, Failure> {
+    CardId::from_str(&id.to_string())
+        .map_err(|_| Failure::Corrupt(format!("The id `{id}` is no card's id.")))
 }
 
 /// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.

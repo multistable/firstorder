@@ -3,14 +3,18 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
-use wire::Sample;
-use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
+use jiff::Timestamp;
+use wire::board::{
+    ActorId, Addressee, BoardId, CardCreated, CardId, CardSplit, CommentAdded, CommentEdited,
+    CommentId, NoteAdded, Piece, PolicyNumber, TagAdded, TagName, TagRemoved, Via,
+};
 use wire::log::{Entry, Event};
+use wire::{Open, Sample, Time};
 
-use crate::{Failure, Line, Read, Store};
+use crate::{Failure, Fed, Line, Read, Store};
 
 /// Returns the value of `result`, and fails the clause, saying that `what` failed, where it is a failure.
 #[expect(
@@ -54,13 +58,18 @@ pub fn board(name: &str) -> BoardId {
     sure(BoardId::from_str(name), "a board's id")
 }
 
-/// Returns a line that creates `card` on `board`, numbered `number`, by one actor through a laptop, under the policy 1. A store's own tests take it too.
+/// Returns a line that creates `card` on `board`, numbered `number`, out of no other card, by one actor through a laptop, under the policy 1. A store's own tests take it too.
 ///
 /// # Panics
 ///
 /// Where `number` is zero, as an assertion fails.
 #[must_use]
 pub fn created(card: CardId, board: &BoardId, number: u32) -> Line {
+    grown(card, board, number, None)
+}
+
+/// Returns a line that creates `card` on `board`, numbered `number`, grown out of `from` where it is given, as [`created`] does.
+pub(super) fn grown(card: CardId, board: &BoardId, number: u32, from: Option<CardId>) -> Line {
     let mut made = sure(
         CardCreated::samples().into_iter().next().ok_or("none"),
         "a sample of a card's creation",
@@ -68,7 +77,83 @@ pub fn created(card: CardId, board: &BoardId, number: u32) -> Line {
     made.id = card;
     made.board = board.clone();
     made.number = sure(NonZeroU32::new(number).ok_or("zero"), "a card's number");
+    made.from = from;
     line(card, Event::CardCreated(made))
+}
+
+/// Returns a line that adds the tag `name` to `card`.
+pub(super) fn tagged(card: CardId, name: &str) -> Line {
+    line(
+        card,
+        Event::TagAdded(TagAdded {
+            name: tag(name),
+            plain: false,
+        }),
+    )
+}
+
+/// Returns a line that removes the tag `name` from `card`.
+pub(super) fn untagged(card: CardId, name: &str) -> Line {
+    line(card, Event::TagRemoved(TagRemoved { name: tag(name) }))
+}
+
+/// Returns a line that splits `card` into `pieces`.
+pub(super) fn split(card: CardId, pieces: &[CardId]) -> Line {
+    let pieces = pieces
+        .iter()
+        .map(|piece| Piece {
+            card: *piece,
+            title: "A piece".to_owned(),
+        })
+        .collect();
+    line(card, Event::CardSplit(CardSplit { pieces }))
+}
+
+/// Returns a line that writes the comment `comment` on `card`, for everyone on it.
+pub(super) fn commented(card: CardId, comment: CommentId) -> Line {
+    line(
+        card,
+        Event::CommentAdded(CommentAdded {
+            comment,
+            reply_to: None,
+            to: Open::Known(Addressee::Everyone),
+            private: false,
+            body: "Go ahead.".to_owned(),
+        }),
+    )
+}
+
+/// Returns a line that writes the comment `comment` on `card` again, as its second writing.
+pub(super) fn edited(card: CardId, comment: CommentId) -> Line {
+    line(
+        card,
+        Event::CommentEdited(CommentEdited {
+            comment,
+            revision: NonZeroU32::MIN.saturating_add(1),
+            body: "Go ahead, today.".to_owned(),
+        }),
+    )
+}
+
+/// Returns the tag's name `name`.
+pub(super) fn tag(name: &str) -> TagName {
+    sure(TagName::from_str(name), "a tag's name")
+}
+
+/// Returns the comment's id numbered `n`.
+pub(super) fn comment(n: u8) -> CommentId {
+    sure(
+        CommentId::from_str(&format!("00000000-0000-0000-0000-00000000c{n:03}")),
+        "a comment's id",
+    )
+}
+
+/// Returns the instant `seconds` whole seconds and `micros` microseconds after the Unix epoch.
+pub(super) fn instant(seconds: i64, micros: i32) -> Time {
+    Time::from(sure(
+        Timestamp::new(seconds, micros.saturating_mul(1000)),
+        "an instant",
+    ))
 }
 
 /// Returns a line that notes `text` on `card`.
@@ -82,7 +167,7 @@ pub(super) fn note(card: CardId, text: &str) -> Line {
 }
 
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
-fn line(card: CardId, event: Event) -> Line {
+pub(super) fn line(card: CardId, event: Event) -> Line {
     Line {
         card,
         event,
@@ -176,5 +261,23 @@ pub(super) fn places(entries: &[Entry]) -> Vec<(u64, u32)> {
                 entry.spot.map_or(0, |spot| spot.revision.get()),
             )
         })
+        .collect()
+}
+
+/// Returns `card` as `read_card` reads it.
+pub(super) async fn read<S: Store>(store: &S, card: CardId) -> Option<Read> {
+    sure(store.read_card(card).await, "read_card")
+}
+
+/// Returns the whole log as a follower reads it from its start, in one answer.
+pub(super) async fn followed<S: Store>(store: &S) -> Vec<Fed> {
+    sure(store.follow(None, NonZeroU16::MAX).await, "follow").lines
+}
+
+/// Returns each of `entries` as the feed passes a line that this program reads.
+pub(super) fn fed(entries: &[Entry]) -> Vec<Fed> {
+    entries
+        .iter()
+        .map(|entry| Fed::Line(Box::new(entry.clone())))
         .collect()
 }

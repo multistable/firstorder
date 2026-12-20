@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a unit's whole: what one that is dropped or fails leaves, and how `lock` reads a line that a newer program wrote.
+//! The clauses of a unit's whole: what one that is dropped or fails leaves, and how the store reads a line that a newer program wrote.
 
 use std::num::NonZeroU16;
 
+use wire::board::Seq;
+
 use crate::suite::given::{
-    board, card, case, created, kept_policy, locked, next_number, note, policy, sure, written,
+    board, card, case, created, fed, followed, kept_policy, locked, next_number, note, policy,
+    read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Read, Store};
+use crate::{Fed, Followed, Read, Replayed, Store};
 
 /// A unit dropped before `finish`, or one that met a failure, writes nothing: no policy, board, card, line, number or head.
 ///
@@ -16,9 +19,10 @@ use crate::{Read, Store};
 /// Expected behavior:
 /// - after the first drop, the store keeps no policy, and `lock_board` of `main` is `Corrupt`;
 /// - the policy then kept is numbered 1;
-/// - after the second drop and after the failure, the card is not there, and `main`'s next number is still 1;
+/// - after the second drop and after the failure, the card is not there, as `lock` and `read_card` read it, `main`'s next number is still 1, and the log holds no line and no head;
 /// - the misordered lock is `Misused`;
-/// - the last unit's line takes the `seq` 1 and the revision 1.
+/// - the last unit's line takes the `seq` 1 and the revision 1, and the log holds it as `append` returned it, and nothing else;
+/// - the card reads as the fold of that line.
 ///
 /// # Panics
 ///
@@ -58,7 +62,15 @@ pub async fn a_unit_dropped_or_failed_writes_nothing<S: Stores>(stores: &S) {
     let misused = store.lock(unit, card(2)).await.err();
     assert_eq!(case(misused.as_ref()), Some("Misused"), "{misused:?}");
     assert!(locked(&store, card(1)).await.is_none());
+    assert!(read(&store, card(1)).await.is_none());
     assert_eq!(next_number(&store, &main).await, 1);
+    assert_eq!(
+        sure(store.follow(None, NonZeroU16::MAX).await, "follow"),
+        Followed {
+            lines: Vec::new(),
+            head: None
+        }
+    );
 
     let entries = written(
         &store,
@@ -68,21 +80,29 @@ pub async fn a_unit_dropped_or_failed_writes_nothing<S: Stores>(stores: &S) {
     )
     .await;
     assert_eq!(super::given::places(&entries), [(1, 1)]);
+    assert_eq!(followed(&store).await, fed(&entries));
+    let fold = board_domain::replay(&entries).map(|card| Read::Card(Box::new(card)));
+    assert_eq!(read(&store, card(1)).await, fold);
 }
 
-/// `lock` reads a card that holds a line of a kind, or of a shape of its kind, that this program does not know as the first such line.
+/// A card that holds a line of a kind, or of a shape of its kind, that this program does not know reads as the first such line, through `lock` and `read_card`; a follower is passed the line with its place, and a replay counts the card and leaves it unfolded.
 ///
-/// Scenario: three cards are created and noted; a line of the kind `card.unknown` in its first shape is written by hand on the first card, and one of `note.added` in its second shape on the second; each card is locked.
+/// Scenario: three cards are created and noted; a line of the kind `card.unknown` in its first shape is written by hand on the first card, and one of `note.added` in its second shape on the second; each card is locked and read, the log is followed from its start, and replayed.
 ///
 /// Expected behavior:
-/// - the first reads as `Newer` with the kind `card.unknown` and the shape 1;
-/// - the second reads as `Newer` with the kind `note.added` and the shape 2;
-/// - a third card, with no such line, reads as a card of revision 2.
+/// - through `lock` and `read_card` alike, the first reads as `Newer` with the kind `card.unknown` and the shape 1, and the second as `Newer` with the kind `note.added` and the shape 2;
+/// - the third card, with no such line, reads as a card of revision 2;
+/// - the follower reads the six lines that `append` returned, then the 7th line, passed as `Newer` on the first card, and the 8th, on the second;
+/// - the replay reads 8 lines, folds the third card, counts the two others as newer, and finds no drift.
 ///
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer<S: Stores>(stores: &S) {
+pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it<
+    S: Stores,
+>(
+    stores: &S,
+) {
     let store = stores.store();
     let main = board("main");
     kept_policy(&store, &policy(&["main"])).await;
@@ -92,7 +112,7 @@ pub async fn a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer<S: Store
         .zip(1..)
         .flat_map(|(each, number)| [created(*each, &main, number), note(*each, "noted")])
         .collect();
-    written(&store, Some(&main), &cards, &lines).await;
+    let entries = written(&store, Some(&main), &cards, &lines).await;
     let second = NonZeroU16::MIN.saturating_add(1);
     stores
         .write_by_hand(ByHand::Line {
@@ -108,23 +128,48 @@ pub async fn a_line_that_a_newer_program_wrote_is_read_by_lock_as_newer<S: Store
             v: second,
         })
         .await;
+    let unknown = Read::Newer {
+        kind: "card.unknown".to_owned(),
+        v: NonZeroU16::MIN,
+    };
+    let newer_note = Read::Newer {
+        kind: "note.added".to_owned(),
+        v: second,
+    };
+    let mut passed = fed(&entries);
+    passed.push(Fed::Newer {
+        seq: sure(Seq::new(7).ok_or("zero"), "a seq"),
+        card: Some(card(1)),
+        kind: "card.unknown".to_owned(),
+        v: NonZeroU16::MIN,
+    });
+    passed.push(Fed::Newer {
+        seq: sure(Seq::new(8).ok_or("zero"), "a seq"),
+        card: Some(card(2)),
+        kind: "note.added".to_owned(),
+        v: second,
+    });
 
-    assert_eq!(
-        locked(&store, card(1)).await,
-        Some(Read::Newer {
-            kind: "card.unknown".to_owned(),
-            v: NonZeroU16::MIN
-        })
-    );
-    assert_eq!(
-        locked(&store, card(2)).await,
-        Some(Read::Newer {
-            kind: "note.added".to_owned(),
-            v: second
-        })
-    );
+    assert_eq!(locked(&store, card(1)).await, Some(unknown.clone()));
+    assert_eq!(read(&store, card(1)).await, Some(unknown));
+    assert_eq!(locked(&store, card(2)).await, Some(newer_note.clone()));
+    assert_eq!(read(&store, card(2)).await, Some(newer_note));
     assert_eq!(
         super::given::revision(locked(&store, card(3)).await.as_ref()),
         Some(2)
+    );
+    assert_eq!(
+        super::given::revision(read(&store, card(3)).await.as_ref()),
+        Some(2)
+    );
+    assert_eq!(followed(&store).await, passed);
+    assert_eq!(
+        sure(store.replay().await, "replay"),
+        Replayed {
+            cards: 1,
+            newer: 2,
+            lines: 8,
+            drifted: Vec::new()
+        }
     );
 }

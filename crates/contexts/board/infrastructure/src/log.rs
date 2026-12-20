@@ -6,11 +6,11 @@ use std::num::NonZeroU32;
 
 use board_ports::{Failure, Line};
 use pg::Transaction;
-use wire::board::{BoardId, CardCreated, CardId, GREATEST_EXACT, Seq, Spot};
-use wire::log::{Entry, Event};
+use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
+use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, number, seq_column, time, uuid, via};
+use crate::lines::{body, creation, number, seq_column, time, uuid, via};
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
 /// Writes `lines`, in their order, as the port's `append` says, and returns them as the log holds them.
@@ -94,14 +94,6 @@ fn named(unit: &Transaction, lines: &[Line]) -> Result<(), Failure> {
         }
     }
     Ok(())
-}
-
-/// Returns the card that `event` creates, where it creates one.
-fn creation(event: &Event) -> Option<&CardCreated> {
-    if let Event::CardCreated(card) = event {
-        return Some(card);
-    }
-    None
 }
 
 /// Moves the head on by `count` lines, and returns the `seq` of the first of them. The head's row stays locked until the unit ends, so that no other unit numbers a line meanwhile. A `seq` past its bound is refused as its line is numbered.

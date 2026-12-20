@@ -11,7 +11,7 @@ use crate::Failure;
 ///
 /// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
 ///
-/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read answer as before, and a time first asked then fails, as the statements and [`Transaction::finish`] do.
+/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
 ///
 /// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
@@ -24,12 +24,15 @@ pub struct Transaction {
 }
 
 impl Transaction {
-    /// Returns the transaction that the driver began, with no step taken and no time read.
-    pub(crate) const fn new(inner: sqlx::Transaction<'static, Postgres>) -> Self {
+    /// Returns the transaction that the driver began, with no step taken, and its time where its database's handle fixed one, else none read.
+    pub(crate) const fn new(
+        inner: sqlx::Transaction<'static, Postgres>,
+        time: Option<i64>,
+    ) -> Self {
         Self {
             inner,
             steps: BTreeSet::new(),
-            time: None,
+            time,
         }
     }
 
@@ -58,7 +61,7 @@ impl Transaction {
             .any(|(taken_rank, taken_key)| *taken_rank == rank && taken_key == key)
     }
 
-    /// Returns its one time, in microseconds since the Unix epoch. The first call reads the server's clock as it is then, not as it was when the transaction began; each later call answers the same, and asks the server nothing.
+    /// Returns its one time, in microseconds since the Unix epoch. The first call reads the server's clock as it is then, not as it was when the transaction began; each later call answers the same, and asks the server nothing. Where its database's handle fixed a time, every call answers it, and none asks the server.
     ///
     /// # Errors
     ///

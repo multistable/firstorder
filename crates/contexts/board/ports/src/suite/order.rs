@@ -6,12 +6,14 @@ use std::collections::BTreeMap;
 use wire::board::BoardId;
 
 use crate::suite::Stores;
-use crate::suite::given::{board, card, case, created, kept_policy, note, policy, sure, written};
-use crate::{Failure, Store};
+use crate::suite::given::{
+    board, card, case, comment, created, kept_policy, note, policy, sure, written,
+};
+use crate::{Failure, Store, Wanted};
 
 /// A call out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: a policy names the boards `a` and `b`, on which the cards 1 and 2 are created; then fresh units make, each, one call out of order: a board's lock after a card's, after the time, or after a greater board's; a card's lock after a greater card's, after the time, or after the head; an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, or of a line on a card that the store does not hold; a policy kept after a lock, or of files that do not read. Last, one unit locks `a`, `b`, the card 1 twice and the card 2.
+/// Scenario: a policy names the boards `a` and `b`, on which the cards 1 and 2 are created; then fresh units make, each, one call out of order: a board's lock after a card's, after the time, or after a greater board's; a card's lock after a greater card's, after the time, or after the head; an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, or of a line on a card that the store does not hold; a policy kept after a lock, or of files that do not read; the facts asked before the time, a count of a board that the unit did not lock, or a comment on a card that it did not lock. Last, one unit locks `a`, `b`, the card 1 twice and the card 2.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
@@ -29,6 +31,7 @@ pub async fn a_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
 
     locks_out_of_order(&store, &a, &b).await;
     writes_out_of_order(&store, &a).await;
+    facts_out_of_order(&store, &a).await;
 
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.lock_board(unit, &a).await, "lock_board");
@@ -105,6 +108,43 @@ async fn writes_out_of_order<S: Store>(store: &S, a: &BoardId) {
     let unit = sure(store.begin().await, "begin");
     let met = store.keep_policy(unit, &BTreeMap::new()).await.err();
     assert_misused(met.as_ref(), "a policy of files that do not read");
+}
+
+/// Asserts that each ask of the facts out of order is `Misused`: before the time, for a count of a board that the unit did not lock, or for a comment on a card that it did not lock.
+async fn facts_out_of_order<S: Store>(store: &S, a: &BoardId) {
+    let nothing = Wanted {
+        capped: None,
+        from: None,
+        cites: None,
+    };
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let met = store.facts(unit, &nothing).await.err();
+    assert_misused(met.as_ref(), "the facts before the time");
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let count = Wanted {
+        capped: Some((a.clone(), Vec::new())),
+        ..nothing.clone()
+    };
+    let met = store.facts(unit, &count).await.err();
+    assert_misused(
+        met.as_ref(),
+        "a count of a board that the unit did not lock",
+    );
+    let unit = sure(store.begin().await, "begin");
+    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
+    let (unit, _) = sure(store.now(unit).await, "now");
+    let cited = Wanted {
+        cites: Some((card(2), comment(1))),
+        ..nothing
+    };
+    let met = store.facts(unit, &cited).await.err();
+    assert_misused(
+        met.as_ref(),
+        "a comment on a card that the unit did not lock",
+    );
 }
 
 /// Asserts that `failure`, what a call out of order met, is `Misused`, naming the call by `what`.

@@ -7,9 +7,23 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use crate::{Failure, Timeouts, Transaction};
 
 /// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and starts as its [`Timeouts`] say.
+///
+/// A clone is another handle on the same connections, with the same clock.
+#[derive(Clone)]
 pub struct Database {
     /// The connections, which the driver opens as they are needed.
     pool: PgPool,
+    /// Where each transaction's one time comes from.
+    clock: Clock,
+}
+
+/// Where a transaction's one time comes from.
+#[derive(Clone, Copy)]
+enum Clock {
+    /// The server's clock, read at the transaction's first ask.
+    Server,
+    /// A time that a test fixed, in microseconds since the Unix epoch.
+    Fixed(i64),
 }
 
 impl Database {
@@ -23,7 +37,19 @@ impl Database {
             .connect_with(address)
             .await
             .map_err(|error| Failure::of(&error))?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            clock: Clock::Server,
+        })
+    }
+
+    /// Returns another handle on the same connections, whose transactions each answer `micros`, in microseconds since the Unix epoch, as their one time, and never read the server's clock: the clock of a test, which fixes the time that it writes.
+    #[must_use]
+    pub fn fixed(&self, micros: i64) -> Self {
+        Self {
+            pool: self.pool.clone(),
+            clock: Clock::Fixed(micros),
+        }
     }
 
     /// Begins a transaction, on a connection of its own until it ends.
@@ -32,10 +58,14 @@ impl Database {
     ///
     /// [`Failure::Busy`] where no connection is free in time: a server that refuses a connection is tried again until the pool's wait ends, 30 s by the driver's default, which nothing here sets, and is then `Busy`. [`Failure::Lost`] where a connection fails in another way, and [`Failure::Reported`] where the server fails otherwise.
     pub async fn begin(&self) -> Result<Transaction, Failure> {
+        let time = match self.clock {
+            Clock::Server => None,
+            Clock::Fixed(micros) => Some(micros),
+        };
         self.pool
             .begin()
             .await
-            .map(Transaction::new)
+            .map(|inner| Transaction::new(inner, time))
             .map_err(|error| Failure::of(&error))
     }
 }

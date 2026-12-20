@@ -2,7 +2,6 @@
 //! The store on Postgres: its units, its locks and its time.
 
 use std::collections::BTreeMap;
-use std::future::{Future, ready};
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Store, Wanted};
@@ -12,29 +11,25 @@ use wire::board::{BoardId, CardId, PolicyNumber, Seq};
 use wire::log::Entry;
 
 use crate::failures::{of, read};
-use crate::lines::{Row, fold, number, time, uuid};
+use crate::lines::{fold, number, of_card, time, uuid};
 use crate::steps::{self, BOARD, CARD, TIME};
-use crate::{log, policies};
-
-/// What a read that needs no unit answers until the store's reads are built: none is called yet.
-const NOT_YET: &str =
-    "The store on Postgres keeps the log, and does not read it outside a unit yet.";
+use crate::{facts, log, policies, reads};
 
 /// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
-pub struct PostgresStore<'a> {
-    /// The database, whose connections the units take.
-    database: &'a Database,
+pub struct PostgresStore {
+    /// The database, whose connections the units take, and whose clock gives each unit its time.
+    database: Database,
 }
 
-impl<'a> PostgresStore<'a> {
+impl PostgresStore {
     /// Returns the store on `database`.
     #[must_use]
-    pub const fn new(database: &'a Database) -> Self {
+    pub const fn new(database: Database) -> Self {
         Self { database }
     }
 }
 
-impl Store for PostgresStore<'_> {
+impl Store for PostgresStore {
     type Unit = Transaction;
 
     async fn begin(&self) -> Result<Transaction, Failure> {
@@ -95,16 +90,7 @@ impl Store for PostgresStore<'_> {
         }
         // The lines are read in a statement after the lock's, so that a unit that waited
         // for the lock reads the lines that the unit before it kept.
-        let rows = sqlx::query_as!(
-            Row,
-            r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
-                actor, via, kind, v, body, policy, cause
-            FROM events WHERE card = $1 ORDER BY revision"#,
-            id
-        )
-        .fetch_all(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
+        let rows = of_card(&mut unit, id).await?;
         let folded = fold(id, rows)?;
         Ok((unit, Some(folded)))
     }
@@ -118,12 +104,12 @@ impl Store for PostgresStore<'_> {
         Ok((unit, time(micros)?))
     }
 
-    fn facts(
+    async fn facts(
         &self,
-        _unit: Transaction,
-        _wanted: &Wanted,
-    ) -> impl Future<Output = Result<(Transaction, Facts), Failure>> + Send {
-        ready(Err(Failure::Misused(NOT_YET)))
+        unit: Transaction,
+        wanted: &Wanted,
+    ) -> Result<(Transaction, Facts), Failure> {
+        facts::facts(unit, wanted).await
     }
 
     async fn append(
@@ -149,22 +135,15 @@ impl Store for PostgresStore<'_> {
         policies::last(unit).await
     }
 
-    fn read_card(
-        &self,
-        _card: CardId,
-    ) -> impl Future<Output = Result<Option<Read>, Failure>> + Send {
-        ready(Err(Failure::Misused(NOT_YET)))
+    async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
+        reads::card(&self.database, card).await
     }
 
-    fn follow(
-        &self,
-        _after: Option<Seq>,
-        _limit: NonZeroU16,
-    ) -> impl Future<Output = Result<Followed, Failure>> + Send {
-        ready(Err(Failure::Misused(NOT_YET)))
+    async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
+        reads::follow(&self.database, after, limit).await
     }
 
-    fn replay(&self) -> impl Future<Output = Result<Replayed, Failure>> + Send {
-        ready(Err(Failure::Misused(NOT_YET)))
+    async fn replay(&self) -> Result<Replayed, Failure> {
+        reads::replay(&self.database).await
     }
 }
