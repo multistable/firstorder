@@ -5,12 +5,12 @@ use super::{container, given, needing};
 
 /// A second run of a checkout waits while the first holds the server, and says so; then it starts its own.
 ///
-/// Scenario: a run's test check waits until it is let go; meanwhile a second run of the same checkout starts, and is seen to wait. Then the first is let go.
+/// Scenario: a run's test check waits until it is let go; meanwhile a second run of the same checkout starts, and is seen to wait. Then the first is let go, and its removal of its container takes a second.
 ///
 /// Expected behavior:
 /// - while the second waits, Docker has been given the first run's start alone, and no removal after it;
 /// - the second says on standard error that it waits, and for what;
-/// - both exit 0, and Docker is given the second run's start only after the first run's container is removed.
+/// - both exit 0, and Docker is given the second run's first call only once the first run's removal has ended.
 #[test]
 fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
     let tree = needing("postgres-two-runs");
@@ -20,7 +20,7 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
     );
     tree.write(
         "both.sh",
-        "\"$1\" verify --member crates 2> first.err &\nfirst=$!\nuntil [ -e started ]; do sleep 0.02; done\n\"$1\" verify --member crates 2> second.err &\nsecond=$!\nuntil grep -q waits second.err; do sleep 0.02; done\ncp docker.log during.log\ntouch go\nwait $first || exit 3\nwait $second || exit 4\n",
+        "\"$1\" verify --member crates 2> first.err &\nfirst=$!\nuntil [ -e started ]; do sleep 0.02; done\n\"$1\" verify --member crates 2> second.err &\nsecond=$!\nuntil grep -q waits second.err; do sleep 0.02; done\ncp docker.log during.log\ntouch slow go\nwait $first || exit 3\nwait $second || exit 4\n",
     );
 
     let said = tree.run(&format!("sh both.sh {}", env!("CARGO_BIN_EXE_xtask")));
@@ -42,8 +42,9 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
         1
     );
     assert_eq!(all.get(6), Some(&format!("rm --force {name}")));
-    assert_eq!(start(7), Some(during));
-    assert_eq!(all.len(), 14);
+    assert_eq!(all.get(7).map(String::as_str), Some("removed"));
+    assert_eq!(start(8), Some(during));
+    assert_eq!(all.len(), 15);
     let waits = "note: waits for another run of this checkout, which holds `target/xtask/postgres.lock` until it has removed its throwaway Postgres\n";
     assert!(
         tree.read("second.err").starts_with(waits),

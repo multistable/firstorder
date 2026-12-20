@@ -7,7 +7,7 @@ mod unhad;
 
 use crate::tree::Tree;
 
-/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `stopped`, `waiting` or `unremoved` say otherwise. Where it is `down`, it says what that file holds, and fails. A start writes the password of its variables as a line of `password.seen`. Where it is `waiting`, the wait until the server answers lasts until the test check of `other` has run, and then says so in `asked.seen`.
+/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `stopped`, `waiting`, `unremoved` or `slow` say otherwise. Where it is `slow`, the next removal takes a second, and then writes `removed` as a line of `docker.log`. Where it is `down`, it says what that file holds, and fails. A start writes the password of its variables as a line of `password.seen`. Where it is `waiting`, the wait until the server answers lasts until the test check of `other` has run, and then says so in `asked.seen`.
 const DOCKER: &str = r"#!/bin/sh
 echo $* >> docker.log
 if [ -e down ]; then
@@ -17,7 +17,7 @@ fi
 case $1 in
     image) [ -e held ] && exit 0; echo 'Error response from daemon: No such image' >&2; exit 1 ;;
     pull) [ -e unpulled ] && { echo 'Error response from daemon: Head: dial tcp: i/o timeout' >&2; exit 1; }; exit 0 ;;
-    rm) [ -e unremoved ] && { echo 'Error response from daemon: cannot remove container: could not kill: permission denied' >&2; exit 1; }; exit 0 ;;
+    rm) [ -e unremoved ] && { echo 'Error response from daemon: cannot remove container: could not kill: permission denied' >&2; exit 1; }; [ -e slow ] && { rm slow; sleep 1; echo removed >> docker.log; }; exit 0 ;;
     run) echo ${POSTGRES_PASSWORD:-} >> password.seen; echo 0123abcd; exit 0 ;;
     port) echo 127.0.0.1:49153; echo '[::1]:49153'; exit 0 ;;
     exec) [ -e stopped ] && { echo 'Error response from daemon: No such container:' $2 >&2; exit 1; }; [ -e waiting ] && { until [ -e other.seen ]; do sleep 0.02; done; touch asked.seen; }; exit 0 ;;
