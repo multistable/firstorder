@@ -28,10 +28,10 @@ unused-allowed-license = "deny"
 include-dev = false
 
 [bans]
-# A driver is named only by the crates that `wrappers` lists on its line: MAP-006. None
-# is built yet, so each is refused everywhere. A crate that names a driver is listed on
-# its line in the change that adds the crate, and the line's reason says which crates
-# may name its driver:
+# A driver is named only by the crates that `wrappers` lists on its line: MAP-006. A
+# line that lists no crate refuses its driver everywhere. A crate that names a driver is
+# listed on its line in the change that adds the crate, and the line's reason says which
+# crates may name its driver:
 #     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system>: <which crates may name its driver>" },
 deny = [
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
