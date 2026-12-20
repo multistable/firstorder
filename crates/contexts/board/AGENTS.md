@@ -6,7 +6,7 @@ The context `board`, which holds one crate today: `domain/`, its rules, in the p
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is the board as it runs. Held by review.
 - **A table of moves is data, and judges roles alone,** never the names that an install gives its columns, so that two installs move cards alike. Held by the golden file `domain/tests/domain/agent-moves.txt`.
-- **A fact that no event folds yet is a field of the card that replay leaves empty,** of a closed type, until the piece that declares its event, so that a rule may read it today and no event is invented for it. The page lists the fields. Held by review.
+- **A fact that no event folds yet is a field of the card that replay leaves empty,** of a closed type, until an event that sets it is declared, so that a rule may read it today and no event is invented for it. The page lists the fields. Held by review.
 
 ## Map
 

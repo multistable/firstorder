@@ -136,16 +136,16 @@ fn a_card_is_given_an_engineer_as_it_enters_a_role_that_waits_on_one() {
     );
 }
 
-/// A card given on goes to another engineer who is present, and to no one where no other is.
+/// A card reassigned from its engineer goes to another engineer who is present, and to no one where no other is.
 ///
-/// Scenario: three engineers, all present; card 5 is given on from the first, and card 4 from no one; then only the first is present and card 4 is given on from them.
+/// Scenario: three engineers, all present; card 5 is reassigned from the first, and card 4, which has no engineer, is assigned; then only the first is present and card 4 is reassigned from them.
 ///
 /// Expected behavior:
 /// - card 5, from the first, goes to the third: the second of the two others;
 /// - card 4, from no one, goes to the second of all three;
 /// - with no one else present, it goes to no one.
 #[test]
-fn a_card_given_on_goes_to_another_who_is_present() {
+fn a_reassigned_card_goes_to_another_who_is_present() {
     let third = id(5);
     let all = [ada(), grace(), third];
 

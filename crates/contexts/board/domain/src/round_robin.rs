@@ -74,7 +74,7 @@ pub fn engineer_for(
     if waits || ungated { robin() } else { None }
 }
 
-/// Returns whom a card given on goes to: the round robin over the engineers present but `current`, and absent where no one else is present, since a card given to someone absent helps no one.
+/// Returns whom a card reassigned from its engineer `current` goes to: the round robin over the engineers present but `current`, and absent where no one else is present, since a card given to someone absent helps no one.
 #[must_use]
 pub fn reassignee(
     engineers: &[Engineer],

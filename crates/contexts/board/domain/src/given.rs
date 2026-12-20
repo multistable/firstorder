@@ -10,7 +10,7 @@ use wire::access::{Kind, Role as PersonRole};
 use wire::board::{ActorId, Bytes, CardType, CheckName, FileId, Stage, TagName};
 use wire::policy::{Board, GroupName};
 
-/// What a decision reads beside the card, the command and the caller.
+/// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Given {
     /// The card's board, as the policy states it.
