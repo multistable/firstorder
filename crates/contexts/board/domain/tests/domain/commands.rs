@@ -14,8 +14,8 @@ use wire::board::{
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, in_role, now, refused,
-    turn,
+    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, in_role, now, person,
+    refused, reporter, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -163,24 +163,29 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
 
 /// A declared tag carries an effect, so an engineer adds or removes it themself, or one of its setters does, and never a laptop's session, whoever its person is; a plain tag stays anyone's who marks cards.
 ///
-/// Scenario: the tag `urgent` is declared, its setters the turns of a build and the engineer ada. On the bug, ada tags it `urgent`; ada's laptop tags it `urgent`; a build's turn tags it `urgent`; an investigation's turn tags it `urgent`. Ada's laptop tags it with the plain `later`, and untags `urgent` from the bug that carries it.
+/// Scenario: the tag `urgent` is declared, its setters the turns of a build and the person 8, who is no engineer; the engineer ada is no setter. On the bug, ada tags it `urgent`; ada's laptop tags it `urgent`; the person 8 tags it `urgent`, and so does their laptop; a build's turn tags it `urgent`; an investigation's turn tags it `urgent`; the reporter, who is neither an engineer nor a setter, tags it `urgent`. Ada's laptop tags it with the plain `later`, and untags `urgent` from the bug that carries it.
 ///
 /// Expected behavior:
-/// - ada's tag and the build's are written as `tag.added` of `urgent`, declared;
-/// - ada's laptop is refused `person_only`, both for the tag and for the untag;
-/// - the investigation's turn, which is no setter, is refused `not_yours`;
+/// - ada's tag, the person 8's and the build's are written as `tag.added` of `urgent`, declared;
+/// - ada's laptop and the person 8's are refused `person_only`, and so is ada's laptop's untag;
+/// - the investigation's turn and the reporter are refused `not_yours`;
 /// - the laptop's plain tag is written as `tag.added` of `later`, plain.
 #[test]
 fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
     let mut given = given();
     let urgent = Declared {
-        setters: vec![Setter::Kind(Kind::Build), Setter::Actor(ada())],
+        setters: vec![Setter::Kind(Kind::Build), Setter::Actor(id(8))],
         ..declared()
     };
     given.tags.insert("urgent".parse().unwrap(), urgent);
     let laptop = Caller::Laptop {
         actor: ada(),
         role: PersonRole::Engineer,
+    };
+    let setter = person(id(8), PersonRole::Reporter);
+    let setters_laptop = Caller::Laptop {
+        actor: id(8),
+        role: PersonRole::Reporter,
     };
     let tag = |name: &str| {
         Command::Tag(Tag {
@@ -214,11 +219,18 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
     let by_each = [
         met(&card, &tag("urgent"), &engineer()),
         met(&card, &tag("urgent"), &laptop),
+        met(&card, &tag("urgent"), &setter),
+        met(&card, &tag("urgent"), &setters_laptop),
         met(&card, &tag("urgent"), &turn(Kind::Build, Attempt::Live)),
         met(
             &card,
             &tag("urgent"),
             &turn(Kind::Investigate, Attempt::Live),
+        ),
+        met(
+            &card,
+            &tag("urgent"),
+            &person(reporter(), PersonRole::Reporter),
         ),
         met(&card, &tag("later"), &laptop),
         met(&tagged, &untag, &laptop),
@@ -230,6 +242,9 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
             added("urgent", false),
             Err(Code::PersonOnly),
             added("urgent", false),
+            Err(Code::PersonOnly),
+            added("urgent", false),
+            Err(Code::NotYours),
             Err(Code::NotYours),
             added("later", true),
             Err(Code::PersonOnly),
