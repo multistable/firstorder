@@ -296,9 +296,12 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::BeforeAcceptance,
-        "The card stands in {from}, short of the gate: no agent moves it into {to} until it is past the gate.",
+        "The card stands in {from}, short of the gate: the mover's table opens no move of it from there into {to}.",
     ),
-    (Code::NoSuchMove, "No move leads from {from} to {to}."),
+    (
+        Code::NoSuchMove,
+        "The mover's table opens no move of this card from {from} into {to}.",
+    ),
     (
         Code::NotYours,
         "A reporter may only withdraw their own card, by a move into dropped: a move from {from} into {to} is an engineer's.",
