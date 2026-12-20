@@ -37,15 +37,15 @@ const MATRIX: &[(&str, &str)] = &[
     ),
     (
         "close as merged",
-        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance not_yours not_yours not_yours not_yours not_yours",
+        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
     ),
     (
         "close as data",
-        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance not_yours not_yours not_yours not_yours not_yours",
+        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
     ),
     (
         "close as answer",
-        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance not_yours not_yours not_yours not_yours not_yours",
+        "card.closed=awaited not_yours card.closed=awaited card.closed=awaited not_yours card.closed=awaited not_yours not_yours not_yours not_yours not_yours",
     ),
     (
         "close as duplicate",
