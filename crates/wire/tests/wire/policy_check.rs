@@ -125,6 +125,80 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
     );
 }
 
+/// Each name that is no file of the policy is a problem beside three files that read, so that a file left in the folder is never passed over.
+///
+/// Scenario: the three sample files are read with `README.md` and `kinds.toml` beside them.
+///
+/// Expected behavior:
+/// - it is refused with `bad_policy`, whose problems are `README.md` and `kinds.toml`, each as a whole, in the order of the names;
+/// - the message counts the two problems and says the first.
+#[test]
+fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+
+    let (message, problems) = refused(&files(
+        &[("README.md", "# Read me"), ("kinds.toml", "")],
+        &[],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "README.md", "at": "whole", "message": other},
+            {"file": "kinds.toml", "at": "whole", "message": other},
+        ])
+    );
+    assert_eq!(
+        message,
+        format!(
+            "The policy has 2 problems, each in `details`; the first is at `README.md`: {other}"
+        )
+    );
+}
+
+/// Each file that is wrong is said, whichever file reads.
+///
+/// Scenario: the board file reads, the people file's `zone` is misspelt `timezone`, and the tags file's tag has a key that no tag has.
+///
+/// Expected behavior:
+/// - the problems are the people file's and then the tags file's, each at its line and column.
+#[test]
+fn each_wrong_file_is_said_whichever_file_reads() {
+    let people = PEOPLE.replace("zone", "timezone");
+    let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+
+    let (_, problems) = refused(&files(
+        &[("people.toml", &people), ("tags.toml", tags)],
+        &[],
+    ));
+
+    assert_eq!(
+        problems,
+        json!([
+            {"file": "people.toml", "at": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "tags.toml", "at": "text", "line": 3, "column": 1, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
+        ])
+    );
+}
+
+/// A byte-order mark that opens a file is no column: a problem on the first line stands where an editor shows it.
+///
+/// Scenario: the tags file opens with a byte-order mark, and its one line holds a misspelt key after a character of two bytes.
+///
+/// Expected behavior:
+/// - the problem is at line 1, column 24, as it is without the mark.
+#[test]
+fn a_byte_order_mark_is_no_column() {
+    let tags = "\u{feff}tag.t = { means = \"é\", grop = \"g\" }\n";
+
+    let (_, problems) = refused(&files(&[("tags.toml", tags)], &[]));
+
+    assert_eq!(
+        (&problems[0]["line"], &problems[0]["column"]),
+        (&json!(1), &json!(24))
+    );
+}
+
 /// The reading judges nothing across the entries of a file: whether two boards or two people are one is their owner's to say.
 ///
 /// Scenario: a second board takes the first's id and prefix; a fourth person takes the second's email address and login on GitHub, written in capitals.
@@ -177,16 +251,16 @@ fn the_reading_judges_nothing_across_entries() {
 
 /// A check that says no problem refuses nothing, and one problem is the refusal's whole message.
 ///
-/// Scenario: the refusal is asked of no problem, and of one problem of a value, which a key with a slash leads to.
+/// Scenario: the refusal is asked of no problem, and of one problem of a value, which a key with a tilde and a slash leads to.
 ///
 /// Expected behavior:
 /// - no problem gives no refusal;
-/// - one problem gives `bad_policy`, whose message says the problem, and whose details hold it as a value, with its pointer, the slash escaped.
+/// - one problem gives `bad_policy`, whose message says the problem, and whose details hold it as a value, with its pointer, the tilde and the slash escaped.
 #[test]
 fn a_check_that_says_no_problem_refuses_nothing() {
     let problem = Problem::new(
         "tags.toml",
-        Where::value(&["tag", "a/b", "route", "lead"]),
+        Where::value(&["tag", "a~b/c", "route", "lead"]),
         "No person has this email address.",
     );
 
@@ -198,10 +272,10 @@ fn a_check_that_says_no_problem_refuses_nothing() {
         json!({
             "code": "bad_policy",
             "class": "invalid",
-            "message": "The policy has a problem at `tags.toml`, `/tag/a~1b/route/lead`: No person has this email address.",
+            "message": "The policy has a problem at `tags.toml`, `/tag/a~0b~1c/route/lead`: No person has this email address.",
             "retryable": false,
             "details": {"problems": [
-                {"file": "tags.toml", "at": "value", "pointer": "/tag/a~1b/route/lead", "message": "No person has this email address."}
+                {"file": "tags.toml", "at": "value", "pointer": "/tag/a~0b~1c/route/lead", "message": "No person has this email address."}
             ]},
         })
     );

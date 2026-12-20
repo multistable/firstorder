@@ -76,13 +76,20 @@ impl Where {
     }
 
     /// Returns where the byte `at` of `text` stands, as its line and its column; none where `at` is past the text or inside a character, or the line or the column is past what a whole number of 32 bits holds.
+    ///
+    /// A byte-order mark that opens the text is no column, since an editor shows none.
     pub(crate) fn in_text(text: &str, at: usize) -> Option<Self> {
         let before = text.get(..at)?;
         let line_start = before
             .rfind('\n')
             .map_or(0, |newline| newline.saturating_add(1));
         let line = before.matches('\n').count().checked_add(1)?;
-        let column = before.get(line_start..)?.chars().count().checked_add(1)?;
+        let shown = before.get(line_start..)?;
+        let shown = shown
+            .strip_prefix('\u{feff}')
+            .filter(|_| line_start == 0)
+            .unwrap_or(shown);
+        let column = shown.chars().count().checked_add(1)?;
         Some(Self::Text {
             line: NonZeroU32::new(u32::try_from(line).ok()?)?,
             column: NonZeroU32::new(u32::try_from(column).ok()?)?,
