@@ -41,7 +41,7 @@ A change that owes two records, as `REVIEW.md` says of a held path, gets two rea
 ## After a fix
 
 - **Run `cargo xtask verify` after the fixes,** then commit and push them.
-- **A fix moves the head, and the record names one commit.** The commits that were added are read too, and a new comment names the new head, as `REVIEW.md` says.
+- **A fix moves the head, and the record names one commit.** The reader of the earlier commit reads what that read left unread of the new head, which `cargo xtask unread <read> <head>` prints, and a new comment names the new head, as `REVIEW.md` says.
 - **Answer before you ask again.** Say of each finding what was done, where the reader said it, so that the next read starts from the verdicts.
 
 ## The threads
