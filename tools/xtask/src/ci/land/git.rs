@@ -19,10 +19,10 @@ use crate::tool;
 const CALLERS: [&str; 3] = ["GIT_CONFIG", "GIT_ATTR_SOURCE", "GIT_REPLACE_REF_BASE"];
 
 /// What to do where git failed `land`.
-const LAND_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.41 or later, and that the checkout's own settings of git leave its merge as it is; then run `land` again.";
+const LAND_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.43 or later, and that the checkout's own settings of git leave its merge as it is; then run `land` again.";
 
 /// What to do where git failed `remainder`.
-const REMAINDER_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.41 or later, and that the checkout's own settings of git leave its merge as it is; then run `remainder` again.";
+const REMAINDER_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.43 or later, and that the checkout's own settings of git leave its merge as it is; then run `remainder` again.";
 
 /// What git said.
 struct Said {
@@ -254,7 +254,7 @@ fn git(root: &Path, words: &[&str]) -> Result<Said, Failure> {
 
 /// Runs git with `words` at `root` as git's own, the one way in which a commit, a tree, a merge or a difference is read for a judgement here, and returns what it said. A merge or a difference reads the attributes of files from `attributes`, the commit of `main` that it merges with, and never from the working tree, which a change can set; a call that reads none is given none.
 ///
-/// Git reads none of the settings of the machine or of the user, neither their settings nor their attributes, which may give a file to a merge driver, as to git's own `union`, or change a merge with no driver, as `merge.directoryRenames` does; none that a calling process gives, by `git -c`, another tree's attributes or other replaced objects; and no replaced object and no graft, which make an id another commit. Still in force are the checkout's own settings, in `.git/config` and a worktree's `config.worktree`, and its `.git/info/attributes`; and git's version, 2.41 or later, since an older git refuses `--attr-source`.
+/// Git reads none of the settings of the machine or of the user, neither their settings nor their attributes, which may give a file to a merge driver, as to git's own `union`, or change a merge with no driver, as `merge.directoryRenames` does; none that a calling process gives, by `git -c`, another tree's attributes or other replaced objects; and no replaced object and no graft, which make an id another commit. Still in force are the checkout's own settings, in `.git/config` and a worktree's `config.worktree`, and its `.git/info/attributes`; and git's version, 2.43 or later: git older than 2.41 refuses `--attr-source`, and its merge crashes with it until 2.43.
 ///
 /// It fails closed. Git reads `safe.directory` from the settings of the machine and of the user alone, so it refuses this in a checkout that another account owns; and it fetches nothing with the user's settings, so a checkout that lacks objects, and reaches `origin` only through such a setting, cannot merge. Each is a failure.
 fn own(root: &Path, attributes: Option<&str>, words: &[&str]) -> Result<Said, Failure> {
