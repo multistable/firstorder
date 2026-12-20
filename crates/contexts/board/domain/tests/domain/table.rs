@@ -261,7 +261,7 @@ fn mark_command(name: &str) -> Option<Command> {
 }
 
 /// Returns an ask of id `n` to everyone on the card, offering yes and no.
-fn ask(n: u128) -> Command {
+pub(crate) fn ask(n: u128) -> Command {
     let option = |key: &str, text: &str| AskOption {
         key: key.parse().unwrap(),
         text: text.to_owned(),
@@ -282,7 +282,7 @@ fn ask(n: u128) -> Command {
 }
 
 /// Returns a link of id `n` to card 400.
-fn link(n: u128) -> Command {
+pub(crate) fn link(n: u128) -> Command {
     Command::Link(Link {
         link: id(n),
         kind: LinkKind::duplicate(),
@@ -291,7 +291,7 @@ fn link(n: u128) -> Command {
 }
 
 /// Returns the bug in intake as the commands of the table find it: with ada's comment 30 and the reporter's 32, the plain tag `triage`, the link 40, ada's ask 50 to everyone, and `lint` pending as a build's turn set it.
-fn marked() -> Card {
+pub(crate) fn marked() -> Card {
     let mut seq = 1;
     let said = |n, body: &str| {
         Command::Comment(Comment {
@@ -354,7 +354,7 @@ fn card_for(name: &str) -> Option<Card> {
 }
 
 /// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, else the given facts.
-fn given_for(name: &str) -> Given {
+pub(crate) fn given_for(name: &str) -> Given {
     let cited = |role| Given {
         cited: Some(Author::Person(role)),
         ..given()

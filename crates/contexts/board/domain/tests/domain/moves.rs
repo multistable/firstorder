@@ -336,12 +336,14 @@ fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
 
 /// The platform's table names each of its codes, and opens a move for a card that a person holds only by its pull requests.
 ///
-/// Scenario: the table's codes are gathered; the platform moves a card from waiting to start into working for `begun` and for `pull_opened`, while the program holds it and while a person does, and from working into needs a person for `answered`.
+/// Scenario: the table's codes are gathered; the platform moves a card from waiting to start into working for `begun` and for `pull_opened`, from landing into done for `all_merged` and from working into done for `last_merged`, each while the program holds it and while a person does; and from working into needs a person for `answered`.
 ///
 /// Expected behavior:
 /// - the codes are the 16 of `why`, each in some row;
 /// - `begun` is allowed while the program holds the card, and refused `taken` while a person does;
 /// - `pull_opened` is allowed while a person holds the card, and refused `no_such_move` while the program does;
+/// - `all_merged` is allowed while the program holds the card, and refused `taken` while a person does;
+/// - `last_merged` is allowed while a person holds the card, and refused `no_such_move` while the program does;
 /// - `answered` into needs a person is refused `no_such_move`.
 #[test]
 fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls() {
@@ -368,6 +370,10 @@ fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls()
         .flat_map(|row| row.why.iter().copied())
         .collect();
     let judge = |to, why, held| judge_platform_move(Role::WaitingToStart, to, why, held);
+    let merged = |from, why| {
+        [Held::ByTheProgram, Held::ByAPerson]
+            .map(|held| judge_platform_move(from, Role::Done, why, held))
+    };
 
     for why in every {
         assert!(named.contains(&why), "{why:?}");
@@ -385,6 +391,14 @@ fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls()
     assert_eq!(
         judge(Role::Working, Why::PullOpened, Held::ByTheProgram),
         Err(Code::NoSuchMove)
+    );
+    assert_eq!(
+        merged(Role::Landing, Why::AllMerged),
+        [Ok(()), Err(Code::Taken)]
+    );
+    assert_eq!(
+        merged(Role::Working, Why::LastMerged),
+        [Err(Code::NoSuchMove), Ok(())]
     );
     assert_eq!(
         judge_platform_move(

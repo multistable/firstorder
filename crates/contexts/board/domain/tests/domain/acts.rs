@@ -4,19 +4,21 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Author, Card, Decision, Declared, Given, decide,
+    Acceptance, Attempt, Author, Card, Decision, Declared, Gate, Given, TagType, Written, decide,
+    gate,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAccepted, CardAssigned, CardDeclined, CardMoved, Check, CheckState,
-    CheckWaived, Command, Comment, Decline, Entry, Event, Grounds, Move, Role, Subject, TagAdded,
-    Waive,
+    CheckWaived, Command, Comment, Decline, Entry, Event, Grounds, Holder, Move, Role, Subject,
+    TagAdded, Waive,
 };
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, declared, engineer, given, id, in_role, now, person, refused, reporter, turn,
+    ada, apply, bug, declared, engineer, given, grace, id, in_role, now, person, refused, reporter,
+    turn,
 };
 
 /// Returns a move into `to`, citing nothing.
@@ -27,6 +29,11 @@ pub(crate) fn to(to: Role) -> Command {
 /// Returns the events of `entries`, in order.
 fn events(entries: Vec<Entry>) -> Vec<Event> {
     entries.into_iter().map(|line| line.event).collect()
+}
+
+/// Returns the events of what a decision writes.
+fn written(lines: Vec<Written>) -> Vec<Event> {
+    lines.into_iter().map(|line| line.event).collect()
 }
 
 /// A drag writes `card.moved`, and `card.assigned` beside it where it gives the card an engineer, but never its act's own event; it is judged as the act that it means: a drag into done closes the card by its role, a drag into waiting to start accepts it, and a laptop never accepts or declines.
@@ -100,14 +107,15 @@ fn a_drag_writes_its_move_and_any_assignment_and_is_judged_as_its_act() {
     );
 }
 
-/// A tag that says that no one accepts a card refuses a drag that would accept it, until a person takes the card over.
+/// A tag that says that no one accepts a card refuses a drag or an `accept` that would accept it, until a person takes the card over.
 ///
-/// Scenario: the bug carries the tag `held`, whose acceptance is no one's, and an engineer drags it from intake into waiting to start.
+/// Scenario: the bug carries the tag `held`, whose acceptance is no one's; an engineer drags it from intake into waiting to start, and accepts it; then grace takes it over, and the engineer accepts it.
 ///
 /// Expected behavior:
-/// - the drag is refused `not_yours`.
+/// - the drag and the first `accept` are refused `not_yours`;
+/// - once grace holds the card, the `accept` writes `card.accepted`.
 #[test]
-fn a_tag_that_says_no_one_accepts_refuses_a_drag_that_accepts() {
+fn a_tag_that_says_no_one_accepts_refuses_a_drag_or_an_accept_that_accepts() {
     let mut nobody = given();
     let held = Declared {
         acceptance: Some(Acceptance::Nobody),
@@ -125,16 +133,96 @@ fn a_tag_that_says_no_one_accepts_refuses_a_drag_that_accepts() {
         .into(),
         ..bug().0
     };
+    let held_by_grace = Card {
+        holder: Open::Known(Holder::Person { actor: grace() }),
+        ..card.clone()
+    };
+    let accept = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
 
-    let accept = decide(
+    let dragged = decide(
         Some(&card),
         &to(Role::WaitingToStart),
         &engineer(),
         &nobody,
         now(),
     );
+    let accepted = decide(Some(&card), &accept, &engineer(), &nobody, now());
+    let taken_over = decide(Some(&held_by_grace), &accept, &engineer(), &nobody, now());
 
-    assert_eq!(accept.unwrap_err().code(), Code::NotYours);
+    assert_eq!(dragged.unwrap_err().code(), Code::NotYours);
+    assert_eq!(accepted.unwrap_err().code(), Code::NotYours);
+    assert_eq!(
+        written(taken_over.unwrap()),
+        [Event::CardAccepted(CardAccepted {
+            brief_revision: None,
+            cites: None,
+        })]
+    );
+}
+
+/// A tag that gives a card its type decides whether the card waits for a yes where it says so, and the board's word for the type decides it otherwise; a card of no type, or of one that the board does not know, is untyped.
+///
+/// Scenario: the board's bugs wait for a yes. A bug carries the tag `quick`, which gives the type bug and says that it waits for none; another bug carries no tag; a card's type is `chore`, which the board does not know; another card has no type. A build's turn then moves the bug tagged `quick` from intake into working.
+///
+/// Expected behavior:
+/// - the tagged bug is ungated, the plain bug gated, and the chore and the card of no type untyped;
+/// - the turn's move writes `card.moved`, as the agent's row for ungated cards allows, and `card.assigned` to the present engineer by the round robin, as law 6 gives an ungated card that is begun.
+#[test]
+fn a_tags_word_on_its_type_decides_a_cards_gate() {
+    let mut quick = given();
+    let declared_quick = Declared {
+        card_type: Some(TagType {
+            is: "bug".parse().unwrap(),
+            gated: Some(false),
+        }),
+        ..declared()
+    };
+    quick.tags.insert("quick".parse().unwrap(), declared_quick);
+    let tagged = Card {
+        tags: [(
+            "quick".parse().unwrap(),
+            TagAdded {
+                name: "quick".parse().unwrap(),
+                plain: false,
+            },
+        )]
+        .into(),
+        ..bug().0
+    };
+    let typed = |card_type: Option<&str>| Card {
+        card_type: card_type.map(|name| name.parse().unwrap()),
+        ..bug().0
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+
+    let moved = decide(Some(&tagged), &to(Role::Working), &build, &quick, now());
+
+    assert_eq!(
+        [
+            gate(&tagged, &quick),
+            gate(&bug().0, &quick),
+            gate(&typed(Some("chore")), &quick),
+            gate(&typed(None), &quick),
+        ],
+        [Gate::Ungated, Gate::Gated, Gate::Untyped, Gate::Untyped]
+    );
+    assert_eq!(
+        written(moved.unwrap()),
+        [
+            Event::CardMoved(CardMoved {
+                from: Open::Known(Role::Intake),
+                to: Open::Known(Role::Working),
+                grounds: Grounds::Own,
+            }),
+            Event::CardAssigned(CardAssigned {
+                engineer: ada(),
+                how: Open::Known(Assignment::RoundRobin),
+            })
+        ]
+    );
 }
 
 /// Returns the bug in intake with three comments: 31 by an owner who is not among the round robin's engineers, 32 by the reporter and 33 by the engineer ada.

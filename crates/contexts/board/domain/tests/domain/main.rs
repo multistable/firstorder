@@ -18,6 +18,8 @@ mod folds;
 #[cfg(test)]
 mod guards;
 #[cfg(test)]
+mod ids;
+#[cfg(test)]
 mod moves;
 #[cfg(test)]
 mod replay;

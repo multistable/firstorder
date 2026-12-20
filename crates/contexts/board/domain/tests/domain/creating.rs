@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands that make cards: a split of an open card into numbered pieces.
+//! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces.
 
-use firstorder_board_domain::{Written, decide};
+use firstorder_board_domain::{Acceptance, Attempt, Declared, Setter, Written, decide};
+use wire::access::{Caller, Kind};
 use wire::board::{
-    CardCreated, CardSplit, Close, Closing, Command, Event, Holder, Piece, Priority, Role, Split,
+    CardCreated, CardSplit, Close, Closing, Command, Create, Event, Holder, Piece, Priority, Role,
+    Split,
 };
 use wire::{Code, Open};
 
-use crate::fixtures::{apply, bug, card_id, engineer, given, id, in_role, now, reporter};
+use crate::fixtures::{
+    apply, bug, card_id, declared, engineer, given, id, in_role, now, reporter, turn,
+};
 
 /// Returns the pieces 101 and 102 of a split.
 fn pieces() -> Vec<Piece> {
@@ -79,4 +83,65 @@ fn a_split_makes_numbered_pieces_of_an_open_card_alone() {
         ]
     );
     assert_eq!(refused.unwrap_err().code(), Code::NoSuchMove);
+}
+
+/// Returns a create of the card of the tests that names `tags`.
+fn create_tagged(tags: &[&str]) -> Command {
+    Command::Create(Create {
+        id: card_id(),
+        title: "Can the export keep the last line?".to_owned(),
+        body: None,
+        r#type: None,
+        priority: None,
+        tags: tags.iter().map(|name| name.parse().unwrap()).collect(),
+        board: None,
+        from: None,
+        take: None,
+    })
+}
+
+/// A create judges its tags as a whole: two tags of one group are refused, and a tag lets its creator accept only where the creator is one of its actors; an ended turn creates no card.
+///
+/// Scenario: `p1` and `p2` are of one group, and `form` may be set by the extensions 60 and 61 and lets 60 accept by creating. An engineer creates a card with `p1` and `p2`; the extension 61 creates one with `form`; an investigation's ended turn creates one with no tags.
+///
+/// Expected behavior:
+/// - the create with `p1` and `p2` is refused `tag_conflict`;
+/// - the extension 61's create writes `card.created` and `tag.added` of `form`, and no `card.accepted`;
+/// - the ended turn's create is refused `not_live`.
+#[test]
+fn a_create_judges_its_tags_as_a_whole_and_its_creator_by_the_tags_actors() {
+    let mut given = given();
+    let grouped = Declared {
+        group: Some("priority".parse().unwrap()),
+        ..declared()
+    };
+    let form = Declared {
+        setters: vec![Setter::Actor(id(60)), Setter::Actor(id(61))],
+        acceptance: Some(Acceptance::Creator(vec![id(60)])),
+        ..declared()
+    };
+    given.tags.insert("p1".parse().unwrap(), grouped.clone());
+    given.tags.insert("p2".parse().unwrap(), grouped);
+    given.tags.insert("form".parse().unwrap(), form);
+    let other = Caller::Extension { actor: id(61) };
+    let ended = turn(Kind::Investigate, Attempt::Ended);
+
+    let conflict = decide(
+        None,
+        &create_tagged(&["p1", "p2"]),
+        &engineer(),
+        &given,
+        now(),
+    );
+    let created = decide(None, &create_tagged(&["form"]), &other, &given, now());
+    let late = decide(None, &create_tagged(&[]), &ended, &given, now());
+
+    let kinds: Vec<&str> = created
+        .unwrap()
+        .iter()
+        .map(|line| line.event.kind())
+        .collect();
+    assert_eq!(conflict.unwrap_err().code(), Code::TagConflict);
+    assert_eq!(kinds, ["card.created", "tag.added"]);
+    assert_eq!(late.unwrap_err().code(), Code::NotLive);
 }
