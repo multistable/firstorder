@@ -96,3 +96,43 @@ async fn a_transaction_in_which_a_statement_failed_keeps_nothing_and_finish_fail
     );
     assert_eq!(rows, [1]);
 }
+
+/// A commit that itself fails keeps nothing, and `finish` answers its failure.
+///
+/// Scenario: a table whose one column is a unique key checked at commit holds the row 1; one transaction writes the row 2, then the row 1 again, and is finished; a new transaction reads the table.
+///
+/// Expected behavior:
+/// - both writes succeed, since the key is checked at commit;
+/// - `finish` fails as `Failure::Unique`, under `marks_n_key`;
+/// - the table holds the row 1 alone.
+#[tokio::test]
+async fn a_commit_that_itself_fails_keeps_nothing_and_finish_answers_its_failure() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer UNIQUE DEFERRABLE INITIALLY DEFERRED); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let mut deferring = database.begin().await.unwrap();
+    let writes = sqlx::raw_sql("INSERT INTO marks VALUES (2); INSERT INTO marks VALUES (1)")
+        .execute(deferring.connection())
+        .await
+        .map(|_| ())
+        .map_err(|error| Failure::of(&error));
+    let finished = deferring.finish().await;
+    let rows = marks(database).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(writes, Ok(()));
+    assert_eq!(
+        finished,
+        Err(Failure::Unique {
+            constraint: Some("marks_n_key".to_owned())
+        })
+    );
+    assert_eq!(rows, [1]);
+}
