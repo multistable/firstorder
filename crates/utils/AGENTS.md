@@ -21,7 +21,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 
 Owns:
 
-- **test database**: an empty database of its own for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, named `firstorder_test_` and 32 hexadecimal digits, and dropped by its `remove`; `NotMade` says why one was not made.
+- **test database**: an empty database of its own for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, named `firstorder_test_` and 32 hexadecimal digits, and dropped by its `remove`; `NotMade` says why one was not made. That server, for the tests of `pg/` and of each store, is a Postgres 16 whose user may make databases and roles: `cargo xtask verify` starts one in Docker where the variable is not set.
 - **failure (of Postgres)**: why Postgres did not do what it was asked, or why a transaction refused a step out of order, as one of the five cases that [`failure.rs`](pg/src/failure.rs) states: busy, lost, unique, out of order and reported. The board's store has failures of its own, whose busy and lost an adapter reads from these.
 - **step (of a transaction)**: a rank and a key that a caller takes in a transaction, as it takes a lock, each after the last, so that callers that lock in one order never wait on each other. The ranks are the caller's numbers; this crate knows none of them.
 - **time (of a transaction)**: its one time, read from the server's clock at the first ask and the same at every later one, in microseconds since the Unix epoch; or the time that a test fixed on its database's handle, by `Database::fixed`.
