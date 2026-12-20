@@ -10,6 +10,8 @@ mod commands;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]
+mod folds;
+#[cfg(test)]
 mod moves;
 #[cfg(test)]
 mod replay;
