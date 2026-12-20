@@ -1,0 +1,35 @@
+Helpers that decide nothing and know no part of the program. Each crate does one thing.
+
+The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`. This hub speaks for that crate too. Why the driver is sqlx, and why one crate holds what its users share: [the record](../../docs/decisions/2026-12-20-postgres-is-reached-through-sqlx-and-one-crate-of-utils.md).
+
+## Rules
+
+- **A failure of Postgres is told apart only where a port names it, as the board's store's [`Failure`](../contexts/board/ports/src/failure.rs) does, and every other is `Reported`, with the server's code where it gave one,** so that no case stands without a caller to act on it. A case enters with its first caller and a test that holds it. Held by the tests of [`pg/tests/pg/failure.rs`](pg/tests/pg/failure.rs), and by review.
+- **`pg/` re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries in the transaction, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review, as that rule says: what a crate does with the connection's own methods, such as COPY, which need no name of the driver, and that only `infrastructure` crates import `pg/`, though the map lets the rows that import `utils` whole import it too.
+- **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, and by TEST-002, which keeps the variable out of the tests.
+
+## Map
+
+<!-- begin generated map -->
+- [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database, its transactions, what every connection is set to, the failures that a caller tells apart, and an empty database for each test.
+<!-- end generated map -->
+- [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, what every connection is set to.
+- [`pg/src/transaction.rs`](pg/src/transaction.rs): `Transaction`. [`pg/src/failure.rs`](pg/src/failure.rs): `Failure`.
+- [`pg/src/test_database.rs`](pg/src/test_database.rs): `TestDatabase`, an empty database for each test, and the reading of the tests' server.
+
+## Language
+
+Owns:
+
+- **test database**: an empty database of its own for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, named `firstorder_test_` and 32 hexadecimal digits, and dropped by its `remove`; `NotMade` says why one was not made.
+- **failure (of Postgres)**: why Postgres did not do what it was asked, as one of the four cases that [`failure.rs`](pg/src/failure.rs) states: busy, lost, unique and reported. The board's store has failures of its own, whose busy and lost an adapter reads from these.
+
+Reads from Postgres: database, connection, transaction, lock, timeout (the wait for a lock, and the time that a transaction may sit idle, both of which `Timeouts` sets), and a failure's code, in Postgres's own sense; this row needs no owner for them.
+
+Never says: lane; ledger.
+
+## Commands
+
+```sh
+cargo xtask verify --member crates  # the crate's tests, against the Postgres that `verify` starts
+```
