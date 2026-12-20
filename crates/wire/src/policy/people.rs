@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The file `people.toml`: the install's people, each with their role (of a person), in the order of the round robin; the working week; and when a wait is reminded of.
+//! The file `people.toml`: the install's people, each with their role (of a person), in the order of the round robin; the working week; and when a session that no one touches is reminded of.
 
 use std::num::NonZeroU32;
 
@@ -26,9 +26,9 @@ name!(
 pub struct People {
     /// The people, as `[[person]]` lists them: the round robin gives cards to the engineers among them in this order.
     pub person: Vec<Person>,
-    /// The working week, by which a wait in working days is counted.
+    /// The working week: its days and its time zone.
     pub working: Working,
-    /// After how long a wait is reminded of.
+    /// After how long a session that no one touches is reminded of.
     pub reminders: Reminders,
 }
 
@@ -80,16 +80,10 @@ pub enum Weekday {
     Sunday,
 }
 
-/// After how long a wait is reminded of, each wait in the unit that its key names.
+/// After how long a session that no one touches is reminded of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reminders {
-    /// After how many working days of a person's wait the reminder's step `remind` comes, which reminds that person.
-    pub remind_after_working_days: NonZeroU32,
-    /// After how many working days of a person's wait the step `lead` comes, which tells the lead of the tag's route that brought the card.
-    pub lead_after_working_days: NonZeroU32,
-    /// After how many working days of a person's wait the step `someone_else` comes, which asks another person.
-    pub someone_else_after_working_days: NonZeroU32,
     /// After how many hours that no one has touched it a session is reminded of, once.
     pub unseen_after_hours: NonZeroU32,
 }
@@ -128,9 +122,6 @@ impl Sample for People {
                 zone: "Europe/London".to_owned(),
             },
             reminders: Reminders {
-                remind_after_working_days: NonZeroU32::MIN,
-                lead_after_working_days: NonZeroU32::MIN.saturating_add(1),
-                someone_else_after_working_days: NonZeroU32::MIN.saturating_add(2),
                 unseen_after_hours: NonZeroU32::MIN.saturating_add(23),
             },
         }]
