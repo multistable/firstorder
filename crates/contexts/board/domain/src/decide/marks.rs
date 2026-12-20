@@ -34,7 +34,7 @@ pub(super) fn tag(
         ));
     }
     if let Some(declared) = declared {
-        let disagreeing = in_effect(card.tags.values(), given).find_map(|(beside, other)| {
+        let disagreeing = in_effect(card.tags.values(), &given.tags).find_map(|(beside, other)| {
             disagreement(declared, other)
                 .first()
                 .map(|first| (beside, *first))
@@ -83,7 +83,7 @@ pub(super) fn untag(
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
     let declared = match card.tags.get(&command.name) {
-        Some(carried) => in_effect([carried], given)
+        Some(carried) => in_effect([carried], &given.tags)
             .next()
             .map(|(_, declared)| declared),
         None => given.tags.get(&command.name),

@@ -32,7 +32,7 @@ pub(super) fn gate_of<'a>(
     let Some(card_type) = card_type else {
         return Gate::Untyped;
     };
-    let by_tag = in_effect(tags, given)
+    let by_tag = in_effect(tags, &given.tags)
         .find_map(|(_, declared)| {
             declared
                 .card_type
