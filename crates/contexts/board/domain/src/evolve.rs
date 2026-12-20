@@ -138,7 +138,7 @@ fn fold(card: &mut Card, entry: &Entry) {
     }
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped. The reporter's own move into dropped withdraws the card, and decides nothing.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -161,13 +161,14 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
         | Open::Unknown(_) => card.closed = None,
     }
     let decided = from.is_some_and(awaits_yes) && card.decision == Decision::Awaited;
+    let withdrawn = entry.actor == card.reporter;
     match moved.to {
         Open::Known(Role::WaitingToStart) if decided => {
             card.decision = Decision::Accepted {
                 brief_revision: None,
             };
         }
-        Open::Known(Role::Dropped) if decided => card.decision = Decision::Declined,
+        Open::Known(Role::Dropped) if decided && !withdrawn => card.decision = Decision::Declined,
         Open::Known(_) | Open::Unknown(_) => {}
     }
 }

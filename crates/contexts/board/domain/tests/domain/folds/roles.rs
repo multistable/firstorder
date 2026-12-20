@@ -4,10 +4,11 @@
 use firstorder_board_domain::{Card, Closed, Decision};
 use serde_json::json;
 use wire::Open;
+use wire::access::Role as PersonRole;
 use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Event, Grounds, Role};
 
 use super::{card, fold, later, revision};
-use crate::fixtures::{at, engineer};
+use crate::fixtures::{at, engineer, person, reporter};
 
 /// Returns `card.moved` from `from` into `to`, on the mover's own grounds.
 fn moved(from: Role, to: Role) -> Event {
@@ -92,6 +93,38 @@ fn card_moved_enters_its_role_and_means_its_act() {
             "{line:?}"
         );
     }
+}
+
+/// The reporter's own move of their card into dropped withdraws it: it closes the card, and decides nothing, where an engineer's move would decline it.
+///
+/// Scenario: a card that awaits a decision moves from intake into dropped, by its reporter.
+///
+/// Expected behavior:
+/// - it is in dropped, closed at the line's time with no `how`, and still awaits a decision, at revision 2.
+#[test]
+fn the_reporters_own_move_into_dropped_withdraws_the_card() {
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+
+    let folded = fold(
+        Some(standing(Role::Intake, Decision::Awaited, None)),
+        &the_reporter,
+        &moved(Role::Intake, Role::Dropped),
+    );
+
+    assert_eq!(
+        folded,
+        Some(Card {
+            revision: revision(2),
+            ..standing(
+                Role::Dropped,
+                Decision::Awaited,
+                Some(Closed {
+                    at: later(),
+                    how: None,
+                }),
+            )
+        })
+    );
 }
 
 /// `card.closed` puts the card in the role that its `how` names and closes it with that `how`; a `how` that this program does not know closes it in its role.

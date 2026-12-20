@@ -460,3 +460,54 @@ fn a_persons_citation_must_stand_on_the_card_and_their_grounds_are_their_own() {
         assert_eq!(refused.unwrap_err().code(), Code::NotOnCard, "{command:?}");
     }
 }
+
+/// A reporter's move of their own card into dropped is their withdrawal, never a no: it writes `card.moved` alone, on their own grounds, and the card folds into no decline; a decline is an engineer's no, and the reporter's `decline` is refused.
+///
+/// Scenario: the reporter drags their bug from intake into dropped, and sends `decline` for it; an engineer drags the same bug into dropped.
+///
+/// Expected behavior:
+/// - the reporter's drag writes `card.moved` from intake into dropped on their own grounds, and nothing else; the card is dropped and still awaits a decision;
+/// - the reporter's `decline` is refused `not_yours`;
+/// - the engineer's drag leaves the card declined.
+#[test]
+fn a_reporters_drop_of_their_own_card_is_a_withdrawal_and_no_decline() {
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+    let decline = Command::Decline(Decline {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+        reason: "Not needed any more.".to_owned(),
+    });
+    let mut seq = 10;
+
+    let (withdrawn, lines) = apply(
+        Some(bug().0),
+        &to(Role::Dropped),
+        &the_reporter,
+        now(),
+        &mut seq,
+    );
+    let refused = decide(Some(&bug().0), &decline, &the_reporter, &given(), now());
+    let (declined, _) = apply(
+        Some(bug().0),
+        &to(Role::Dropped),
+        &engineer(),
+        now(),
+        &mut seq,
+    );
+
+    assert_eq!(
+        events(lines),
+        [Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Intake),
+            to: Open::Known(Role::Dropped),
+            grounds: Grounds::Own,
+        })]
+    );
+    let withdrawn = withdrawn.unwrap();
+    assert_eq!(
+        (withdrawn.known_role(), withdrawn.decision),
+        (Some(Role::Dropped), Decision::Awaited)
+    );
+    assert_eq!(refused.unwrap_err().code(), Code::NotYours);
+    assert_eq!(declined.unwrap().decision, Decision::Declined);
+}
