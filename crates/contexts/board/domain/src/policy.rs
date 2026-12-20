@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's judgements of a policy, as law 18 states them: what the board refuses in the policy itself, said as its problems, and which open cards carry two tags in effect that disagree under it.
+//! What the board makes of a policy, as law 18 states it: its judgement of the policy, what it refuses in the policy itself, said as its problems; and the listing of the open cards that carry two tags in effect which disagree under it, which refuses nothing.
 //!
 //! Both are pure: the policy, the cards and the declared tags come as values, with ids throughout, and nothing here asks a store for them. Whoever checks a policy that reads refuses it by `wire::policy::refusal` of the problems, beside those of the other contexts; a policy that does not read is refused by its reading and never judged here.
 
