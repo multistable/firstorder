@@ -98,6 +98,50 @@ fn a_flawed_change_waits_on_its_flaws_alone() {
     );
 }
 
+/// A pull closed without merging is judged by its repository, before and after a merge: beside another pull of its repository that is open or merged it is nothing, and the change ends merged; alone in its repository it is a flaw, a person's, and nothing of a later repository merges.
+///
+/// Scenario: in `multistable/firstorder`, pull 1 closed and pull 2 open, passed; then pull 2 merged. Then `multistable/firstorder`'s pull 1 closed, alone in its repository, beside `multistable/site`'s pull 2 open, passed; then pull 2 merged. Then pull 1 closed, the change's only pull.
+///
+/// Expected behavior:
+/// - the first may merge pull 2, and the second ended merged;
+/// - the third and the fourth wait on pull 1, closed, which a person acts on;
+/// - the last waits on pull 1, closed, and not on there being no pull.
+#[test]
+fn a_closed_pull_is_judged_by_its_repository_before_and_after_a_merge() {
+    let closed = || pull(CORE, 1, "closed", &json!({}));
+    let flawed = waits(vec![Kept::Flaw(Flaw::Closed(number(CORE, 1)))]);
+
+    assert_eq!(
+        judge(&[closed(), passed(CORE, 2)], &both(), &PLAIN),
+        may_merge(CORE, 2, Vec::new())
+    );
+    assert_eq!(
+        judge(
+            &[closed(), pull(CORE, 2, "merged", &json!({}))],
+            &both(),
+            &PLAIN
+        ),
+        Verdict::Ended {
+            ended: Ended::Merged,
+            unrequired: Vec::new(),
+        }
+    );
+    assert_eq!(judge(&[closed(), passed(SITE, 2)], &both(), &PLAIN), flawed);
+    assert_eq!(
+        judge(
+            &[closed(), pull(SITE, 2, "merged", &json!({}))],
+            &both(),
+            &PLAIN
+        ),
+        flawed
+    );
+    assert_eq!(judge(&[closed()], &both(), &PLAIN), flawed);
+    assert_eq!(
+        Kept::Flaw(Flaw::Closed(number(CORE, 1))).acts(),
+        Some(WhoActs::Person)
+    );
+}
+
 /// A change may merge the open pull of its first repository not landed, at the latest commit that was read, where nothing keeps it.
 ///
 /// Scenario: `multistable/firstorder`'s pull passed, at a commit of its own; `multistable/site`'s passed too.

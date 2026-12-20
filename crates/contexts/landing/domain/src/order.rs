@@ -44,7 +44,7 @@ pub(crate) enum First<'a> {
     Applying(Vec<(PullRef, Apply)>),
 }
 
-/// Returns the first repository of the change of `pulls`, in the order of `table`, that has not landed: where the repository names its apply, each merged pull whose apply has not passed, whatever is open beside it; else the open pull with the lowest number. None where each repository of the change has landed. A repository that the table does not name is never in the order.
+/// Returns the first repository of the change of `pulls`, in the order of `table`, that has not landed: where the repository names its apply, each merged pull whose apply has not passed, whatever is open beside it; else the open pull with the lowest number, a closed pull beside it being an earlier attempt. None where each repository of the change has landed. A repository that the table does not name is never in the order, and one whose pulls all closed, or one with a pull unread, is a flaw of the change, which the verdict judges first.
 pub(crate) fn first<'a>(pulls: &'a Pulls, table: &'a Repositories) -> Option<First<'a>> {
     table.repository.iter().find_map(|repository| {
         let reads = pulls.each().filter_map(|(pull, pulled)| match pulled {
