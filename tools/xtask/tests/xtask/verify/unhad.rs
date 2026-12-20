@@ -133,7 +133,9 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
 ///
 /// Scenario: Docker answers each asking whether the server answers that there is no such container, as where its server stopped and the container was removed.
 ///
-/// Expected behavior: the server is asked once, and the run's one failure says that the container stopped before its server answered, with what Docker printed.
+/// Expected behavior:
+/// - the server is asked once;
+/// - the run's one failure says that the container stopped before its server answered, with what Docker printed.
 #[test]
 fn a_container_that_stops_is_asked_once() {
     let tree = needing("postgres-stopped");

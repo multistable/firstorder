@@ -57,7 +57,9 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
 ///
 /// Scenario: two checkouts of one repository are checked.
 ///
-/// Expected behavior: each run exits 0, and Docker is given two names, each of the form of the containers of `verify`.
+/// Expected behavior:
+/// - each run exits 0;
+/// - Docker is given two names, each of the form of the containers of `verify`.
 #[test]
 fn two_checkouts_give_two_names() {
     let trees = ["postgres-one-checkout", "postgres-another-checkout"].map(needing);
