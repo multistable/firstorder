@@ -50,7 +50,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list | TEST-005, for the three parts; review, for whether the list and the body agree |
 | Every test asserts something that the code could get wrong | TEST-017, a net for the empty test; `unreachable_code`; `assertions_on_constants`, for an `assert!` of a constant; review |
 | A test names the exact value that it expects, and takes it from what states the behaviour, never from the code under test | review |
-| A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate | TEST-002 |
+| A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg` reach the server that `verify` starts, through its own helper | TEST-002 |
 | A test reads no clock and never sleeps | `disallowed_methods` |
 | A test runs for less than 4 seconds | TEST-027 |
 | A test is seen to fail before it is trusted | review |

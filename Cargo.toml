@@ -10,8 +10,10 @@ members = [
     "crates/contexts/board/domain",
     "crates/contexts/board/ports",
     "crates/contexts/flow/domain",
+    "crates/contexts/landing/domain",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
+    "crates/utils/pg",
     "crates/wire",
     "tools/xtask",
 ]
@@ -38,12 +40,19 @@ publish = false
 board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
+landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+# Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
+# `postgres`, the one database, and `runtime-tokio`, the runtime that it runs on. No
+# macros, migrations or TLS until their first users.
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 # Tests only: a property holds of every value that a strategy draws.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+# Tests only: the runtime that a test of a database runs on, and its `test` attribute.
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt"] }
 
 # The lints, set once. A crate takes them with `[lints] workspace = true`. Each
 # is denied, so that `cargo clippy` alone refuses what CI refuses, but for the
@@ -103,3 +112,18 @@ missing_crate_level_docs = "deny"
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"
+
+# A sign-in to Postgres hashes the password 4096 times, which an unoptimised build makes
+# half of each test of a store's time: the crates that hash are built optimised in a
+# development build too.
+[profile.dev.package.sqlx-postgres]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
