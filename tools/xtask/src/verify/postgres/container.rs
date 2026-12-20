@@ -191,6 +191,7 @@ mod tests {
     //! The limits of the start's calls, handed short to it, beside a stand-in for Docker that never answers the call that a file names.
 
     use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use super::super::Limits;
@@ -200,6 +201,9 @@ mod tests {
 
     /// The folder of the stand-in for Docker, `stand-in/docker`: a file of the repository, which no test writes, since the six starts run at once in one process.
     const STAND_IN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/verify/postgres/stand-in");
+
+    /// The stand-in, from the repository's root.
+    const DOCKER: &str = "tools/xtask/src/verify/postgres/stand-in/docker";
 
     /// The image, by its digest.
     const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
@@ -214,8 +218,19 @@ mod tests {
     /// The first word of each call of a start that goes well, in their order.
     const CALLS: [&str; 6] = ["image", "pull", "rm", "run", "port", "exec"];
 
-    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`. The folder holds no program: only what the stand-in reads. Returns the image or the failure, and the calls that Docker was given.
+    /// Holds that the stand-in may run. Where it may not, as in a copy that lost its mode, the system passes over it to the next `docker` on `PATH`, and a start would drive a real daemon.
+    fn runnable() {
+        let file = fs::metadata(Path::new(STAND_IN).join("docker"));
+        let mode = file.map(|file| file.permissions().mode());
+        assert!(
+            mode.is_ok_and(|mode| mode & 0o111 != 0),
+            "`{DOCKER}` may not run, and a start would run the next `docker` on `PATH`: restore it with `git checkout -- {DOCKER}`, or with `chmod +x {DOCKER}` where git does not keep its mode"
+        );
+    }
+
+    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`; but first holds that the stand-in may run. The folder holds no program: only what the stand-in reads. Returns the image or the failure, and the calls that Docker was given.
     fn started(kind: &str, (hang, slow): (&str, bool)) -> (Result<String, String>, Vec<String>) {
+        runnable();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let scratch = Scratch::new(&root, kind).unwrap();
         let at = scratch.path();
