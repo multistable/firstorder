@@ -6,11 +6,13 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Declared, Engineer, Given, Presence, decide, evolve,
+    Attempt, Author, Card, Declared, Engineer, Given, Presence, decide, decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
-use wire::board::{ActorId, CardId, Command, Create, Entry, Event, PolicyNumber, Seq};
+use wire::board::{
+    ActorId, CardId, Command, Create, Entry, Event, PlatformCommand, PolicyNumber, Seq, Why,
+};
 use wire::{Code, Open, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
@@ -221,6 +223,25 @@ pub(crate) fn decided(
         .zip(20_u64..)
         .fold(card.clone(), |card, (event, seq)| {
             evolve(Some(card), &entry(seq, caller, now(), event)).unwrap()
+        });
+    Ok((events, folded))
+}
+
+/// Returns what the platform's move into `to` for `why` writes on `card`, and the card that it folds into; or the code of its refusal.
+pub(crate) fn platform_decided(
+    card: &Card,
+    to: wire::board::Role,
+    why: Why,
+) -> Result<(Vec<Event>, Card), Code> {
+    let platform = Caller::Platform { actor: id(70) };
+    let lines = decide_platform(card, &PlatformCommand::Move { to, why }, &given())
+        .map_err(|refusal| refusal.code())?;
+    let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
+    let folded = events
+        .iter()
+        .zip(20_u64..)
+        .fold(card.clone(), |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, &platform, now(), event)).unwrap()
         });
     Ok((events, folded))
 }

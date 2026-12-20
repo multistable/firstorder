@@ -97,13 +97,13 @@ fn card_moved_enters_its_role_and_means_its_act() {
     }
 }
 
-/// The reporter's move of their card into dropped withdraws it, their own, a turn's that cites their words, or the platform's that says that they withdrew it: it closes the card, and decides nothing; a turn's move that cites anyone else's words declines it, and so does the platform's for any other reason.
+/// The reporter's move of their card into dropped withdraws it, their own or a turn's that cites their words: it closes the card, and decides nothing; a turn's move that cites anyone else's words declines it. The platform's moves decide nothing, whatever their reason.
 ///
 /// Scenario: a card that awaits a decision, with the reporter's comment 32 and ada's comment 33, moves from intake into dropped: by its reporter, on their own grounds; by a build's turn citing comment 32; by the platform, because the reporter withdrew it; by a build's turn citing comment 33; and by the platform, because a person declined it.
 ///
 /// Expected behavior:
-/// - after the first three it is in dropped, closed at the line's time with no `how`, and still awaits a decision, at revision 2;
-/// - after the last two it is the same, but declined.
+/// - after each it is in dropped, closed at the line's time with no `how`, at revision 2;
+/// - after the turn's move citing comment 33 it is declined, and after each other it still awaits a decision.
 #[test]
 fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
     let said = |author| Comment {
@@ -164,7 +164,7 @@ fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
     assert_eq!(relayed, Some(ended(Decision::Awaited)));
     assert_eq!(recorded, Some(ended(Decision::Awaited)));
     assert_eq!(declined, Some(ended(Decision::Declined)));
-    assert_eq!(by_the_platform, Some(ended(Decision::Declined)));
+    assert_eq!(by_the_platform, Some(ended(Decision::Awaited)));
 }
 
 /// `card.closed` puts the card in the role that its `how` names and closes it with that `how`; a `how` that this program does not know closes it in its role.

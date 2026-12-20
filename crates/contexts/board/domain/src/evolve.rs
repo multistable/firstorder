@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use wire::Open;
 use wire::board::{
     ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, Entry, Event,
-    Grounds, Holder, Role, Why,
+    Grounds, Holder, Role,
 };
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
@@ -138,7 +138,7 @@ fn fold(card: &mut Card, entry: &Entry) {
     }
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped. The reporter's move into dropped withdraws the card, and decides nothing: their own, a turn's that cites their words, or the platform's that says that they withdrew it.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped. The reporter's move into dropped withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -160,14 +160,19 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
         )
         | Open::Unknown(_) => card.closed = None,
     }
-    let decided = from.is_some_and(awaits_yes) && card.decision == Decision::Awaited;
+    let decided = match &moved.grounds {
+        Grounds::Own | Grounds::Cited(_) => {
+            from.is_some_and(awaits_yes) && card.decision == Decision::Awaited
+        }
+        Grounds::Platform(_) => false,
+    };
     let withdrawn = match &moved.grounds {
         Grounds::Own => entry.actor == card.reporter,
         Grounds::Cited(comment) => card
             .comments
             .get(comment)
             .is_some_and(|words| words.author == card.reporter),
-        Grounds::Platform(why) => *why == Open::Known(Why::Withdrawn),
+        Grounds::Platform(_) => false,
     };
     match moved.to {
         Open::Known(Role::WaitingToStart) if decided => {

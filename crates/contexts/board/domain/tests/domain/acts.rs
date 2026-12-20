@@ -8,14 +8,14 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Assignment, CardAssigned, CardDeclined, CardMoved, Command, Comment, Decline, Entry, Event,
-    Grounds, Move, Role, TagAdded,
+    Accept, Assignment, CardAssigned, CardDeclined, CardMoved, Command, Comment, Decline, Entry,
+    Event, Grounds, Move, Role, TagAdded, Why,
 };
 use wire::{Code, Open};
 
 use crate::fixtures::{
     ada, apply, bug, create_bug, decided, declared, engineer, given, id, in_role, now, person,
-    refused, reporter, turn,
+    platform_decided, refused, reporter, turn,
 };
 
 /// Returns a move into `to`, citing nothing.
@@ -352,5 +352,74 @@ fn a_laptop_never_accepts_declines_or_withdraws() {
             to: Open::Known(Role::Dropped),
             grounds: Grounds::Own,
         })]
+    );
+}
+
+/// The platform's moves follow a decision and make none: its move into waiting to start for `accepted` follows a yes already on the card, and its move into dropped for `declined` an engineer's no; without one, each is refused.
+///
+/// Scenario: on the bug, which awaits a decision in intake, the platform moves it into waiting to start for `accepted`, and into dropped for `declined`. An engineer accepts the bug, and the platform then moves it into waiting to start for `accepted`; an engineer declines it, and the platform then moves it into dropped for `declined`.
+///
+/// Expected behavior:
+/// - on the bug that awaits a decision, the first is refused `before_acceptance` and the second `no_such_move`;
+/// - after the yes, the move writes `card.moved` from intake into waiting to start for `accepted`, and `card.assigned` of ada by the round robin, and the card stays accepted at no brief;
+/// - after the no, the move writes `card.moved` from intake into dropped for `declined`, and the card stays declined.
+#[test]
+fn the_platform_follows_a_yes_or_a_no_and_makes_neither() {
+    let first = NonZeroU32::MIN;
+    let accept = Command::Accept(Accept {
+        brief_revision: first,
+        cites: None,
+    });
+    let decline = Command::Decline(Decline {
+        brief_revision: first,
+        cites: None,
+        reason: "Not needed any more.".to_owned(),
+    });
+    let mut seq = 10;
+    let accepted = apply(Some(bug().0), &accept, &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let declined = apply(Some(bug().0), &decline, &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let followed = |card: &Card, to, why| {
+        platform_decided(card, to, why).map(|(events, folded)| (events, folded.decision))
+    };
+    let moved = |to, why| {
+        Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Intake),
+            to: Open::Known(to),
+            grounds: Grounds::Platform(Open::Known(why)),
+        })
+    };
+
+    let no_yes = followed(&bug().0, Role::WaitingToStart, Why::Accepted);
+    let no_no = followed(&bug().0, Role::Dropped, Why::Declined);
+    let after_yes = followed(&accepted, Role::WaitingToStart, Why::Accepted);
+    let after_no = followed(&declined, Role::Dropped, Why::Declined);
+
+    assert_eq!(no_yes, Err(Code::BeforeAcceptance));
+    assert_eq!(no_no, Err(Code::NoSuchMove));
+    assert_eq!(
+        after_yes,
+        Ok((
+            vec![
+                moved(Role::WaitingToStart, Why::Accepted),
+                Event::CardAssigned(CardAssigned {
+                    engineer: ada(),
+                    how: Open::Known(Assignment::RoundRobin),
+                }),
+            ],
+            Decision::Accepted {
+                brief_revision: None
+            }
+        ))
+    );
+    assert_eq!(
+        after_no,
+        Ok((
+            vec![moved(Role::Dropped, Why::Declined)],
+            Decision::Declined
+        ))
     );
 }

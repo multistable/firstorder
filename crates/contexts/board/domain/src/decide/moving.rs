@@ -8,7 +8,7 @@ use wire::{Code, Open, Time};
 use super::citing::{cite, on_card};
 use super::decision::judge_yes;
 use super::who::{Refused, Who, actor, may, refuse};
-use crate::card::Card;
+use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
     AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
@@ -151,6 +151,7 @@ pub(super) fn platform_move(
         Held::ByTheProgram
     };
     judge_platform_move(from, to, why, held).map_err(|code| move_refusal(code, from, to))?;
+    follows(card, why)?;
     Ok(moved(
         card,
         from,
@@ -159,6 +160,27 @@ pub(super) fn platform_move(
         None,
         given,
     ))
+}
+
+/// Holds the platform's move to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, and `declined` an engineer's no, already on the card.
+fn follows(card: &Card, why: Why) -> Result<(), Refused> {
+    let accepted = match card.decision {
+        Decision::Accepted { brief_revision: _ } => true,
+        Decision::Awaited | Decision::Declined => false,
+    };
+    if why == Why::Accepted && !accepted {
+        return Err(refuse(
+            Code::BeforeAcceptance,
+            "No one has accepted the card, so the platform has no yes to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words.",
+        ));
+    }
+    if why == Why::Declined && card.decision != Decision::Declined {
+        return Err(refuse(
+            Code::NoSuchMove,
+            "No engineer has declined the card, so the platform has no no to follow into dropped: an engineer declines it.",
+        ));
+    }
+    Ok(())
 }
 
 /// Returns what the agent's table reads of the card.
