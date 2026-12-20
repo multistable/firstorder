@@ -57,11 +57,11 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
-    /// Returns the unit's time: read from the database's clock once, at the first call, and the same at every call after it.
+    /// Returns the unit's time, read from the database's clock at the first call, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the head, and [`Failure::Lost`] as anywhere.
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn now(
         &self,
         unit: Self::Unit,
