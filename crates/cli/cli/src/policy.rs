@@ -3,7 +3,7 @@
 //!
 //! This crate reads the folder and the policy's shape, both the published language's, and knows no context: the [`Judgements`] that it is handed say what the contexts refuse in a policy that read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -59,7 +59,7 @@ pub(crate) fn answer(judgements: &impl Judgements, words: &[OsString]) -> Envelo
     }
 }
 
-/// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems: those of the folder's reading, else those of the policy's, else those that the contexts judge.
+/// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
 fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
     let texts = texts(folder)?;
     let policy = Policy::read(&texts)?;
@@ -72,11 +72,15 @@ fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Re
     })
 }
 
-/// Returns the text of each entry of `folder`, under its name, or the refusal that says each entry that is no file of UTF-8 text. A folder that cannot be read holds none of the policy's files, and each is said to be missing, with why the folder could not be read.
+/// Returns the text of each policy file in `folder`, under its name, and each other name in it under no text, so that the policy's reading tells it none of the policy's files, whatever it holds; or the refusal that says each policy file that cannot be read as a file of UTF-8 text, in the order of the policy files. The reading would call such a file missing, so the policy is not read while one stands. A folder that cannot be read holds none of the policy's files, and each is said to be missing, with why the folder could not be read.
 fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
-    let listed = fs::read_dir(Path::new(folder)).and_then(Iterator::collect::<Result<Vec<_>, _>>);
-    let mut entries = match listed {
-        Ok(entries) => entries,
+    let listed = fs::read_dir(Path::new(folder)).and_then(|entries| {
+        entries
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<BTreeSet<_>, _>>()
+    });
+    let names = match listed {
+        Ok(names) => names,
         Err(error) => {
             let message = format!(
                 "The file is missing, since the folder `{folder}` cannot be read: {error}."
@@ -89,22 +93,28 @@ fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
                 .map_or_else(|| Ok(BTreeMap::new()), |refused| Err(Box::new(refused)));
         }
     };
-    entries.sort_by_key(fs::DirEntry::file_name);
-    let mut texts = BTreeMap::new();
+    let mut texts: BTreeMap<String, String> = names
+        .iter()
+        .filter(|name| PolicyFile::ALL.iter().all(|file| file.name() != *name))
+        .map(|name| (name.clone(), String::new()))
+        .collect();
     let mut problems = Vec::new();
-    for entry in entries {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let message = match fs::read(entry.path()).map(String::from_utf8) {
+    for file in PolicyFile::ALL
+        .iter()
+        .filter(|file| names.contains(file.name()))
+    {
+        let name = file.name();
+        let message = match fs::read(Path::new(folder).join(name)).map(String::from_utf8) {
             Ok(Ok(text)) => {
-                texts.insert(name, text);
+                texts.insert(name.to_owned(), text);
                 continue;
             }
             Ok(Err(_)) => {
                 "The file is no UTF-8 text, and a policy file is TOML, which is.".to_owned()
             }
-            Err(error) => format!("The entry cannot be read as a file: {error}."),
+            Err(error) => format!("The file cannot be read: {error}."),
         };
-        problems.push(Problem::new(&name, Location::Whole, &message));
+        problems.push(Problem::new(name, Location::Whole, &message));
     }
     refusal(&problems).map_or(Ok(texts), |refused| Err(Box::new(refused)))
 }

@@ -202,18 +202,76 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
     );
 }
 
-/// An entry of the folder that is no file of UTF-8 text is refused before the policy is read, each at its name.
+/// The policy's reading's sentence of a name that is none of the policy's files.
+const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+
+/// An entry whose name is none of the policy's files is told by its name, whatever it holds, and a name that begins with a dot is one such name.
 ///
-/// Scenario: the program checks a folder of the three files, whose `board.toml` repeats the prefix `FO`, with a folder `drafts` and `notes.bin`, whose one byte 0xE9 is no UTF-8.
+/// Scenario: the program checks a folder of a policy that holds, beside `.hidden`, whose bytes 0xE9 0x00 are no UTF-8, a folder `drafts`, and `notes.txt`.
 ///
 /// Expected behavior:
-/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits, and two problems, each of an entry as a whole;
-/// - the first says that `drafts` cannot be read as a file, and the second that `notes.bin` is no UTF-8 text; no board's prefix is said.
+/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
+/// - its problems are `.hidden`, `drafts` and `notes.txt`, in the byte order of their names, each as a whole, each saying that no file of the policy has its name.
 #[test]
-fn an_entry_that_is_no_file_of_text_is_refused_before_the_policy_is_read() {
-    let folder = folder("no-text", "FO", "nobody@example.com");
+fn an_entry_that_is_none_of_the_policy_files_is_told_by_its_name() {
+    let folder = folder("beside", "OPS", "grace@example.com");
+    fs::write(folder.join(".hidden"), [0xE9, 0x00]).unwrap();
     fs::create_dir(folder.join("drafts")).unwrap();
-    fs::write(folder.join("notes.bin"), [0xE9]).unwrap();
+    fs::write(folder.join("notes.txt"), "Ask grace first.\n").unwrap();
+
+    let (exit, answer) = checked(&folder);
+
+    let none = |name: &str| json!({"file": name, "location": "whole", "message": NONE_OF_THEM});
+    assert_eq!(exit, Some(6), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(
+        answer["error"]["details"]["problems"],
+        json!([none(".hidden"), none("drafts"), none("notes.txt")])
+    );
+}
+
+/// An entry that is none of the policy's files, and holds no text, is told in the same run as a policy file that does not parse.
+///
+/// Scenario: the program checks a folder whose `board.toml` stops in its first table's name, beside `.hidden`, whose bytes are no UTF-8.
+///
+/// Expected behavior:
+/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
+/// - its problems are `board.toml`, at the line and the column where its reading stopped, and then `.hidden`, as a whole, whose name is none of the policy's.
+#[test]
+fn a_stray_entry_is_told_beside_a_policy_file_that_does_not_parse() {
+    let folder = folder("stray-and-broken", "OPS", "grace@example.com");
+    fs::write(folder.join("board.toml"), "[[board]\n").unwrap();
+    fs::write(folder.join(".hidden"), [0xE9, 0x00]).unwrap();
+
+    let (exit, answer) = checked(&folder);
+
+    let problems = &answer["error"]["details"]["problems"];
+    assert_eq!(exit, Some(6), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(
+        (&problems[0]["file"], &problems[0]["location"]),
+        (&json!("board.toml"), &json!("text"))
+    );
+    assert_eq!(
+        (&problems[1]["file"], &problems[1]["message"]),
+        (&json!(".hidden"), &json!(NONE_OF_THEM))
+    );
+    assert_eq!(problems.as_array().unwrap().len(), 2, "{answer}");
+}
+
+/// A policy file that cannot be read as a file of UTF-8 text is told as that, each at its name, in the order of the policy files.
+///
+/// Scenario: the program checks a folder whose `people.toml` is the byte 0xE9, no UTF-8, and whose `tags.toml` is a folder.
+///
+/// Expected behavior:
+/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits, and two problems, each of its file as a whole;
+/// - the first says that `people.toml` is no UTF-8 text, and the second that `tags.toml` cannot be read.
+#[test]
+fn a_policy_file_that_is_no_text_is_told_as_that() {
+    let folder = folder("no-text", "OPS", "grace@example.com");
+    fs::write(folder.join("people.toml"), [0xE9]).unwrap();
+    fs::remove_file(folder.join("tags.toml")).unwrap();
+    fs::create_dir(folder.join("tags.toml")).unwrap();
 
     let (exit, answer) = checked(&folder);
 
@@ -227,19 +285,16 @@ fn an_entry_that_is_no_file_of_text_is_refused_before_the_policy_is_read() {
     assert_eq!(
         said,
         [
-            (&json!("drafts"), &json!("whole")),
-            (&json!("notes.bin"), &json!("whole")),
+            (&json!("people.toml"), &json!("whole")),
+            (&json!("tags.toml"), &json!("whole")),
         ]
     );
-    let first = problems[0]["message"].as_str().unwrap();
-    assert!(
-        first.starts_with("The entry cannot be read as a file: "),
-        "{first}"
-    );
     assert_eq!(
-        problems[1]["message"],
+        problems[0]["message"],
         json!("The file is no UTF-8 text, and a policy file is TOML, which is.")
     );
+    let second = problems[1]["message"].as_str().unwrap();
+    assert!(second.starts_with("The file cannot be read: "), "{second}");
 }
 
 /// A folder that cannot be read holds none of the policy's files, and each problem says that the folder itself could not be read.
