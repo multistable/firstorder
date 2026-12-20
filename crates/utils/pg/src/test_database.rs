@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An empty database of its own for each test, on the server that `cargo xtask verify` names.
+
+use std::env;
+use std::ffi::OsString;
+use std::fmt;
+use std::str::FromStr;
+
+use sqlx::postgres::PgConnectOptions;
+use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use uuid::Uuid;
+
+use crate::{Database, Failure, Timeouts};
+
+/// The variable that names the tests' server: its maintenance database, as a user who may make databases.
+const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
+
+/// What every test database's name opens with, so that one that a failed test left is known by it.
+const PREFIX: &str = "firstorder_test_";
+
+/// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
+pub struct TestDatabase {
+    /// The database, as the test takes it.
+    database: Database,
+    /// Its name.
+    name: String,
+    /// The tests' server, as the variable names it, which no text of this crate holds.
+    server: PgConnectOptions,
+}
+
+impl TestDatabase {
+    /// Makes an empty database on the tests' server, and connects to it, each connection set as `timeouts` says. It reads `FIRSTORDER_TEST_POSTGRES_URL` each time that it is called.
+    ///
+    /// # Errors
+    ///
+    /// [`TestFailure::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`TestFailure::Unreadable`] where it holds no Postgres address, and [`TestFailure::Failed`] where the server fails.
+    pub async fn create(timeouts: Timeouts) -> Result<Self, TestFailure> {
+        Self::create_on(server()?, timeouts).await
+    }
+
+    /// Makes an empty database on `server`, and connects to it, each connection set as `timeouts` says.
+    async fn create_on(server: PgConnectOptions, timeouts: Timeouts) -> Result<Self, TestFailure> {
+        let failed = |error: sqlx::Error| TestFailure::Failed(Failure::of(&error));
+        let name = format!("{PREFIX}{}", Uuid::new_v4().simple());
+        let mut maintenance = PgConnection::connect_with(&server).await.map_err(failed)?;
+        let made = sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE {name}")))
+            .execute(&mut maintenance)
+            .await;
+        made.map_err(failed)?;
+        maintenance.close().await.map_err(failed)?;
+        let database = Database::connect(server.clone().database(&name), timeouts)
+            .await
+            .map_err(TestFailure::Failed)?;
+        Ok(Self {
+            database,
+            name,
+            server,
+        })
+    }
+
+    /// Returns the database.
+    #[must_use]
+    pub const fn database(&self) -> &Database {
+        &self.database
+    }
+
+    /// Closes its connections, and drops it from the server.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where it could not drop it.
+    pub async fn remove(self) -> Result<(), Failure> {
+        let failed = |error: sqlx::Error| Failure::of(&error);
+        self.database.close().await;
+        let mut maintenance = PgConnection::connect_with(&self.server)
+            .await
+            .map_err(failed)?;
+        let dropped = sqlx::raw_sql(AssertSqlSafe(format!(
+            "DROP DATABASE {} WITH (FORCE)",
+            self.name
+        )))
+        .execute(&mut maintenance)
+        .await;
+        dropped.map_err(failed)?;
+        maintenance.close().await.map_err(failed)
+    }
+}
+
+/// Why a test has no database of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TestFailure {
+    /// `FIRSTORDER_TEST_POSTGRES_URL` is not set, or is empty.
+    Unset,
+    /// `FIRSTORDER_TEST_POSTGRES_URL` holds no Postgres address.
+    Unreadable,
+    /// The server that it names failed.
+    Failed(Failure),
+}
+
+impl fmt::Display for TestFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unset => write!(
+                formatter,
+                "`{VARIABLE}` is not set. Run the tests through `cargo xtask verify`, which starts a Postgres for them, or set it to the address of a Postgres 16 whose user may make databases."
+            ),
+            Self::Unreadable => write!(
+                formatter,
+                "`{VARIABLE}` holds no Postgres address. Set it to one, as `postgresql://<user>:<password>@<host>:<port>/<database>`."
+            ),
+            Self::Failed(failure) => write!(
+                formatter,
+                "The server that `{VARIABLE}` names failed. {failure}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for TestFailure {}
+
+/// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
+fn server() -> Result<PgConnectOptions, TestFailure> {
+    address(env::var_os(VARIABLE))
+}
+
+/// Returns the tests' server from the variable's `value`: an unset or empty one is [`TestFailure::Unset`], and one that is no Postgres address [`TestFailure::Unreadable`], which keeps nothing of the value.
+fn address(value: Option<OsString>) -> Result<PgConnectOptions, TestFailure> {
+    let value = value
+        .filter(|value| !value.is_empty())
+        .ok_or(TestFailure::Unset)?;
+    let text = value.to_str().ok_or(TestFailure::Unreadable)?;
+    PgConnectOptions::from_str(text).map_err(|_| TestFailure::Unreadable)
+}
+
+#[cfg(test)]
+mod tests;

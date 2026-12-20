@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The plumbing of Postgres, as a store's adapter takes it, against the server that `cargo xtask verify` starts.
+
+use std::time::Duration;
+
+use firstorder_pg::{Database, Failure, TestDatabase, TestFailure, Timeouts};
+
+#[cfg(test)]
+mod failure;
+#[cfg(test)]
+mod test_database;
+#[cfg(test)]
+mod timeouts;
+#[cfg(test)]
+mod transaction;
+
+/// Makes an empty database of its own, whose connections wait `lock` for a lock and let a transaction sit idle for `idle`.
+async fn fresh(lock: Duration, idle: Duration) -> Result<TestDatabase, TestFailure> {
+    TestDatabase::create(Timeouts { lock, idle }).await
+}
+
+/// Runs `statements` in one transaction of `database`, and keeps it.
+async fn kept(database: &Database, statements: &'static str) -> Result<(), Failure> {
+    let mut transaction = database.begin().await?;
+    sqlx::raw_sql(statements)
+        .execute(transaction.connection())
+        .await
+        .map_err(|error| Failure::of(&error))?;
+    transaction.finish().await
+}

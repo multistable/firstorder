@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Why Postgres did not do what it was asked, as a caller tells it apart.
+
+use std::io;
+use std::time::Duration;
+
+use firstorder_pg::{Database, Failure};
+
+use crate::{fresh, kept};
+
+/// Runs `statement` in a new transaction of `database`, and returns its failure.
+async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
+    let mut transaction = database.begin().await.unwrap();
+    sqlx::query(statement)
+        .execute(transaction.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error))
+}
+
+/// A row that another transaction holds is busy once the wait for its lock ends.
+///
+/// Scenario: a table holds one row; one transaction locks it, and a second, whose connection waits 200 ms for a lock, writes it.
+///
+/// Expected behavior:
+/// - the write fails as `Failure::Busy`.
+#[tokio::test]
+async fn a_row_that_another_transaction_holds_is_busy_once_the_wait_ends() {
+    let test = fresh(Duration::from_millis(200), Duration::from_secs(2))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let mut holding = database.begin().await.unwrap();
+    sqlx::query("SELECT n FROM marks FOR UPDATE")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+    let failure = failure_of(database, "UPDATE marks SET n = 2").await;
+    drop(holding);
+    test.remove().await.unwrap();
+
+    assert_eq!(failure, Some(Failure::Busy));
+}
+
+/// A transaction that sat idle for longer than its connection allows is lost at its next use.
+///
+/// Scenario: on connections that let a transaction sit idle for 100 ms, one transaction takes a lock and sits idle; a second waits for that lock, which the server gives once it has ended the first; the first then reads.
+///
+/// Expected behavior:
+/// - the read fails as `Failure::Lost`.
+#[tokio::test]
+async fn a_transaction_idle_for_too_long_is_lost_at_its_next_use() {
+    let test = fresh(Duration::from_secs(2), Duration::from_millis(100))
+        .await
+        .unwrap();
+    let database = test.database();
+
+    let mut idle = database.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(1)")
+        .execute(idle.connection())
+        .await
+        .unwrap();
+    let mut waiting = database.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(1)")
+        .execute(waiting.connection())
+        .await
+        .unwrap();
+    let failure = sqlx::query("SELECT 1")
+        .execute(idle.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    drop((idle, waiting));
+    test.remove().await.unwrap();
+
+    assert_eq!(failure, Some(Failure::Lost));
+}
+
+/// A row whose unique key is kept already fails as unique, under the constraint's name.
+///
+/// Scenario: a table whose one column is unique holds the row 1, and a transaction writes the row 1 again.
+///
+/// Expected behavior:
+/// - the write fails as `Failure::Unique`, under `marks_n_key`, the name that Postgres gives the unique key of the column `n` of the table `marks`.
+#[tokio::test]
+async fn a_row_whose_unique_key_is_kept_fails_as_unique() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(1))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let failure = failure_of(database, "INSERT INTO marks VALUES (1)").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        failure,
+        Some(Failure::Unique {
+            constraint: Some("marks_n_key".to_owned())
+        })
+    );
+}
+
+/// Any other failure of the server is reported with its code and its words.
+///
+/// Scenario: a transaction reads a table that does not exist.
+///
+/// Expected behavior:
+/// - the read fails as `Failure::Reported`, with Postgres's code for a table that does not exist, `42P01`, and its words, `relation "missing" does not exist`.
+#[tokio::test]
+async fn any_other_failure_is_reported_with_its_code_and_words() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(1))
+        .await
+        .unwrap();
+
+    let failure = failure_of(test.database(), "SELECT n FROM missing").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        failure,
+        Some(Failure::Reported {
+            code: Some("42P01".to_owned()),
+            words: "relation \"missing\" does not exist".to_owned(),
+        })
+    );
+}
+
+/// No connection free in time is busy, and a connection that failed is lost.
+///
+/// Scenario: the driver's failure of a pool that gave no connection in time, and its failure of a connection that the other end reset, are read.
+///
+/// Expected behavior:
+/// - the first is `Failure::Busy`;
+/// - the second is `Failure::Lost`.
+#[test]
+fn no_connection_in_time_is_busy_and_a_failed_connection_is_lost() {
+    let reset = sqlx::Error::Io(io::Error::from(io::ErrorKind::ConnectionReset));
+
+    let read = [Failure::of(&sqlx::Error::PoolTimedOut), Failure::of(&reset)];
+
+    assert_eq!(read, [Failure::Busy, Failure::Lost]);
+}
