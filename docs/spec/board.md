@@ -62,6 +62,9 @@ Owns:
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
 - **hidden (of a board)**: left out of the lists that show every board. A board is shown unless its policy says otherwise.
+- **policy file**: a file of the policy, by its name, from a set that may grow; never a card's **file**. `PolicyFile`.
+- **problem (of a policy)**: one thing wrong with a policy: its policy file, or a name beside them that is none, as `file`; what of the file it is said of, as `location`: `whole`, the file as a whole, `text`, a spot in the file as written, at its `line` and `column`, or `value`, a value in it, at its `pointer`; and a `message`. `bad_policy` lists them in its `details`, as `problems`.
+- **checked (policy)**: what `policy check` answers of a policy that holds: the policy files `read`, and `disagreeing`, each two `tags` of an open `card` that disagree, with every key that they disagree `over`.
 - **gate**: the step from the roles that wait for a yes, intake and waiting for a yes, into a card's work. A card in either stands **short of the gate**, whatever was decided of it, and an open card in any other role stands **past the gate**. Whether a card waits at the gate for a person's yes is the **word on the gate** of its type, or of a tag that gives its type: gated or ungated.
 - **gated (of a type)**: what a board says of a type whose cards wait at the gate for a person's yes before their work begins. A tag that gives the type may say otherwise. A type that does not wait is **ungated**: an agent moves its cards from intake into working without a yes.
 - **untyped (of a card)**: a card of no type, or of one that its board does not know, which is neither gated nor ungated: only the rows of the agent's table that are for all cards open a move to it.
