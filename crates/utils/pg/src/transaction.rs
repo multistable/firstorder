@@ -26,7 +26,7 @@ impl Transaction {
         &mut self.inner
     }
 
-    /// Keeps all that it wrote, and answers once the server has. It first runs one statement, which shows whether Postgres failed a statement of the transaction, since Postgres answers a commit of such a transaction with no error: one round trip more than the commit. It shows no more than that: a caller who ends the transaction by hand through its connection gets no such answer, and `finish` then answers `Ok` with nothing kept.
+    /// Keeps all that it wrote, and answers once the server has. It first runs one statement, which shows whether Postgres failed a statement of the transaction, since Postgres answers a commit of such a transaction with no error: one round trip more than the commit. It shows no more than that: a caller who ends the transaction by hand through its connection gets no such answer, and `finish` then answers `Ok`, whatever the hand ending kept.
     ///
     /// # Errors
     ///
