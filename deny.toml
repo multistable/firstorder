@@ -30,13 +30,14 @@ include-dev = false
 [bans]
 # A driver is named only by the crates that `wrappers` lists on its line: MAP-006. None
 # is built yet, so each is refused everywhere. A crate that names a driver is listed on
-# its line in the change that adds the crate:
-#     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system it speaks to>" },
+# its line in the change that adds the crate, and the line's reason says which crates
+# may name its driver:
+#     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system>: <which crates may name its driver>" },
 deny = [
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
     { crate = "object_store", reason = "an object store: only an infrastructure crate names its driver" },
     { crate = "octocrab", reason = "GitHub: only an infrastructure crate names its driver" },
-    { crate = "sqlx", reason = "a database: only an infrastructure crate names its driver" },
+    { crate = "sqlx", reason = "a database: only its infrastructure crates and the one crate of utils that they share name its driver" },
     { crate = "temporalio-sdk", reason = "Temporal: only its own crate of processes names its driver" },
 ]
 

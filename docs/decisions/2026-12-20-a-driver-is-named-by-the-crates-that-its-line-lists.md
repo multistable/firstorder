@@ -1,4 +1,4 @@
-# A driver is named only by the crates that its line lists: its infrastructure crates, and the one crate of utils that they share
+# A driver is named only by the crates that its line lists, and its line's reason says which
 
 Status: accepted
 
@@ -13,7 +13,7 @@ So the first crate to name the database's driver is one of `utils`, and the firs
 ## Decision
 
 - A driver is named only by the crates that `wrappers` lists on its line of `deny.toml`. The rule's home is MAP-006 in [`tools/xtask/rules.toml`](../../tools/xtask/rules.toml), and [`the-map.md`](../../.agents/skills/architecture/references/the-map.md) says it for a person.
-- A line lists crates of two kinds alone: each `infrastructure` that speaks to that driver's system, and the one crate of `utils` that those share.
+- Each line's reason says which crates may name its driver. The database's says its `infrastructure` crates and the one crate of `utils` that they share; the other lines keep theirs. That each listed crate is one that its line's reason allows is held by the two reads.
 - A crate is added to its driver's line in the change that adds the crate.
 - The map's sentence for the layer `infrastructure`, and so what `describe` publishes, is "The adapters: they implement the ports, and speak to outside systems." It says nothing of a driver, whose rule is MAP-006.
 
@@ -28,5 +28,5 @@ So the first crate to name the database's driver is one of `utils`, and the firs
 ## Consequences
 
 - A driver's line may grow, by one crate for each `infrastructure` that speaks to its system.
-- MAP-006, in the check `dependencies`, refuses a crate that names a driver whose line does not list it. That each listed crate is one of the two kinds is held by review alone: by the two reads that a change to `deny.toml`, a held path, waits for.
+- MAP-006, in the check `dependencies`, refuses a crate that names a driver whose line does not list it. That each listed crate is one that its line's reason allows is held by review alone: by the two reads that a change to `deny.toml`, a held path, waits for.
 - A crate of `utils` that names a driver can be imported by every row that may import `utils` whole. Which crates import it is held by review.
