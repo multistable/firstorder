@@ -250,3 +250,58 @@ fn a_tool_has_one_version() {
         refused.err
     );
 }
+
+/// An image is pinned by its version and by the digest of its index, and `doctor` names it and asks nothing of Docker.
+///
+/// Scenario: beside the tool, `tools.toml` pins an image by its tag alone; then by a digest, under a tag that is not its version; then as it should be. A stand-in for Docker writes down each command that it is given.
+///
+/// Expected behavior:
+/// - for each of the first two, `verify` and `doctor` exit 2 and say what is wrong with the row;
+/// - for the last, the install exits 0, `doctor` names the image beside the tool, and Docker is given nothing.
+#[test]
+fn an_image_is_pinned_by_its_digest() {
+    let tree = pinned("pinned-image");
+    tree.write("docker", "#!/bin/sh\necho $* >> docker.log\n");
+    tree.run("chmod +x docker");
+    let tool = tree.read("tools/xtask/tools.toml");
+    let digest = "ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
+    let image = |reference: &str| {
+        let row = format!(
+            "[[image]]\nname = \"postgres\"\nversion = \"16.15\"\nreference = \"public.ecr.aws/docker/library/postgres:{reference}\"\n"
+        );
+        tree.write("tools/xtask/tools.toml", &format!("{tool}\n{row}"));
+    };
+    let refusals = [
+        (
+            "16.15".to_owned(),
+            "the image `postgres` is not named by the digest of its index: `public.ecr.aws/docker/library/postgres:16.15` holds no `@sha256:` and 64 hex digits",
+        ),
+        (
+            format!("16.14@sha256:{digest}"),
+            "the tag of the image `postgres`, in `public.ecr.aws/docker/library/postgres:16.14@sha256:",
+        ),
+    ];
+    for (reference, why) in refusals {
+        image(&reference);
+        for line in ["verify", "doctor"] {
+            let said = tree.xtask(line);
+            assert_eq!((said.exit, said.out.as_str()), (Some(2), ""), "{line}");
+            let failed = format!("tool `xtask` failed: `tools/xtask/tools.toml`: {why}");
+            assert!(said.err.starts_with(&failed), "{}", said.err);
+        }
+    }
+    image(&format!("16.15@sha256:{digest}"));
+
+    let installed = tree.xtask("doctor --install");
+    let judged = tree.xtask("doctor");
+
+    assert_eq!(installed.exit, Some(0), "{}", installed.err);
+    assert_eq!(
+        (judged.exit, judged.err),
+        (
+            Some(0),
+            "doctor: 0 out of place. The pinned tools: pinned 1.2.3. The pinned images, which `verify` pulls: postgres 16.15\n".to_owned()
+        )
+    );
+    assert_eq!(tree.run("ls docker.log").exit, Some(1));
+}

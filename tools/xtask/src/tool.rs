@@ -23,6 +23,12 @@ use signal_hook::iterator::Signals;
 
 use crate::finding::Failure;
 
+mod asked;
+mod containers;
+
+pub(crate) use asked::{Unanswered, asked};
+pub(crate) use containers::{contained, released};
+
 /// The folder that holds what each command printed, from the repository's root.
 const LOGS: &str = "target/xtask";
 
@@ -96,9 +102,19 @@ pub(crate) fn log(name: &str) -> String {
 ///
 /// Returns how it came to its end, and the failure of one that could not start.
 pub(crate) fn run(
-    (root, path, own): (&Path, &OsStr, &Path),
+    place: (&Path, &OsStr, &Path),
     name: &str,
     command: &str,
+    limit: Option<u64>,
+) -> Result<Ran, Failure> {
+    run_with(place, name, (command, &[]), limit)
+}
+
+/// Runs `command` as `run` does, with the variables `given` too.
+pub(crate) fn run_with(
+    (root, path, own): (&Path, &OsStr, &Path),
+    name: &str,
+    (command, given): (&str, &[(&str, &str)]),
     limit: Option<u64>,
 ) -> Result<Ran, Failure> {
     let mut words = command.split_whitespace();
@@ -114,6 +130,7 @@ pub(crate) fn run(
         .env("NEXTEST_EXPERIMENTAL_LIBTEST_JSON", "1")
         .env("COLUMNS", "1000")
         .env_remove("FORCE_COLOR")
+        .envs(given.iter().copied())
         .stdin(Stdio::null());
     let log = log(name);
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));
@@ -276,6 +293,7 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
             // Held to the end, so that no other check starts.
             let groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
             at_once(&groups, |&group| end(group));
+            containers::removed();
             let folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
             for folder in folders.iter() {
                 // What is written there meanwhile can stop it, a few times.

@@ -81,8 +81,10 @@ SPDX-License-Identifier = "Apache-2.0"
 
 # The tool, as `tools/xtask/ORIGIN.md` says: https://github.com/multistable/kinegraph at
 # 8b7b565e77aff84f8a2979ea6ede027cc06967e8, and some of it
-# https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, and by
-# way of kinegraph at 5ab447bd31afb14566779abdb615758c324d802e.
+# https://github.com/multistable/munus at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by
+# way of kinegraph at 5ab447bd31afb14566779abdb615758c324d802e, and, for the throwaway
+# Postgres of `tools/xtask/src/verify/postgres.rs`, at
+# 360605d77cbefd7af2b0ad92eb6a412a4a1fc672.
 [[annotations]]
 path = [".cargo/config.toml", ".config/nextest.toml", ".claude/settings.json", "known.toml", "sgconfig.yml", "tools/xtask/**"]
 precedence = "aggregate"

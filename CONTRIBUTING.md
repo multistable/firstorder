@@ -20,7 +20,7 @@ cargo xtask verify               # every check that members.toml lists; --fast l
 cargo xtask explain <rule>       # why a rule holds, and what to do
 ```
 
-The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests.
+The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests that need a database take a throwaway Postgres 16, which `cargo xtask verify` starts in Docker and then removes; to give them a server of your own, whose user may make databases and roles, set `FIRSTORDER_TEST_POSTGRES_URL` to its address.
 
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge. The checks run on macOS on Apple silicon (`macos-aarch64`) and on Linux on x86-64 (`linux-x86_64`), which are the machines that the tools are pinned for; on another, `verify` and `doctor` say so and exit 2.
 
