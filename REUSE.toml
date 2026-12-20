@@ -11,7 +11,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The firstorder Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/NOTICE", "**/package.json", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json"]
+path = ["**/*.md", "**/NOTICE", "**/package.json", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json", "crates/contexts/*/infrastructure/.sqlx/*.json"]
 SPDX-FileCopyrightText = "The firstorder Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
