@@ -162,7 +162,7 @@ because = "so that no second way to an outside system enters unseen"
 fix = "Reach the system through a crate that its line lists, or add the crate to `wrappers` of that line in `deny.toml`."
 held = ["deny.toml"]
 case = "tools/xtask/planted/crates/utils/planted"
-unseen = "Whether each crate that `wrappers` lists is one that its line's reason allows: nothing checks it, and the two reads that `deny.toml`, a held path, waits for hold it."
+unseen = "That each crate that `wrappers` lists is one that its line's reason allows, which the two reads that `deny.toml`, a held path, waits for hold. And, held by review alone: what a crate does through a listed crate of `utils` that the map lets it import; a listed crate that re-exports the driver, which hands it on under any name; and a name listed before its crate exists, which lets that crate in later with no change to `deny.toml`."
 
 [NAME-005]
 rule = "A function takes no `bool` parameter: an enum names the choice."
