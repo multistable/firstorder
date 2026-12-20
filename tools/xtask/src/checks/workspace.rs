@@ -44,6 +44,17 @@ pub(crate) enum Part {
     Tests,
 }
 
+impl Part {
+    /// Whether the table of a manifest that is named `table` lists imports of this part: `dev-dependencies` the tests', and any other table of dependencies, a target's among them, the code's.
+    fn lists(self, table: &str) -> bool {
+        let tests = table.ends_with("dev-dependencies");
+        match self {
+            Self::Code => table.ends_with("dependencies") && !tests,
+            Self::Tests => tests,
+        }
+    }
+}
+
 /// Returns each crate of the workspace, by its folder.
 pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
     let fails = |what: &str| {
@@ -82,32 +93,33 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
             let dependencies = package["dependencies"].as_array().into_iter().flatten();
             let imports = dependencies.filter_map(|one| {
                 let named = one["rename"].as_str().or_else(|| one["name"].as_str())?;
+                let part = match one["kind"].as_str() {
+                    Some("dev") => Part::Tests,
+                    _ => Part::Code,
+                };
                 Some(Import {
                     folder: below(one["path"].as_str()?),
                     name: named.to_owned(),
-                    line: line(&manifest, "dependencies]", named),
-                    part: match one["kind"].as_str() {
-                        Some("dev") => Part::Tests,
-                        _ => Part::Code,
-                    },
+                    line: line(&manifest, |table| part.lists(table), named),
+                    part,
                 })
             });
             Crate {
                 folder: path.trim_end_matches("/Cargo.toml").to_owned(),
                 imports: {
-                    // A crate that is both a dependency and a dev-dependency is one import, at its first line, and the code's.
+                    // A crate that is both a dependency and a dev-dependency is one import, the code's, at the first line that names it for the code and under that line's name.
                     let mut imports: Vec<Import> = imports.collect();
                     imports.sort_by(|a, b| (&a.folder, a.line).cmp(&(&b.folder, b.line)));
                     imports.dedup_by(|b, a| {
                         let same = a.folder == b.folder;
-                        if same && b.part == Part::Code {
-                            a.part = Part::Code;
+                        if same && a.part == Part::Tests && b.part == Part::Code {
+                            std::mem::swap(a, b);
                         }
                         same
                     });
                     imports
                 },
-                named_at: line(&manifest, "[package]", "name"),
+                named_at: line(&manifest, |table| table == "package", "name"),
                 name,
                 manifest,
             }
@@ -117,16 +129,18 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
     Ok(all)
 }
 
-/// Returns the line of `manifest` that sets `key`, after a heading that ends with `heading`, or the heading that is of `key` alone, or the first line.
-fn line(manifest: &str, heading: &str, key: &str) -> u32 {
+/// Returns the line of `manifest` that sets `key` in a table whose name `of` takes, or the heading of a table of `key` alone within one, as `[dev-dependencies.<key>]`, or the first line.
+fn line(manifest: &str, of: impl Fn(&str) -> bool, key: &str) -> u32 {
     let mut inside = false;
     for (number, line) in (1..).zip(manifest.lines()) {
         if line.starts_with('[') {
-            inside = line.ends_with(heading);
-            let alone = heading
-                .strip_suffix(']')
-                .map(|of| [format!("{of}.{key}]"), format!("{of}.\"{key}\"]")]);
-            if alone.is_some_and(|alone| alone.iter().any(|alone| line.ends_with(alone.as_str()))) {
+            let table = line.trim_start_matches('[').trim_end_matches(']');
+            inside = of(table);
+            let alone = [format!(".{key}"), format!(".\"{key}\"")];
+            if alone
+                .iter()
+                .any(|alone| table.strip_suffix(alone.as_str()).is_some_and(&of))
+            {
                 return number;
             }
         }

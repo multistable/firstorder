@@ -310,7 +310,7 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
 /// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports what its row may not, for its tests in a table of its own and for its code; and the root manifest patches a crate.
 ///
 /// Expected behavior:
-/// - each is a finding at its first line, the second once, and its fix says what the row may import;
+/// - each is a finding at its first line, but the second, which is one finding at the line that names it for the code, and whose fix says what the row may import;
 /// - nothing else is.
 #[test]
 fn what_is_outside_or_for_the_tests_is_held_too() {
@@ -337,7 +337,7 @@ fn what_is_outside_or_for_the_tests_is_held_too() {
     let mut owed = vec![
         "[MAP-001] Cargo.toml:5: `[patch]` puts another crate in the place of one, which no check sees.".to_owned(),
         "[MAP-001] crates/cli/cli/Cargo.toml:5: The crate imports `firstorder-away`, and it is no member of the workspace, so no check judges it.".to_owned(),
-        "[MAP-001] crates/wire/Cargo.toml:5: The crate imports `firstorder-text`, and the row `wire` may import nothing.".to_owned(),
+        "[MAP-001] crates/wire/Cargo.toml:9: The crate imports `firstorder-text`, and the row `wire` may import nothing.".to_owned(),
     ];
     owed.sort();
     assert_eq!((exit, found), (Some(1), owed));
