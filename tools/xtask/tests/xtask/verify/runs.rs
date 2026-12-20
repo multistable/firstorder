@@ -54,6 +54,40 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
     assert!(!tree.read("first.err").contains("waits"));
 }
 
+/// A start that fails gives the checkout's lock back only once its container is removed, so that a second run never starts beside that removal.
+///
+/// Scenario: a run's wait until its server answers lasts until it is let go; meanwhile a second run of the same checkout starts, and is seen to wait. Then the first is let go: its wait fails as where the container stopped, and its removal of the container takes a second.
+///
+/// Expected behavior:
+/// - the first run exits 2, and the second exits 0;
+/// - Docker is given the second run's first call only once the first run's removal has ended.
+#[test]
+fn a_start_that_fails_gives_the_lock_back_once_its_container_is_removed() {
+    let tree = needing("postgres-failed-two-runs");
+    tree.write("failing", "");
+    tree.write(
+        "both.sh",
+        "\"$1\" verify --member crates 2> first.err &\nfirst=$!\nuntil [ -e asking ]; do sleep 0.02; done\n\"$1\" verify --member crates 2> second.err &\nsecond=$!\nuntil grep -q waits second.err; do sleep 0.02; done\ntouch slow go\nwait $first\n[ $? = 2 ] || exit 3\nwait $second || exit 4\n",
+    );
+
+    let said = tree.run(&format!("sh both.sh {}", env!("CARGO_BIN_EXE_xtask")));
+
+    assert_eq!(
+        said.exit,
+        Some(0),
+        "{}{}",
+        tree.read("first.err"),
+        tree.read("second.err")
+    );
+    let all = given(&tree);
+    let name = container(&all);
+    let first = all.get(..6).map(<[String]>::to_vec);
+    assert_eq!(all.get(6), Some(&format!("rm --force {name}")));
+    assert_eq!(all.get(7).map(String::as_str), Some("removed"));
+    assert_eq!(all.get(8..14).map(<[String]>::to_vec), first);
+    assert_eq!(all.len(), 15);
+}
+
 /// Two checkouts give their containers two names, so that the runs of one never remove the server of the other.
 ///
 /// Scenario: two checkouts of one repository are checked.
