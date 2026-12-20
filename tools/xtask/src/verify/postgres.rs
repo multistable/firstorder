@@ -3,7 +3,7 @@
 //!
 //! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
-//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind, as [`LIMITS`] gives them: a call, a pull, and an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`]. The limits are handed to the start as one value, so that a test gives it short ones.
+//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. The limits are handed to the start as one value, so that a test gives it short ones.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -43,9 +43,6 @@ const DATABASE: &str = "postgres";
 /// The port that the image's server listens on, inside its container.
 const PORT: &str = "5432/tcp";
 
-/// How many times the server is asked whether it answers before the run gives up: each asking is a program run, which takes about a tenth of a second.
-const ATTEMPTS: u32 = 600;
-
 /// How many times the image's pull is tried: a registry drops a pull now and then, and a run should not fail on one.
 const PULLS: u32 = 3;
 
@@ -60,9 +57,6 @@ const HOPELESS: [&str; 4] = [
     "permission denied while trying to connect to the",
 ];
 
-/// What Docker says where the container is no longer there to be asked, as when its server stopped: no other asking mends it.
-const GONE: [&str; 2] = ["No such container", "is not running"];
-
 /// The seconds that each kind of the start's calls may run for: the program's are [`LIMITS`], and a test hands the start short ones.
 #[derive(Clone, Copy)]
 struct Limits {
@@ -70,7 +64,7 @@ struct Limits {
     call: u64,
     /// A pull, which fetches the image.
     pull: u64,
-    /// An asking whether the server answers: a local engine answers in a tenth of a second.
+    /// The one wait inside the container until its server answers, which takes a local engine a few seconds.
     ready: u64,
 }
 
@@ -78,7 +72,7 @@ struct Limits {
 const LIMITS: Limits = Limits {
     call: 60,
     pull: 600,
-    ready: 5,
+    ready: 60,
 };
 
 /// What to do where no server can be had.

@@ -9,7 +9,7 @@ use super::{IMAGE, container, given, needing, passwords};
 ///
 /// Expected behavior:
 /// - each run exits 0, and its note names the image that the tests ran on;
-/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory and a password by name, asks for its address and whether its server answers, and removes it at the end;
+/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory and a password by name, asks for its address, waits inside it until its server answers, and removes it at the end;
 /// - the second pulls nothing;
 /// - Docker's client is given the password in its variables, 32 hex digits, and a new one for each run;
 /// - both test checks of `crates` are given the address, as the superuser with the password and the maintenance database, and that of `other` is given none.
@@ -42,7 +42,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
         run,
         format!("port {name} 5432/tcp"),
         format!(
-            "exec {name} pg_isready --host 127.0.0.1 --username firstorder --dbname postgres --quiet"
+            "exec {name} sh -c until pg_isready --host 127.0.0.1 --username firstorder --dbname postgres --quiet; do sleep 0.1; done"
         ),
         format!("rm --force {name}"),
     ];
@@ -68,7 +68,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
 
 /// No line that a run prints holds the server's password, nor any argument of a program that it runs.
 ///
-/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address fails; and where the server never answers. A stand-in for `sleep` ends at once.
+/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address fails; and where the container stops before its server answers.
 ///
 /// Expected behavior:
 /// - each run starts a server with a password of its own;
@@ -76,29 +76,27 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
 #[test]
 fn no_line_that_a_run_prints_holds_the_password() {
     let tree = needing("postgres-unsaid");
-    tree.write("sleep", "#!/bin/sh\nexit 0\n");
-    tree.run("chmod +x sleep");
 
     let passed = tree.xtask("verify");
     tree.write("examples.fails", "");
     let failed = tree.xtask("verify");
-    tree.write("unready", "");
-    let unready = tree.xtask("verify");
+    tree.write("stopped", "");
+    let stopped = tree.xtask("verify");
     let given = given(&tree);
     let passwords = passwords(&tree);
 
     assert_eq!(
-        [passed.exit, failed.exit, unready.exit],
+        [passed.exit, failed.exit, stopped.exit],
         [Some(0), Some(2), Some(2)],
         "{}{}{}",
         passed.err,
         failed.err,
-        unready.err
+        stopped.err
     );
     assert_eq!(passwords.len(), 3, "{passwords:?}");
     for password in &passwords {
         assert_eq!(password.len(), 32, "{password}");
-        for said in [&passed, &failed, &unready] {
+        for said in [&passed, &failed, &stopped] {
             assert!(!said.out.contains(password.as_str()), "{}", said.out);
             assert!(!said.err.contains(password.as_str()), "{}", said.err);
         }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The container of a throwaway Postgres, by Docker's client: its image's pull, its start with a password made for the run, its address, the askings whether its server answers, and its removal.
+//! The container of a throwaway Postgres, by Docker's client: its image's pull, its start with a password made for the run, its address, the wait until its server answers, and its removal.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
-use super::{ATTEMPTS, DATABASE, FIX, GONE, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, USER};
+use super::{DATABASE, FIX, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, USER};
 use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
@@ -111,37 +111,24 @@ fn pulled(place: (&Path, &OsStr), image: &str, limits: Limits) -> Result<(), Fai
     }
 }
 
-/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, each of `limit` seconds at most, and stops at once where an asking outlasts that or the container is gone.
+/// Waits inside the container `name` until its server answers over TCP, in one call of `limit` seconds at most, which ends the start where the container stops or the limit runs out.
 fn answered(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failure> {
-    let ask = [
-        "docker",
-        "exec",
-        name,
-        "pg_isready",
-        "--host",
-        "127.0.0.1",
-        "--username",
-        USER,
-        "--dbname",
-        DATABASE,
-        "--quiet",
-    ];
-    for _ in 0..ATTEMPTS {
-        match asked(place, "postgres-ready", &ask, limit) {
-            Ok(_) => return Ok(()),
-            Err(Unanswered::Stopped(limit)) => return Err(outlasted(&ask, limit)),
-            Err(Unanswered::Said(why)) if GONE.iter().any(|words| why.contains(words)) => {
-                let what =
-                    format!("the container `{name}` stopped before its server answered: {why}");
-                return Err(Failure::new("docker", &what, FIX));
-            }
-            Err(_) => {}
-        }
-    }
-    let what = format!(
-        "the Postgres of `{name}` did not answer `{}` in {ATTEMPTS} askings",
-        ask.join(" ")
+    let wait = format!(
+        "until pg_isready --host 127.0.0.1 --username {USER} --dbname {DATABASE} --quiet; do sleep 0.1; done"
     );
+    let ask = ["docker", "exec", name, "sh", "-c", &wait];
+    let what = match asked(place, "postgres-ready", &ask, limit) {
+        Ok(_) => return Ok(()),
+        Err(Unanswered::Absent) => return Err(absent()),
+        Err(Unanswered::Stopped(limit)) => {
+            format!("the Postgres of `{name}` did not answer within its limit of {limit} s")
+        }
+        Err(Unanswered::Said(why)) => {
+            format!(
+                "the wait inside the container `{name}` ended before its server answered: {why}"
+            )
+        }
+    };
     Err(Failure::new("docker", &what, FIX))
 }
 
@@ -271,10 +258,10 @@ exit 0
 
     /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over.
     ///
-    /// Scenario: with short limits, the stand-in never answers, in turn, the image's inspection, the pull, the removal of what an earlier run left, the start, its address, and the asking whether the server answers.
+    /// Scenario: with short limits, the stand-in never answers, in turn, the image's inspection, the pull, the removal of what an earlier run left, the start, its address, and the wait until the server answers.
     ///
     /// Expected behavior:
-    /// - each start fails, and says that the call ran for its kind's limit and ended the start;
+    /// - each start fails, and says that the call ran for its kind's limit and ended the start, or that the server did not answer within it;
     /// - Docker is given no call after the one that it did not answer.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
@@ -283,9 +270,13 @@ exit 0
 
             let limit = if *hung == "pull" { 3 } else { 1 };
             let failure = ended.unwrap_err();
-            let outlasted = format!(
-                "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
-            );
+            let outlasted = if *hung == "exec" {
+                "did not answer within its limit of 1 s.".to_owned()
+            } else {
+                format!(
+                    "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
+                )
+            };
             assert!(failure.contains(&outlasted), "{hung}: {failure}");
             assert_eq!(calls, CALLS[..=at], "{hung}");
         }
