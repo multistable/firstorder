@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
 //! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. The limits are handed to the start as one value, so that a test gives it short ones.
 //!
@@ -100,6 +100,8 @@ struct Container {
     image: String,
     /// The address that the tests take.
     url: String,
+    /// The password that the address holds, which no line that the door prints holds.
+    password: String,
     /// The checkout's lock, held until the container is gone.
     lock: File,
 }
@@ -167,6 +169,15 @@ impl Starting {
         }
     }
 
+    /// Returns what no line that the door quotes of a check may hold: the password of the server that the run started, once it answers.
+    pub(crate) fn hidden(&self) -> Vec<&str> {
+        match self.server.get() {
+            Some(Server::Started(started)) => vec![started.password.as_str()],
+            Some(Server::Unneeded | Server::Given | Server::Failed(_) | Server::Unread(_))
+            | None => Vec::new(),
+        }
+    }
+
     /// Removes the container that the run started, once every check has run, and gives the checkout's lock back. Returns what the run's note says of the server that the tests took, and the failure of the removal. The failure of the list of crates the test checks carry.
     pub(crate) fn ended(self, place: (&Path, &OsStr)) -> (Option<String>, Option<Failure>) {
         self.server();
@@ -205,10 +216,11 @@ fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
     };
     let name = named(place.0);
     match up(place, &name, limits) {
-        Ok((image, url)) => Server::Started(Container {
+        Ok((image, url, password)) => Server::Started(Container {
             name,
             image,
             url,
+            password,
             lock,
         }),
         Err(failure) => {

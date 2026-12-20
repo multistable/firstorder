@@ -75,6 +75,9 @@ pub(crate) enum Ran {
     Stopped(u64, String),
 }
 
+/// What stands in what a command printed for a secret that it was given.
+const MASK: &str = "***";
+
 /// How many lines of each stream a stopped command shows.
 const LAST: usize = 3;
 
@@ -107,14 +110,14 @@ pub(crate) fn run(
     command: &str,
     limit: Option<u64>,
 ) -> Result<Ran, Failure> {
-    run_with(place, name, (command, &[]), limit)
+    run_with(place, name, (command, &[], &[]), limit)
 }
 
-/// Runs `command` as `run` does, with the variables `given` too.
+/// Runs `command` as `run` does, with the variables `given` too; and with each of `hidden` masked in what it printed, as all that this tool says of it reads that, but in its log, which keeps what it wrote.
 pub(crate) fn run_with(
     (root, path, own): (&Path, &OsStr, &Path),
     name: &str,
-    (command, given): (&str, &[(&str, &str)]),
+    (command, given, hidden): (&str, &[(&str, &str)], &[&str]),
     limit: Option<u64>,
 ) -> Result<Ran, Failure> {
     let mut words = command.split_whitespace();
@@ -155,6 +158,7 @@ pub(crate) fn run_with(
             &fix,
         )
     })?;
+    let [stdout, stderr] = [stdout, stderr].map(|text| masked(text, hidden));
     let Some(status) = status else {
         // Cargo prints its report as JSON, and what a person reads beside it.
         let last = |text: &str| {
@@ -195,6 +199,12 @@ pub(crate) fn run_with(
         unread,
         code: status.code(),
     }))
+}
+
+/// Returns `text` with [`MASK`] in the place of each of `hidden`.
+fn masked(text: String, hidden: &[&str]) -> String {
+    let secrets = hidden.iter().filter(|secret| !secret.is_empty());
+    secrets.fold(text, |text, secret| text.replace(secret, MASK))
 }
 
 /// Takes from `tool` each variable by which its verdict could be another outside this repository, and gives cargo the checkout's own folder to build in: in one that checkouts share, cargo takes a file of this one for the file of another that it has judged.

@@ -14,12 +14,12 @@ use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
 
-/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its kind's limit of `limits`. Returns the image and the address that the tests take, which holds the password.
+/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its kind's limit of `limits`. Returns the image, the address that the tests take, and the password, which the address holds.
 pub(super) fn up(
     place: (&Path, &OsStr),
     name: &str,
     limits: Limits,
-) -> Result<(String, String), Failure> {
+) -> Result<(String, String, String), Failure> {
     let images = pins::images(place.0)?;
     let image = images.into_iter().find(|image| image.name == IMAGE);
     let Some(image) = image.map(|image| image.reference) else {
@@ -69,10 +69,8 @@ pub(super) fn up(
         return Err(Failure::new("docker", &what, FIX));
     };
     answered(place, name, limits.ready)?;
-    Ok((
-        image,
-        format!("postgresql://{USER}:{password}@127.0.0.1:{address}/{DATABASE}"),
-    ))
+    let url = format!("postgresql://{USER}:{password}@127.0.0.1:{address}/{DATABASE}");
+    Ok((image, url, password))
 }
 
 /// Pulls `image` where Docker does not hold it: up to [`PULLS`] tries, [`PAUSE`] seconds apart, but one where Docker's words say that no try can succeed. Pinned by its digest, an image that Docker holds cannot have changed.
@@ -251,7 +249,7 @@ exit 0
         );
         let calls = fs::read_to_string(at.join("docker.log")).unwrap_or_default();
         let ended = ended
-            .map(|(image, _)| image)
+            .map(|(image, _, _)| image)
             .map_err(|failure| failure.print(Form::Text));
         (ended, calls.lines().map(str::to_owned).collect())
     }

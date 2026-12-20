@@ -210,8 +210,10 @@ fn commands(
                 Kind::Test => starting.given(member),
                 Kind::Lint => Ok(Vec::new()),
             };
-            let ran = given
-                .and_then(|given| tool::run_with(place, &name, (&check.run, &given), check.limit));
+            let hidden = starting.hidden();
+            let ran = given.and_then(|given| {
+                tool::run_with(place, &name, (&check.run, &given, &hidden), check.limit)
+            });
             let printed = match ran {
                 Err(failure) => return (Vec::new(), Some(failure)),
                 Ok(Ran::Content) => return (Vec::new(), None),

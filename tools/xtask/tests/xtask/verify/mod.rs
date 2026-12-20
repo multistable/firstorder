@@ -28,7 +28,7 @@ exit 1
 /// The image, as the tests' `tools.toml` pins it.
 pub(super) const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server, and fails where a file `<check>.fails` says so; the member `other` has one such test check.
+/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server, and, where a file `<check>.fails` says so, prints it and fails; the member `other` has one such test check.
 const MEMBERS: &str = r#"
 [member.crates]
 holds = "The crates."
@@ -64,7 +64,7 @@ pub(super) fn needing(name: &str) -> Tree {
     tree.write("nothing.txt", "");
     tree.write(
         "seen.sh",
-        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\n[ ! -e \"$1.fails\" ]\n",
+        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\n[ -e \"$1.fails\" ] || exit 0\necho \"connecting to $FIRSTORDER_TEST_POSTGRES_URL\"\nexit 1\n",
     );
     tree.write(
         "Cargo.toml",

@@ -66,15 +66,17 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     assert_eq!(seen, [url.as_str(), url.as_str(), ""]);
 }
 
-/// No line that a run prints holds the server's password, nor any argument of a program that it runs.
+/// No line that the door prints holds the server's password, nor any argument of a program that it runs, though a check prints its address; the check's own log keeps what it wrote.
 ///
-/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address fails; and where the container stops before its server answers.
+/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address prints it and fails; and where the container stops before its server answers.
 ///
 /// Expected behavior:
 /// - each run starts a server with a password of its own;
-/// - neither stream of any run, nor any command that Docker is given, holds that password.
+/// - neither stream of any run, nor any command that Docker is given, holds that password;
+/// - the door quotes the failing check's last line with the password masked;
+/// - the check's log under `target/xtask` holds the address as the check wrote it.
 #[test]
-fn no_line_that_a_run_prints_holds_the_password() {
+fn no_line_that_the_door_prints_holds_the_password() {
     let tree = needing("postgres-unsaid");
 
     let passed = tree.xtask("verify");
@@ -102,6 +104,16 @@ fn no_line_that_a_run_prints_holds_the_password() {
         }
         assert!(given.iter().all(|line| !line.contains(password.as_str())));
     }
+    let printed = passwords.get(1).map_or("", String::as_str);
+    let masked =
+        "Its last line: connecting to postgresql://firstorder:***@127.0.0.1:49153/postgres. — fix:";
+    assert!(failed.err.contains(masked), "{}", failed.err);
+    let written =
+        format!("connecting to postgresql://firstorder:{printed}@127.0.0.1:49153/postgres");
+    assert!(
+        tree.read("target/xtask/crates-examples.log")
+            .contains(&written)
+    );
 }
 
 /// A run starts no server where none is asked for or needed, and the caller's own is taken as it is.
