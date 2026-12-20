@@ -21,7 +21,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 <!-- end generated map -->
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs) and [`src/description.rs`](src/description.rs): an answer's shapes, with a refusal's code and class.
 - [`src/log/`](src/log/): the log's entry and the one sum of its events, above the contexts' modules.
-- [`src/board.rs`](src/board.rs) and [`src/flow.rs`](src/flow.rs): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
+- [`src/board.rs`](src/board.rs), [`src/flow.rs`](src/flow.rs) and [`src/landing/`](src/landing/): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
 - [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
 - [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/cases.rs`](src/cases.rs): what `dev cases` answers.

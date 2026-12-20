@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-landing-domain"
+description = "Landing's rules: what keeps an open pull from merging, what keeps the pulls of a card from being one change, and what landing refuses in a policy."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wire.workspace = true
+
+[dev-dependencies]
+# The tests read a pull as the forge's reader writes it, in JSON.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true

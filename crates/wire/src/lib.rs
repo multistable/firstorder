@@ -27,6 +27,19 @@ pub mod log {
     pub use event::Event;
 }
 
+/// Landing's shapes: a pull as the forge was read, and the names that it is written in.
+///
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. No schema is written of them yet: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+pub mod landing {
+    mod names;
+    mod read;
+
+    pub use names::{BranchName, Login, PullNumber, PullRef, RepositoryName, StatusName};
+    pub use read::{
+        Account, Dismissal, OpenPull, PullRead, Review, Rights, StatusRun, StatusState, Thread, Was,
+    };
+}
+
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};

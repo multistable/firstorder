@@ -118,7 +118,7 @@ fn at(answer: &Value) -> Vec<(&Value, &Value)> {
 ///
 /// Expected behavior:
 /// - it exits 0 with one line, which the committed schema admits;
-/// - the line names the folder as its argument, holds the three files read and no card, and offers nothing to run next.
+/// - the line names the folder as its argument, holds the three files read, and not `repositories.toml`, which the folder does not hold, and no card, and offers nothing to run next.
 #[test]
 fn a_made_up_policy_that_holds_is_answered_as_its_contract_says() {
     let folder = folder("holds", "OPS", "grace@example.com");
@@ -172,6 +172,45 @@ fn what_the_board_refuses_in_a_made_up_policy_refuses_it() {
     assert_eq!(
         answer["next_actions"][0]["command"],
         json!(format!("firstorder policy check '{path}'"))
+    );
+}
+
+/// The program refuses a policy with what landing refuses in it after the board's problems, and lists `repositories.toml` among the files read where the folder holds it.
+///
+/// Scenario: the program checks a folder whose second board repeats the first's prefix `FO`, and whose `repositories.toml` names `multistable/firstorder` twice; then the same folder with the second board's prefix `OPS` and a `repositories.toml` that names the repository once.
+///
+/// Expected behavior:
+/// - the first exits 6, and its problems are the second board's prefix and then the second entry's name, each at its pointer;
+/// - the second exits 0, and lists the four files read, `repositories.toml` last.
+#[test]
+fn what_landing_refuses_follows_the_boards_and_its_file_is_read_where_it_is() {
+    let entry = "[[repository]]\nname = \"multistable/firstorder\"\nrequired = [\"ci-ok\"]\nmerge = \"queue\"\n";
+    let refused = folder("landing refused", "FO", "grace@example.com");
+    fs::write(refused.join("repositories.toml"), entry.repeat(2)).unwrap();
+    let holds = folder("landing holds", "OPS", "grace@example.com");
+    fs::write(holds.join("repositories.toml"), entry).unwrap();
+
+    let (refused_exit, refused) = checked(&refused);
+    let (holds_exit, holds) = checked(&holds);
+
+    assert_eq!(refused_exit, Some(6), "{refused}");
+    assert_eq!(
+        at(&refused),
+        [
+            (&json!("board.toml"), &json!("/board/1/prefix")),
+            (&json!("repositories.toml"), &json!("/repository/1/name")),
+        ]
+    );
+    assert_eq!(holds_exit, Some(0), "{holds}");
+    assert!(admitted(&holds), "{holds}");
+    assert_eq!(
+        holds["result"]["read"],
+        json!([
+            "board.toml",
+            "people.toml",
+            "tags.toml",
+            "repositories.toml"
+        ])
     );
 }
 
@@ -231,7 +270,7 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
 }
 
 /// The policy's reading's sentence of a name that is none of the policy's files.
-const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`.";
 
 /// An entry whose name is none of the policy's files is told by its name, whatever it holds, and a name that begins with a dot is one such name.
 ///
@@ -331,7 +370,7 @@ fn a_policy_file_that_is_no_text_is_told_as_that() {
 ///
 /// Expected behavior:
 /// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
-/// - its problems are `board.toml`, `people.toml` and `tags.toml`, each as a whole, in that order;
+/// - its problems are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`, each as a whole, in that order, the one that may be absent too;
 /// - each says that the file cannot be read since that folder cannot be read, and so does the refusal's message, of the first.
 #[test]
 fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
@@ -347,7 +386,15 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let files: Vec<&Value> = problems.iter().map(|problem| &problem["file"]).collect();
     assert_eq!(exit, Some(6), "{answer}");
     assert!(admitted(&answer), "{answer}");
-    assert_eq!(files, ["board.toml", "people.toml", "tags.toml"]);
+    assert_eq!(
+        files,
+        [
+            "board.toml",
+            "people.toml",
+            "tags.toml",
+            "repositories.toml"
+        ]
+    );
     assert!(
         problems.iter().all(|problem| problem["location"] == "whole"
             && problem["message"].as_str().unwrap().starts_with(&since)),
@@ -356,7 +403,7 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(
         message.starts_with(&format!(
-            "The policy has 3 problems, each in `details`; the first is at `board.toml`: {since}"
+            "The policy has 4 problems, each in `details`; the first is at `board.toml`: {since}"
         )),
         "{message}"
     );

@@ -2,10 +2,10 @@
 //! The policy as read whole from its files' texts, and refused problem by problem where a file does not read.
 
 use firstorder_wire::Sample;
-use firstorder_wire::policy::{Policy, PolicyFile};
+use firstorder_wire::policy::{Policy, PolicyFile, Repositories};
 use serde_json::{Value, json};
 
-use crate::policy::{BOARDS, PEOPLE};
+use crate::policy::{BOARDS, PEOPLE, REPOSITORIES};
 
 use super::{files, refused};
 
@@ -23,6 +23,34 @@ fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
     );
 }
 
+/// `repositories.toml` may be absent, and then names no repository; where it is there, it is read with the policy, and refused as the others are.
+///
+/// Scenario: the policy is read from its three required files alone; then with the sample `repositories.toml`; then with one whose first `merge` is `rebase`, on its fifth line.
+///
+/// Expected behavior:
+/// - without the file, the policy's table names no repository;
+/// - with it, the table is the file's two repositories;
+/// - the third is refused, a problem of `repositories.toml` at line 5, column 9, where the value opens.
+#[test]
+fn the_repositories_file_may_be_absent_and_then_names_no_repository() {
+    let without = Policy::read(&files(&[], &[])).unwrap();
+    let with = Policy::read(&files(&[("repositories.toml", REPOSITORIES)], &[])).unwrap();
+    let rebase = REPOSITORIES.replacen("merge = \"queue\"", "merge = \"rebase\"", 1);
+
+    let (_, problems) = refused(&files(&[("repositories.toml", &rebase)], &[]));
+
+    assert_eq!(without.repositories, Repositories::default());
+    assert_eq!(with.repositories, Repositories::samples()[1]);
+    assert_eq!(
+        (
+            &problems[0]["file"],
+            &problems[0]["line"],
+            &problems[0]["column"]
+        ),
+        (&json!("repositories.toml"), &json!(5), &json!(9))
+    );
+}
+
 /// A file that is missing and a name that is no file of the policy are each a problem of the file as a whole.
 ///
 /// Scenario: the sample policy is read with `tags.toml` left out, and with `README.md` and `kinds.toml` beside its files.
@@ -33,7 +61,7 @@ fn the_policy_reads_whole_from_the_texts_of_its_three_files() {
 /// - the message counts the problems and says the first.
 #[test]
 fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`.";
 
     let (message, problems) = refused(&files(
         &[("README.md", "# Read me"), ("kinds.toml", "")],
@@ -96,7 +124,7 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
 /// - the message counts the two problems and says the first.
 #[test]
 fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml` and `tags.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`.";
 
     let (message, problems) = refused(&files(
         &[("README.md", "# Read me"), ("kinds.toml", "")],
@@ -145,19 +173,21 @@ fn each_wrong_file_is_said_whichever_file_reads() {
 
 /// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
 ///
-/// Scenario: the board's prefix is written in small letters and the tags file's tag has a key that no tag has, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, and the repositories file's `merge` is `rebase`, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
 ///
 /// Expected behavior:
-/// - the problems are the board file's, the tags file's, `README.md` and `a.toml`, in that order.
+/// - the problems are the board file's, the tags file's, the repositories file's, `README.md` and `a.toml`, in that order.
 #[test]
 fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
     let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+    let repositories = REPOSITORIES.replacen("merge = \"queue\"", "merge = \"rebase\"", 1);
 
     let (_, problems) = refused(&files(
         &[
             ("board.toml", &boards),
             ("tags.toml", tags),
+            ("repositories.toml", &repositories),
             ("a.toml", ""),
             ("README.md", "# Read me"),
         ],
@@ -171,7 +201,13 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             .iter()
             .map(|problem| problem["file"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["board.toml", "tags.toml", "README.md", "a.toml"]
+        [
+            "board.toml",
+            "tags.toml",
+            "repositories.toml",
+            "README.md",
+            "a.toml"
+        ]
     );
 }
 
@@ -255,7 +291,7 @@ fn the_reading_judges_nothing_across_entries() {
 /// Scenario: each file that the policy reads is asked its name, and is written.
 ///
 /// Expected behavior:
-/// - the files are `board.toml`, `people.toml` and `tags.toml`, in that order, and each is written as its name.
+/// - the files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`, in that order, and each is written as its name.
 #[test]
 fn each_file_of_the_policy_is_read_under_its_name() {
     let named: Vec<(&str, Value)> = PolicyFile::ALL
@@ -265,6 +301,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
                 PolicyFile::Board => "board.toml",
                 PolicyFile::People => "people.toml",
                 PolicyFile::Tags => "tags.toml",
+                PolicyFile::Repositories => "repositories.toml",
             };
             assert_eq!(file.name(), expected);
             (expected, serde_json::to_value(file).unwrap())
@@ -277,6 +314,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
             ("board.toml", json!("board.toml")),
             ("people.toml", json!("people.toml")),
             ("tags.toml", json!("tags.toml")),
+            ("repositories.toml", json!("repositories.toml")),
         ]
     );
 }
