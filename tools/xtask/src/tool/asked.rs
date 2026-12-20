@@ -39,7 +39,7 @@ pub(crate) fn asked(
     });
     let said = match status {
         Err(failure) => failure.print(Form::Text),
-        Ok(None) => format!("it ran for its limit of {limit} s, and was stopped"),
+        Ok(None) => return Err(Unanswered::Stopped(limit)),
         Ok(Some(status)) if status.success() => return Ok(stdout),
         Ok(Some(status)) => {
             let text = Some(stderr.trim())
@@ -62,7 +62,9 @@ const QUOTED: usize = 4000;
 pub(crate) enum Unanswered {
     /// No such program is on `PATH`.
     Absent,
-    /// It failed, ran for its limit, or could not be waited for: in words, with what it printed, its standard error whole or its standard output where that is empty, cut at `QUOTED` characters.
+    /// It ran for its limit, in seconds, and was stopped with all that it started.
+    Stopped(u64),
+    /// It failed, or could not be waited for: in words, with what it printed, its standard error whole or its standard output where that is empty, cut at `QUOTED` characters.
     Said(String),
 }
 
@@ -70,6 +72,9 @@ impl std::fmt::Display for Unanswered {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Absent => write!(out, "it is not on `PATH`"),
+            Self::Stopped(limit) => {
+                write!(out, "it ran for its limit of {limit} s, and was stopped")
+            }
             Self::Said(why) => write!(out, "{why}"),
         }
     }

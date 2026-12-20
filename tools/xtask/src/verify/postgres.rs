@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with trust for every connection and its data in memory. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. Every program it runs has a limit, in a process group of its own.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with trust for every connection and its data in memory. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//!
+//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind: [`LIMIT`] seconds for an inspection of the image, a removal, the start or the address, ten times as long for a pull, and [`READY`] seconds for an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`].
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -56,6 +58,9 @@ const GONE: [&str; 2] = ["No such container", "is not running"];
 /// The seconds that one program may run for; a pull, which fetches the image, may run for ten times as long.
 const LIMIT: u64 = 60;
 
+/// The seconds that one asking whether the server answers may run for: a local engine answers in a tenth of one.
+const READY: u64 = 5;
+
 /// What to do where no server can be had.
 const FIX: &str = "Install Docker and start it, so that `verify` starts a throwaway Postgres for the tests of `firstorder-pg`, or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
 
@@ -63,20 +68,18 @@ const FIX: &str = "Install Docker and start it, so that `verify` starts a throwa
 enum Server {
     /// The run owes no test of the member that holds [`CRATE`], or no crate is so named.
     Unneeded,
-    /// The caller set [`VARIABLE`]. The member whose tests take its server.
-    Given(String),
+    /// The caller set [`VARIABLE`], and its own server is taken.
+    Given,
     /// A container that the run started.
     Started(Container),
-    /// None could be had. The member whose test checks do not run, and why.
-    Failed(String, Failure),
+    /// None could be had, and why: the member's test checks do not run.
+    Failed(Failure),
     /// Cargo could not list the crates, so the run cannot tell whether a test needs a server.
     Unread(Failure),
 }
 
 /// A container that a run started, whose server answers.
 struct Container {
-    /// The member whose tests take it.
-    member: String,
     /// The container's name.
     name: String,
     /// The image, by its digest.
@@ -89,6 +92,8 @@ struct Container {
 
 /// The server, as a run starts it beside its checks: each check that needs it waits for it.
 pub(crate) struct Starting {
+    /// The member whose test checks take the server, where the run owes them.
+    member: Option<String>,
     /// The thread that starts it, until a check has waited for it.
     thread: Mutex<Option<JoinHandle<Server>>>,
     /// The server, once a check has waited for it.
@@ -96,15 +101,28 @@ pub(crate) struct Starting {
 }
 
 impl Starting {
-    /// Starts the server, from `root` with the programs of `path`, where it is needed by the tests of a member of `testing`: those whose test checks run.
-    pub(crate) fn new((root, path): (&Path, &OsStr), testing: Vec<String>) -> Self {
-        let thread = (!testing.is_empty()).then(|| {
+    /// Reads which member needs a server, and starts it, from `root` with the programs of `path`, where that member is one of `testing`, those whose test checks run, and the caller gave none.
+    pub(crate) fn new((root, path): (&Path, &OsStr), testing: &[String]) -> Self {
+        let read = if testing.is_empty() {
+            Ok(None)
+        } else {
+            holder((root, path))
+        };
+        let (member, known) = match read {
+            Err(failure) => (None, Some(Server::Unread(failure))),
+            Ok(Some(member)) if testing.contains(&member) => (Some(member), None),
+            Ok(_) => (None, Some(Server::Unneeded)),
+        };
+        let given = std::env::var_os(VARIABLE).is_some_and(|set| !set.is_empty());
+        let known = known.or_else(|| given.then_some(Server::Given));
+        let thread = known.is_none().then(|| {
             let place: (PathBuf, OsString) = (root.to_owned(), path.to_owned());
-            std::thread::spawn(move || started((&place.0, &place.1), &testing))
+            std::thread::spawn(move || started((&place.0, &place.1)))
         });
         Self {
+            member,
             thread: Mutex::new(thread),
-            server: OnceLock::new(),
+            server: known.map_or_else(OnceLock::new, OnceLock::from),
         }
     }
 
@@ -119,28 +137,26 @@ impl Starting {
         })
     }
 
-    /// Returns the variables that a test check of `member` takes, once the server answers; or, where the member needs a server and none could be had, the failure that the check is.
+    /// Returns the variables that a test check of `member` takes: none at once for a member that needs no server, and else once the server answers; or, where it needs one and none could be had, the failure that the check is.
     pub(crate) fn given(&self, member: &str) -> Result<Vec<(&'static str, &str)>, Failure> {
+        if self.member.as_deref() != Some(member) {
+            return Ok(Vec::new());
+        }
         match self.server() {
-            Server::Started(started) if started.member == member => {
-                Ok(vec![(VARIABLE, started.url.as_str())])
-            }
-            Server::Failed(of, failure) if of == member => Err(failure.clone()),
-            Server::Unneeded
-            | Server::Given(_)
-            | Server::Started(_)
-            | Server::Failed(_, _)
-            | Server::Unread(_) => Ok(Vec::new()),
+            Server::Started(started) => Ok(vec![(VARIABLE, started.url.as_str())]),
+            Server::Failed(failure) => Err(failure.clone()),
+            Server::Unneeded | Server::Given | Server::Unread(_) => Ok(Vec::new()),
         }
     }
 
     /// Removes the container that the run started, once every check has run. Returns what the run's note says of the server that the tests took, and the failure of a removal, or of the list of crates.
     pub(crate) fn ended(self, place: (&Path, &OsStr)) -> (Option<String>, Option<Failure>) {
         self.server();
+        let member = self.member.unwrap_or_default();
         match self.server.into_inner().unwrap_or(Server::Unneeded) {
-            Server::Unneeded | Server::Failed(_, _) => (None, None),
+            Server::Unneeded | Server::Failed(_) => (None, None),
             Server::Unread(failure) => (None, Some(failure)),
-            Server::Given(member) => (
+            Server::Given => (
                 Some(format!(
                     "the tests of `{member}` ran on the Postgres of `{VARIABLE}`, which the caller gave"
                 )),
@@ -148,8 +164,8 @@ impl Starting {
             ),
             Server::Started(started) => (
                 Some(format!(
-                    "the tests of `{}` ran on a throwaway Postgres of `{}`, which `verify` started and then removed",
-                    started.member, started.image
+                    "the tests of `{member}` ran on a throwaway Postgres of `{}`, which `verify` started and then removed",
+                    started.image
                 )),
                 {
                     let removal = removed(place, &started.name).err();
@@ -161,24 +177,15 @@ impl Starting {
     }
 }
 
-/// Starts a container of the pinned image where the tests of a member of `testing` need one and the caller gave none, and returns it once its server answers over TCP.
-fn started(place: (&Path, &OsStr), testing: &[String]) -> Server {
-    let member = match holder(place) {
-        Err(failure) => return Server::Unread(failure),
-        Ok(Some(member)) if testing.contains(&member) => member,
-        Ok(_) => return Server::Unneeded,
-    };
-    if std::env::var_os(VARIABLE).is_some_and(|set| !set.is_empty()) {
-        return Server::Given(member);
-    }
+/// Starts a container of the pinned image, and returns it once its server answers over TCP.
+fn started(place: (&Path, &OsStr)) -> Server {
     let lock = match locked(place.0) {
         Ok(lock) => lock,
-        Err(failure) => return Server::Failed(member, failure),
+        Err(failure) => return Server::Failed(failure),
     };
     let name = named(place.0);
     match up(place, &name) {
         Ok((image, url)) => Server::Started(Container {
-            member,
             name,
             image,
             url,
@@ -188,7 +195,7 @@ fn started(place: (&Path, &OsStr), testing: &[String]) -> Server {
             // What could not be removed, the next run removes.
             let _ = removed(place, &name);
             drop(lock);
-            Server::Failed(member, failure)
+            Server::Failed(failure)
         }
     }
 }
@@ -282,12 +289,10 @@ fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String), Failure> {
     };
     pulled(place, &image)?;
     // A container of a run that was killed holds the name: what is not there, Docker does not remove, and says so.
-    let _ = asked(
-        place,
-        "postgres-left",
-        &["docker", "rm", "--force", name],
-        LIMIT,
-    );
+    let left = ["docker", "rm", "--force", name];
+    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, LIMIT) {
+        return Err(outlasted(&left, limit));
+    }
     tool::contained(name);
     let run = [
         "docker",
@@ -333,6 +338,7 @@ fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
     match asked(place, "postgres-image", &held, LIMIT) {
         Ok(_) => return Ok(()),
         Err(Unanswered::Absent) => return Err(absent()),
+        Err(Unanswered::Stopped(limit)) => return Err(outlasted(&held, limit)),
         Err(Unanswered::Said(_)) => {}
     }
     let pull = ["docker", "pull", "--quiet", image];
@@ -342,6 +348,7 @@ fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
         let why = match asked(place, "postgres-pull", &pull, LIMIT * 10) {
             Ok(_) => return Ok(()),
             Err(Unanswered::Absent) => return Err(absent()),
+            Err(Unanswered::Stopped(limit)) => return Err(outlasted(&pull, limit)),
             Err(Unanswered::Said(why)) => why,
         };
         let hopeless = HOPELESS.iter().any(|words| why.contains(words));
@@ -361,7 +368,7 @@ fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
     }
 }
 
-/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, and stops at once where the container is gone.
+/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, each of [`READY`] seconds at most, and stops at once where an asking outlasts that or the container is gone.
 fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
     let ask = [
         "docker",
@@ -377,8 +384,9 @@ fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
         "--quiet",
     ];
     for _ in 0..ATTEMPTS {
-        match asked(place, "postgres-ready", &ask, LIMIT) {
+        match asked(place, "postgres-ready", &ask, READY) {
             Ok(_) => return Ok(()),
+            Err(Unanswered::Stopped(limit)) => return Err(outlasted(&ask, limit)),
             Err(Unanswered::Said(why)) if GONE.iter().any(|words| why.contains(words)) => {
                 let what =
                     format!("the container `{name}` stopped before its server answered: {why}");
@@ -410,11 +418,21 @@ fn removed(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
 fn said(ended: Result<String, Unanswered>, words: &[&str]) -> Result<String, Failure> {
     ended.map_err(|why| match why {
         Unanswered::Absent => absent(),
+        Unanswered::Stopped(limit) => outlasted(words, limit),
         Unanswered::Said(why) => {
             let what = format!("`{}` did not succeed: {why}", words.join(" "));
             Failure::new("docker", &what, FIX)
         }
     })
+}
+
+/// Returns the failure of a call to Docker that ran for its `limit`, which ends the start.
+fn outlasted(words: &[&str], limit: u64) -> Failure {
+    let what = format!(
+        "`{}` ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start",
+        words.join(" ")
+    );
+    Failure::new("docker", &what, FIX)
 }
 
 /// Returns the failure of a machine with no `docker` on `PATH`.

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a run says where no server can be had: the checks that need one do not run, and are one failed tool that says what to do.
+
+use super::{IMAGE, container, given, needing};
+use crate::tree::{Said, Tree};
+
+/// What every failure of the server says to do.
+const FIX: &str = " — fix: Install Docker and start it, so that `verify` starts a throwaway Postgres for the tests of `firstorder-pg`, or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles.\n";
+
+/// Holds that a run exited 2 with no finding, that its one failure is of the tool `tool` and opens with `why`, and returns that line. Of the test checks, those of `crates` did not run and that of `other` did.
+fn failed(tree: &Tree, said: &Said, (tool, why): (&str, &str)) -> String {
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(2), ""),
+        "{}",
+        said.err
+    );
+    let failures: Vec<&str> = said
+        .err
+        .lines()
+        .filter(|line| line.starts_with("tool `"))
+        .collect();
+    assert_eq!(failures.len(), 1, "{}", said.err);
+    let line = format!("{}\n", failures.first().unwrap());
+    assert!(
+        line.starts_with(&format!("tool `{tool}` failed: {why}")),
+        "{line}"
+    );
+    assert!(
+        said.err.contains(" and 1 failed tool in 4 commands,"),
+        "{}",
+        said.err
+    );
+    let ran = ["test", "examples", "other"]
+        .map(|check| tree.run(&format!("test -e {check}.seen")).exit == Some(0));
+    tree.run("rm -f test.seen examples.seen other.seen");
+    assert_eq!(ran, [false, false, true]);
+    line
+}
+
+/// Where no server can be had, the checks that need one do not run, and are one failed tool that says what to do; the others run.
+///
+/// Scenario: the members are checked where no daemon answers; where each pull fails; where the server never answers; and where there is no `docker` on `PATH`. A stand-in for `sleep` ends at once.
+///
+/// Expected behavior:
+/// - each run exits 2 with no finding, and its one failure says what failed and to install Docker and start it, or to set the variable;
+/// - no daemon stops at the first pull, which no other try mends; a pull that fails is tried three times;
+/// - a server that never answers is asked 600 times, and its container is removed;
+/// - the test checks of `crates` do not run, and that of `other` does.
+#[test]
+fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
+    let tree = needing("postgres-unhad");
+    tree.write("sleep", "#!/bin/sh\nexit 0\n");
+    tree.run("chmod +x sleep");
+    let failed = |said: &Said, why: &str| {
+        let line = failed(&tree, said, ("docker", why));
+        assert!(line.ends_with(FIX), "{line}");
+    };
+    let pull = format!("pull --quiet {IMAGE}");
+
+    tree.write("down", "");
+    failed(
+        &tree.xtask("verify"),
+        &format!("`docker {pull}` failed in 1 of 3 tries, which no other try mends: "),
+    );
+    let down = given(&tree);
+    tree.run("mv down unpulled");
+    failed(
+        &tree.xtask("verify"),
+        &format!("`docker {pull}` failed in 3 of 3 tries: "),
+    );
+    let unpulled = given(&tree);
+    tree.run("mv unpulled unready");
+    failed(
+        &tree.xtask("verify"),
+        "The Postgres of `firstorder-verify-postgres-",
+    );
+    let unready = given(&tree);
+    // Cargo stands there as a stand-in that lists the crates, so that nothing else is on `PATH` but a shell.
+    let listed = r#"{"workspace_root":"{root}","packages":[{"name":"firstorder-pg","manifest_path":"{root}/crates/utils/pg/Cargo.toml"}]}"#;
+    tree.write("bin/cargo", &format!("#!/bin/sh\nprintf '%s' '{listed}'\n"));
+    tree.run("chmod +x bin/cargo");
+    tree.run("ln -s /bin/sh bin/sh");
+    let path = format!("{}/bin", tree.run("pwd").out.trim());
+    let absent = tree.run_with(
+        &format!("{} verify", env!("CARGO_BIN_EXE_xtask")),
+        &[("PATH", &path)],
+    );
+    failed(&absent, "No `docker` is on `PATH`.");
+
+    assert_eq!(
+        down.iter().filter(|line| line.starts_with("pull ")).count(),
+        1
+    );
+    assert_eq!(
+        unpulled
+            .iter()
+            .filter(|line| line.starts_with("pull "))
+            .count(),
+        3
+    );
+    let asked = unready
+        .iter()
+        .filter(|line| line.starts_with("exec "))
+        .count();
+    assert_eq!(asked, 600);
+    let name = container(&unready);
+    assert_eq!(unready.last(), Some(&format!("rm --force {name}")));
+}
+
+/// A call to Docker that outlasts its limit ends the start, and the checks of a member that needs no server do not wait for it.
+///
+/// Scenario: the asking whether the server answers never ends; it waits first until the test check of `other` has run.
+///
+/// Expected behavior:
+/// - the server is asked once, the asking is stopped at its limit of 5 s, and the run's one failure says so;
+/// - the test check of `other` ran while the start waited, and the container is removed.
+#[test]
+fn a_call_that_outlasts_its_limit_ends_the_start_and_only_the_holder_waits() {
+    let tree = needing("postgres-outlasted");
+    tree.write("hung", "");
+
+    let said = tree.xtask("verify");
+
+    let asked = tree.run("test -e asked.seen").exit;
+    let line = failed(
+        &tree,
+        &said,
+        ("docker", "`docker exec firstorder-verify-postgres-"),
+    );
+    assert!(
+        line.contains("--quiet` ran for its limit of 5 s, and was stopped; a call that outlasts its limit ends the start."),
+        "{line}"
+    );
+    assert!(line.ends_with(FIX), "{line}");
+    assert_eq!(asked, Some(0));
+    let given = given(&tree);
+    assert_eq!(
+        given
+            .iter()
+            .filter(|line| line.starts_with("exec "))
+            .count(),
+        1
+    );
+    assert_eq!(
+        given.last(),
+        Some(&format!("rm --force {}", container(&given)))
+    );
+}

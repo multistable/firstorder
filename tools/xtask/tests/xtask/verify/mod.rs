@@ -3,10 +3,11 @@
 
 mod postgres;
 mod runs;
+mod unhad;
 
 use crate::tree::Tree;
 
-/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled` or `unready` say otherwise.
+/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `unready` or `hung` say otherwise. Where it is `hung`, an asking whether the server answers waits until the test check of `other` has run, says so in `asked.seen`, and never answers.
 const DOCKER: &str = r"#!/bin/sh
 echo $* >> docker.log
 if [ -e down ]; then
@@ -19,7 +20,7 @@ case $1 in
     rm) exit 0 ;;
     run) echo 0123abcd; exit 0 ;;
     port) echo 127.0.0.1:49153; echo '[::1]:49153'; exit 0 ;;
-    exec) [ -e unready ] && exit 2; exit 0 ;;
+    exec) [ -e hung ] && { until [ -e other.seen ]; do sleep 0.02; done; touch asked.seen; sleep 30; }; [ -e unready ] && exit 2; exit 0 ;;
 esac
 exit 1
 ";

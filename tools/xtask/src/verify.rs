@@ -65,9 +65,9 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         let mut checks = owed(of, asked);
         checks.any(|(_, check)| check.kind == Kind::Test)
     });
-    let testing = testing.map(|(name, _)| name.clone()).collect();
+    let testing: Vec<String> = testing.map(|(name, _)| name.clone()).collect();
     let ((ended, (server, removal)), took) = timed(|| {
-        let starting = postgres::Starting::new((&root, &path), testing);
+        let starting = postgres::Starting::new((&root, &path), &testing);
         let run = |(name, of): &(String, Member)| {
             commands((&root, &path, &own), (name, of), asked, &starting)
         };
