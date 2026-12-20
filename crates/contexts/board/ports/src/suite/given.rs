@@ -108,7 +108,7 @@ pub(super) fn policy(boards: &[&str]) -> BTreeMap<String, String> {
         })
         .collect::<Vec<_>>()
         .concat();
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nremind_after_working_days = 1\nlead_after_working_days = 2\nsomeone_else_after_working_days = 3\nunseen_after_hours = 24\n";
+    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board_toml),
         ("people.toml".to_owned(), people.to_owned()),
