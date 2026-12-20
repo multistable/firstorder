@@ -5,7 +5,7 @@ use super::{IMAGE, container, given, needing};
 use crate::tree::{Said, Tree};
 
 /// What every failure of the server says to do.
-const FIX: &str = " — fix: Install Docker and start it, so that `verify` starts a throwaway Postgres for the tests of `firstorder-pg`, or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles.\n";
+const FIX: &str = " — fix: Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg`; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles.\n";
 
 /// Holds that a run exited 2 with no finding, that its one failure is of the tool `tool` and opens with `why`, and returns that line. Of the test checks, those of `crates` did not run and that of `other` did.
 fn failed(tree: &Tree, said: &Said, (tool, why): (&str, &str)) -> String {
@@ -40,11 +40,11 @@ fn failed(tree: &Tree, said: &Said, (tool, why): (&str, &str)) -> String {
 
 /// Where no server can be had, the checks that need one do not run, and are one failed tool that says what to do; the others run.
 ///
-/// Scenario: the members are checked where no daemon answers; where each pull fails; where the server never answers; and where there is no `docker` on `PATH`. A stand-in for `sleep` ends at once.
+/// Scenario: the members are checked where no daemon answers, in the words of two versions of Docker's client, and where the user may not use its socket; where each pull fails; where the server never answers; and where there is no `docker` on `PATH`. A stand-in for `sleep` ends at once.
 ///
 /// Expected behavior:
-/// - each run exits 2 with no finding, and its one failure says what failed and to install Docker and start it, or to set the variable;
-/// - no daemon stops at the first pull, which no other try mends; a pull that fails is tried three times;
+/// - each run exits 2 with no finding, and its one failure says what failed and to install Docker and start it, so that `docker info` succeeds as the user, or to set the variable;
+/// - each of the first three stops at its first pull, which no other try mends; a pull that fails is tried three times;
 /// - a server that never answers is asked 600 times, and its container is removed;
 /// - the test checks of `crates` do not run, and that of `other` does.
 #[test]
@@ -58,12 +58,21 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
     };
     let pull = format!("pull --quiet {IMAGE}");
 
-    tree.write("down", "");
-    failed(
-        &tree.xtask("verify"),
-        &format!("`docker {pull}` failed in 1 of 3 tries, which no other try mends: "),
-    );
-    let down = given(&tree);
+    // No daemon, in the words of Docker's client before its version 29 and since; and a socket that the user may not use.
+    let unreachable = [
+        "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+        "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running",
+        "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: dial unix /var/run/docker.sock: connect: permission denied",
+    ];
+    let mut down = Vec::new();
+    for words in unreachable {
+        tree.write("down", words);
+        failed(
+            &tree.xtask("verify"),
+            &format!("`docker {pull}` failed in 1 of 3 tries, which no other try mends: "),
+        );
+        down.extend(given(&tree));
+    }
     tree.run("mv down unpulled");
     failed(
         &tree.xtask("verify"),
@@ -90,7 +99,7 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
 
     assert_eq!(
         down.iter().filter(|line| line.starts_with("pull ")).count(),
-        1
+        3
     );
     assert_eq!(
         unpulled

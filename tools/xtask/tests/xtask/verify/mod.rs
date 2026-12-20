@@ -7,11 +7,11 @@ mod unhad;
 
 use crate::tree::Tree;
 
-/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `unready` or `hung` say otherwise. Where it is `hung`, an asking whether the server answers waits until the test check of `other` has run, says so in `asked.seen`, and never answers.
+/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `unready` or `hung` say otherwise. Where it is `down`, it says what that file holds, and fails. Where it is `hung`, an asking whether the server answers waits until the test check of `other` has run, says so in `asked.seen`, and never answers.
 const DOCKER: &str = r"#!/bin/sh
 echo $* >> docker.log
 if [ -e down ]; then
-    echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2
+    cat down >&2
     exit 1
 fi
 case $1 in

@@ -49,8 +49,13 @@ const PULLS: u32 = 3;
 /// The wait between two tries of a pull, in seconds, which `sleep` waits out: nothing in this tool sleeps.
 const PAUSE: &str = "5";
 
-/// What Docker says where no try of a pull can succeed: the registry holds no such image or digest, or no daemon answers. Every other failure is tried again.
-const HOPELESS: [&str; 2] = ["manifest unknown", "Cannot connect to the Docker daemon"];
+/// What Docker says where no try of a pull can succeed: the registry holds no such image or digest; no daemon answers, in the words of the client before and since its version 29; or the user may not use the daemon's socket. Every other failure is tried again.
+const HOPELESS: [&str; 4] = [
+    "manifest unknown",
+    "Cannot connect to the Docker daemon",
+    "failed to connect to the docker API",
+    "permission denied while trying to connect to the",
+];
 
 /// What Docker says where the container is no longer there to be asked, as when its server stopped: no other asking mends it.
 const GONE: [&str; 2] = ["No such container", "is not running"];
@@ -62,7 +67,7 @@ const LIMIT: u64 = 60;
 const READY: u64 = 5;
 
 /// What to do where no server can be had.
-const FIX: &str = "Install Docker and start it, so that `verify` starts a throwaway Postgres for the tests of `firstorder-pg`, or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
+const FIX: &str = "Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg`; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
 
 /// The server that a run's tests take.
 enum Server {
