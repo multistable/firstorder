@@ -44,6 +44,19 @@ async fn a_second_unit_on_a_card_waits_for_its_lock_and_reads_the_first_units_li
     fresh.remove().await;
 }
 
+/// A second unit that locks a board that a first unit holds waits until the first ends, then reads the next number after the first's card.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_unit_on_a_board_waits_for_its_lock_and_reads_its_next_number_anew() {
+    let fresh = Fresh::create().await;
+    suite::a_second_unit_on_a_board_waits_for_its_lock_and_reads_its_next_number_anew(&fresh).await;
+    fresh.remove().await;
+}
+
 /// A unit that waits for a lock past the time that the store gives a wait meets `Busy`.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

@@ -24,6 +24,7 @@ pub use units::{
     a_unit_dropped_or_failed_writes_nothing,
 };
 pub use waits::{
+    a_second_unit_on_a_board_waits_for_its_lock_and_reads_its_next_number_anew,
     a_second_unit_on_a_card_waits_for_its_lock_and_reads_the_first_units_lines,
     a_wait_for_a_lock_past_its_time_is_busy,
 };
