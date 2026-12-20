@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's judgements of a policy, as law 18 states them: what the board refuses in the policy itself, said as its problems, and which open cards carry two tags in effect that disagree under it.
 //!
-//! Both are pure: the policy, the cards and the declared tags come as values, with ids throughout, and nothing here asks a store for them. Whoever checks a policy refuses it by `wire::policy::refusal` of the problems, beside those of the reading and of the other contexts.
+//! Both are pure: the policy, the cards and the declared tags come as values, with ids throughout, and nothing here asks a store for them. Whoever checks a policy that reads refuses it by `wire::policy::refusal` of the problems, beside those of the other contexts; a policy that does not read is refused by its reading and never judged here.
 
 use std::collections::BTreeMap;
 

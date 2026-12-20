@@ -92,7 +92,7 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
 /// Scenario: the three sample files are read with `README.md` and `kinds.toml` beside them.
 ///
 /// Expected behavior:
-/// - it is refused with `bad_policy`, whose problems are `README.md` and `kinds.toml`, each as a whole, in the order of the names;
+/// - it is refused with `bad_policy`, whose problems are `README.md` and `kinds.toml`, each as a whole, in the byte order of the names;
 /// - the message counts the two problems and says the first.
 #[test]
 fn each_name_of_no_file_beside_three_that_read_is_a_problem() {

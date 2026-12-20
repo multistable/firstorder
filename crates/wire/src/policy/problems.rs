@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The problems of a policy, each one thing wrong with it: the file, where in it, and a sentence; and the refusal `bad_policy` that says them.
+//! The problems of a policy, each one thing wrong with it: the file, what of the file it is said of, and a sentence; and the refusal `bad_policy` that says them.
 //!
 //! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
 //!
@@ -25,7 +25,7 @@ pub struct Problem {
     pub message: String,
 }
 
-/// What of a policy file a problem is said of, from a set that may grow: the file as a whole, a line and a column of the file as written, or a value in it. Its case is written as `location`, beside what that case says.
+/// What of its file a problem is said of, from a set that may grow: the file as a whole, a line and a column of the file as written, or a value in it. Its case is written as `location`, beside what that case says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "location", rename_all = "snake_case")]
 pub enum Location {
@@ -109,7 +109,7 @@ impl Problem {
         }
     }
 
-    /// Returns the problem for a person: the file, where in it, and what is wrong.
+    /// Returns the problem for a person: the file, what of it the problem is said of, and what is wrong.
     fn said(&self) -> String {
         let location = match &self.location {
             Location::Whole => String::new(),
