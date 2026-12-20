@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The map: `crates/map.toml` says the rows, the contexts and the layers, and what each may import. This holds to it the place, the name and the imports of each crate of the workspace, its tests' included. A crate that is no member of the workspace is imported by none, and no `[patch]` or `[replace]` of the root manifest stands in for one.
+//! The map: `crates/map.toml` says the rows, the contexts and the layers, and what each may import. This holds to it the place, the name and the imports of each crate of the workspace, its tests' included: a layer's tests may import besides what the map names for them alone. A crate that is no member of the workspace is imported by none, and no `[patch]` or `[replace]` of the root manifest stands in for one.
 //!
 //! The frame is from <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::checks::workspace::{self, Crate};
+use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::{Failure, Finding, sentence};
 
 /// The map's file, from the root.
@@ -80,6 +80,9 @@ struct Layer {
     _says: String,
     /// The layers of its own context, the rows, and the single crates of a row, as `utils/pg`, that it may import.
     may_import: Vec<String>,
+    /// The layers of its own context that its tests alone may import besides.
+    #[serde(default)]
+    tests_may_import: Vec<String>,
     /// The layers that it may import of a context that its own may reach.
     reaches: Vec<String>,
 }
@@ -180,24 +183,27 @@ impl Map {
             name.split_once('/')
                 .is_some_and(|(of, _)| row(&of.to_owned()))
         };
-        let mut named = |by: &String, names: &[String], known: &dyn Fn(&String) -> bool| {
-            for name in names.iter().filter(|name| !known(name)) {
-                faults.push(format!(
-                    "`{by}` names `{name}`, which the map does not list"
-                ));
-            }
-        };
+        let mut named =
+            |by: &String, names: &[String], known: &dyn Fn(&String) -> bool, is: &str| {
+                for name in names.iter().filter(|name| !known(name)) {
+                    faults.push(format!("`{by}` names `{name}`, {is}"));
+                }
+            };
+        let context = |name: &String| self.context.contains_key(name);
+        let any = |name: &String| layer(name) || row(name) || single(name);
+        let unlisted = "which the map does not list";
+        // `tests_may_import` takes layers alone: a row named there is listed, and still refused.
+        let no_layer = "which is no layer of the map";
         for (by, of) in &self.row {
-            named(by, &of.may_import, &row);
+            named(by, &of.may_import, &row, unlisted);
         }
         for (by, of) in &self.context {
-            named(by, &of.may_import, &|name| self.context.contains_key(name));
+            named(by, &of.may_import, &context, unlisted);
         }
         for (by, of) in &self.layer {
-            named(by, &of.may_import, &|name| {
-                layer(name) || row(name) || single(name)
-            });
-            named(by, &of.reaches, &layer);
+            named(by, &of.may_import, &any, unlisted);
+            named(by, &of.tests_may_import, &layer, no_layer);
+            named(by, &of.reaches, &layer, unlisted);
         }
         let mut upward = |kind: &str, order: &[String], by: &String, names: &[String]| {
             let at = |name: &String| order.iter().position(|listed| listed == name);
@@ -244,7 +250,7 @@ impl Map {
                 _ if !members.contains(import.folder.as_str()) => {
                     "it is no member of the workspace, so no check judges it".to_owned()
                 }
-                Some(to) => self.refused(&from, &to)?,
+                Some(to) => self.refused(&from, &to, import.part)?,
                 None if import.folder.starts_with("tools/") => {
                     "a tool is no part of the program".to_owned()
                 }
@@ -278,8 +284,9 @@ impl Map {
         }
     }
 
-    /// Returns why the map refuses that `from` imports `to`, or nothing where it allows it.
-    fn refused(&self, from: &Place<'_>, to: &Place<'_>) -> Option<String> {
+    /// Returns why the map refuses that `part` of `from` imports `to`, or nothing where it allows it.
+    fn refused(&self, from: &Place<'_>, to: &Place<'_>, part: Part) -> Option<String> {
+        let tests = part == Part::Tests;
         let names = |list: &[String], name: &str| list.iter().any(|listed| listed == name);
         let row = |row: &str, to: &str| {
             let may = self.row.get(row).map_or(&[][..], |row| &row.may_import);
@@ -295,8 +302,32 @@ impl Map {
                 alone.then(of).or_else(|| row(CONTEXTS, to))
             }
             (Place::Layer(context, layer), Place::Layer(same, to)) if context == same => {
-                let may = &self.layer.get(*layer)?.may_import;
-                (!names(may, to)).then(|| format!("the layer `{layer}` may import {}", said(may)))
+                let Layer {
+                    may_import: may,
+                    tests_may_import: more,
+                    ..
+                } = self.layer.get(*layer)?;
+                if names(may, to) || (tests && names(more, to)) {
+                    None
+                } else if names(more, to) {
+                    Some(format!(
+                        "the tests of the layer `{layer}` alone may import `{to}`, under `[dev-dependencies]`"
+                    ))
+                } else if tests && !more.is_empty() {
+                    // A layer that both lists name, or that one names twice, is said once.
+                    let mut all: Vec<String> = Vec::new();
+                    for name in may.iter().chain(more) {
+                        if !names(&all, name) {
+                            all.push(name.clone());
+                        }
+                    }
+                    Some(format!(
+                        "the tests of the layer `{layer}` may import {}",
+                        said(&all)
+                    ))
+                } else {
+                    Some(format!("the layer `{layer}` may import {}", said(may)))
+                }
             }
             (Place::Layer(context, layer), Place::Layer(other, to)) => {
                 let may = &self.context.get(*context)?.may_import;

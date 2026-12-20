@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Why Postgres did not do what it was asked, as a caller tells it apart.
+
+use std::error::Error;
+use std::fmt;
+
+/// The code of a lock that was not given within the connection's wait.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+
+/// The codes by which Postgres says that a connection is gone, or that none was made, from its own table of codes (appendix A of its documentation), each with why:
+/// - `08000`, connection exception: the connection failed;
+/// - `08003`, connection does not exist: there is none to use;
+/// - `08006`, connection failure: the connection failed while in use;
+/// - `08001`, unable to establish a connection: none was made; one that an extension raises for its own connection to another server, as `dblink` does, is read as the session's own, though the session stands;
+/// - `08004`, the server rejected the connection: none was made;
+/// - `08007`, transaction resolution unknown: the connection went during a commit;
+/// - `25P03`, idle in transaction session timeout: the server ended the session, since its transaction sat idle for longer than the connection allows;
+/// - `57P01`, admin shutdown: the server ended the session, as an administrator or its own shutdown asked;
+/// - `57P02`, crash shutdown: the server ended the session, since another of its processes crashed;
+/// - `57P03`, cannot connect now: the server is starting or stopping, and made no connection; through `begin` the pool tries it again until its wait ends as `Busy`, so it reads as `Lost` only on a connection made off the pool, as a test database's own is;
+/// - `57P04`, database dropped: the session's database was dropped;
+/// - `57P05`, idle session timeout: the server ended a session that sat idle.
+///
+/// Left out, since the connection may still stand after either: `08P01`, a message out of the protocol's order, and `57014`, a statement that was cancelled.
+const GONE: [&str; 12] = [
+    "08000", "08003", "08006", "08001", "08004", "08007", "25P03", "57P01", "57P02", "57P03",
+    "57P04", "57P05",
+];
+
+/// The code of a row whose unique key is already kept.
+const UNIQUE_VIOLATION: &str = "23505";
+
+/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
+    Busy,
+    /// The connection went, or none was made: it failed, or the server ended it, as one of the codes by which Postgres says so tells (`57P01`, where the server shuts down or an administrator ends the session; `25P03`, where its transaction sat idle for longer than the connection allows). Before a transaction's [`finish`](crate::Transaction::finish), nothing of it was kept; during it, whether it was kept is unknown.
+    Lost,
+    /// A row whose unique key is already kept (`23505`), under the constraint that the server named. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to: a caller that reads it as already kept goes on in a new transaction.
+    Unique {
+        /// The constraint, where the server named one.
+        constraint: Option<String>,
+    },
+    /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
+    Reported {
+        /// The server's code for it, where the server reported it.
+        code: Option<String>,
+        /// What the server or the driver said of it, for a person who asks why it failed. It may quote a value that a statement was given, so a log takes the case and the code alone, as `Display` gives them, and a caller decides on them alone.
+        words: String,
+    },
+}
+
+impl Failure {
+    /// Returns the case of the driver's `error`, the other type of the driver that this crate hands on.
+    #[must_use]
+    pub fn of(error: &sqlx::Error) -> Self {
+        if let sqlx::Error::Database(database) = error {
+            let code = database.code();
+            return match code.as_deref() {
+                Some(LOCK_NOT_AVAILABLE) => Self::Busy,
+                Some(code) if GONE.contains(&code) => Self::Lost,
+                Some(UNIQUE_VIOLATION) => Self::Unique {
+                    constraint: database.constraint().map(str::to_owned),
+                },
+                code => Self::Reported {
+                    code: code.map(str::to_owned),
+                    words: database.message().to_owned(),
+                },
+            };
+        }
+        if matches!(error, sqlx::Error::PoolTimedOut) {
+            Self::Busy
+        } else if matches!(error, sqlx::Error::Io(_)) {
+            Self::Lost
+        } else {
+            Self::Reported {
+                code: None,
+                words: error.to_string(),
+            }
+        }
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Busy => formatter.write_str("Postgres gave no lock, or no connection, in time."),
+            Self::Lost => formatter.write_str("The connection to Postgres went."),
+            Self::Unique {
+                constraint: Some(constraint),
+            } => write!(
+                formatter,
+                "A row of the unique key `{constraint}` is already kept."
+            ),
+            Self::Unique { constraint: None } => {
+                formatter.write_str("A row of a unique key is already kept.")
+            }
+            Self::Reported {
+                code: Some(code),
+                words: _,
+            } => write!(formatter, "Postgres failed with `{code}`."),
+            Self::Reported {
+                code: None,
+                words: _,
+            } => formatter.write_str("The driver failed, and Postgres gave no code."),
+        }
+    }
+}
+
+impl Error for Failure {}

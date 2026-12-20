@@ -6,6 +6,8 @@ use std::path::Path;
 
 use crate::tree::{Said, Tree};
 
+mod tests_may_import;
+
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
 const CRATES: [(&str, &[(&str, &str)]); 17] = [
     (
@@ -239,7 +241,7 @@ fn a_crate_stands_where_the_map_puts_it() {
 
 /// A map that says what its form has no place for, or names what it does not list, is a finding, and no import is judged by it.
 ///
-/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, and a context that is listed with nothing said of it.
+/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, a context that is listed with nothing said of it, and a layer whose tests may import a name that is no layer: first one that the map does not list, then a row.
 ///
 /// Expected behavior:
 /// - each is one finding of `map`, which names the word.
@@ -277,6 +279,16 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
             "contexts = [\"lake\", \"flow\",",
             "lists the context `lake`, and says nothing of it",
         ),
+        (
+            "tests_may_import = [\"infrastructure\"]",
+            "tests_may_import = [\"store\"]",
+            "`application` names `store`, which is no layer of the map",
+        ),
+        (
+            "tests_may_import = [\"infrastructure\"]",
+            "tests_may_import = [\"utils\"]",
+            "`application` names `utils`, which is no layer of the map",
+        ),
     ];
     for (right, wrong, why) in faults {
         assert!(map.contains(right), "{right}");
@@ -290,12 +302,12 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
     }
 }
 
-/// What is outside the workspace is imported by no crate of it, and an import for the tests is held like any other.
+/// What is outside the workspace is imported by no crate of it, and an import for the tests is held like the code's, but for what its layer's `tests_may_import` names.
 ///
 /// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports what its row may not, for its tests in a table of its own and for its code; and the root manifest patches a crate.
 ///
 /// Expected behavior:
-/// - each is a finding at its first line, the second once, and its fix says what the row may import;
+/// - each is a finding at its first line, but the second, which is one finding at the line that names it for the code, and whose fix says what the row may import;
 /// - nothing else is.
 #[test]
 fn what_is_outside_or_for_the_tests_is_held_too() {
@@ -322,7 +334,7 @@ fn what_is_outside_or_for_the_tests_is_held_too() {
     let mut owed = vec![
         "[MAP-001] Cargo.toml:5: `[patch]` puts another crate in the place of one, which no check sees.".to_owned(),
         "[MAP-001] crates/cli/cli/Cargo.toml:5: The crate imports `firstorder-away`, and it is no member of the workspace, so no check judges it.".to_owned(),
-        "[MAP-001] crates/wire/Cargo.toml:5: The crate imports `firstorder-text`, and the row `wire` may import nothing.".to_owned(),
+        "[MAP-001] crates/wire/Cargo.toml:9: The crate imports `firstorder-text`, and the row `wire` may import nothing.".to_owned(),
     ];
     owed.sort();
     assert_eq!((exit, found), (Some(1), owed));

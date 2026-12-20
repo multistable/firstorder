@@ -13,6 +13,7 @@ The map opens with three lists, each from the top down: the rows, the contexts, 
 | `may_import` | a row | the rows that its crates may import. A row names itself where its crates may import one another |
 | `may_import` | a context | the contexts that it may reach |
 | `may_import` | a layer | layers of its own context, rows, and a single crate of a row by its path |
+| `tests_may_import` | a layer | layers of its own context that its tests alone may import besides, under `[dev-dependencies]`. A crate that a manifest names for its code as well is the code's import |
 | `reaches` | a layer | the layers that it may import of a context that its own may reach |
 
 Where the row `contexts` allows more than a layer does, the layer's list holds.
@@ -31,14 +32,14 @@ Held by MAP-002, whose finding stands at the manifest's `name`, or at its first 
 
 ## What a crate may import
 
-**Imports run downward only.** The check reads every dependency that a manifest names by a path: for the crate's code, for its build and for its tests. So a test may not import what its crate may not.
+**Imports run downward only.** The check reads every dependency that a manifest names by a path: for the crate's code, for its build and for its tests. So a test may not import what its crate may not, but for the layers that the map's `tests_may_import` names for its layer. The tests of an `application` may import the `infrastructure` of their own context, under `[dev-dependencies]`, so that a use case is run against the adapter that it will meet: [the record](../../../../docs/decisions/2026-12-20-the-tests-of-an-application-may-import-its-own-infrastructure.md) says why, and the comment above the layers in the map says what cargo counts as a crate's tests there.
 
 | From | To | It is allowed where |
 |---|---|---|
 | a crate of a row | a crate of a row | the importer's row lists the other row |
 | a crate of a row | a layer of a context | the importer's row lists `contexts`: `hosts` alone does |
 | a layer | a crate of a row | the layer lists the row, or that crate by its path, and the row `contexts` lists the row |
-| a layer | a layer of its own context | the layer lists it |
+| a layer | a layer of its own context | the layer lists it; or, for its tests alone, its `tests_may_import` does |
 | a layer | a layer of another context | its context lists the other, and its own `reaches` lists that layer: [`across-contexts.md`](across-contexts.md) |
 
 Three things are refused wherever they stand: an import of a tool of `tools/`, which is no part of the program; an import of a crate that is no member of the workspace, which no check judges; and a `[patch]` or a `[replace]` in the root manifest, which puts another crate in the place of one. A tool is held to its name alone, and may import any crate.
