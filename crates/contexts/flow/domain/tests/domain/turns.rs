@@ -44,7 +44,7 @@ fn second() -> Turn {
     })
 }
 
-/// Returns the seven lines of the table that meet a run whose running attempt, or whose last, is `own`, and whose other attempt is `other`: a start of turn 2; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
+/// Returns the seven lines of the table that meet a run whose running attempt, or whose last, is `own` of turn 1, and whose other attempt is `other`: a start of turn 2; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
 fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
     [
         ("a start", started(2, 1, Kind::Build)),
@@ -57,16 +57,26 @@ fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
     ]
 }
 
+/// Returns the four lines that name another turn or attempt than those of [`lines`], each of which changes nothing: a stop asked of `other`; a stop asked of turn 2; the crash of turn 2's attempt; and the end of `other`.
+fn elsewhere(own: u32, other: u32) -> [(&'static str, Event); 4] {
+    [
+        ("a stop of another attempt", stopping(1, other)),
+        ("a stop of another turn", stopping(2, own)),
+        ("a loss of another turn", lost(2, own, Loss::Crashed)),
+        ("an end of another attempt", ended(1, other, Ending::Lost)),
+    ]
+}
+
 /// Each state of a turn meets each line of a turn as the turn's table says.
 ///
-/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn goes at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
+/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn goes at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, the end of a second turn, a stop asked of another attempt and of a second turn, the crash of a second turn's attempt, and the end of another attempt.
 ///
 /// Expected behavior:
 /// - a start begins the second turn, going at its first attempt in session 1, where no turn runs, and changes nothing where one does;
 /// - the loss of the running attempt gives the turn its next attempt, counted where it crashed and not where it was preempted, and keeps the turn's phase;
 /// - a stop asked of the running attempt puts a going turn into stopping;
 /// - the end of the running attempt settles the turn as it says, lost;
-/// - a loss, a stop or an end where no turn runs, or of another attempt or another turn, changes nothing.
+/// - a loss, a stop or an end where no turn runs, or that names another attempt or another turn, changes nothing.
 #[test]
 fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
     let first = started(1, 1, Kind::Build);
@@ -92,7 +102,7 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
         ),
     ];
     let none = Turn::Settled(None);
-    let expected = [
+    let expected: [[Turn; 7]; 4] = [
         [
             second(),
             none.clone(),
@@ -137,6 +147,16 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
             log.push(event);
 
             assert_eq!(folded(&log).turn, turn, "{state}, then {line}");
+        }
+        for (line, event) in elsewhere(own, other) {
+            let mut log = before.clone();
+            log.push(event);
+
+            assert_eq!(
+                folded(&log).turn,
+                folded(&before).turn,
+                "{state}, then {line}"
+            );
         }
     }
 }
