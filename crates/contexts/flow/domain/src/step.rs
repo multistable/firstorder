@@ -50,7 +50,7 @@ pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
         .or_else(|| running(run))
         .or_else(|| hand(run))
         .or_else(|| follow(run, situation))
-        .or_else(|| standing(situation))
+        .or_else(|| standing(run, situation))
         .or_else(|| close(run, situation))
         .or_else(|| begun(situation))
         .unwrap_or_else(|| match due(run, situation, now) {
@@ -60,7 +60,7 @@ pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
         })
 }
 
-/// The first row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where it is open and a hold of turns stands.
+/// The first row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike.
 fn stop(run: &Run, situation: &Situation) -> Option<Step> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
@@ -68,7 +68,7 @@ fn stop(run: &Run, situation: &Situation) -> Option<Step> {
                 let telling = running.occasion == Open::Known(Occasion::Declined);
                 let stops = (situation.closed() && !telling)
                     || !situation.program_holds()
-                    || (!situation.closed() && situation.turns_held);
+                    || situation.turns_held;
                 stops.then_some(Step::Stop {
                     turn: running.turn,
                     attempt: running.attempt,
@@ -119,14 +119,11 @@ fn follow(run: &Run, situation: &Situation) -> Option<Step> {
     })
 }
 
-/// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands.
-const fn standing(situation: &Situation) -> Option<Step> {
-    let stands = !situation.closed() && (!situation.program_holds() || situation.turns_held);
-    if stands {
-        Some(Step::Wait { until: None })
-    } else {
-        None
-    }
+/// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
+fn standing(run: &Run, situation: &Situation) -> Option<Step> {
+    let open = !situation.closed() && (!situation.program_holds() || situation.turns_held);
+    let telling = situation.closed() && situation.turns_held && declining(run, situation).is_some();
+    (open || telling).then_some(Step::Wait { until: None })
 }
 
 /// The sixth row: a closed card that owes no decline's telling closes its run.

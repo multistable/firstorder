@@ -178,6 +178,64 @@ fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
     }
 }
 
+/// A hold of turns stops turns in one sense, on an open card and a closed one: it stops a decline's telling that goes, and keeps one that is owed from beginning, until it no longer stands; a closed card that owes nothing closes its run under it.
+///
+/// Scenario: an investigated card is declined and dropped while a hold of turns stands on it: its telling goes; its telling is owed and has not begun; its telling was stopped. The hold is then lifted from the card whose telling was stopped. An investigated card, done, that owes nothing stands under the same hold. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - the telling that goes is stopped, turn 2 at its first attempt;
+/// - the card that owes its telling, and the one whose telling was stopped, wait for a line while the hold stands;
+/// - once the hold is lifted, the stopped telling begins again, as turn 3 in the investigation's session 1;
+/// - the done card closes its run.
+#[test]
+fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed));
+    let owed = investigated.clone().person(0, sample("card.declined"));
+    let going = owed
+        .clone()
+        .program(begun(2, 1, Kind::Investigate, Occasion::Declined));
+    let stopped = going
+        .clone()
+        .program(stopping(2, 1))
+        .program(ended(2, 1, Ending::Stopped));
+    let held = |card: Situation| Situation {
+        turns_held: true,
+        ..card
+    };
+    let wait = Step::Wait { until: None };
+
+    assert_eq!(
+        next_step(&going.run(), &held(declined(Role::Dropped)), at(60)),
+        Step::Stop {
+            turn: turn(2),
+            attempt: attempt(1),
+        }
+    );
+    assert_eq!(
+        next_step(&owed.run(), &held(declined(Role::Dropped)), at(60)),
+        wait
+    );
+    assert_eq!(
+        next_step(&stopped.run(), &held(declined(Role::Dropped)), at(60)),
+        wait
+    );
+    assert_eq!(
+        next_step(&stopped.run(), &declined(Role::Dropped), at(60)),
+        Step::Begin(Begin {
+            turn: turn(3),
+            session: session(1),
+            kind: Kind::Investigate,
+            occasion: Occasion::Declined,
+        })
+    );
+    assert_eq!(
+        next_step(&investigated.run(), &held(situation(Role::Done)), at(60)),
+        Step::Close
+    );
+}
+
 /// Returns a run built from its parts: three sessions, an investigation's and two builds', given in `order`, and lines of news that wake past the last build's start, given in the order of `wakes`.
 fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
     let session_of = |n: u32| {
