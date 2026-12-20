@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - **What the rule said.** Until this record, MAP-006 in [`tools/xtask/rules.toml`](../../tools/xtask/rules.toml) said that a driver enters by one door: the one crate that `wrappers` names on its line of [`deny.toml`](../../deny.toml). It asked the two reads to hold that this crate is an `infrastructure`. No crate names a driver yet, so every line in `deny.toml` refuses its driver everywhere.
-- **What the map allows.** In [`crates/map.toml`](../../crates/map.toml), a layer `infrastructure` may import `utils/pg`: the crate of the row `utils` that is to hold what every `infrastructure` on the database shares, such as its connections and a transaction. The same file lets the rows `hosts`, `connectors`, `cli` and `mechanisms` import the row `utils` whole.
+- **What the map allows.** In [`crates/map.toml`](../../crates/map.toml), a layer `infrastructure` may import `utils/pg`: the crate of the row `utils` that is to hold what every `infrastructure` on the database shares, such as its connections and a transaction. The same file lets the rows `hosts`, `connectors`, `cli` and `mechanisms` import the row `utils` whole. It said of the layer `infrastructure`, and `firstorder describe` published, "The only way in for a driver or an outside system.", which a crate of `utils` that names a driver makes untrue.
 - **What a driver's query macros expand to.** This repository does not show it yet, since no crate names the driver. The driver's own source shows it, outside this repository: in `sqlx-macros-core` 0.9.1, the code that `query!` expands to (`src/query/args.rs`, `output.rs` and `mod.rs`) names paths from `::sqlx`. Such a path is looked up among the calling crate's own dependencies, by their names. So a crate that uses the macros needs a dependency under the driver's name that holds the driver's paths. It need not be the driver: a crate that re-exports the driver whole, taken under the driver's name, serves. The same driver's documentation of `query!` (`sqlx` 0.9.1, `src/macros/mod.rs`) calls it a statically checked query, checked against the database's schema when the program is built. The change that adds the first crate to use the macros shows both in this repository.
 
 So the first crate to name the database's driver is one of `utils`, and the first `infrastructure` after it names the same driver directly. With one crate per driver, the rule would refuse both.
@@ -15,6 +15,7 @@ So the first crate to name the database's driver is one of `utils`, and the firs
 - A driver is named only by the crates that `wrappers` lists on its line of `deny.toml`. The rule's home is MAP-006 in [`tools/xtask/rules.toml`](../../tools/xtask/rules.toml), and [`the-map.md`](../../.agents/skills/architecture/references/the-map.md) says it for a person.
 - A line lists crates of two kinds alone: each `infrastructure` that speaks to that driver's system, and the one crate of `utils` that those share.
 - A crate is added to its driver's line in the change that adds the crate.
+- The map's sentence for the layer `infrastructure`, and so what `describe` publishes, is "The adapters: they implement the ports, and speak to outside systems." It says nothing of a driver, whose rule is MAP-006.
 
 ## Alternatives
 
