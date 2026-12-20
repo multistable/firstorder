@@ -8,7 +8,7 @@ A decision gets a record when a later reader will ask why, and no rule's own rea
 
 - a row, a context or a layer is added to `crates/map.toml`, taken out of it, or given another place in its order;
 - a published shape breaks, or a word of the specification changes its meaning or its owner;
-- an outside system gains a door, or a dependency is taken for which the policy of `deny.toml` had to change;
+- an outside system gets the first crate that names its driver, or a dependency is taken for which the policy of `deny.toml` had to change;
 - a rule that every file is held to is added, dropped or loosened;
 - a design that the code invites was weighed and refused, so that it is not proposed again.
 
@@ -25,7 +25,7 @@ Status: <accepted | replaced by the later record's file | narrowed by the later 
 
 ## Context
 
-What forced a decision: the facts, each with where it can be checked in this repository.
+What forced a decision: the facts, each with where it can be checked: in this repository, or in a library's published source by its name, version and file.
 
 ## Decision
 
@@ -44,7 +44,7 @@ What it costs, what it makes harder, and what holds it: a rule's id, a test, or 
 - **A record names what it reverses.** One that replaces or narrows an earlier record says which, under Context, and the earlier one's status names it in the same change.
 - **A status is one of three:** accepted, replaced by a later record, or narrowed by one. Each of the last two names that record's file. No record on `main` is only proposed.
 - **An accepted record changes in its status alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
-- **A record cites only what is in this repository,** so that every citation resolves.
+- **A record cites only what is in this repository, but for a fact of a library from outside,** cited by that library's name, version and file and said to be outside. A published version does not change, so every citation still resolves.
 - **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
 
 ## Who accepts one

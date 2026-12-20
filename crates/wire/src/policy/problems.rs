@@ -29,7 +29,7 @@ pub struct Problem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "location", rename_all = "snake_case")]
 pub enum Location {
-    /// The file as a whole: it is missing, or it is none of the policy's.
+    /// The file as a whole: it is missing, it is none of the policy's, or it cannot be read as a file of text.
     Whole,
     /// A line and a column of the file's text, where its reading as TOML of its shape stopped.
     Text {
