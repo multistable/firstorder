@@ -9,26 +9,28 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
-use super::{
-    ATTEMPTS, DATABASE, FIX, GONE, HOPELESS, IMAGE, LIMIT, PAUSE, PORT, PULLS, READY, USER,
-};
+use super::{ATTEMPTS, DATABASE, FIX, GONE, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, USER};
 use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
 
-/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers. Returns the image and the address that the tests take, which holds the password.
-pub(super) fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String), Failure> {
+/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its kind's limit of `limits`. Returns the image and the address that the tests take, which holds the password.
+pub(super) fn up(
+    place: (&Path, &OsStr),
+    name: &str,
+    limits: Limits,
+) -> Result<(String, String), Failure> {
     let images = pins::images(place.0)?;
     let image = images.into_iter().find(|image| image.name == IMAGE);
     let Some(image) = image.map(|image| image.reference) else {
         let what = format!("`{}` pins no image `{IMAGE}`", pins::FILE);
         return Err(Failure::new("xtask", &what, "pin it there by its digest"));
     };
-    pulled(place, &image)?;
+    pulled(place, &image, limits)?;
     let password = password()?;
     // A container of a run that was killed holds the name: what is not there, Docker does not remove, and says so.
     let left = ["docker", "rm", "--force", name];
-    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, LIMIT) {
+    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, limits.call) {
         return Err(outlasted(&left, limit));
     }
     tool::contained(name);
@@ -53,10 +55,10 @@ pub(super) fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String),
     ];
     // Docker's client takes the password from its own variables, so no program's arguments hold it.
     let secret = [("POSTGRES_PASSWORD", password.as_str())];
-    let ran = asked_with(place, "postgres-run", (&run, &secret), LIMIT);
+    let ran = asked_with(place, "postgres-run", (&run, &secret), limits.call);
     said(ran, &run)?;
     let port = ["docker", "port", name, PORT];
-    let published = said(asked(place, "postgres-port", &port, LIMIT), &port)?;
+    let published = said(asked(place, "postgres-port", &port, limits.call), &port)?;
     let mut lines = published.lines().map(str::trim);
     let Some(address) = lines.find_map(|line| line.strip_prefix("127.0.0.1:")) else {
         let what = format!(
@@ -66,7 +68,7 @@ pub(super) fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String),
         );
         return Err(Failure::new("docker", &what, FIX));
     };
-    answered(place, name)?;
+    answered(place, name, limits.ready)?;
     Ok((
         image,
         format!("postgresql://{USER}:{password}@127.0.0.1:{address}/{DATABASE}"),
@@ -74,9 +76,9 @@ pub(super) fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String),
 }
 
 /// Pulls `image` where Docker does not hold it: up to [`PULLS`] tries, [`PAUSE`] seconds apart, but one where Docker's words say that no try can succeed. Pinned by its digest, an image that Docker holds cannot have changed.
-fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
+fn pulled(place: (&Path, &OsStr), image: &str, limits: Limits) -> Result<(), Failure> {
     let held = ["docker", "image", "inspect", "--format", "{{.Id}}", image];
-    match asked(place, "postgres-image", &held, LIMIT) {
+    match asked(place, "postgres-image", &held, limits.call) {
         Ok(_) => return Ok(()),
         Err(Unanswered::Absent) => return Err(absent()),
         Err(Unanswered::Stopped(limit)) => return Err(outlasted(&held, limit)),
@@ -86,7 +88,7 @@ fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
     let mut tries = 0;
     loop {
         tries += 1;
-        let why = match asked(place, "postgres-pull", &pull, LIMIT * 10) {
+        let why = match asked(place, "postgres-pull", &pull, limits.pull) {
             Ok(_) => return Ok(()),
             Err(Unanswered::Absent) => return Err(absent()),
             Err(Unanswered::Stopped(limit)) => return Err(outlasted(&pull, limit)),
@@ -105,12 +107,12 @@ fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
             );
             return Err(Failure::new("docker", &what, FIX));
         }
-        let _ = asked(place, "postgres-pause", &["sleep", PAUSE], LIMIT);
+        let _ = asked(place, "postgres-pause", &["sleep", PAUSE], limits.call);
     }
 }
 
-/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, each of [`READY`] seconds at most, and stops at once where an asking outlasts that or the container is gone.
-fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
+/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, each of `limit` seconds at most, and stops at once where an asking outlasts that or the container is gone.
+fn answered(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failure> {
     let ask = [
         "docker",
         "exec",
@@ -125,7 +127,7 @@ fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
         "--quiet",
     ];
     for _ in 0..ATTEMPTS {
-        match asked(place, "postgres-ready", &ask, READY) {
+        match asked(place, "postgres-ready", &ask, limit) {
             Ok(_) => return Ok(()),
             Err(Unanswered::Stopped(limit)) => return Err(outlasted(&ask, limit)),
             Err(Unanswered::Said(why)) if GONE.iter().any(|words| why.contains(words)) => {
@@ -143,10 +145,10 @@ fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
     Err(Failure::new("docker", &what, FIX))
 }
 
-/// Removes the container `name`, and no longer removes it where the run is told to end.
-pub(super) fn removed(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
+/// Removes the container `name`, within `limit` seconds, and no longer removes it where the run is told to end.
+pub(super) fn removed(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failure> {
     let words = ["docker", "rm", "--force", name];
-    let ended = asked(place, "postgres-removed", &words, LIMIT);
+    let ended = asked(place, "postgres-removed", &words, limit);
     tool::released(name);
     ended.map(|_| ()).map_err(|why| {
         let what = format!("`{}` did not succeed: {why}", words.join(" "));
@@ -197,4 +199,110 @@ fn password() -> Result<String, Failure> {
 /// Returns the failure of a machine with no `docker` on `PATH`.
 fn absent() -> Failure {
     Failure::new("docker", "no `docker` is on `PATH`", FIX)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The limits of the start's calls, handed short to it, beside a stand-in for Docker that never answers the call that a file names.
+
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+
+    use super::super::Limits;
+    use super::up;
+    use crate::finding::Form;
+    use crate::tool::Scratch;
+
+    /// A stand-in for Docker. It writes its first word as a line of `docker.log`; it never answers, the first time, the call whose first word the file `hang` holds; and else it answers as a daemon that holds no image would, but that a pull takes 2 s where the file `slow` is there.
+    const DOCKER: &str = "#!/bin/sh
+echo $1 >> docker.log
+if [ \"$(cat hang)\" = \"$1\" ] && [ ! -e hung ]; then touch hung; exec sleep 30; fi
+case $1 in
+    image) exit 1 ;;
+    pull) [ -e slow ] && sleep 2; exit 0 ;;
+    run) echo 0123abcd ;;
+    port) echo 127.0.0.1:49153 ;;
+esac
+exit 0
+";
+
+    /// The image, by its digest.
+    const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
+
+    /// Short limits, of which a pull's is the longest.
+    const SHORT: Limits = Limits {
+        call: 1,
+        pull: 3,
+        ready: 1,
+    };
+
+    /// The first word of each call of a start that goes well, in their order.
+    const CALLS: [&str; 6] = ["image", "pull", "rm", "run", "port", "exec"];
+
+    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 2 s where it is `slow`. Returns the image or the failure, and the calls that Docker was given.
+    fn started(kind: &str, (hang, slow): (&str, bool)) -> (Result<String, String>, Vec<String>) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let scratch = Scratch::new(&root, kind).unwrap();
+        let at = scratch.path();
+        let pin = format!(
+            "[[image]]\nname = \"postgres\"\nversion = \"16.15\"\nreference = \"{IMAGE}\"\n"
+        );
+        fs::create_dir_all(at.join("tools/xtask")).unwrap();
+        fs::write(at.join("tools/xtask/tools.toml"), pin).unwrap();
+        fs::write(at.join("docker"), DOCKER).unwrap();
+        fs::set_permissions(at.join("docker"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(at.join("hang"), hang).unwrap();
+        if slow {
+            fs::write(at.join("slow"), "").unwrap();
+        }
+        let path = format!("{}:/bin:/usr/bin", at.display());
+        let ended = up(
+            (at, path.as_ref()),
+            "firstorder-verify-postgres-limits",
+            SHORT,
+        );
+        let calls = fs::read_to_string(at.join("docker.log")).unwrap_or_default();
+        let ended = ended
+            .map(|(image, _)| image)
+            .map_err(|failure| failure.print(Form::Text));
+        (ended, calls.lines().map(str::to_owned).collect())
+    }
+
+    /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over.
+    ///
+    /// Scenario: with short limits, the stand-in never answers, in turn, the image's inspection, the pull, the removal of what an earlier run left, the start, its address, and the asking whether the server answers.
+    ///
+    /// Expected behavior:
+    /// - each start fails, and says that the call ran for its kind's limit and ended the start;
+    /// - Docker is given no call after the one that it did not answer.
+    #[test]
+    fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
+        for (at, hung) in CALLS.iter().enumerate() {
+            let (ended, calls) = started(&format!("postgres-limits-{hung}"), (hung, false));
+
+            let limit = if *hung == "pull" { 3 } else { 1 };
+            let failure = ended.unwrap_err();
+            let outlasted = format!(
+                "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
+            );
+            assert!(failure.contains(&outlasted), "{hung}: {failure}");
+            assert_eq!(calls, CALLS[..=at], "{hung}");
+        }
+    }
+
+    /// A pull has a limit of its own, longer than the other calls'.
+    ///
+    /// Scenario: with short limits, the pull takes 2 s, longer than a call's limit of 1 s and shorter than a pull's of 3 s.
+    ///
+    /// Expected behavior:
+    /// - the start succeeds, with the pinned image;
+    /// - Docker is given each call once.
+    #[test]
+    fn a_pull_has_a_limit_of_its_own() {
+        let (ended, calls) = started("postgres-limits-slow", ("", true));
+
+        assert_eq!(ended, Ok(IMAGE.to_owned()));
+        assert_eq!(calls, CALLS);
+    }
 }

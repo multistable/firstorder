@@ -3,7 +3,7 @@
 //!
 //! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
-//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind: [`LIMIT`] seconds for an inspection of the image, a removal, the start or the address, ten times as long for a pull, and [`READY`] seconds for an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`].
+//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind, as [`LIMITS`] gives them: a call, a pull, and an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`]. The limits are handed to the start as one value, so that a test gives it short ones.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -63,11 +63,23 @@ const HOPELESS: [&str; 4] = [
 /// What Docker says where the container is no longer there to be asked, as when its server stopped: no other asking mends it.
 const GONE: [&str; 2] = ["No such container", "is not running"];
 
-/// The seconds that one program may run for; a pull, which fetches the image, may run for ten times as long.
-const LIMIT: u64 = 60;
+/// The seconds that each kind of the start's calls may run for: the program's are [`LIMITS`], and a test hands the start short ones.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// A call that asks Docker or Cargo something: an inspection of the image, a removal, the start, its address, or the list of crates.
+    call: u64,
+    /// A pull, which fetches the image.
+    pull: u64,
+    /// An asking whether the server answers: a local engine answers in a tenth of a second.
+    ready: u64,
+}
 
-/// The seconds that one asking whether the server answers may run for: a local engine answers in a tenth of one.
-const READY: u64 = 5;
+/// The limits of every run: no variable and no flag sets them.
+const LIMITS: Limits = Limits {
+    call: 60,
+    pull: 600,
+    ready: 5,
+};
 
 /// What to do where no server can be had.
 const FIX: &str = "Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg`; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles";
@@ -125,7 +137,7 @@ impl Starting {
         let known = known.or_else(|| given.then_some(Server::Given));
         let thread = known.is_none().then(|| {
             let place: (PathBuf, OsString) = (root.to_owned(), path.to_owned());
-            std::thread::spawn(move || started((&place.0, &place.1)))
+            std::thread::spawn(move || started((&place.0, &place.1), LIMITS))
         });
         Self {
             member,
@@ -174,7 +186,7 @@ impl Starting {
                 None,
             ),
             Server::Started(started) => {
-                let removal = removed(place, &started.name).err();
+                let removal = removed(place, &started.name, LIMITS.call).err();
                 drop(started.lock);
                 let after = if removal.is_none() {
                     " and then removed"
@@ -191,14 +203,14 @@ impl Starting {
     }
 }
 
-/// Starts a container of the pinned image, and returns it once its server answers over TCP.
-fn started(place: (&Path, &OsStr)) -> Server {
+/// Starts a container of the pinned image, each call within its kind's limit of `limits`, and returns it once its server answers over TCP.
+fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
     let lock = match locked(place.0) {
         Ok(lock) => lock,
         Err(failure) => return Server::Failed(failure),
     };
     let name = named(place.0);
-    match up(place, &name) {
+    match up(place, &name, limits) {
         Ok((image, url)) => Server::Started(Container {
             name,
             image,
@@ -207,7 +219,7 @@ fn started(place: (&Path, &OsStr)) -> Server {
         }),
         Err(failure) => {
             // What could not be removed, the next run removes.
-            let _ = removed(place, &name);
+            let _ = removed(place, &name, limits.call);
             drop(lock);
             Server::Failed(failure)
         }
@@ -276,7 +288,7 @@ fn holder(place: (&Path, &OsStr)) -> Result<Option<String>, Failure> {
         "--no-deps",
         "--locked",
     ];
-    let listed = asked(place, "postgres-crates", &words, LIMIT);
+    let listed = asked(place, "postgres-crates", &words, LIMITS.call);
     let listed = listed.map_err(|why| fails(&why.to_string()))?;
     let listed: Value = serde_json::from_str(&listed).map_err(|error| fails(&error.to_string()))?;
     // Cargo says the root with its links followed, and so each path below it.
