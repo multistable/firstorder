@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The sessions that a run keeps: opened by the turns that name them, and read through as far as their turns' ends say.
 
+use std::collections::BTreeMap;
+
 use firstorder_flow_domain::{Ended, Session, Turn};
 use wire::Open;
 use wire::access::Kind;
@@ -8,38 +10,42 @@ use wire::flow::{Ending, Loss};
 
 use crate::fixtures::{attempt, ended, folded, lost, newer_end, seq, session, started, turn};
 
-/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the sessions keep the order in which they opened.
+/// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the run keeps each session by its number.
 ///
-/// Scenario: an investigation's first turn starts in session 1 and ends stopped; its second starts in session 1 again, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 2.
+/// Scenario: an investigation's first turn starts in session 2 and ends stopped; its second starts in session 2 again, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 1.
 ///
 /// Expected behavior:
-/// - the run keeps two sessions: session 1, an investigation's, then session 2, a build's;
+/// - the run keeps two sessions: session 1, a build's, and session 2, an investigation's, each having read nothing;
 /// - the start that met a running turn opened no session.
 #[test]
 fn a_start_opens_the_session_that_it_names_once() {
     let run = folded(&[
-        started(1, 1, Kind::Investigate),
+        started(1, 2, Kind::Investigate),
         ended(1, 1, Ending::Stopped),
-        started(2, 1, Kind::Investigate),
+        started(2, 2, Kind::Investigate),
         started(3, 3, Kind::Investigate),
         ended(2, 1, Ending::Stopped),
-        started(4, 2, Kind::Build),
+        started(4, 1, Kind::Build),
     ]);
 
     assert_eq!(
         run.sessions,
-        [
-            Session {
-                number: session(1),
-                kind: Open::Known(Kind::Investigate),
-                read_through: None,
-            },
-            Session {
-                number: session(2),
-                kind: Open::Known(Kind::Build),
-                read_through: None,
-            },
-        ]
+        BTreeMap::from([
+            (
+                session(1),
+                Session {
+                    kind: Open::Known(Kind::Build),
+                    read_through: None,
+                },
+            ),
+            (
+                session(2),
+                Session {
+                    kind: Open::Known(Kind::Investigate),
+                    read_through: None,
+                },
+            ),
+        ])
     );
 }
 
@@ -61,7 +67,7 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
     ]);
 
     assert!(matches!(early.turn, Turn::Running(_)), "{:?}", early.turn);
-    assert_eq!(early.sessions[0].read_through, None);
+    assert_eq!(early.sessions[&session(1)].read_through, None);
     assert_eq!(
         late.turn,
         Turn::Settled(Some(Ended {
@@ -69,7 +75,7 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
             how: Open::Known(Ending::Stopped),
         }))
     );
-    assert_eq!(late.sessions[0].read_through, None);
+    assert_eq!(late.sessions[&session(1)].read_through, None);
 }
 
 /// An end moves its session's read through only where it names a line, and an end that names none leaves it where it stood.
@@ -85,7 +91,7 @@ fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
     let first = [started(1, 1, Kind::Build), ended(1, 1, Ending::Stopped)];
     let second = [started(2, 1, Kind::Build), newer_end(2, 1, 4)];
     let third = [started(3, 1, Kind::Build), ended(3, 1, Ending::Stopped)];
-    let read = |ends: &[&[_]]| folded(&ends.concat()).sessions[0].read_through;
+    let read = |ends: &[&[_]]| folded(&ends.concat()).sessions[&session(1)].read_through;
 
     assert_eq!(read(&[&first]), None);
     assert_eq!(read(&[&first, &second]), Some(seq(4)));
