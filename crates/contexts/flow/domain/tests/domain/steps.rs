@@ -10,8 +10,8 @@ use wire::board::{Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, begun, ended, person, sample, seq, session, situation, started, stopping,
-    turn,
+    Log, at, attempt, begun, declined, ended, person, sample, seq, session, situation, started,
+    stopping, turn,
 };
 
 /// One case of the table: its name, its log, its situation, and the step that it expects.
@@ -71,7 +71,7 @@ fn turns_run() -> Vec<Case> {
         (
             "a turn that tells a decline, on a dropped card",
             telling,
-            situation(Role::Dropped),
+            declined(Role::Dropped),
             Step::Wait { until: None },
         ),
     ]

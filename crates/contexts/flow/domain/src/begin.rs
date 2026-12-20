@@ -98,9 +98,10 @@ fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
     }
 }
 
-/// Returns the last turn, and the kind that it ran as, where the card owes its reporter the telling of a decline: a no came after the last turn that began to tell one, or a stop ended that turn; the card is closed and the program holds it; and a turn of a kind that the program knows ran on it.
+/// Returns the last turn, and the kind that it ran as, where the card owes its reporter the telling of a decline: a no came after the last turn that began to tell one, or a stop ended that turn; the card is closed, still carries the no, and the program holds it; and a turn of a kind that the program knows ran on it.
 pub(crate) fn declining<'a>(run: &'a Run, situation: &Situation) -> Option<(&'a Ended, Kind)> {
-    if !(situation.closed() && situation.program_holds()) {
+    let stands = situation.decided == Decided::No;
+    if !(stands && situation.closed() && situation.program_holds()) {
         return None;
     }
     let ended = settled(&run.turn)?;

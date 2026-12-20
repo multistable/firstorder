@@ -8,7 +8,7 @@ use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PolicyNumber, Role, Seq, Spot, Via,
+    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PolicyNumber, Role, Seq, Spot, Via, Why,
 };
 use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, Spend, TurnEnded,
@@ -137,11 +137,21 @@ pub(crate) fn created(reporter: ActorId) -> Event {
 
 /// Returns a move of the card from `from` into dropped, on `grounds`.
 pub(crate) fn dropped(from: Role, grounds: Grounds) -> Event {
+    moved(from, Role::Dropped, grounds)
+}
+
+/// Returns a move of the card from `from` into `to`, on `grounds`.
+pub(crate) fn moved(from: Role, to: Role, grounds: Grounds) -> Event {
     Event::CardMoved(CardMoved {
         from: Open::Known(from),
-        to: Open::Known(Role::Dropped),
+        to: Open::Known(to),
         grounds,
     })
+}
+
+/// Returns the platform's move of the card from `from` into `to`, for `why`.
+pub(crate) fn platform(from: Role, to: Role, why: Why) -> Event {
+    moved(from, to, Grounds::Platform(Open::Known(why)))
 }
 
 /// Returns the instant `s` seconds after noon of 20 December 2026, when the tests' lines are written.
@@ -208,6 +218,14 @@ pub(crate) fn situation(role: Role) -> Situation {
         decided: Decided::Yes,
         gate: Gate::Gated,
         slot_free: false,
+    }
+}
+
+/// Returns the situation of a card in `role` that carries a no, as board gives a declined card: the program holds it, no hold stands, its type is gated, and no slot is free for it.
+pub(crate) fn declined(role: Role) -> Situation {
+    Situation {
+        decided: Decided::No,
+        ..situation(role)
     }
 }
 

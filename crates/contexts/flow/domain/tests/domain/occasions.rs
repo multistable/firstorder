@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one.
 
-use firstorder_flow_domain::{Begin, Decided, Situation, Step, next_step};
+use firstorder_flow_domain::{Begin, Decided, Owed, Situation, Step, next_step};
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Grounds, Role, Via};
+use wire::board::{Grounds, Role, Via, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, actor, at, begun, created, dropped, ended, person, sample, session, situation, started,
-    stopping, turn,
+    Log, actor, at, begun, created, declined, dropped, ended, moved, person, platform, sample,
+    session, situation, started, stopping, turn,
 };
 
 /// Returns the step that begins turn `n` in session `s`, of `kind`, for `occasion`.
@@ -67,7 +67,7 @@ fn each_occasion_begins_the_turn_that_it_owes() {
                 .person(0, sample("card.declined"))
                 .program(sample("card.moved"))
                 .person(5, sample("comment.added")),
-            situation(Role::Dropped),
+            declined(Role::Dropped),
             begin(2, 1, Kind::Investigate, Occasion::Declined),
         ),
         (
@@ -126,13 +126,13 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
     let untold = Log::default()
         .person(0, sample("card.declined"))
         .program(sample("card.moved"));
-    let declined = Log::default()
+    let said_no = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
         .person(0, sample("card.declined"));
     let taken = Situation {
         holder: Open::Known(person()),
-        ..situation(Role::Dropped)
+        ..declined(Role::Dropped)
     };
     let refused = Situation {
         decided: Decided::No,
@@ -140,7 +140,7 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
     };
 
     assert_eq!(
-        next_step(&told.run(), &situation(Role::Dropped), at(60)),
+        next_step(&told.run(), &declined(Role::Dropped), at(60)),
         Step::Close
     );
     assert_eq!(
@@ -148,19 +148,19 @@ fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
         Step::Wait { until: None }
     );
     assert_eq!(
-        next_step(&untold.run(), &situation(Role::Dropped), at(60)),
+        next_step(&untold.run(), &declined(Role::Dropped), at(60)),
         Step::Close
     );
     assert_eq!(
         next_step(
-            &declined.clone().program(sample("card.moved")).run(),
+            &said_no.clone().program(sample("card.moved")).run(),
             &taken,
             at(60)
         ),
         Step::Close
     );
     assert_eq!(
-        next_step(&declined.run(), &refused, at(60)),
+        next_step(&said_no.run(), &refused, at(60)),
         Step::Wait { until: None }
     );
 }
@@ -259,7 +259,7 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
         (
             "a telling handed back",
             telling,
-            situation(Role::Dropped),
+            declined(Role::Dropped),
             begin(3, 1, Kind::Investigate, Occasion::Declined),
         ),
     ];
@@ -271,11 +271,11 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
 
 /// A no said by an engineer's move of the card into dropped owes its reporter the telling, as a no by `decline` does; the reporter's withdrawal, by their own move or by a turn's on their cited words, owes none, nor does a move into dropped from past the gate, which says no no.
 ///
-/// Scenario: a card that actor 7 reported is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own grounds; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5. Each is asked its step a minute after noon, in dropped.
+/// Scenario: a card that actor 7 reported is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own right, after which it carries a no; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5, after which it carries a no. Each is asked its step a minute after noon, in dropped, carrying what was decided before the move where the move decides nothing.
 ///
 /// Expected behavior:
-/// - the engineer's move out of waiting for a yes begins turn 2, to tell the decline, in the investigation's session 1;
-/// - the reporter's move, the turn's, the move out of working and the card that no turn worked each close their run.
+/// - the engineer's move out of waiting for a yes owes the telling, and begins turn 2 to tell the decline, in the investigation's session 1;
+/// - the reporter's move, the turn's, the move out of working and the card that no turn worked each owe nothing, and close their run.
 #[test]
 fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
     let reported = Log::default().program(created(actor(7)));
@@ -284,56 +284,124 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed));
     let comment = "00000000-0000-0000-0000-000000000021".parse().unwrap();
-    let card = situation(Role::Dropped);
-    let cases: [(&str, Log, Step); 5] = [
+    let awaited = Situation {
+        decided: Decided::Awaited,
+        ..declined(Role::Dropped)
+    };
+    let by = |log: &Log, who: u32, via: Via, from: Role, grounds: Grounds| {
+        log.clone()
+            .acted(actor(who), via, dropped(from, grounds), 0)
+    };
+    let cases: [(&str, Log, Situation, Option<Owed>, Step); 5] = [
         (
             "an engineer's move",
-            investigated.clone().acted(
-                actor(5),
+            by(
+                &investigated,
+                5,
                 Via::Page,
-                dropped(Role::WaitingForYes, Grounds::Own),
-                0,
+                Role::WaitingForYes,
+                Grounds::Own,
             ),
+            declined(Role::Dropped),
+            Some(Owed::Declined),
             begin(2, 1, Kind::Investigate, Occasion::Declined),
         ),
         (
             "the reporter's move",
-            investigated.clone().acted(
-                actor(7),
+            by(
+                &investigated,
+                7,
                 Via::Page,
-                dropped(Role::WaitingForYes, Grounds::Own),
-                0,
+                Role::WaitingForYes,
+                Grounds::Own,
             ),
+            awaited.clone(),
+            None,
             Step::Close,
         ),
         (
             "a turn's move on cited words",
-            investigated.clone().acted(
-                actor(9),
+            by(
+                &investigated,
+                9,
                 Via::Turn,
-                dropped(Role::WaitingForYes, Grounds::Cited(comment)),
-                0,
+                Role::WaitingForYes,
+                Grounds::Cited(comment),
             ),
+            awaited.clone(),
+            None,
             Step::Close,
         ),
         (
             "an engineer's move out of working",
-            investigated.acted(actor(5), Via::Page, dropped(Role::Working, Grounds::Own), 0),
+            by(&investigated, 5, Via::Page, Role::Working, Grounds::Own),
+            awaited,
+            None,
             Step::Close,
         ),
         (
             "an engineer's move of a card that no turn worked",
-            reported.acted(
-                actor(5),
-                Via::Page,
-                dropped(Role::WaitingForYes, Grounds::Own),
-                0,
-            ),
+            by(&reported, 5, Via::Page, Role::WaitingForYes, Grounds::Own),
+            declined(Role::Dropped),
+            None,
             Step::Close,
         ),
     ];
 
-    for (name, log, expected) in cases {
-        assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
+    for (name, log, card, owed, expected) in cases {
+        let run = log.run();
+
+        assert_eq!(run.owed, owed, "{name}");
+        assert_eq!(next_step(&run, &card, at(60)), expected, "{name}");
     }
+}
+
+/// A no is told only while the card still carries it, and a no that no turn acted on owes no telling, then or later.
+///
+/// Scenario: while an investigation's first turn runs on a card that waits for a yes, an engineer declines it and then accepts it; the turn completes, the platform moves the card into waiting to start, a build runs in session 2, and the card closes in done, carrying the yes. Another card that actor 7 reported, which no turn worked, is moved into dropped out of waiting for a yes by actor 5, an engineer, and back into intake by them; an investigation runs, and its reporter moves it into dropped, where it still carries the no. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - the done card closes its run, with no telling of the no that the yes undid;
+/// - the card that its reporter withdrew closes its run, with no telling of the no that no turn acted on.
+#[test]
+fn a_no_is_told_only_while_it_stands_and_one_that_no_turn_acted_on_owes_nothing() {
+    let undone = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .person(0, sample("card.declined"))
+        .person(0, sample("card.accepted"))
+        .program(ended(1, 1, Ending::Completed))
+        .program(platform(
+            Role::WaitingForYes,
+            Role::WaitingToStart,
+            Why::Accepted,
+        ))
+        .program(started(2, 2, Kind::Build))
+        .program(ended(2, 1, Ending::Completed))
+        .person(0, sample("card.closed"));
+    let withdrawn = Log::default()
+        .program(created(actor(7)))
+        .acted(
+            actor(5),
+            Via::Page,
+            dropped(Role::WaitingForYes, Grounds::Own),
+            0,
+        )
+        .acted(
+            actor(5),
+            Via::Page,
+            moved(Role::Dropped, Role::Intake, Grounds::Own),
+            0,
+        )
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .acted(actor(7), Via::Page, dropped(Role::Intake, Grounds::Own), 0);
+
+    assert_eq!(
+        next_step(&undone.run(), &situation(Role::Done), at(60)),
+        Step::Close
+    );
+    assert_eq!(
+        next_step(&withdrawn.run(), &declined(Role::Dropped), at(60)),
+        Step::Close
+    );
 }

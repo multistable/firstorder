@@ -106,7 +106,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         },
         Said::Declined => Run {
             follows: Some(Follow::Declined),
-            owed: Some(Owed::Declined),
+            owed: after_a_no(&run),
             ..run
         },
         Said::Duplicate => Run {
@@ -120,7 +120,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         Said::Moved(moved) => Run {
             follows: None,
             owed: if declines(moved, &entry.actor, run.reporter.as_ref()) {
-                Some(Owed::Declined)
+                after_a_no(&run)
             } else {
                 run.owed
             },
@@ -140,6 +140,15 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             ..run
         },
         Said::Nothing => run,
+    }
+}
+
+/// Returns what a card owes after a no: the telling of the decline, where a turn has acted on the card; else what it owed before, since a no that no turn acted on owes no telling, then or later.
+fn after_a_no(run: &Run) -> Option<Owed> {
+    if run.sessions.is_empty() {
+        run.owed
+    } else {
+        Some(Owed::Declined)
     }
 }
 
