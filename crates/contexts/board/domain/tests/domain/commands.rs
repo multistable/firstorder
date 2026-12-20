@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Decision, Declared, Route, Setter, TagType, closing_role, decide,
+    Acceptance, Attempt, Card, Decision, Declared, Route, Setter, TagType, closing_role, decide,
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
@@ -297,12 +297,12 @@ fn closing_puts_the_card_in_the_role_that_its_how_names() {
     );
 }
 
-/// A card that waits for a yes is not closed as not planned: its no is an engineer's decline or drag, or its reporter's withdrawal, and the refusal says so. Once it is out of those roles, it is.
+/// A card in a role that waits for a yes is not closed as not planned, whatever was decided: its no is an engineer's decline or drag, or its reporter's withdrawal, and the refusal says so. Once it is out of those roles, it is.
 ///
-/// Scenario: an engineer closes the bug as not planned in intake, and in waiting for a yes; then in working.
+/// Scenario: an engineer closes the bug as not planned in intake, in waiting for a yes, in intake once it is accepted and in intake once it is declined; then in working.
 ///
 /// Expected behavior:
-/// - in intake and in waiting for a yes, the close is refused `before_acceptance`, with a sentence that names `decline` and the reporter's withdrawal;
+/// - in each role that waits for a yes, whatever was decided, the close is refused `before_acceptance`, with a sentence that is true of each card and names `decline` and the reporter's withdrawal;
 /// - in working, it writes `card.closed` as not planned, with no words.
 #[test]
 fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
@@ -310,24 +310,29 @@ fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
         how: Closing::NotPlanned,
         words: None,
     });
-    let refusal = |role| {
-        let refused = decide(
-            Some(&in_role(&bug().0, role)),
-            &close,
-            &engineer(),
-            &given(),
-            now(),
-        )
-        .unwrap_err();
+    let refusal = |role, decision| {
+        let card = Card {
+            decision,
+            ..in_role(&bug().0, role)
+        };
+        let refused = decide(Some(&card), &close, &engineer(), &given(), now()).unwrap_err();
         (refused.code(), refused.to_string())
     };
     let sentence = (
         Code::BeforeAcceptance,
-        "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped."
+        "A card in a role that waits for a yes is not closed as not planned: its no is an engineer's `decline`, with a reason, or their move into dropped, and its reporter withdraws it by a move into dropped."
             .to_owned(),
     );
 
-    let refused = [refusal(Role::Intake), refusal(Role::WaitingForYes)];
+    let accepted = Decision::Accepted {
+        brief_revision: None,
+    };
+    let refused = [
+        refusal(Role::Intake, Decision::Awaited),
+        refusal(Role::WaitingForYes, Decision::Awaited),
+        refusal(Role::Intake, accepted),
+        refusal(Role::Intake, Decision::Declined),
+    ];
     let closed = decide(
         Some(&in_role(&bug().0, Role::Working)),
         &close,
@@ -337,7 +342,15 @@ fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
     )
     .unwrap();
 
-    assert_eq!(refused, [sentence.clone(), sentence]);
+    assert_eq!(
+        refused,
+        [
+            sentence.clone(),
+            sentence.clone(),
+            sentence.clone(),
+            sentence
+        ]
+    );
     assert_eq!(
         closed
             .into_iter()

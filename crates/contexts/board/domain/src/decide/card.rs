@@ -46,7 +46,7 @@ pub(super) fn edit(card: &Card, command: &Edit, caller: &Caller) -> Result<Vec<E
     Ok(vec![Event::CardEdited(edited)])
 }
 
-/// Decides a close, which puts the card in the role that its `how` names, and decides nothing. A card that waits for a yes is not closed as not planned, which would be a second way to say no: its no is an engineer's decline or drag, or its reporter's withdrawal.
+/// Decides a close, which puts the card in the role that its `how` names, and decides nothing. A card in a role that waits for a yes is not closed as not planned, whatever was decided, since that would be a second way to say no: its no is an engineer's decline or drag, or its reporter's withdrawal.
 pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), ENGINEERS, "close a card")?;
     if card.closed.is_some() {
@@ -61,7 +61,7 @@ pub(super) fn close(card: &Card, command: &Close, caller: &Caller) -> Result<Vec
     if command.how == Closing::NotPlanned && card.known_role().is_some_and(awaits_yes) {
         return Err(refuse(
             Code::BeforeAcceptance,
-            "The card waits for a yes or a no, which a close as not planned does not give: an engineer says no by `decline`, with a reason, or by a drag into dropped, and its reporter withdraws it by a move into dropped.",
+            "A card in a role that waits for a yes is not closed as not planned: its no is an engineer's `decline`, with a reason, or their move into dropped, and its reporter withdraws it by a move into dropped.",
         ));
     }
     Ok(vec![Event::CardClosed(CardClosed {
