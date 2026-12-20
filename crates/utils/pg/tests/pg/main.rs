@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, TestDatabase, TestFailure, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
 #[cfg(test)]
 mod failure;
@@ -15,7 +15,7 @@ mod timeouts;
 mod transaction;
 
 /// Makes an empty database of its own, whose connections wait `lock` for a lock and let a transaction sit idle for `idle`.
-async fn fresh(lock: Duration, idle: Duration) -> Result<TestDatabase, TestFailure> {
+async fn fresh(lock: Duration, idle: Duration) -> Result<TestDatabase, NotMade> {
     TestDatabase::create(Timeouts { lock, idle }).await
 }
 

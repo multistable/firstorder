@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
-use super::{TestDatabase, TestFailure, address, server};
+use super::{NotMade, TestDatabase, address, server};
 use crate::{Failure, Timeouts};
 
 /// An unset variable and an empty one are both unset.
@@ -12,16 +12,13 @@ use crate::{Failure, Timeouts};
 /// Scenario: the variable's value is read where it is absent, and where it is the empty text.
 ///
 /// Expected behavior:
-/// - both are `TestFailure::Unset`.
+/// - both are `NotMade::Unset`.
 #[test]
 fn an_unset_or_empty_variable_is_unset() {
     let unset = address(None).err();
     let empty = address(Some(OsString::new())).err();
 
-    assert_eq!(
-        [unset, empty],
-        [Some(TestFailure::Unset), Some(TestFailure::Unset)]
-    );
+    assert_eq!([unset, empty], [Some(NotMade::Unset), Some(NotMade::Unset)]);
 }
 
 /// A value that is no Postgres address is unreadable, and a Postgres address is read.
@@ -29,7 +26,7 @@ fn an_unset_or_empty_variable_is_unset() {
 /// Scenario: the variable's value is read where it holds words that are no address, and where it holds the address of a server on the loopback address.
 ///
 /// Expected behavior:
-/// - the words are `TestFailure::Unreadable`;
+/// - the words are `NotMade::Unreadable`;
 /// - the address is read as its host, its port, its user and its database.
 #[test]
 fn a_value_that_is_no_address_is_unreadable() {
@@ -39,7 +36,7 @@ fn a_value_that_is_no_address_is_unreadable() {
     )))
     .unwrap();
 
-    assert_eq!(words, Some(TestFailure::Unreadable));
+    assert_eq!(words, Some(NotMade::Unreadable));
     assert_eq!(
         (
             read.get_host(),
@@ -75,7 +72,7 @@ async fn a_failure_says_neither_the_address_nor_the_password() {
 
     assert_eq!(
         failure,
-        TestFailure::Failed(Failure::Reported {
+        NotMade::Failed(Failure::Reported {
             code: Some("28P01".to_owned()),
             words: format!("password authentication failed for user \"{user}\""),
         })

@@ -11,6 +11,6 @@ mod transaction;
 
 pub use database::Database;
 pub use failure::Failure;
-pub use test_database::{TestDatabase, TestFailure};
+pub use test_database::{NotMade, TestDatabase};
 pub use timeouts::Timeouts;
 pub use transaction::Transaction;

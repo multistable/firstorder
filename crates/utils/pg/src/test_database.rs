@@ -33,14 +33,14 @@ impl TestDatabase {
     ///
     /// # Errors
     ///
-    /// [`TestFailure::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`TestFailure::Unreadable`] where it holds no Postgres address, and [`TestFailure::Failed`] where the server fails.
-    pub async fn create(timeouts: Timeouts) -> Result<Self, TestFailure> {
+    /// [`NotMade::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`NotMade::Unreadable`] where it holds no Postgres address, and [`NotMade::Failed`] where the server fails.
+    pub async fn create(timeouts: Timeouts) -> Result<Self, NotMade> {
         Self::create_on(server()?, timeouts).await
     }
 
     /// Makes an empty database on `server`, and connects to it, each connection set as `timeouts` says.
-    async fn create_on(server: PgConnectOptions, timeouts: Timeouts) -> Result<Self, TestFailure> {
-        let failed = |error: sqlx::Error| TestFailure::Failed(Failure::of(&error));
+    async fn create_on(server: PgConnectOptions, timeouts: Timeouts) -> Result<Self, NotMade> {
+        let failed = |error: sqlx::Error| NotMade::Failed(Failure::of(&error));
         let name = format!("{PREFIX}{}", Uuid::new_v4().simple());
         let mut maintenance = PgConnection::connect_with(&server).await.map_err(failed)?;
         let made = sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE {name}")))
@@ -50,7 +50,7 @@ impl TestDatabase {
         maintenance.close().await.map_err(failed)?;
         let database = Database::connect(server.clone().database(&name), timeouts)
             .await
-            .map_err(TestFailure::Failed)?;
+            .map_err(NotMade::Failed)?;
         Ok(Self {
             database,
             name,
@@ -86,9 +86,9 @@ impl TestDatabase {
     }
 }
 
-/// Why a test has no database of its own.
+/// Why a test database was not made: named so, and not a failure, since a failure is Postgres's, and this is the test's want of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TestFailure {
+pub enum NotMade {
     /// `FIRSTORDER_TEST_POSTGRES_URL` is not set, or is empty.
     Unset,
     /// `FIRSTORDER_TEST_POSTGRES_URL` holds no Postgres address.
@@ -97,7 +97,7 @@ pub enum TestFailure {
     Failed(Failure),
 }
 
-impl fmt::Display for TestFailure {
+impl fmt::Display for NotMade {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unset => write!(
@@ -116,20 +116,20 @@ impl fmt::Display for TestFailure {
     }
 }
 
-impl std::error::Error for TestFailure {}
+impl std::error::Error for NotMade {}
 
 /// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
-fn server() -> Result<PgConnectOptions, TestFailure> {
+fn server() -> Result<PgConnectOptions, NotMade> {
     address(env::var_os(VARIABLE))
 }
 
-/// Returns the tests' server from the variable's `value`: an unset or empty one is [`TestFailure::Unset`], and one that is no Postgres address [`TestFailure::Unreadable`], which keeps nothing of the value.
-fn address(value: Option<OsString>) -> Result<PgConnectOptions, TestFailure> {
+/// Returns the tests' server from the variable's `value`: an unset or empty one is [`NotMade::Unset`], and one that is no Postgres address [`NotMade::Unreadable`], which keeps nothing of the value.
+fn address(value: Option<OsString>) -> Result<PgConnectOptions, NotMade> {
     let value = value
         .filter(|value| !value.is_empty())
-        .ok_or(TestFailure::Unset)?;
-    let text = value.to_str().ok_or(TestFailure::Unreadable)?;
-    PgConnectOptions::from_str(text).map_err(|_| TestFailure::Unreadable)
+        .ok_or(NotMade::Unset)?;
+    let text = value.to_str().ok_or(NotMade::Unreadable)?;
+    PgConnectOptions::from_str(text).map_err(|_| NotMade::Unreadable)
 }
 
 #[cfg(test)]

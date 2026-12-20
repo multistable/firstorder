@@ -24,7 +24,7 @@ Owns:
 - **test database**: an empty database of its own for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, named `firstorder_test_` and 32 hexadecimal digits, and dropped by its `remove`.
 - **failure (of Postgres)**: why Postgres did not do what it was asked, as one of the four cases that [`failure.rs`](pg/src/failure.rs) states: busy, lost, unique and reported. The board's store has failures of its own, whose busy and lost an adapter reads from these.
 
-Reads from Postgres: database, connection, transaction, lock, and a failure's code, in Postgres's own sense; this row needs no owner for them.
+Reads from Postgres: database, connection, transaction, lock, timeout (the wait for a lock, and the time that a transaction may sit idle, both of which `Timeouts` sets), and a failure's code, in Postgres's own sense; this row needs no owner for them.
 
 Never says: lane; ledger.
 
