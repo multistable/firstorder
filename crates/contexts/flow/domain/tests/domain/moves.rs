@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's moves that a yes, a no or a duplicate link calls for, each following its line once, and the hand-on that a lost turn owes, once.
+//! The platform's moves that a yes, a no or a duplicate link calls for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
 
 use firstorder_flow_domain::{Begin, Situation, Step, next_step};
 use wire::Open;
@@ -33,7 +33,7 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
     })
 }
 
-/// The platform's move that a yes, a no or a duplicate link calls for follows its line once, while the card stands short of the gate and no person holds it; the duplicate's move ends with its link.
+/// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it; the duplicate's move ends with its link.
 ///
 /// Scenario: an investigated card in waiting for a yes is accepted; declined; linked as a duplicate; linked as a duplicate by link 1, which is then removed; linked as a duplicate by link 1, and link 2 removed; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
 ///
@@ -44,7 +44,7 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
 /// - the card moved back begins the investigation's second turn, for the news of its move; once opened again, the card begins its reopen's turn; the card in working begins a build's first session: none moves for the yes;
 /// - an accepted card that then closed owes no move.
 #[test]
-fn the_platforms_move_follows_its_line_once() {
+fn the_platforms_move_follows_its_line_of_the_log_once() {
     let held = |holder| Situation {
         holder: Open::Known(holder),
         ..situation(Role::WaitingForYes)

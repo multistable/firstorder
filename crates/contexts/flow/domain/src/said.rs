@@ -20,7 +20,7 @@ pub(crate) enum Said<'a> {
     Declined,
     /// A link of the kind `duplicate` was added: the platform's `duplicate` follows, until the link is removed.
     Duplicate(&'a LinkId),
-    /// A link was removed: a move that its line called for follows no more.
+    /// A link was removed: a move that its line (of the log) called for follows no more.
     Unlinked(&'a LinkId),
     /// The card moved, so that nothing before it is left to follow; a move may say a no, as `declines` reads it.
     Moved(&'a CardMoved),

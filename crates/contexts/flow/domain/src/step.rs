@@ -22,7 +22,7 @@ pub enum Step {
     },
     /// Wait until `until`, or, where it says no time, until a line (of the log) about the card comes.
     Wait {
-        /// When to look again, with no line.
+        /// When to look again, with no line (of the log).
         until: Option<Time>,
     },
     /// Hand the card on to a person, as the end of `turn`, lost, owes.

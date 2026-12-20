@@ -13,7 +13,7 @@ use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, and what its lines still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
@@ -22,19 +22,19 @@ pub struct Run {
     pub turn: Turn,
     /// What the card's turns are known to have cost: the sum of the spends of the ends that settled them.
     pub spent: UsdMicros,
-    /// The card's lines of news that wake, in the order of the log.
+    /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
     /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again, or the duplicate link is removed.
     pub follows: Option<Follow>,
-    /// The turn that a line owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
+    /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
     /// Whether the card was handed on since its last turn ended.
     pub handed_on: bool,
-    /// The card's reporter, as the line that created the card names them.
+    /// The card's reporter, as the line (of the log) that created the card names them.
     pub reporter: Option<ActorId>,
 }
 
-/// The platform's move that a line calls for.
+/// The platform's move that a line (of the log) calls for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Follow {
     /// `accepted`, into waiting to start, after `card.accepted`.
@@ -43,7 +43,7 @@ pub enum Follow {
     Declined,
     /// `duplicate`, into dropped, after a link of the kind `duplicate`: the link's id, whose removal ends it.
     Duplicate {
-        /// The link whose line calls for the move.
+        /// The link whose line (of the log) calls for the move.
         link: LinkId,
     },
 }
@@ -69,7 +69,7 @@ impl Follow {
     }
 }
 
-/// A turn that a line owes a card with no news.
+/// A turn that a line (of the log) owes a card with no news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
     /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.

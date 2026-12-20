@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests build their cases from: the numbers of turns, attempts and sessions, the events of a turn, a card's log written line by line, the run that it folds into, and a card's situation.
+//! What the tests build their cases from: the numbers of turns, attempts and sessions, the events of a turn, a card's log written one line (of the log) at a time, the run that it folds into, and a card's situation.
 
 use std::num::NonZeroU32;
 
@@ -128,7 +128,7 @@ pub(crate) fn actor(n: u32) -> ActorId {
     format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
 }
 
-/// Returns the line that creates the card of the tests: the first sample's, reported by `reporter`.
+/// Returns the line (of the log) that creates the card of the tests: the first sample's, reported by `reporter`.
 pub(crate) fn created(reporter: ActorId) -> Event {
     let mut line = serde_json::to_value(sample("card.created")).unwrap();
     line["payload"]["reporter"] = json!(reporter);
@@ -154,7 +154,7 @@ pub(crate) fn platform(from: Role, to: Role, why: Why) -> Event {
     moved(from, to, Grounds::Platform(Open::Known(why)))
 }
 
-/// Returns the instant `s` seconds after noon of 20 December 2026, when the tests' lines are written.
+/// Returns the instant `s` seconds after noon of 20 December 2026, when the tests' lines (of the log) are written.
 pub(crate) fn at(s: u32) -> Time {
     let noon: Time = serde_json::from_value(json!("2026-12-20T12:00:00Z")).unwrap();
     noon.plus_seconds(s)
@@ -168,7 +168,7 @@ pub(crate) fn sample(kind: &str) -> Event {
         .unwrap()
 }
 
-/// Returns a line that adds the link numbered `n`, of the kind `duplicate`, to another card: the first sample link, of that kind.
+/// Returns a line (of the log) that adds the link numbered `n`, of the kind `duplicate`, to another card: the first sample link, of that kind.
 pub(crate) fn duplicate(n: u32) -> Event {
     let mut line = serde_json::to_value(sample("link.added")).unwrap();
     line["payload"]["link"] = json!(format!("00000000-0000-0000-0000-{n:012}"));
@@ -176,34 +176,34 @@ pub(crate) fn duplicate(n: u32) -> Event {
     serde_json::from_value(line).unwrap()
 }
 
-/// Returns a line that removes the link numbered `n`: the first sample removal, of that link.
+/// Returns a line (of the log) that removes the link numbered `n`: the first sample removal, of that link.
 pub(crate) fn unlinked(n: u32) -> Event {
     let mut line = serde_json::to_value(sample("link.removed")).unwrap();
     line["payload"]["link"] = json!(format!("00000000-0000-0000-0000-{n:012}"));
     serde_json::from_value(line).unwrap()
 }
 
-/// A card's log, written line by line, each numbered after the line before it.
+/// A card's log, each of its lines (of the log) numbered after the one before it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Log(Vec<Entry>);
 
 impl Log {
-    /// Returns the log with `event` written after its last line by the program, at noon.
+    /// Returns the log with `event` written after its last line (of the log) by the program, at noon.
     pub(crate) fn program(self, event: Event) -> Self {
         self.by(Via::Engine, 0, event)
     }
 
-    /// Returns the log with `event` written after its last line by a person on the page, `s` seconds after noon.
+    /// Returns the log with `event` written after its last line (of the log) by a person on the page, `s` seconds after noon.
     pub(crate) fn person(self, s: u32, event: Event) -> Self {
         self.by(Via::Page, s, event)
     }
 
-    /// Returns the log with `event` written after its last line through `via`, `s` seconds after noon.
+    /// Returns the log with `event` written after its last line (of the log) through `via`, `s` seconds after noon.
     pub(crate) fn by(self, via: Via, s: u32, event: Event) -> Self {
         self.acted(actor(9), via, event, s)
     }
 
-    /// Returns the log with `event` written after its last line by `actor`, through `via`, `s` seconds after noon.
+    /// Returns the log with `event` written after its last line (of the log) by `actor`, through `via`, `s` seconds after noon.
     pub(crate) fn acted(mut self, actor: ActorId, via: Via, event: Event, s: u32) -> Self {
         let n = u64::try_from(self.0.len()).unwrap() + 1;
         self.0

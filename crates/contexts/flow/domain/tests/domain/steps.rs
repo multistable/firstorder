@@ -153,7 +153,7 @@ fn turns_settled() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs and the card waits for a line, though it owes a turn or hears news: the fifth and the seventh rows.
+/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the fifth and the seventh rows.
 fn cards_wait() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
@@ -213,7 +213,7 @@ fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
 ///
 /// Expected behavior:
 /// - the telling that goes is stopped, turn 2 at its first attempt;
-/// - the card that owes its telling, and the one whose telling was stopped, wait for a line while the hold stands;
+/// - the card that owes its telling, and the one whose telling was stopped, wait for a line (of the log) while the hold stands;
 /// - once the hold is lifted, the stopped telling begins again, as turn 3 in the investigation's session 1;
 /// - the done card closes its run.
 #[test]
@@ -265,7 +265,7 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
     );
 }
 
-/// Returns a run built from its parts: three sessions, an investigation's and two builds', given in `order`, and lines of news that wake past the last build's start, given in the order of `wakes`.
+/// Returns a run built from its parts: three sessions, an investigation's and two builds', given in `order`, and lines (of the log) of news that wake past the last build's start, given in the order of `wakes`.
 fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
     let session_of = |n: u32| {
         let kind = if n == 1 {
@@ -301,10 +301,10 @@ fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
 
 /// The step is a function of the run, the situation and the time alone: the same run, built from its parts in another order, gives the same step.
 ///
-/// Scenario: an accepted card in working whose last turn ran in session 3 is built twice from its parts: its sessions, an investigation's numbered 1 and builds' numbered 2 and 3, in the order 1, 2, 3 and then 3, 2, 1; and its lines of news that wake, two past session 3's last start, written at noon and 8 seconds after, and one before it, written 30 seconds after, in their order and then reversed. Each is asked its step 9 and 15 seconds after noon, and 18.
+/// Scenario: an accepted card in working whose last turn ran in session 3 is built twice from its parts: its sessions, an investigation's numbered 1 and builds' numbered 2 and 3, in the order 1, 2, 3 and then 3, 2, 1; and its lines (of the log) of news that wake, two past session 3's last start, written at noon and 8 seconds after, and one before it, written 30 seconds after, in their order and then reversed. Each is asked its step 9 and 15 seconds after noon, and 18.
 ///
 /// Expected behavior:
-/// - at 9 seconds, both wait until 18 seconds after noon, ten seconds after the last line that wakes session 3;
+/// - at 9 seconds, both wait until 18 seconds after noon, ten seconds after the last line (of the log) that wakes session 3;
 /// - at 15 seconds, both wait the same, and at 18 seconds both begin turn 2, for news, in session 3.
 #[test]
 fn the_same_inputs_built_in_another_order_give_the_same_step() {

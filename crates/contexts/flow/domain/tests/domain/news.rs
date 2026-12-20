@@ -13,7 +13,7 @@ use crate::fixtures::{
     Log, at, ended, newer_end, sample, session, situation, started, turn, written,
 };
 
-/// Returns what the news' table says of a line that a person wrote, by its row: its kind, or an edit that writes a new body.
+/// Returns what the news' table says of a line (of the log) that a person wrote, by its row: its kind, or an edit that writes a new body.
 fn row(line: &str) -> Option<News> {
     match line {
         "comment.added" | "ask.answered" | "card.handed_back" | "card.moved" | "a new body" => {
@@ -42,10 +42,10 @@ fn row_of(event: &Event) -> &'static str {
 ///
 /// Expected behavior:
 /// - through the first six, a person's comment, an answer, a hand-back, a move and an edit of the body wake; an edit of anything else, a new engineer, a take and a tag added or removed ride; every other kind is no news;
-/// - through the last three, no line is news;
+/// - through the last three, no line (of the log) is news;
 /// - the samples hold every kind of the log.
 #[test]
-fn each_line_is_news_as_its_row_says() {
+fn each_line_of_the_log_is_news_as_its_row_says() {
     let people = [
         Open::Known(Via::Page),
         Open::Known(Via::Cli),
@@ -73,7 +73,7 @@ fn each_line_is_news_as_its_row_says() {
     assert_eq!(kinds.len(), Event::KINDS.len());
 }
 
-/// Returns the step at `now` of an accepted card in working whose build ran one turn in session 1, which read nothing, and that then heard `lines`, each a person's line `s` seconds after noon.
+/// Returns the step at `now` of an accepted card in working whose build ran one turn in session 1, which read nothing, and that then heard `lines`, each a person's line (of the log) `s` seconds after noon.
 fn heard(lines: &[(u32, Event)], now: u32) -> Step {
     let log = lines.iter().cloned().fold(
         Log::default()
@@ -94,7 +94,7 @@ fn woken() -> Step {
     })
 }
 
-/// News gathers until ten seconds after its last line that wakes, and never past thirty seconds after its first; a line that rides does not draw it out.
+/// News gathers until ten seconds after its last line (of the log) that wakes, and never past thirty seconds after its first; one that rides does not draw it out.
 ///
 /// Scenario: a build's session, which read nothing after its turn, hears a person's comment at noon; then the same and a comment 8 seconds after; then comments at noon and 8, 16 and 24 seconds after; then a comment at noon and a tag 5 seconds after. Each is asked its step before and at the time that its news gathers.
 ///
@@ -102,7 +102,7 @@ fn woken() -> Step {
 /// - one comment gathers 10 seconds after noon, two 18 seconds after, four 30 seconds after, and a comment with a tag 10 seconds after;
 /// - before that time, the step waits until it; at it, the build's second turn begins, for news, in session 1.
 #[test]
-fn news_gathers_ten_seconds_after_its_last_line_and_never_past_thirty_after_its_first() {
+fn news_gathers_ten_seconds_after_its_last_line_of_the_log_and_never_past_thirty_after_its_first() {
     let comment = || sample("comment.added");
     for (lines, gathers) in [
         (vec![(0, comment())], 10),
@@ -129,7 +129,7 @@ fn news_gathers_ten_seconds_after_its_last_line_and_never_past_thirty_after_its_
     }
 }
 
-/// A line written before the start of a session's last turn wakes it no more, and one that its turn read wakes it no more; one written after both wakes it.
+/// A line (of the log) written before the start of a session's last turn wakes it no more, and one that its turn read wakes it no more; one written after both wakes it.
 ///
 /// Scenario: a person comments on a card, and then a build's turn starts in session 1 and completes, naming nothing read; on another card, a turn starts, the person comments while it runs, and it completes; on a third, the person comments while it runs, and it ends with a result that read through the comment. Each is asked its step a minute after noon.
 ///
@@ -138,7 +138,7 @@ fn news_gathers_ten_seconds_after_its_last_line_and_never_past_thirty_after_its_
 /// - the second card begins the build's second turn, for news, in session 1;
 /// - the third card waits for no time: its turn read the comment.
 #[test]
-fn a_line_before_the_start_of_its_sessions_last_turn_wakes_it_no_more() {
+fn a_line_of_the_log_before_the_start_of_its_sessions_last_turn_wakes_it_no_more() {
     let card = situation(Role::Working);
     let before = Log::default()
         .person(0, sample("comment.added"))

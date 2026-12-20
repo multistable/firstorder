@@ -5,13 +5,13 @@ use wire::board::{Seq, Via};
 use wire::log::{Entry, Event};
 use wire::{Open, Time};
 
-/// How many seconds news gathers after its last line that wakes.
+/// How many seconds news gathers after its last line (of the log) that wakes.
 pub const GATHERS_FOR_SECONDS: u32 = 10;
 
-/// How many seconds, at the most, news gathers after its first line that wakes.
+/// How many seconds, at the most, news gathers after its first line (of the log) that wakes.
 pub const GATHERS_AT_MOST_SECONDS: u32 = 30;
 
-/// What a line of news does to the session that hears it.
+/// What a line (of the log) of news does to the session that hears it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
     /// It wakes the session: a turn begins for it once the news has gathered.
@@ -20,7 +20,7 @@ pub enum News {
     Rides,
 }
 
-/// A line of news that wakes, as a run keeps it.
+/// A line (of the log) of news that wakes, as a run keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wake {
     /// Its `seq`.
@@ -82,7 +82,7 @@ const fn by_a_person(via: &Open<Via>) -> bool {
     }
 }
 
-/// Returns when the news of `wakes` past the line (of the log) `through` has gathered: `GATHERS_FOR_SECONDS` after its last line, and never past `GATHERS_AT_MOST_SECONDS` after its first. None where no line of it is past `through`.
+/// Returns when the news of `wakes` past the line (of the log) `through` has gathered: `GATHERS_FOR_SECONDS` after its last line (of the log), and never past `GATHERS_AT_MOST_SECONDS` after its first. None where none of it is past `through`.
 pub(crate) fn gathered(wakes: &[Wake], through: Seq) -> Option<Time> {
     let past = || {
         wakes

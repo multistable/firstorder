@@ -15,7 +15,7 @@ pub struct Session {
     pub kind: Open<Kind>,
     /// The `seq` of the last line (of the log) that it is known to have read, or none where it is known to have read none.
     pub read_through: Option<Seq>,
-    /// The `seq` of the start of its last turn, which was begun on the lines before it.
+    /// The `seq` of the start of its last turn, which was begun on the lines (of the log) before it.
     pub last_start: Seq,
 }
 

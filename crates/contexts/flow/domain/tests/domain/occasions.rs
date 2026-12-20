@@ -106,7 +106,7 @@ fn each_occasion_begins_the_turn_that_it_owes() {
 /// Scenario: a built card in awaiting sign-off, and an investigated card that waits to start with no slot free, each hear a person's comment; each is asked its step a minute after noon.
 ///
 /// Expected behavior:
-/// - each card waits for a line, and begins no turn for the news.
+/// - each card waits for a line (of the log), and begins no turn for the news.
 #[test]
 fn a_role_that_gives_no_kind_begins_no_turn() {
     let investigated = Log::default()
@@ -132,7 +132,7 @@ fn a_role_that_gives_no_kind_begins_no_turn() {
     );
 }
 
-/// A turn for a decline or a reopen pays what its line owed once; a decline is told only on a closed card that the program holds, and that a turn acted on.
+/// A turn for a decline or a reopen pays what its line (of the log) owed once; a decline is told only on a closed card that the program holds, and that a turn acted on.
 ///
 /// Scenario: an investigated card is declined and dropped, and its telling turn begins and ends; a built card is opened again into working, and its reopen's turn begins and ends; a card that no turn worked is declined and dropped; an investigated card is declined and dropped, and a person holds it; an investigated card in working, gated, is declined. Each is asked its step a minute after noon.
 ///
@@ -142,7 +142,7 @@ fn a_role_that_gives_no_kind_begins_no_turn() {
 /// - the card that no turn acted on, and the card that a person holds, each close their run;
 /// - the card in working waits for no time: it is open, and carries a no.
 #[test]
-fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_owed_once() {
+fn a_turn_for_a_decline_or_a_reopen_pays_what_its_line_of_the_log_owed_once() {
     let told = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
