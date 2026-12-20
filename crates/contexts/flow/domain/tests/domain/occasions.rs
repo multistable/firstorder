@@ -4,11 +4,12 @@
 use firstorder_flow_domain::{Begin, Decided, Situation, Step, next_step};
 use wire::Open;
 use wire::access::Kind;
-use wire::board::Role;
+use wire::board::{Grounds, Role, Via};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, begun, ended, person, sample, session, situation, started, stopping, turn,
+    Log, actor, at, begun, created, dropped, ended, person, sample, session, situation, started,
+    stopping, turn,
 };
 
 /// Returns the step that begins turn `n` in session `s`, of `kind`, for `occasion`.
@@ -264,6 +265,75 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
     ];
 
     for (name, log, card, expected) in cases {
+        assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
+    }
+}
+
+/// A no said by an engineer's move of the card into dropped owes its reporter the telling, as a no by `decline` does; the reporter's withdrawal, by their own move or by a turn's on their cited words, owes none, nor does a move into dropped from past the gate, which says no no.
+///
+/// Scenario: a card that actor 7 reported is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own grounds; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5. Each is asked its step a minute after noon, in dropped.
+///
+/// Expected behavior:
+/// - the engineer's move out of waiting for a yes begins turn 2, to tell the decline, in the investigation's session 1;
+/// - the reporter's move, the turn's, the move out of working and the card that no turn worked each close their run.
+#[test]
+fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
+    let reported = Log::default().program(created(actor(7)));
+    let investigated = reported
+        .clone()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed));
+    let comment = "00000000-0000-0000-0000-000000000021".parse().unwrap();
+    let card = situation(Role::Dropped);
+    let cases: [(&str, Log, Step); 5] = [
+        (
+            "an engineer's move",
+            investigated.clone().acted(
+                actor(5),
+                Via::Page,
+                dropped(Role::WaitingForYes, Grounds::Own),
+                0,
+            ),
+            begin(2, 1, Kind::Investigate, Occasion::Declined),
+        ),
+        (
+            "the reporter's move",
+            investigated.clone().acted(
+                actor(7),
+                Via::Page,
+                dropped(Role::WaitingForYes, Grounds::Own),
+                0,
+            ),
+            Step::Close,
+        ),
+        (
+            "a turn's move on cited words",
+            investigated.clone().acted(
+                actor(9),
+                Via::Turn,
+                dropped(Role::WaitingForYes, Grounds::Cited(comment)),
+                0,
+            ),
+            Step::Close,
+        ),
+        (
+            "an engineer's move out of working",
+            investigated.acted(actor(5), Via::Page, dropped(Role::Working, Grounds::Own), 0),
+            Step::Close,
+        ),
+        (
+            "an engineer's move of a card that no turn worked",
+            reported.acted(
+                actor(5),
+                Via::Page,
+                dropped(Role::WaitingForYes, Grounds::Own),
+                0,
+            ),
+            Step::Close,
+        ),
+    ];
+
+    for (name, log, expected) in cases {
         assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
     }
 }

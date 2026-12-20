@@ -7,7 +7,9 @@ use firstorder_flow_domain::{Decided, Gate, Run, Situation, fold};
 use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
-use wire::board::{ActorId, CardId, Holder, LinkKind, PolicyNumber, Role, Seq, Spot, Via};
+use wire::board::{
+    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PolicyNumber, Role, Seq, Spot, Via,
+};
 use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, Spend, TurnEnded,
     TurnNumber, TurnStarted, TurnStopping, UsdMicros,
@@ -98,10 +100,14 @@ pub(crate) fn entry(n: u64, event: Event) -> Entry {
     written(n, Open::Known(Via::Engine), 0, event)
 }
 
-/// Returns the entry that writes `event` about the card of the tests, numbered `n`, through `via`, `s` seconds after noon, under the first policy.
+/// Returns the entry that writes `event` about the card of the tests, numbered `n`, by actor 9, through `via`, `s` seconds after noon, under the first policy.
 pub(crate) fn written(n: u64, via: Open<Via>, s: u32, event: Event) -> Entry {
+    written_by(n, actor(9), via, s, event)
+}
+
+/// Returns the entry that writes `event` about the card of the tests, numbered `n`, by `actor`, through `via`, `s` seconds after noon, under the first policy.
+fn written_by(n: u64, actor: ActorId, via: Open<Via>, s: u32, event: Event) -> Entry {
     let card: CardId = "00000000-0000-0000-0000-000000000100".parse().unwrap();
-    let actor: ActorId = "00000000-0000-0000-0000-000000000009".parse().unwrap();
     Entry {
         seq: seq(n),
         spot: Some(Spot {
@@ -115,6 +121,27 @@ pub(crate) fn written(n: u64, via: Open<Via>, s: u32, event: Event) -> Entry {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
     }
+}
+
+/// Returns the actor whose id is the number `n`.
+pub(crate) fn actor(n: u32) -> ActorId {
+    format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
+}
+
+/// Returns the line that creates the card of the tests: the first sample's, reported by `reporter`.
+pub(crate) fn created(reporter: ActorId) -> Event {
+    let mut line = serde_json::to_value(sample("card.created")).unwrap();
+    line["payload"]["reporter"] = json!(reporter);
+    serde_json::from_value(line).unwrap()
+}
+
+/// Returns a move of the card from `from` into dropped, on `grounds`.
+pub(crate) fn dropped(from: Role, grounds: Grounds) -> Event {
+    Event::CardMoved(CardMoved {
+        from: Open::Known(from),
+        to: Open::Known(Role::Dropped),
+        grounds,
+    })
 }
 
 /// Returns the instant `s` seconds after noon of 20 December 2026, when the tests' lines are written.
@@ -154,9 +181,15 @@ impl Log {
     }
 
     /// Returns the log with `event` written after its last line through `via`, `s` seconds after noon.
-    pub(crate) fn by(mut self, via: Via, s: u32, event: Event) -> Self {
+    pub(crate) fn by(self, via: Via, s: u32, event: Event) -> Self {
+        self.acted(actor(9), via, event, s)
+    }
+
+    /// Returns the log with `event` written after its last line by `actor`, through `via`, `s` seconds after noon.
+    pub(crate) fn acted(mut self, actor: ActorId, via: Via, event: Event, s: u32) -> Self {
         let n = u64::try_from(self.0.len()).unwrap() + 1;
-        self.0.push(written(n, Open::Known(via), s, event));
+        self.0
+            .push(written_by(n, actor, Open::Known(via), s, event));
         self
     }
 

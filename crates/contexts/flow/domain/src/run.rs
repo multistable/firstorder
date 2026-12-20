@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{Role, Seq, Why};
+use wire::board::{ActorId, Role, Seq, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
 use crate::news::{News, Wake, news};
-use crate::said::Said;
+use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
@@ -30,6 +30,8 @@ pub struct Run {
     pub owed: Option<Owed>,
     /// Whether the card was handed on since its last turn ended.
     pub handed_on: bool,
+    /// The card's reporter, as the line that created the card names them.
+    pub reporter: Option<ActorId>,
 }
 
 /// The platform's move that a line calls for.
@@ -67,7 +69,7 @@ impl Follow {
 /// A turn that a line owes a card with no news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
-    /// `card.declined`: the card owes its reporter the telling of the decline.
+    /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.
     Declined,
     /// `card.reopened`: the card owes a turn for its reopen.
     Reopened,
@@ -111,7 +113,20 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             follows: Some(Follow::Duplicate),
             ..run
         },
-        Said::Moved => Run {
+        Said::Created(reporter) => Run {
+            reporter: Some(*reporter),
+            ..run
+        },
+        Said::Moved(moved) => Run {
+            follows: None,
+            owed: if declines(moved, &entry.actor, run.reporter.as_ref()) {
+                Some(Owed::Declined)
+            } else {
+                run.owed
+            },
+            ..run
+        },
+        Said::Closed => Run {
             follows: None,
             ..run
         },
