@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with trust for every connection and its data in memory. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so neither another container nor another machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
 //! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind: [`LIMIT`] seconds for an inspection of the image, a removal, the start or the address, ten times as long for a pull, and [`READY`] seconds for an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`].
 //!
@@ -16,10 +16,13 @@ use std::thread::JoinHandle;
 use serde_json::Value;
 
 use crate::finding::Failure;
-use crate::pins;
-use crate::tool::{self, Unanswered, asked};
+use crate::tool::asked;
 
-/// The variable that gives the tests the address of their server: its maintenance database, as its superuser.
+mod container;
+
+use container::{removed, up};
+
+/// The variable that gives the tests the address of their server: its maintenance database, as its superuser, with the password.
 pub(crate) const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 
 /// The crate whose member's tests need a Postgres.
@@ -282,167 +285,6 @@ fn holder(place: (&Path, &OsStr)) -> Result<Option<String>, Failure> {
         let top = below.trim_start_matches('/').split('/').next()?;
         Some(top.to_owned())
     }))
-}
-
-/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server and waits until it answers. Returns the image and the address that the tests take.
-fn up(place: (&Path, &OsStr), name: &str) -> Result<(String, String), Failure> {
-    let images = pins::images(place.0)?;
-    let image = images.into_iter().find(|image| image.name == IMAGE);
-    let Some(image) = image.map(|image| image.reference) else {
-        let what = format!("`{}` pins no image `{IMAGE}`", pins::FILE);
-        return Err(Failure::new("xtask", &what, "pin it there by its digest"));
-    };
-    pulled(place, &image)?;
-    // A container of a run that was killed holds the name: what is not there, Docker does not remove, and says so.
-    let left = ["docker", "rm", "--force", name];
-    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, LIMIT) {
-        return Err(outlasted(&left, limit));
-    }
-    tool::contained(name);
-    let run = [
-        "docker",
-        "run",
-        "--detach",
-        "--rm",
-        "--name",
-        name,
-        "--publish",
-        "127.0.0.1::5432",
-        "--env",
-        "POSTGRES_HOST_AUTH_METHOD=trust",
-        "--env",
-        &format!("POSTGRES_USER={USER}"),
-        "--env",
-        &format!("POSTGRES_DB={DATABASE}"),
-        "--tmpfs",
-        "/var/lib/postgresql/data",
-        &image,
-    ];
-    said(asked(place, "postgres-run", &run, LIMIT), &run)?;
-    let port = ["docker", "port", name, PORT];
-    let published = said(asked(place, "postgres-port", &port, LIMIT), &port)?;
-    let mut lines = published.lines().map(str::trim);
-    let Some(address) = lines.find_map(|line| line.strip_prefix("127.0.0.1:")) else {
-        let what = format!(
-            "`{}` gave no address on `127.0.0.1`: it printed `{}`",
-            port.join(" "),
-            published.trim()
-        );
-        return Err(Failure::new("docker", &what, FIX));
-    };
-    answered(place, name)?;
-    Ok((
-        image,
-        format!("postgresql://{USER}@127.0.0.1:{address}/{DATABASE}"),
-    ))
-}
-
-/// Pulls `image` where Docker does not hold it: up to [`PULLS`] tries, [`PAUSE`] seconds apart, but one where Docker's words say that no try can succeed. Pinned by its digest, an image that Docker holds cannot have changed.
-fn pulled(place: (&Path, &OsStr), image: &str) -> Result<(), Failure> {
-    let held = ["docker", "image", "inspect", "--format", "{{.Id}}", image];
-    match asked(place, "postgres-image", &held, LIMIT) {
-        Ok(_) => return Ok(()),
-        Err(Unanswered::Absent) => return Err(absent()),
-        Err(Unanswered::Stopped(limit)) => return Err(outlasted(&held, limit)),
-        Err(Unanswered::Said(_)) => {}
-    }
-    let pull = ["docker", "pull", "--quiet", image];
-    let mut tries = 0;
-    loop {
-        tries += 1;
-        let why = match asked(place, "postgres-pull", &pull, LIMIT * 10) {
-            Ok(_) => return Ok(()),
-            Err(Unanswered::Absent) => return Err(absent()),
-            Err(Unanswered::Stopped(limit)) => return Err(outlasted(&pull, limit)),
-            Err(Unanswered::Said(why)) => why,
-        };
-        let hopeless = HOPELESS.iter().any(|words| why.contains(words));
-        if hopeless || tries >= PULLS {
-            let after = if hopeless {
-                ", which no other try mends"
-            } else {
-                ""
-            };
-            let what = format!(
-                "`{}` failed in {tries} of {PULLS} tries{after}: {why}",
-                pull.join(" ")
-            );
-            return Err(Failure::new("docker", &what, FIX));
-        }
-        let _ = asked(place, "postgres-pause", &["sleep", PAUSE], LIMIT);
-    }
-}
-
-/// Holds that the server of the container `name` answers over TCP within [`ATTEMPTS`] askings, each of [`READY`] seconds at most, and stops at once where an asking outlasts that or the container is gone.
-fn answered(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
-    let ask = [
-        "docker",
-        "exec",
-        name,
-        "pg_isready",
-        "--host",
-        "127.0.0.1",
-        "--username",
-        USER,
-        "--dbname",
-        DATABASE,
-        "--quiet",
-    ];
-    for _ in 0..ATTEMPTS {
-        match asked(place, "postgres-ready", &ask, READY) {
-            Ok(_) => return Ok(()),
-            Err(Unanswered::Stopped(limit)) => return Err(outlasted(&ask, limit)),
-            Err(Unanswered::Said(why)) if GONE.iter().any(|words| why.contains(words)) => {
-                let what =
-                    format!("the container `{name}` stopped before its server answered: {why}");
-                return Err(Failure::new("docker", &what, FIX));
-            }
-            Err(_) => {}
-        }
-    }
-    let what = format!(
-        "the Postgres of `{name}` did not answer `{}` in {ATTEMPTS} askings",
-        ask.join(" ")
-    );
-    Err(Failure::new("docker", &what, FIX))
-}
-
-/// Removes the container `name`, and no longer removes it where the run is told to end.
-fn removed(place: (&Path, &OsStr), name: &str) -> Result<(), Failure> {
-    let words = ["docker", "rm", "--force", name];
-    let ended = asked(place, "postgres-removed", &words, LIMIT);
-    tool::released(name);
-    ended.map(|_| ()).map_err(|why| {
-        let what = format!("`{}` did not succeed: {why}", words.join(" "));
-        let fix = format!("remove it by hand: `docker rm --force {name}`");
-        Failure::new("docker", &what, &fix)
-    })
-}
-
-/// Returns what a program of Docker printed where it succeeded, or the failure that it is.
-fn said(ended: Result<String, Unanswered>, words: &[&str]) -> Result<String, Failure> {
-    ended.map_err(|why| match why {
-        Unanswered::Absent => absent(),
-        Unanswered::Stopped(limit) => outlasted(words, limit),
-        Unanswered::Said(why) => {
-            let what = format!("`{}` did not succeed: {why}", words.join(" "));
-            Failure::new("docker", &what, FIX)
-        }
-    })
-}
-
-/// Returns the failure of a call to Docker that ran for its `limit`, which ends the start.
-fn outlasted(words: &[&str], limit: u64) -> Failure {
-    let what = format!(
-        "`{}` ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start",
-        words.join(" ")
-    );
-    Failure::new("docker", &what, FIX)
-}
-
-/// Returns the failure of a machine with no `docker` on `PATH`.
-fn absent() -> Failure {
-    Failure::new("docker", "no `docker` is on `PATH`", FIX)
 }
 
 /// Returns the container's name: the FNV-1a hash of the checkout's build folder, so that the runs of two checkouts on one machine each start their own, and one checkout's runs one.

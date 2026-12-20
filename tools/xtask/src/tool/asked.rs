@@ -13,9 +13,19 @@ use crate::finding::Form;
 ///
 /// Returns its standard output where it succeeded, or else why not.
 pub(crate) fn asked(
-    (root, path): (&Path, &OsStr),
+    place: (&Path, &OsStr),
     name: &str,
     words: &[&str],
+    limit: u64,
+) -> Result<String, Unanswered> {
+    asked_with(place, name, (words, &[]), limit)
+}
+
+/// Runs `words` as `asked` does, with the variables `given` too: so a secret reaches the program, and none of its arguments holds it.
+pub(crate) fn asked_with(
+    (root, path): (&Path, &OsStr),
+    name: &str,
+    (words, given): (&[&str], &[(&str, &str)]),
     limit: u64,
 ) -> Result<String, Unanswered> {
     let (program, arguments) = words.split_first().unwrap_or((&"", &[]));
@@ -28,6 +38,7 @@ pub(crate) fn asked(
     tool.args(arguments)
         .current_dir(root)
         .env("PATH", path)
+        .envs(given.iter().copied())
         .stdin(Stdio::null());
     let log = log(name);
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));

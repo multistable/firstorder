@@ -7,7 +7,7 @@ mod unhad;
 
 use crate::tree::Tree;
 
-/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `unready` or `hung` say otherwise. Where it is `down`, it says what that file holds, and fails. Where it is `hung`, an asking whether the server answers waits until the test check of `other` has run, says so in `asked.seen`, and never answers.
+/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `unready` or `hung` say otherwise. Where it is `down`, it says what that file holds, and fails. A start writes the password of its variables as a line of `password.seen`. Where it is `hung`, an asking whether the server answers waits until the test check of `other` has run, says so in `asked.seen`, and never answers.
 const DOCKER: &str = r"#!/bin/sh
 echo $* >> docker.log
 if [ -e down ]; then
@@ -18,7 +18,7 @@ case $1 in
     image) [ -e held ] && exit 0; echo 'Error response from daemon: No such image' >&2; exit 1 ;;
     pull) [ -e unpulled ] && { echo 'Error response from daemon: Head: dial tcp: i/o timeout' >&2; exit 1; }; exit 0 ;;
     rm) exit 0 ;;
-    run) echo 0123abcd; exit 0 ;;
+    run) echo ${POSTGRES_PASSWORD:-} >> password.seen; echo 0123abcd; exit 0 ;;
     port) echo 127.0.0.1:49153; echo '[::1]:49153'; exit 0 ;;
     exec) [ -e hung ] && { until [ -e other.seen ]; do sleep 0.02; done; touch asked.seen; sleep 30; }; [ -e unready ] && exit 2; exit 0 ;;
 esac
@@ -28,7 +28,7 @@ exit 1
 /// The image, as the tests' `tools.toml` pins it.
 pub(super) const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server; the member `other` has one such test check.
+/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server, and fails where a file `<check>.fails` says so; the member `other` has one such test check.
 const MEMBERS: &str = r#"
 [member.crates]
 holds = "The crates."
@@ -64,7 +64,7 @@ pub(super) fn needing(name: &str) -> Tree {
     tree.write("nothing.txt", "");
     tree.write(
         "seen.sh",
-        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\n",
+        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\n[ ! -e \"$1.fails\" ]\n",
     );
     tree.write(
         "Cargo.toml",
@@ -82,6 +82,13 @@ pub(super) fn needing(name: &str) -> Tree {
     tree.write("docker", DOCKER);
     tree.run("chmod +x docker");
     tree
+}
+
+/// Returns the passwords that the stand-in for Docker was given, one for each start, and forgets them.
+pub(super) fn passwords(tree: &Tree) -> Vec<String> {
+    let said = tree.run("sh says.sh password.seen 0 1").out;
+    tree.run("rm -f password.seen");
+    said.lines().map(str::to_owned).collect()
 }
 
 /// Returns the commands that the stand-in for Docker was given, and forgets them.

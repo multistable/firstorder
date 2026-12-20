@@ -26,7 +26,7 @@ use crate::finding::Failure;
 mod asked;
 mod containers;
 
-pub(crate) use asked::{Unanswered, asked};
+pub(crate) use asked::{Unanswered, asked, asked_with};
 pub(crate) use containers::{contained, released};
 
 /// The folder that holds what each command printed, from the repository's root.

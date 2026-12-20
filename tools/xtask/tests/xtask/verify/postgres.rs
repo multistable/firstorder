@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The throwaway Postgres that `verify` starts for the tests that need one: when it starts, what the tests are given, how it goes, and what a run says where none can be had. A stand-in `docker` answers, and writes down each command that it is given.
 
-use super::{IMAGE, container, given, needing};
+use super::{IMAGE, container, given, needing, passwords};
 
 /// A run whose tests need a Postgres starts one beside the lints, gives the address to the tests of the member that holds the crate, and removes it.
 ///
@@ -9,9 +9,10 @@ use super::{IMAGE, container, given, needing};
 ///
 /// Expected behavior:
 /// - each run exits 0, and its note names the image that the tests ran on;
-/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with trust and its data in memory, asks for its address and whether its server answers, and removes it at the end;
+/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory and a password by name, asks for its address and whether its server answers, and removes it at the end;
 /// - the second pulls nothing;
-/// - both test checks of `crates` are given the address, as the superuser and the maintenance database, and that of `other` is given none.
+/// - Docker's client is given the password in its variables, 32 hex digits, and a new one for each run;
+/// - both test checks of `crates` are given the address, as the superuser with the password and the maintenance database, and that of `other` is given none.
 #[test]
 fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     let tree = needing("postgres-started");
@@ -22,6 +23,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     tree.write("held", "");
     let second = tree.xtask("verify");
     let second_given = given(&tree);
+    let passwords = passwords(&tree);
 
     let name = container(&first_given);
     let note = format!(
@@ -33,7 +35,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     }
     assert!(name.starts_with("firstorder-verify-postgres-"), "{name}");
     let run = format!(
-        "run --detach --rm --name {name} --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=firstorder --env POSTGRES_DB=postgres --tmpfs /var/lib/postgresql/data {IMAGE}"
+        "run --detach --rm --name {name} --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD --env POSTGRES_USER=firstorder --env POSTGRES_DB=postgres --tmpfs /var/lib/postgresql/data {IMAGE}"
     );
     let started = [
         format!("rm --force {name}"),
@@ -53,8 +55,55 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     let held: Vec<String> = [inspect].into_iter().chain(started).collect();
     assert_eq!(first_given, pulled);
     assert_eq!(second_given, held);
-    let url = "postgresql://firstorder@127.0.0.1:49153/postgres";
-    assert_eq!(seen, [url, url, ""]);
+    let made = |password: &String| {
+        password.len() == 32 && password.bytes().all(|digit| digit.is_ascii_hexdigit())
+    };
+    assert_eq!(passwords.len(), 2);
+    assert!(passwords.iter().all(made), "{passwords:?}");
+    assert_ne!(passwords.first(), passwords.last());
+    let password = passwords.first().map_or("", String::as_str);
+    let url = format!("postgresql://firstorder:{password}@127.0.0.1:49153/postgres");
+    assert_eq!(seen, [url.as_str(), url.as_str(), ""]);
+}
+
+/// No line that a run prints holds the server's password, nor any argument of a program that it runs.
+///
+/// Scenario: the members are checked three times: with every check passing; where a test check that was given the address fails; and where the server never answers. A stand-in for `sleep` ends at once.
+///
+/// Expected behavior:
+/// - each run starts a server with a password of its own;
+/// - neither stream of any run, nor any command that Docker is given, holds that password.
+#[test]
+fn no_line_that_a_run_prints_holds_the_password() {
+    let tree = needing("postgres-unsaid");
+    tree.write("sleep", "#!/bin/sh\nexit 0\n");
+    tree.run("chmod +x sleep");
+
+    let passed = tree.xtask("verify");
+    tree.write("examples.fails", "");
+    let failed = tree.xtask("verify");
+    tree.write("unready", "");
+    let unready = tree.xtask("verify");
+    let given = given(&tree);
+    let passwords = passwords(&tree);
+
+    assert_eq!(
+        [passed.exit, failed.exit, unready.exit],
+        [Some(0), Some(2), Some(2)],
+        "{}{}{}",
+        passed.err,
+        failed.err,
+        unready.err
+    );
+    assert_eq!(passwords.len(), 3, "{passwords:?}");
+    for password in &passwords {
+        assert_eq!(password.len(), 32, "{password}");
+        for said in [&passed, &failed, &unready] {
+            assert!(!said.out.contains(password.as_str()), "{}", said.out);
+            assert!(!said.err.contains(password.as_str()), "{}", said.err);
+        }
+        assert!(given.iter().all(|line| !line.contains(password.as_str())));
+    }
 }
 
 /// A run starts no server where none is asked for or needed, and the caller's own is taken as it is.
