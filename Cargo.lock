@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "firstorder"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "base64",
  "firstorder-board-domain",
@@ -213,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "firstorder-board-domain"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
  "proptest",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "firstorder-cli"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
  "serde_json",
@@ -230,14 +230,14 @@ dependencies = [
 
 [[package]]
 name = "firstorder-diffs"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "sha1",
 ]
 
 [[package]]
 name = "firstorder-wire"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "jiff",
  "jsonschema",
