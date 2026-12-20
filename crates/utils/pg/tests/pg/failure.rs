@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, Failure};
 
-use crate::{fresh, kept};
+use crate::{fresh, kept, marks};
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
 async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
@@ -81,6 +81,52 @@ async fn a_transaction_idle_for_too_long_is_lost_at_its_next_use() {
     test.remove().await.unwrap();
 
     assert_eq!(failure, Some(Failure::Lost));
+}
+
+/// A transaction whose session the server ended is lost, at its next statement and at `finish`, and keeps nothing.
+///
+/// Scenario: one transaction writes the row 1 to an empty table; a second ends the first's session and waits until it has ended; the first then reads, and is finished; a new transaction reads the table.
+///
+/// Expected behavior:
+/// - the session is ended within the wait;
+/// - the read fails as `Failure::Lost`;
+/// - `finish` fails as `Failure::Lost`;
+/// - the table holds no row.
+#[tokio::test]
+async fn a_transaction_whose_session_the_server_ended_is_lost_and_keeps_nothing() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    kept(database, "CREATE TABLE marks (n integer)")
+        .await
+        .unwrap();
+
+    let mut ended = database.begin().await.unwrap();
+    let session: i32 =
+        sqlx::query_scalar("INSERT INTO marks VALUES (1) RETURNING pg_backend_pid()")
+            .fetch_one(ended.connection())
+            .await
+            .unwrap();
+    let mut ending = database.begin().await.unwrap();
+    let gone: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1, 3000)")
+        .bind(session)
+        .fetch_one(ending.connection())
+        .await
+        .unwrap();
+    drop(ending);
+    let read = sqlx::query("SELECT 1")
+        .execute(ended.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    let finished = ended.finish().await;
+    let rows = marks(database).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert!(gone);
+    assert_eq!(read, Some(Failure::Lost));
+    assert_eq!(finished, Err(Failure::Lost));
+    assert_eq!(rows, Vec::<i32>::new());
 }
 
 /// A row whose unique key is kept already fails as unique, under the constraint's name.
