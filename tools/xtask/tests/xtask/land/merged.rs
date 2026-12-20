@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tests of `cargo xtask land` for a record of a commit before the head: it counts where git merges that commit with `main`, with no resolution by hand, into the head's tree, and for nothing else.
+//! The tests of `cargo xtask land` for a record of a commit before the head: it counts where git's own merge of that commit with `main` gives the head's tree, and for nothing else.
 
 use serde_json::json;
 
@@ -181,7 +181,7 @@ fn a_record_counts_for_nothing_where_the_head_holds_more() {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
         assert_eq!(exit, Some(1), "{why}: {said}");
         let start = "[LAND-001] CONTRIBUTING.md:1: #7 has 0 of the 1 records";
-        let holds = "a record of an earlier commit counts only where git's merge of it with `main`'s tip, with no resolution by hand, gives the head's tree, as `REVIEW.md` says.";
+        let holds = "a record of an earlier commit counts only where git's own merge of it with `main`'s tip gives the head's tree, as `REVIEW.md` says. Where the commits since the read are merges of `main`, and a hand or a tool resolved a conflict of one or more of them, the read is of the resolution of each of those alone, which `cargo xtask resolution <merge>` prints.";
         assert!(
             said.starts_with(start)
                 && said.contains(&format!("`Accepted at {head}`"))

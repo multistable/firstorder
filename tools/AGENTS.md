@@ -43,6 +43,7 @@ cargo xtask  # lists every command of the tool
 cargo xtask explain  # lists the rules; with an id, says what one holds, why, and what to do
 cargo xtask doctor  # says what the checkout lacks, and changes nothing
 cargo xtask land <number> --check  # says whether a pull request would land, and what it still owes; merges nothing
+cargo xtask resolution <merge>  # prints a merge's resolution, how it differs from git's own merge of its parents
 cargo test --package xtask  # the tool's own tests
 ```
 
