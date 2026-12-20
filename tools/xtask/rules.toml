@@ -157,12 +157,12 @@ held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
 case = "tools/xtask/tests/xtask/map.rs::a_crate_stands_where_the_map_puts_it"
 
 [MAP-006]
-rule = "A driver enters by one door: the one crate that `wrappers` names on its line of `deny.toml`."
+rule = "A driver is named only by the crates that `wrappers` lists on its line of `deny.toml`."
 because = "so that no second way to an outside system enters unseen"
-fix = "Reach the system through the crate that is its door, or name the new door in `wrappers` of its line in `deny.toml`."
+fix = "Reach the system through a crate that its line lists, or add the crate to `wrappers` of that line in `deny.toml`."
 held = ["deny.toml"]
 case = "tools/xtask/planted/crates/utils/planted"
-unseen = "Whether the crate that `wrappers` names is an `infrastructure`: nothing checks it, and the two reads that `deny.toml`, a held path, waits for hold it."
+unseen = "That each crate that `wrappers` lists is one that its line's reason allows, which the two reads that `deny.toml`, a held path, waits for hold. And, held by review alone: what a crate does through a listed crate of `utils` that the map lets it import; a listed crate that re-exports the driver, which hands it on under any name; and a name listed before its crate exists, which lets that crate in later with no change to `deny.toml`."
 
 [NAME-005]
 rule = "A function takes no `bool` parameter: an enum names the choice."
