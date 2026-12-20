@@ -16,6 +16,7 @@ No reminder ladder is built. A wait on a person is a fact, which stands in that 
 - The three keys leave `people.toml`. `unseen_after_hours`, a session's, stays, and so does the table `[working]`.
 - The row **lead (of a tag's route)** says what a lead is, and nothing of reminders.
 - This reverses the three keys and that sentence of the board's page.
+- The rule's home is the board's page, [`docs/spec/board.md`](../spec/board.md). Its row **role (of a column)** names the roles in which a card waits on a person. Its law 6 says how a card is given its engineer: as it enters such a role, or by a person's move. The page of flow, `docs/spec/flow.md`, says what a reminder is, and its rows on a person's quiet are mended in that page's own change.
 
 ## Alternatives
 
