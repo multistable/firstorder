@@ -151,7 +151,21 @@ pub(super) fn platform_move(
     } else {
         Held::ByTheProgram
     };
-    judge_platform_move(from, to, why, held).map_err(|code| move_refusal(code, from, to))?;
+    judge_platform_move(from, to, why, held).map_err(|code| {
+        if code == Code::NoSuchMove {
+            refuse(
+                code,
+                &format!(
+                    "The mover's table opens no move of this card from {} into {} for `{}`.",
+                    said(from),
+                    said(to),
+                    why.name()
+                ),
+            )
+        } else {
+            move_refusal(code, from, to)
+        }
+    })?;
     follows(card, why)?;
     Ok(moved(
         card,

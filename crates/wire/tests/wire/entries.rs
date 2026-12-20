@@ -3,7 +3,7 @@
 
 use std::num::{NonZeroU16, NonZeroU64};
 
-use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq};
+use firstorder_wire::board::{Bytes, CardMoved, Entry, Event, GREATEST_EXACT, Seq, Why};
 use firstorder_wire::{Sample, Time};
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -454,4 +454,30 @@ fn a_wait_is_measured_in_whole_seconds_either_way_round() {
 
     assert_eq!(later.seconds_since(closed), 86_400);
     assert_eq!(closed.seconds_since(later), -86_400);
+}
+
+/// Each code of the platform's moves is named as an entry writes it.
+///
+/// Scenario: each code that the contract of events knows is read, asked its name, and written.
+///
+/// Expected behavior:
+/// - each code's name is the text that it was read from, and that it is written as;
+/// - the contract knows sixteen codes.
+#[test]
+fn each_code_of_the_platforms_moves_is_named_as_an_entry_writes_it() {
+    let contract = schema(EVENTS);
+    let known: Vec<&str> = contract["$defs"]["Why"]["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+
+    for written in &known {
+        let why: Why = serde_json::from_value(json!(written)).unwrap();
+
+        assert_eq!(why.name(), *written);
+        assert_eq!(serde_json::to_value(why).unwrap(), json!(written));
+    }
+    assert_eq!(known.len(), 16);
 }
