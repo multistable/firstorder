@@ -49,6 +49,7 @@ pub enum Location {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problems {
     /// The policy's problems, at least one, in the order in which they were found.
+    #[schemars(length(min = 1))]
     pub problems: Vec<Problem>,
 }
 

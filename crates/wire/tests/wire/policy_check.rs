@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy as `policy check` reads it and answers it: read whole from its files' texts, refused problem by problem, and the answer of a policy that holds, against its contract.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::policy::{
     Checked, Location, Over, Policy, PolicyFile, Problem, Problems, refusal,
@@ -314,7 +314,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
 
 /// What `policy check` answers of a policy that holds is written as its contract says, which takes a newer file and a newer key and refuses a malformed entry.
 ///
-/// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without the keys that its tags disagree over, with none, and with its card null; then the files read and a key of one entry are each given a value that no program knows.
+/// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without the keys that its tags disagree over, with none, with one key twice, and with its card null; then the files read and a key of one entry are each given a value that no program knows.
 ///
 /// Expected behavior:
 /// - the answer is admitted, its files read are the three in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
@@ -383,6 +383,7 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
         planted("/result/disagreeing/0/tags", json!(["a", "b", "c"])),
         without_over,
         planted("/result/disagreeing/0/over", json!([])),
+        planted("/result/disagreeing/0/over", json!(["group", "group"])),
         planted("/result/disagreeing/0/card", Value::Null),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
@@ -395,33 +396,34 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
     }
 }
 
-/// The keys of one pair stand in the order of the keys in `tags.toml`, whatever order a caller finds them in.
+/// The keys of one pair stand once each, in the order of the keys in `tags.toml`, whatever order and however often a caller gives them.
 ///
-/// Scenario: the keys that two tags may disagree over are sorted from their reverse order.
+/// Scenario: an entry's keys are filled from the reverse order of the file, with `group` given twice.
 ///
 /// Expected behavior:
-/// - they stand as `group`, `route`, `type`, `accept`, `runner`.
+/// - they are written as `group`, `route`, `type`, `accept`, `runner`, each once.
 #[test]
-fn the_keys_stand_in_the_order_of_the_file() {
-    let mut keys = vec![
+fn the_keys_stand_once_each_in_the_order_of_the_file() {
+    let keys = [
         Over::Runner,
+        Over::Group,
         Over::Accept,
         Over::Type,
         Over::Route,
         Over::Group,
     ];
 
-    keys.sort();
+    let over: BTreeSet<Over> = keys.into_iter().collect();
 
     assert_eq!(
-        serde_json::to_value(keys).unwrap(),
+        serde_json::to_value(over).unwrap(),
         json!(["group", "route", "type", "accept", "runner"])
     );
 }
 
 /// A problem says its case of location by `location`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
 ///
-/// Scenario: the refusal of the sample problems, one in each case of location, is written in an envelope of `policy check`; then planted without a problem's message, without its location, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
+/// Scenario: the refusal of the sample problems, one in each case of location, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
 ///
 /// Expected behavior:
 /// - the refusal is admitted, and its details are the three problems, each with its case as `location` beside what the case says;
@@ -474,6 +476,7 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
                 .unwrap()
                 .remove("location");
         }),
+        planted(&|value| value["error"]["details"]["problems"] = json!([])),
         planted(&|value| {
             value["error"].as_object_mut().unwrap().remove("details");
         }),

@@ -3,6 +3,8 @@
 //!
 //! Cards that disagree refuse nothing: they are listed, so that whoever changes the policy sees which cards the change sets apart.
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -30,7 +32,7 @@ pub struct Disagreeing {
     pub tags: [TagName; 2],
     /// Every key that they disagree over, each once, in the order of the keys in `tags.toml`: `group`, `route`, `type`, `accept`, `runner`. Never empty.
     #[schemars(length(min = 1))]
-    pub over: Vec<Over>,
+    pub over: BTreeSet<Over>,
 }
 
 /// A key of `tags.toml` that two tags of one card may disagree over, from a set that may grow: their group, or an effect that takes one value on a card. The cases stand in the order of the keys in the file.
@@ -57,12 +59,21 @@ impl Sample for Checked {
         let disagreeing = [
             (
                 pair("channel:manual", "channel:night"),
-                vec![Over::Group, Over::Accept],
+                BTreeSet::from([Over::Accept, Over::Group]),
             ),
-            (pair("channel:manual", "product"), vec![Over::Accept]),
-            (pair("channel:night", "routed"), vec![Over::Route]),
-            (pair("channel:night", "run-fake"), vec![Over::Runner]),
-            (pair("channel:night", "typed"), vec![Over::Type]),
+            (
+                pair("channel:manual", "product"),
+                BTreeSet::from([Over::Accept]),
+            ),
+            (
+                pair("channel:night", "routed"),
+                BTreeSet::from([Over::Route]),
+            ),
+            (
+                pair("channel:night", "run-fake"),
+                BTreeSet::from([Over::Runner]),
+            ),
+            (pair("channel:night", "typed"), BTreeSet::from([Over::Type])),
         ]
         .into_iter()
         .map(|(tags, over)| Disagreeing {

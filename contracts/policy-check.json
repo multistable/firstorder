@@ -111,6 +111,7 @@
         },
         "over": {
           "type": "array",
+          "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/Over"
           },
@@ -466,7 +467,8 @@
           "items": {
             "$ref": "#/$defs/Problem"
           },
-          "description": "The policy's problems, at least one, in the order in which they were found."
+          "description": "The policy's problems, at least one, in the order in which they were found.",
+          "minItems": 1
         }
       },
       "required": [
