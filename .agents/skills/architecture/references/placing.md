@@ -81,7 +81,7 @@ Held by the test `each_command_answers_as_every_command_must`, for a command tha
 | a context | a word that means one thing in it, and another in a context that exists |
 | a layer, in a context | code that the layer's sentence describes. A context has only the layers that it has code for |
 | a second crate in a layer | a second adapter, which is the code that implements a port for one outside system: a layer is one crate until then |
-| a crate elsewhere | a boundary that a module cannot hold: a second program, one outside place, one driver's door, one closed language |
+| a crate elsewhere | a boundary that a module cannot hold: a second program, one outside place, the code that names a driver, one closed language |
 | a crate of `utils` | besides: two crates that use it, and no decision in it. Where a layer of a context is to import it, its line in that layer's list of the map comes first, in a pull request of its own |
 
 A context is never made by splitting code. Two parts that mean the same by every word are one context, however large.

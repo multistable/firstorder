@@ -31,7 +31,7 @@ Owns:
 - **layer**: a level inside a context, which the map lists from `api` down to `domain`, and its folder of that context once it has code.
 - **crate**: one Cargo package of the workspace, in the folder that names it.
 - **host**: a crate of the row `hosts`: a program that somebody runs.
-- **driver (of an outside system)**: a library from outside the workspace that speaks to one. It enters by one door, the crate that its line of [`deny.toml`](../deny.toml) names: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
+- **driver (of an outside system)**: a library from outside the workspace that speaks to one. Only the crates that its line of [`deny.toml`](../deny.toml) lists may name it: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
 
 Reads from the specification: context, one of the four parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
 

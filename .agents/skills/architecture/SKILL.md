@@ -47,7 +47,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | A crate stands in the folder that the map gives it, and its package is named for that folder | MAP-002 |
 | Imports run downward only: by row, by layer and by context | MAP-001 |
 | A crate of the program imports no tool, and no crate that is outside the workspace's members | MAP-001 |
-| A driver enters by one door: the crate that its line of `deny.toml` names | MAP-006 |
+| A driver is named only by the crates that its line of `deny.toml` lists | MAP-006 |
 | Every crate takes the workspace's lints, and sets none of its own | LINTS-001 |
 | A crate from outside comes from crates.io, under a licence that `deny.toml` allows | the check `dependencies` |
 | A crate from outside is taken with the fewest features, and each feature's reason stands above it | review |
@@ -78,7 +78,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 
 - [`crates/map.toml`](../../../crates/map.toml), the map
 - [`crates/AGENTS.md`](../../../crates/AGENTS.md), the hub of the workspace: the words row, layer, crate, host and driver (of an outside system), and when a part gains a hub or a rule card
-- [`deny.toml`](../../../deny.toml), the crates from outside: the licences, the sources, and each driver's door
+- [`deny.toml`](../../../deny.toml), the crates from outside: the licences, the sources, and the crates that name each driver
 - [`tools/xtask/src/checks/map.rs`](../../../tools/xtask/src/checks/map.rs), what the check `map` reads, and each sentence that it says
 - [`docs/spec/contexts.md`](../../../docs/spec/contexts.md), the four contexts, their order, and the words that change meaning
 - [`coding-style`](../coding-style/SKILL.md), how the code inside the place is written
