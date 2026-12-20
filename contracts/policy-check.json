@@ -457,7 +457,7 @@
         "location",
         "message"
       ],
-      "description": "A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong."
+      "description": "A problem of a policy: one thing wrong with it, as the file, what of the file it is said of, and what is wrong."
     },
     "Problems": {
       "type": "object",
@@ -467,7 +467,7 @@
           "items": {
             "$ref": "#/$defs/Problem"
           },
-          "description": "The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the order of the names; a context's check's in the order that it gives them.",
+          "description": "The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them.",
           "minItems": 1
         }
       },
