@@ -1,6 +1,6 @@
 # The review standard
 
-What a review of a change to this repository reports, whether a person or an agent makes it. Every change is read whole, at its head commit, by someone who wrote none of it. [`GOVERNANCE.md`](GOVERNANCE.md) says who merges, and nothing here loosens it.
+What a review of a change to this repository reports, whether a person or an agent makes it. Every change is read whole, at the commit that its record names, by someone who wrote none of it. [`GOVERNANCE.md`](GOVERNANCE.md) says who merges, and nothing here loosens it.
 
 ## What a review reads
 
@@ -48,9 +48,10 @@ Each one that fails is a Medium finding, on the file that it concerns most.
 Every finding is answered: fixed, declined with its reason, or deferred. Whoever read the change then accepts it, in the record of the review:
 
 - **Where:** a comment in the pull request's conversation, as `gh pr comment` writes it. A review, and a comment on a line, are not read as one. It is never an edit of the title or the description: an edit of either starts CI again on the same commit.
-- **What it names:** its first line is `Accepted at` and the full id of the head commit, 40 lowercase hex characters, alone or in a code span, so that it speaks for that one commit. The rest of that line is free. A commit that is added after the read is read too, and a new comment names it. A change to prose alone is read and accepted in the same way.
+- **What it names:** its first line is `Accepted at` and the full id of the commit that was read, 40 lowercase hex characters, alone or in a code span, so that it speaks for that one commit. The rest of that line is free. A change to prose alone is read and accepted in the same way.
+- **The head that it counts for:** the commit that it names, where that is the head; or a later head, where merging the named commit with the tip of `main`, by git with no resolution by hand, gives the head's tree, so that the head differs from what was read by `main` alone. A merge of `main` that git makes alone, once or more, owes no new read. Any other commit that is added after the read, a merge whose conflict was resolved by hand among them, is read too, and a new comment names the new head.
 - **Who writes it:** an account that GitHub marks as an owner or as a member of the repository, in a comment that is never edited, so that it says what was accepted when it was written.
-- **A held path,** a file or a folder that [`tools/xtask/door.toml`](tools/xtask/door.toml) lists: a change that adds, changes, removes or moves a file of one, by its old name or its new one, owes two such comments at the same head, from two whole reads, so that no one reader loosens what judges a change.
+- **A held path,** a file or a folder that [`tools/xtask/door.toml`](tools/xtask/door.toml) lists: a change that adds, changes, removes or moves a file of one, by its old name or its new one, owes two such comments that count for the head, each in either of the two ways above, from two whole reads, so that no one reader loosens what judges a change.
 - **What it does not show:** which agent wrote it, that the read was done, that two such comments are two reads, and that whoever accepted wrote none of the change. The last three are owed all the same: review holds them.
 
 The record of a review is a comment, and no approval: an agent approves no review. A change that lacks it, or the second one of a held path, does not land: LAND-001.

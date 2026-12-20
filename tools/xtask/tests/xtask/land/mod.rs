@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::tree::Tree;
 
+mod merged;
 mod whole;
 
 /// A `gh` that answers each call that `land` makes from a file of `target/gh`, keeps the words of every call, one call a line, and those of a merge, one word a line.

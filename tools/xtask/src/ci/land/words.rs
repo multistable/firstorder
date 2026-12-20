@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `land` reads in the words of a pull request: a record that accepts its head, the sections of its description, and the trailers of its commits.
+//! What `land` reads in the words of a pull request: the commit that a record of a review names, the sections of its description, and the trailers of its commits.
 
 use super::OURS;
 use super::github::Said;
@@ -13,8 +13,11 @@ const CARRIED: [&str; 5] = [
     "Assisted-by",
 ];
 
-/// Whether `said` is a record that accepts `head`: by an owner or a member, never edited, its first line `Accepted at` and the head's full id, alone or in a code span.
-pub(super) fn accepts(said: &Said, head: &str) -> bool {
+/// How many characters a commit's full id holds.
+const FULL: usize = 40;
+
+/// Returns the commit that `said` names, where it is a record of a review: by an owner or a member, never edited, its first line `Accepted at` and a commit's full id, 40 small hexadecimal characters, alone or in a code span. Whether it counts for the head is `land`'s to judge.
+pub(super) fn recorded(said: &Said) -> Option<&str> {
     let ours = OURS.contains(&said.author_association.as_str());
     let unedited = said.created_at == said.updated_at;
     let first = said
@@ -27,8 +30,13 @@ pub(super) fn accepts(said: &Said, head: &str) -> bool {
     let named = first
         .strip_prefix("Accepted at ")
         .and_then(|rest| rest.split_whitespace().next())
-        .map(|id| id.trim_matches('`'));
-    ours && unedited && named == Some(head)
+        .map(|id| id.trim_matches('`'))?;
+    // Only an id is given to git, never a name that git would resolve, such as a short id or `<id>~0`.
+    let full = named.len() == FULL
+        && named
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    (ours && unedited && full).then_some(named)
 }
 
 /// Returns each section of `template`, by its heading, that `body` leaves empty or does not hold.
