@@ -9,7 +9,7 @@ use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Close, Closing, Command, Comment, CommentId, Decline, Event, Link, LinkKind, Move,
-    Role, Target, Why,
+    Role, Take, Target, Why,
 };
 
 use crate::fixtures::{
@@ -30,6 +30,26 @@ const MATRIX: &[(&str, &str)] = &[
     (
         "move into waiting to start",
         "card.moved+card.assigned=accepted not_yours card.moved+card.assigned=accepted person_only person_only person_only person_acceptance card.moved+card.assigned=accepted not_an_engineer not_yours not_yours",
+    ),
+    (
+        "move into waiting for a yes",
+        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited no_brief not_citable not_citable not_yours not_yours",
+    ),
+    (
+        "move into working or landing",
+        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited before_acceptance not_citable not_citable not_yours not_yours",
+    ),
+    (
+        "move into needs a person",
+        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited before_acceptance not_citable not_citable not_yours not_yours",
+    ),
+    (
+        "move into awaiting sign-off",
+        "card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited card.moved+card.assigned=awaited not_yours card.moved+card.assigned=awaited platform_column not_citable not_citable not_yours not_yours",
+    ),
+    (
+        "move into done",
+        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited platform_column not_citable not_citable not_yours not_yours",
     ),
     (
         "move into dropped",
@@ -77,6 +97,22 @@ const MATRIX: &[(&str, &str)] = &[
     ),
     (
         "the platform's withdrawn",
+        "- - - - - - - - - - card.moved=awaited",
+    ),
+    (
+        "the platform's pull_opened",
+        "- - - - - - - - - - no_such_move",
+    ),
+    (
+        "the platform's pull_opened, a person holding the card",
+        "- - - - - - - - - - card.moved=awaited",
+    ),
+    (
+        "the platform's last_merged",
+        "- - - - - - - - - - no_such_move",
+    ),
+    (
+        "the platform's last_merged, a person holding the card",
         "- - - - - - - - - - card.moved=awaited",
     ),
 ];
@@ -148,10 +184,22 @@ fn waiting(reporter: &Caller) -> Card {
     card.unwrap()
 }
 
-/// Returns the command of the row `row`, citing `cites`; none for a move of the platform's own.
+/// Returns the commands of the row `row`, citing `cites`: one, or each move that a row naming several roles names; none for a move of the platform's own.
+fn commands(row: &str, cites: Option<CommentId>) -> Vec<Command> {
+    match row {
+        "move into working or landing" => [Role::Working, Role::Landing]
+            .into_iter()
+            .map(|to| Command::Move(Move { to, cites }))
+            .collect(),
+        _ => command(row, cites).into_iter().collect(),
+    }
+}
+
+/// Returns the command of the row `row`, citing `cites`; none for a move of the platform's own, or a row that names several.
 fn command(row: &str, cites: Option<CommentId>) -> Option<Command> {
     let first = NonZeroU32::MIN;
     let close = |how| Some(Command::Close(Close { how, words: None }));
+    let moving = |to| Some(Command::Move(Move { to, cites }));
     match row {
         "accept" => Some(Command::Accept(Accept {
             brief_revision: first,
@@ -170,6 +218,10 @@ fn command(row: &str, cites: Option<CommentId>) -> Option<Command> {
             to: Role::Dropped,
             cites,
         })),
+        "move into waiting for a yes" => moving(Role::WaitingForYes),
+        "move into needs a person" => moving(Role::NeedsPerson),
+        "move into awaiting sign-off" => moving(Role::AwaitingSignoff),
+        "move into done" => moving(Role::Done),
         "close as merged" => close(Closing::Merged),
         "close as data" => close(Closing::Data),
         "close as answer" => close(Closing::Answer),
@@ -191,13 +243,23 @@ fn platform_move(row: &str) -> (Role, Why, Option<Command>) {
         cites: None,
         reason: "Not needed any more.".to_owned(),
     });
+    let taken = Command::Take(Take {});
     match row {
         "the platform's accepted" => (Role::WaitingToStart, Why::Accepted, None),
         "the platform's accepted, after a yes" => (Role::WaitingToStart, Why::Accepted, Some(yes)),
         "the platform's declined" => (Role::Dropped, Why::Declined, None),
         "the platform's declined, after a no" => (Role::Dropped, Why::Declined, Some(no)),
         "the platform's duplicate" => (Role::Dropped, Why::Duplicate, None),
-        _ => (Role::Dropped, Why::Withdrawn, None),
+        "the platform's withdrawn" => (Role::Dropped, Why::Withdrawn, None),
+        "the platform's pull_opened" => (Role::Working, Why::PullOpened, None),
+        "the platform's pull_opened, a person holding the card" => {
+            (Role::Working, Why::PullOpened, Some(taken))
+        }
+        "the platform's last_merged" => (Role::Done, Why::LastMerged, None),
+        "the platform's last_merged, a person holding the card" => {
+            (Role::Done, Why::LastMerged, Some(taken))
+        }
+        other => panic!("the table has no row `{other}`"),
     }
 }
 
@@ -227,8 +289,14 @@ fn cell(row: &str, column: &Column) -> String {
     };
     let cites = column.cites.map(|(n, _)| id(n));
     let by = Author::Person(column.cites.map_or(PersonRole::Engineer, |(_, role)| role));
-    if let Some(command) = command(row, cites) {
-        return said(decided(&card, &command, &column.caller, by));
+    let sent = commands(row, cites);
+    if !sent.is_empty() {
+        let mut met: Vec<String> = sent
+            .iter()
+            .map(|command| said(decided(&card, command, &column.caller, by)))
+            .collect();
+        met.dedup();
+        return met.join("|");
     }
     if column.caller != the_platform() {
         return "-".to_owned();
@@ -246,10 +314,10 @@ fn cell(row: &str, column: &Column) -> String {
 
 /// Every way a card leaves a role that waits for a yes meets, from each sort of caller, the cell of the page's table of yes and no: what it writes and what the card's decision folds into, or its refusal.
 ///
-/// Scenario: the bug that awaits a decision in intake, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; the platform's moves after a yes or a no follow ada's `accept` or `decline`.
+/// Scenario: the bug that awaits a decision in intake, with its reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`, is sent each command and move of the table by each sort of caller; grace, a reporter who is an engineer, and her laptop act on the same bug that she reported; the platform's moves after a yes or a no follow ada's `accept` or `decline`, and those where a person holds the card follow ada's `take`; a row that names two roles sends a move into each.
 ///
 /// Expected behavior:
-/// - each row of [`MATRIX`] is met, cell for cell, as it is written.
+/// - each row of [`MATRIX`] is met, cell for cell, as it is written, by each move that it names.
 #[test]
 fn every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table() {
     let columns = columns();
