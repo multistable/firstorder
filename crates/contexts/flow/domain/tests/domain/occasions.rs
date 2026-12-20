@@ -192,16 +192,17 @@ fn a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session()
     );
 }
 
-/// A turn that a stop ended is owed again, for its own occasion and in its own session, once nothing that stops a turn stands, with no news: a hold lifted, or a card handed back; and not where the card's role now gives another kind.
+/// A turn that a stop ended is owed again, for its own occasion and in its own session, once nothing that stops a turn stands, with no news: a hold lifted, or a card handed back; and not where the card's role now gives another kind, nor a decline's telling on a card that is open again.
 ///
-/// Scenario: a hold of turns stands on a card in working while a build's first turn goes, and the program stops it; the card is asked its step while the hold stands, and after a person removes a tag at noon and the hold no longer stands; a build's turn for a comment is stopped the same way, and the hold lifted; the build's turn begun again then completes; a stopped build's card is moved by the program into intake; a decline's telling on a dropped card is stopped while a person holds the card, and the card is handed back. Each is asked its step a minute after noon.
+/// Scenario: a hold of turns stands on a card in working while a build's first turn goes, and the program stops it; the card is asked its step while the hold stands, and after a person removes a tag at noon and the hold no longer stands; a build's turn for a comment is stopped the same way, and the hold lifted; the build's turn begun again then completes; a stopped build's card is moved by the program into intake; a decline's telling on a dropped card is stopped while a person holds the card, and the card is handed back; the same telling is stopped, and the person moves the card from dropped into intake and hands it back. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - while the hold stands, the card waits for no time; once it no longer stands, turn 2 begins again in the build's session 1, for its first session, with no news;
 /// - the turn for the comment begins again as turn 3, for news, in session 1;
 /// - once the turn begun again has completed, the card waits for no time;
 /// - the card moved into intake begins an investigation's first session, as session 2, and not the build again;
-/// - the handed-back card begins turn 3, to tell its decline, in the investigation's session 1.
+/// - the handed-back card begins turn 3, to tell its decline, in the investigation's session 1;
+/// - the card moved into intake begins turn 3 in session 1 for the news of its move and its hand-back, and tells no decline.
 #[test]
 fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
     let held = Log::default()
@@ -232,10 +233,14 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
         .program(sample("card.moved"))
         .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
         .program(stopping(2, 1))
-        .program(ended(2, 1, Ending::Stopped))
+        .program(ended(2, 1, Ending::Stopped));
+    let reopened = telling
+        .clone()
+        .person(0, moved(Role::Dropped, Role::Intake, Grounds::Own))
         .person(0, sample("card.handed_back"));
+    let telling = telling.person(0, sample("card.handed_back"));
     let working = situation(Role::Working);
-    let cases: [(&str, Log, Situation, Step); 6] = [
+    let cases: [(&str, Log, Situation, Step); 7] = [
         ("held", held.clone(), holding, Step::Wait { until: None }),
         (
             "lifted",
@@ -261,6 +266,12 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
             telling,
             declined(Role::Dropped),
             begin(3, 1, Kind::Investigate, Occasion::Declined),
+        ),
+        (
+            "a telling's card moved into intake",
+            reopened,
+            declined(Role::Intake),
+            begin(3, 1, Kind::Investigate, Occasion::News),
         ),
     ];
 

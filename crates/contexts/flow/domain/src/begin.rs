@@ -82,13 +82,13 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
     }
 }
 
-/// Returns the session and the occasion of the card's last turn where a stop ended it and it ran as `kind`, an occasion that the program knows: that turn is owed again, once nothing that stops a turn stands.
+/// Returns the session and the occasion of the card's last turn where a stop ended it and it ran as `kind`, an occasion that the program knows and no decline's telling: that turn is owed again, once nothing that stops a turn stands. A telling that a stop ended is owed by `declining` alone, on a closed card.
 fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
     let ended = settled(&run.turn)?;
     let session = run.sessions.get(&ended.session)?;
     match (&ended.how, &ended.occasion) {
         (Open::Known(Ending::Stopped), Open::Known(occasion))
-            if session.kind == Open::Known(kind) =>
+            if session.kind == Open::Known(kind) && *occasion != Occasion::Declined =>
         {
             Some((ended.session, *occasion))
         }
