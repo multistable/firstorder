@@ -33,7 +33,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Busy`] where the database broke a tie against this unit, which then wrote nothing.
+    /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Corrupt`], with the database's code, where the database refused to keep the unit, which then wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Locks `board` as kept, before the unit's cards, and returns the number that the board's next card takes.
