@@ -94,6 +94,64 @@ fn a_tag_that_says_no_one_accepts_refuses_every_yes_until_a_person_holds_the_car
     }
 }
 
+/// A tag that says that no one accepts a card refuses every yes whatever was decided: on a card that carries a yes, and on one that carries a no.
+///
+/// Scenario: the bug of [`commented`] carries the tag `held`, whose acceptance is no one's; one copy is accepted, another declined. An engineer drags each into waiting to start, and accepts each.
+///
+/// Expected behavior:
+/// - on each card, the drag and `accept` are refused `not_yours`: the tag is judged before an `accept` to an accepted card is refused as a duplicate.
+#[test]
+fn a_tag_that_says_no_one_accepts_refuses_a_yes_whatever_was_decided() {
+    let mut nobody = given();
+    let held = Declared {
+        acceptance: Some(Acceptance::Nobody),
+        ..declared()
+    };
+    nobody.tags.insert("held".parse().unwrap(), held);
+    let mut card = commented();
+    card.tags.insert(
+        "held".parse().unwrap(),
+        TagAdded {
+            name: "held".parse().unwrap(),
+            plain: false,
+        },
+    );
+    let decided_cards = [
+        Decision::Accepted {
+            brief_revision: None,
+        },
+        Decision::Declined,
+    ]
+    .map(|decision| Card {
+        decision,
+        ..card.clone()
+    });
+    let drag = Command::Move(Move {
+        to: Role::WaitingToStart,
+        cites: None,
+    });
+    let accept = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
+
+    let met = decided_cards.map(|card| {
+        [&drag, &accept].map(|command| {
+            decide(Some(&card), command, &engineer(), &nobody, now())
+                .unwrap_err()
+                .code()
+        })
+    });
+
+    assert_eq!(
+        met,
+        [
+            [Code::NotYours, Code::NotYours],
+            [Code::NotYours, Code::NotYours]
+        ]
+    );
+}
+
 /// Returns the bug in intake with three comments: 31 by an owner who is not among the round robin's engineers, 32 by the reporter and 33 by the engineer ada.
 fn commented() -> Card {
     let mut seq = 1;

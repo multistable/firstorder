@@ -100,7 +100,15 @@ pub(super) const FROM_INTAKE: &[(&str, &str)] = &[
         "- - - - - - - - - - card.moved+card.assigned=accepted",
     ),
     (
+        "the platform's accepted, after a no",
+        "- - - - - - - - - - before_acceptance",
+    ),
+    (
         "the platform's declined",
+        "- - - - - - - - - - no_such_move",
+    ),
+    (
+        "the platform's declined, after a yes",
         "- - - - - - - - - - no_such_move",
     ),
     (
@@ -232,7 +240,15 @@ pub(super) const FROM_WAITING: &[(&str, &str)] = &[
         "- - - - - - - - - - card.moved=accepted",
     ),
     (
+        "the platform's accepted, after a no",
+        "- - - - - - - - - - before_acceptance",
+    ),
+    (
         "the platform's declined",
+        "- - - - - - - - - - no_such_move",
+    ),
+    (
+        "the platform's declined, after a yes",
         "- - - - - - - - - - no_such_move",
     ),
     (

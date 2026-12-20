@@ -2,7 +2,8 @@
 //! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces.
 
 use firstorder_board_domain::{
-    Acceptance, Attempt, Decision, Declared, Given, Route, Setter, TagType, Written, decide, evolve,
+    Acceptance, Attempt, Card, Decision, Declared, Given, Route, Setter, TagType, Written, decide,
+    evolve,
 };
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
@@ -411,4 +412,64 @@ fn a_card_takes_one_route_type_acceptance_and_runner_at_create_and_at_tag() {
             ("runner", conflict, Code::TagConflict, both),
         ]
     );
+}
+
+/// A tag's value is compared with every tag's, on the card or named before it by the same create, and a tag that says nothing of a value is no conflict.
+///
+/// Scenario: `one` routes to ada and `two` to grace; `aside` says nothing of a route. Ada creates a card with `one` and `aside`, and one with `one`, `aside` and `two`. The bug carries `aside` and `one`, and ada tags it `two`; the bug that carries `one` alone is tagged `aside`.
+///
+/// Expected behavior:
+/// - the create with `one` and `aside` writes `card.created` and both `tag.added`;
+/// - the create with all three is refused `tag_conflict`, since `two` differs from `one`, though not from `aside` before it;
+/// - the tag of `two` on the bug that carries `aside` and `one` is refused `tag_conflict`, since it differs from its second tag;
+/// - the tag of `aside` writes `tag.added`.
+#[test]
+fn a_tags_value_meets_every_tags_and_silence_is_no_conflict() {
+    let mut given = given();
+    let route = |lead| Declared {
+        route: Some(Route {
+            lead,
+            cap_per_day: None,
+        }),
+        ..declared()
+    };
+    given.tags.insert("one".parse().unwrap(), route(ada()));
+    given.tags.insert("two".parse().unwrap(), route(grace()));
+    given.tags.insert("aside".parse().unwrap(), declared());
+    let carrying = |names: &[&str]| {
+        let mut card = bug().0;
+        for name in names {
+            let name: wire::board::TagName = name.parse().unwrap();
+            card.tags
+                .insert(name.clone(), TagAdded { name, plain: false });
+        }
+        card
+    };
+    let tag = |card: &Card, name: &str| {
+        let command = Command::Tag(Tag {
+            name: name.parse().unwrap(),
+        });
+        decide(Some(card), &command, &engineer(), &given, now())
+            .map(|lines| {
+                lines
+                    .iter()
+                    .map(|line| line.event.kind())
+                    .collect::<Vec<_>>()
+            })
+            .map_err(|refused| refused.code())
+    };
+
+    let quiet = written(&create_tagged(&["one", "aside"]), &engineer(), &given);
+    let three = written(
+        &create_tagged(&["one", "aside", "two"]),
+        &engineer(),
+        &given,
+    );
+    let second = tag(&carrying(&["aside", "one"]), "two");
+    let silent = tag(&carrying(&["one"]), "aside");
+
+    assert_eq!(quiet, Ok("card.created tag.added tag.added".to_owned()));
+    assert_eq!(three, Err(Code::TagConflict));
+    assert_eq!(second, Err(Code::TagConflict));
+    assert_eq!(silent, Ok(vec!["tag.added"]));
 }
