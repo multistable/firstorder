@@ -8,6 +8,7 @@ mod numbers;
 mod order;
 mod policies;
 mod rebuild;
+mod receipts;
 mod stores;
 mod time;
 mod units;
@@ -30,6 +31,11 @@ pub use numbers::{
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
 pub use rebuild::the_log_holds_what_append_returned_and_rebuilds_each_card;
+pub use receipts::{
+    a_keys_call_out_of_the_units_order_is_misused,
+    a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none,
+    a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt,
+};
 pub use stores::{ByHand, Stores};
 pub use time::{
     a_store_whose_clock_is_fixed_gives_each_unit_that_time,

@@ -4,16 +4,18 @@
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Store, Wanted};
+use board_ports::{
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Store, Wanted,
+};
 use pg::{Database, Transaction};
 use wire::Time;
-use wire::board::{BoardId, CardId, PolicyNumber, Seq};
+use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
 
 use crate::failures::{of, read};
 use crate::lines::{fold, number, of_card, time, uuid};
 use crate::steps::{self, BOARD, CARD, TIME};
-use crate::{facts, log, policies, reads};
+use crate::{facts, keys, log, policies, reads};
 
 /// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
 pub struct PostgresStore {
@@ -38,6 +40,15 @@ impl Store for PostgresStore {
 
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
         unit.finish().await.map_err(read)
+    }
+
+    async fn receipt(
+        &self,
+        unit: Transaction,
+        actor: ActorId,
+        key: &CommandKey,
+    ) -> Result<(Transaction, Option<KeptReceipt>), Failure> {
+        keys::receipt(unit, actor, key).await
     }
 
     async fn lock_board(
@@ -118,6 +129,17 @@ impl Store for PostgresStore {
         lines: &[Line],
     ) -> Result<(Transaction, Vec<Entry>), Failure> {
         log::append(unit, lines).await
+    }
+
+    async fn keep_receipt(
+        &self,
+        unit: Transaction,
+        actor: ActorId,
+        key: &CommandKey,
+        command: &Command,
+        receipt: &Receipt,
+    ) -> Result<Transaction, Failure> {
+        keys::keep(unit, actor, key, command, receipt).await
     }
 
     async fn keep_policy(

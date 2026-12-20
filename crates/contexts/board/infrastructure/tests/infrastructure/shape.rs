@@ -74,7 +74,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// Expected behavior:
 /// - a run waits for the lock, which the store's tests see;
 /// - both runs end well;
-/// - the history holds the first migration once.
+/// - the history holds each migration once, in order.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
     let fresh = Fresh::unshaped().await;
@@ -97,7 +97,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, Ok(()));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -107,7 +107,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
 /// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
-/// - the second run ends well, and the history holds the first migration.
+/// - the second run ends well, and the history holds each migration, in order.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let fresh = Fresh::unshaped().await;
@@ -139,7 +139,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let versions = history(&fresh).await;
     fresh.remove().await;
 
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps; and a replay names such a card as drifted.

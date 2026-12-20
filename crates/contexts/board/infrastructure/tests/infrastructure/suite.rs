@@ -225,3 +225,43 @@ async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_word
     suite::the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words(&fresh).await;
     fresh.remove().await;
 }
+
+/// A receipt kept under a key is read by a later unit of that actor's key, and of no other; a unit dropped before it finishes keeps none.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none() {
+    let fresh = Fresh::create().await;
+    suite::a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A second unit that locks a key that a first unit holds waits for it: past the time that the store gives a wait it is `Busy`, and once the first ends it reads what the first kept.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt() {
+    let fresh = Fresh::create().await;
+    suite::a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt(&fresh)
+        .await;
+    fresh.remove().await;
+}
+
+/// A key's calls out of the unit's order are `Misused`, and the order that the port states, the key first and its receipt last, is not.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_keys_call_out_of_the_units_order_is_misused() {
+    let fresh = Fresh::create().await;
+    suite::a_keys_call_out_of_the_units_order_is_misused(&fresh).await;
+    fresh.remove().await;
+}
