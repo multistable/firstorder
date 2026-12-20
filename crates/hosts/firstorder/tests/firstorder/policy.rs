@@ -297,14 +297,14 @@ fn a_policy_file_that_is_no_text_is_told_as_that() {
     assert!(second.starts_with("The file cannot be read: "), "{second}");
 }
 
-/// A folder that cannot be read holds none of the policy's files, and each problem says that the folder itself could not be read.
+/// None of the files of a folder that cannot be read can be read, and each problem says that the folder itself could not be, and never that a file is missing.
 ///
 /// Scenario: the program checks a folder that is not there.
 ///
 /// Expected behavior:
 /// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
 /// - its problems are `board.toml`, `people.toml` and `tags.toml`, each as a whole, in that order;
-/// - each says that the file is missing since that folder cannot be read, and so does the refusal's message, of the first.
+/// - each says that the file cannot be read since that folder cannot be read, and so does the refusal's message, of the first.
 #[test]
 fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -314,7 +314,7 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
 
     let (exit, answer) = checked(&folder);
 
-    let since = format!("The file is missing, since the folder `{path}` cannot be read: ");
+    let since = format!("The file cannot be read, since the folder `{path}` cannot be read: ");
     let problems = answer["error"]["details"]["problems"].as_array().unwrap();
     let files: Vec<&Value> = problems.iter().map(|problem| &problem["file"]).collect();
     assert_eq!(exit, Some(6), "{answer}");

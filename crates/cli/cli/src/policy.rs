@@ -72,7 +72,7 @@ fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Re
     })
 }
 
-/// Returns the text of each policy file in `folder`, under its name, and each other name in it under no text, so that the policy's reading tells it none of the policy's files, whatever it holds; or the refusal that says each policy file that cannot be read as a file of UTF-8 text, in the order of the policy files. The reading would call such a file missing, so the policy is not read while one stands. A folder that cannot be read holds none of the policy's files, and each is said to be missing, with why the folder could not be read.
+/// Returns the text of each policy file in `folder`, under its name, and each other name in it under no text, so that the policy's reading tells it none of the policy's files, whatever it holds; or the refusal that says each policy file that cannot be read as a file of UTF-8 text, in the order of the policy files. The reading would call such a file missing, so the policy is not read while one stands. Where the folder cannot be read, none of its files can be, and each policy file is said to be one that cannot be read, with why the folder could not be.
 fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
     let listed = fs::read_dir(Path::new(folder)).and_then(|entries| {
         entries
@@ -83,13 +83,13 @@ fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
         Ok(names) => names,
         Err(error) => {
             let message = format!(
-                "The file is missing, since the folder `{folder}` cannot be read: {error}."
+                "The file cannot be read, since the folder `{folder}` cannot be read: {error}."
             );
-            let missing: Vec<Problem> = PolicyFile::ALL
+            let unread: Vec<Problem> = PolicyFile::ALL
                 .iter()
                 .map(|file| Problem::new(file.name(), Location::Whole, &message))
                 .collect();
-            return refusal(&missing)
+            return refusal(&unread)
                 .map_or_else(|| Ok(BTreeMap::new()), |refused| Err(Box::new(refused)));
         }
     };
