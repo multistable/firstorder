@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# A stand-in for Docker, for the tests of the start's limits in `container.rs`, which put
+# this folder first on `PATH`. The folder that it runs in, one for each start, says what it
+# does. It writes its first word as a line of `docker.log`; it never answers, the first
+# time, the call whose first word the file `hang` holds; and else it answers as a daemon
+# that holds no image would, but that a pull takes 4 s where the file `slow` is there.
+#
+# It is a file of the repository, and no test writes it: on Linux, a file that a thread
+# writes and then runs is refused as a program ("Text file busy") where another thread of
+# the process started a program as it was written, which holds it open until it runs.
+echo "$1" >> docker.log
+if [ "$(cat hang)" = "$1" ] && [ ! -e hung ]; then touch hung; exec sleep 30; fi
+case $1 in
+    image) exit 1 ;;
+    pull) [ -e slow ] && sleep 4; exit 0 ;;
+    run) echo 0123abcd ;;
+    port) echo 127.0.0.1:49153 ;;
+esac
+exit 0

@@ -191,32 +191,20 @@ mod tests {
     //! The limits of the start's calls, handed short to it, beside a stand-in for Docker that never answers the call that a file names.
 
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
-    use std::process::Command;
 
     use super::super::Limits;
     use super::up;
     use crate::finding::Form;
     use crate::tool::Scratch;
 
-    /// A stand-in for Docker. It writes its first word as a line of `docker.log`; it never answers, the first time, the call whose first word the file `hang` holds; and else it answers as a daemon that holds no image would, but that a pull takes 4 s where the file `slow` is there.
-    const DOCKER: &str = "#!/bin/sh
-echo $1 >> docker.log
-if [ \"$(cat hang)\" = \"$1\" ] && [ ! -e hung ]; then touch hung; exec sleep 30; fi
-case $1 in
-    image) exit 1 ;;
-    pull) [ -e slow ] && sleep 4; exit 0 ;;
-    run) echo 0123abcd ;;
-    port) echo 127.0.0.1:49153 ;;
-esac
-exit 0
-";
+    /// The folder of the stand-in for Docker, `stand-in/docker`: a file of the repository, which no test writes, since the six starts run at once in one process.
+    const STAND_IN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/verify/postgres/stand-in");
 
     /// The image, by its digest.
     const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-    /// Short limits, of which a pull's is the longest: long enough that a machine at work starts the stand-in within them.
+    /// Short limits, of which a pull's is the longest: long enough that a machine at work runs the stand-in within them.
     const SHORT: Limits = Limits {
         call: 3,
         pull: 10,
@@ -226,7 +214,7 @@ exit 0
     /// The first word of each call of a start that goes well, in their order.
     const CALLS: [&str; 6] = ["image", "pull", "rm", "run", "port", "exec"];
 
-    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`. Returns the image or the failure, and the calls that Docker was given.
+    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`. The folder holds no program: only what the stand-in reads. Returns the image or the failure, and the calls that Docker was given.
     fn started(kind: &str, (hang, slow): (&str, bool)) -> (Result<String, String>, Vec<String>) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let scratch = Scratch::new(&root, kind).unwrap();
@@ -236,20 +224,11 @@ exit 0
         );
         fs::create_dir_all(at.join("tools/xtask")).unwrap();
         fs::write(at.join("tools/xtask/tools.toml"), pin).unwrap();
-        fs::write(at.join("docker"), DOCKER).unwrap();
-        fs::set_permissions(at.join("docker"), fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(at.join("hang"), hang).unwrap();
         if slow {
             fs::write(at.join("slow"), "").unwrap();
         }
-        // The system reads a program that is new before its first run, which can take a second.
-        Command::new(at.join("docker"))
-            .arg("new")
-            .current_dir(at)
-            .status()
-            .unwrap();
-        fs::remove_file(at.join("docker.log")).unwrap();
-        let path = format!("{}:/bin:/usr/bin", at.display());
+        let path = format!("{STAND_IN}:/bin:/usr/bin");
         let ended = up(
             (at, path.as_ref()),
             "firstorder-verify-postgres-limits",
