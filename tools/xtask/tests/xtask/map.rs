@@ -241,7 +241,7 @@ fn a_crate_stands_where_the_map_puts_it() {
 
 /// A map that says what its form has no place for, or names what it does not list, is a finding, and no import is judged by it.
 ///
-/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, and a context that is listed with nothing said of it.
+/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, a context that is listed with nothing said of it, and a layer whose tests may import a name that is no layer: first one that the map does not list, then a row.
 ///
 /// Expected behavior:
 /// - each is one finding of `map`, which names the word.
@@ -302,7 +302,7 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
     }
 }
 
-/// What is outside the workspace is imported by no crate of it, and an import for the tests is held like any other.
+/// What is outside the workspace is imported by no crate of it, and an import for the tests is held like the code's, but for what its layer's `tests_may_import` names.
 ///
 /// Scenario: a crate imports one that stands outside the workspace's folder, and so is no member; another imports what its row may not, for its tests in a table of its own and for its code; and the root manifest patches a crate.
 ///
