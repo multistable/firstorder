@@ -18,6 +18,8 @@ mod folds;
 #[cfg(test)]
 mod moves;
 #[cfg(test)]
+mod policy;
+#[cfg(test)]
 mod replay;
 #[cfg(test)]
 mod round_robin;
