@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: the board's judgements of a policy, starting with a policy that names each board once.
+//! Law 18: the board's judgements of a policy, a policy that names each board once, and the listing of the open cards whose tags in effect disagree under it.
 
-use firstorder_board_domain::policy::problems;
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
+
+use firstorder_board_domain::policy::{disagreeing, problems};
+use firstorder_board_domain::{Acceptance, Card, Closed, Declared, Route};
 use serde_json::json;
 use wire::Sample;
-use wire::policy::{Board, Location, Policy, Problem};
+use wire::board::{TagAdded, TagName};
+use wire::policy::{Board, Disagreeing, Location, Over, Policy, Problem};
+
+use crate::fixtures::{ada, bug, declared, grace, id, now};
 
 /// Returns the sample policy, whose boards are the sample board under each of `named`, an id and a prefix, in their order.
 fn named(boards: &[(&str, &str)]) -> Policy {
@@ -99,4 +106,161 @@ fn a_policy_whose_boards_are_named_once_has_no_problem() {
     let found = [problems(&two), problems(&Policy::samples().remove(0))];
 
     assert_eq!(found, [Vec::new(), Vec::new()]);
+}
+
+/// Returns the name `name` of a tag.
+fn tag(name: &str) -> TagName {
+    name.parse().unwrap()
+}
+
+/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `note`, with no effect.
+fn tags() -> BTreeMap<TagName, Declared> {
+    let channel = || Some("channel".parse().unwrap());
+    let route = |lead| Declared {
+        route: Some(Route {
+            lead,
+            cap_per_day: None,
+        }),
+        ..declared()
+    };
+    BTreeMap::from([
+        (
+            tag("manual"),
+            Declared {
+                group: channel(),
+                acceptance: Some(Acceptance::Nobody),
+                ..declared()
+            },
+        ),
+        (
+            tag("night"),
+            Declared {
+                group: channel(),
+                acceptance: Some(Acceptance::Engineer),
+                ..declared()
+            },
+        ),
+        (tag("to-ada"), route(ada())),
+        (tag("to-grace"), route(grace())),
+        (tag("note"), declared()),
+    ])
+}
+
+/// Returns the bug of the tests under the id numbered `n`, with the number `number` on its board, and the tags `carried`, each plain or not.
+fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
+    let (mut card, _) = bug();
+    card.id = id(n);
+    card.number = NonZeroU32::new(number).unwrap();
+    card.tags = carried
+        .iter()
+        .map(|(name, plain)| {
+            let added = TagAdded {
+                name: tag(name),
+                plain: *plain,
+            };
+            (tag(name), added)
+        })
+        .collect();
+    card
+}
+
+/// Returns the entry of the card numbered `n` for the two tags `pair`, which disagree over `over`.
+fn entry(n: u128, pair: [&str; 2], over: &[Over]) -> Disagreeing {
+    Disagreeing {
+        card: id(n),
+        tags: pair.map(tag),
+        over: over.iter().copied().collect::<BTreeSet<Over>>(),
+    }
+}
+
+/// The open cards whose tags in effect disagree are listed pair by pair, each with every key that its two tags disagree over.
+///
+/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `note`, which says nothing.
+///
+/// Expected behavior:
+/// - the card is listed twice: `manual` and `night` over their group and their acceptance, in that order, and `to-ada` and `to-grace` over their route;
+/// - no pair with `note`, and none of two tags that speak of different keys, is listed.
+#[test]
+fn the_open_cards_whose_tags_disagree_are_listed_pair_by_pair() {
+    let carrying = card(
+        100,
+        1,
+        &[
+            ("manual", false),
+            ("night", false),
+            ("note", false),
+            ("to-ada", false),
+            ("to-grace", false),
+        ],
+    );
+
+    let listed = disagreeing([&carrying], &tags());
+
+    assert_eq!(
+        listed,
+        [
+            entry(100, ["manual", "night"], &[Over::Group, Over::Accept]),
+            entry(100, ["to-ada", "to-grace"], &[Over::Route]),
+        ]
+    );
+}
+
+/// A closed card is never listed, nor a tag that is not in effect.
+///
+/// Scenario: an open card carries `manual` in effect and `night` plain; a closed card carries both in effect; an open card carries `to-ada` in effect and `to-grace`, which the policy no longer declares.
+///
+/// Expected behavior:
+/// - nothing is listed.
+#[test]
+fn a_closed_card_and_a_plain_tag_are_not_listed() {
+    let plain = card(100, 1, &[("manual", false), ("night", true)]);
+    let mut closed = card(200, 2, &[("manual", false), ("night", false)]);
+    closed.closed = Some(Closed {
+        at: now(),
+        how: None,
+    });
+    let undeclared = card(300, 3, &[("to-ada", false), ("to-grace", false)]);
+    let mut declared = tags();
+    declared.remove(&tag("to-grace"));
+
+    let listed = disagreeing([&plain, &closed, &undeclared], &declared);
+
+    assert_eq!(listed, []);
+}
+
+/// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' names; a card given twice is listed once.
+///
+/// Scenario: the card numbered 200, the first on its board, and the card numbered 100, the second, each carry `manual`, `night`, `to-ada` and `to-grace` in effect; they are given the higher id first, and the lower id twice.
+///
+/// Expected behavior:
+/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' names.
+#[test]
+fn the_listing_follows_the_cards_ids_and_then_the_tags_names() {
+    let carried = [
+        ("to-grace", false),
+        ("night", false),
+        ("to-ada", false),
+        ("manual", false),
+    ];
+    let first_on_the_board = card(200, 1, &carried);
+    let second_on_the_board = card(100, 2, &carried);
+
+    let listed = disagreeing(
+        [
+            &first_on_the_board,
+            &second_on_the_board,
+            &second_on_the_board,
+        ],
+        &tags(),
+    );
+
+    assert_eq!(
+        listed,
+        [
+            entry(100, ["manual", "night"], &[Over::Group, Over::Accept]),
+            entry(100, ["to-ada", "to-grace"], &[Over::Route]),
+            entry(200, ["manual", "night"], &[Over::Group, Over::Accept]),
+            entry(200, ["to-ada", "to-grace"], &[Over::Route]),
+        ]
+    );
 }
