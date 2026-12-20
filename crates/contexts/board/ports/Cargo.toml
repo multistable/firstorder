@@ -12,10 +12,6 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[features]
-# The suite that every store is held to. Only a store's tests turn it on.
-suite = []
-
 [dependencies]
 board-domain.workspace = true
 wire.workspace = true
