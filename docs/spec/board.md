@@ -56,6 +56,7 @@ Owns:
 - **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
 - **holder**: who may act on a card: the program, a person, or no one.
 - **log**: the record of what happened, in the order it happened: the truth of it.
+- **line (of the log)**: one record of the log about one card, which the store numbers, and which leaves the program as an entry.
 - **feed**: the log as a reader outside follows it, in order, from the place that the reader names.
 - **follower**: a reader of the feed that keeps its own place in it.
 - **head (of the log)**: the `seq` of the log's last line, after which the next line is numbered.
