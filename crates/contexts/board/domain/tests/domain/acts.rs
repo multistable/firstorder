@@ -9,8 +9,9 @@ use firstorder_board_domain::{
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAssigned, CardClosed, CardDeclined, CardMoved, Close, Closing, Command,
-    Comment, Decline, Entry, Event, Grounds, Link, LinkKind, Move, Role, TagAdded, Target, Why,
+    Comment, Decline, Grounds, Link, LinkKind, Move, Role, TagAdded, Target, Why,
 };
+use wire::log::{Entry, Event};
 use wire::{Code, Open};
 
 use crate::fixtures::{

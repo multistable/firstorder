@@ -6,8 +6,9 @@ use wire::Open;
 use wire::access::Role as PersonRole;
 use wire::board::{
     Assignment, CardAccepted, CardAssigned, CardCreated, CardDeclined, CardEdited, CardHandedBack,
-    CardSplit, CardTaken, Event, Holder, Piece, Priority, Role,
+    CardSplit, CardTaken, Holder, Piece, Priority, Role,
 };
+use wire::log::Event;
 
 use super::{card, fold, revision};
 use crate::fixtures::{ada, card_id, engineer, grace, id, person, reporter};

@@ -4,8 +4,9 @@
 use wire::access::Caller;
 use wire::board::{
     Assign, Assignment, CardAssigned, CardClosed, CardEdited, CardHandedBack, CardReopened,
-    CardTaken, Close, Closing, Edit, Event, Holder, Reopen,
+    CardTaken, Close, Closing, Edit, Holder, Reopen,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use super::who::{Refused, Who, actor, may, refuse, words};

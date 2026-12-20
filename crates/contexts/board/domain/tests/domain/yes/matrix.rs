@@ -8,9 +8,10 @@ use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Close, Closing, Command, Comment, CommentId, Decline, Event, Link, LinkKind, Move,
-    Role, Take, Target, Why,
+    Accept, Close, Closing, Command, Comment, CommentId, Decline, Link, LinkKind, Move, Role, Take,
+    Target, Why,
 };
+use wire::log::Event;
 
 use self::rows::{FROM_INTAKE, FROM_WAITING};
 use crate::fixtures::{

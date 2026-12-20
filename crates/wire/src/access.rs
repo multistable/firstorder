@@ -3,8 +3,10 @@
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
+use crate::Grows;
 use crate::board::{ActorId, CardId, Via};
 
 /// Who sends a command, as access knows them, one sort to a case.
@@ -135,14 +137,18 @@ pub enum Role {
     Guest,
 }
 
-/// What a session may read and do, as the policy states it for each kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// A session that changes code, and reads no confidential data.
     Build,
     /// A session that may read production, and changes nothing.
     Investigate,
 }
+
+impl Grows for Kind {}
 
 /// Where a person sends a command from, of the program's own two. Each gives its via.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

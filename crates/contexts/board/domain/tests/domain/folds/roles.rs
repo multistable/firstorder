@@ -7,7 +7,8 @@ use firstorder_board_domain::{Attempt, Card, Closed, Comment, Decision, Standing
 use serde_json::json;
 use wire::Open;
 use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Event, Grounds, Role, Via, Why};
+use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, Via, Why};
+use wire::log::Event;
 
 use super::{card, fold, later, revision};
 use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};

@@ -7,9 +7,10 @@ use firstorder_board_domain::{Attempt, Card, Check};
 use wire::Open;
 use wire::access::{Caller, Kind};
 use wire::board::{
-    Bytes, CheckSet, CheckState, CheckWaived, Event, FileAttached, LinkAdded, LinkKind,
-    LinkRemoved, Stage, Subject, TagAdded, TagRemoved, Target,
+    Bytes, CheckSet, CheckState, CheckWaived, FileAttached, LinkAdded, LinkKind, LinkRemoved,
+    Stage, Subject, TagAdded, TagRemoved, Target,
 };
+use wire::log::Event;
 
 use super::{card, fold, revision};
 use crate::fixtures::{engineer, id, turn};

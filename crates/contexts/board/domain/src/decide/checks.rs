@@ -2,9 +2,8 @@
 //! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::Caller;
-use wire::board::{
-    Check, CheckName, CheckSet, CheckState, CheckWaived, Event, Stage, Subject, Waive,
-};
+use wire::board::{Check, CheckName, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
+use wire::log::Event;
 use wire::{Code, Open};
 
 use super::citing::{on_card, waiver_refusal};

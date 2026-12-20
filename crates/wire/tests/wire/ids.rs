@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names and the priority, as each is read from text.
+//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's lines name, as each is made and read.
+
+use std::num::NonZeroU32;
 
 use firstorder_wire::Code;
-use firstorder_wire::board::{CardId, LinkKind, Priority, TagName};
+use firstorder_wire::board::{CardId, GREATEST_EXACT, LinkKind, Priority, TagName};
+use firstorder_wire::flow::{AttemptNumber, TurnNumber, UsdMicros};
 use serde_json::json;
 
 use crate::contracts::{COMMANDS, admits, definition, schema};
@@ -118,4 +121,70 @@ fn each_name_and_the_priority_are_published_as_they_are_read() {
     ] {
         assert!(said.contains(told), "{told}");
     }
+}
+
+/// An amount is made and read from 0 to 2^53 − 1, and refused past it and as a fraction; a sum of two stays at the greatest.
+///
+/// Scenario: an amount is made of 0, of 2^53 − 1 and of 2^53, and each of the last two is read from its JSON, as are `1.0` and `0.5`; 1 and 2 are added, and 1 and 2^53 − 1.
+///
+/// Expected behavior:
+/// - 0 and 2^53 − 1 make an amount, written as the number that made it;
+/// - 2^53 makes none, and its JSON is refused;
+/// - 2^53 − 1 is read back from its JSON, and `1.0` and `0.5` are each refused;
+/// - 1 and 2 make 3, and 1 and 2^53 − 1 make 2^53 − 1.
+#[test]
+fn an_amount_is_made_up_to_its_bound_and_refused_past_it() {
+    let greatest = UsdMicros::new(GREATEST_EXACT).unwrap();
+
+    assert_eq!(
+        serde_json::to_value(UsdMicros::new(0).unwrap()).unwrap(),
+        json!(0)
+    );
+    assert_eq!(
+        serde_json::to_value(greatest).unwrap(),
+        json!(9_007_199_254_740_991_u64)
+    );
+    assert_eq!(UsdMicros::new(GREATEST_EXACT + 1), None);
+    assert!(serde_json::from_value::<UsdMicros>(json!(9_007_199_254_740_992_u64)).is_err());
+    assert_eq!(
+        serde_json::from_value::<UsdMicros>(json!(9_007_199_254_740_991_u64)).unwrap(),
+        greatest
+    );
+    for fraction in [json!(1.0), json!(0.5)] {
+        assert!(serde_json::from_value::<UsdMicros>(fraction).is_err());
+    }
+    assert_eq!(
+        UsdMicros::new(1)
+            .unwrap()
+            .saturating_add(UsdMicros::new(2).unwrap()),
+        UsdMicros::new(3).unwrap()
+    );
+    assert_eq!(
+        UsdMicros::new(1).unwrap().saturating_add(greatest),
+        greatest
+    );
+}
+
+/// A turn's number is read from 1, and an attempt's next is the number after it, which stays at the greatest number once it is reached.
+///
+/// Scenario: a turn's number is read from 0 and from 1; the attempt after attempt 1, and after the attempt of the greatest number, is asked.
+///
+/// Expected behavior:
+/// - 0 is refused, and 1 is read as the first turn;
+/// - the attempt after attempt 1 is attempt 2;
+/// - the attempt after the greatest is the greatest.
+#[test]
+fn a_turn_is_numbered_from_1_and_an_attempts_next_stops_at_the_greatest() {
+    let greatest = AttemptNumber::new(NonZeroU32::MAX);
+
+    assert!(serde_json::from_value::<TurnNumber>(json!(0)).is_err());
+    assert_eq!(
+        serde_json::from_value::<TurnNumber>(json!(1)).unwrap(),
+        TurnNumber::new(NonZeroU32::MIN)
+    );
+    assert_eq!(
+        AttemptNumber::new(NonZeroU32::MIN).next(),
+        AttemptNumber::new(NonZeroU32::new(2).unwrap())
+    );
+    assert_eq!(greatest.next(), greatest);
 }

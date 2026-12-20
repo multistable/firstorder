@@ -4,7 +4,8 @@
 use std::collections::BTreeSet;
 
 use firstorder_wire::Sample;
-use firstorder_wire::board::{Command, Entry};
+use firstorder_wire::board::Command;
+use firstorder_wire::log::Entry;
 use serde_json::Value;
 
 use crate::contracts::{COMMANDS, EVENTS, schema};

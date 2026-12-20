@@ -2,7 +2,8 @@
 //! A card's moves, and the acceptance and the decline that a move into waiting to start or dropped means: who may make each, by whose table, and the engineer that a card entering a role is given.
 
 use wire::access::Caller;
-use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role, TagAdded, Why};
+use wire::board::{CardAssigned, CardMoved, CardType, Grounds, Move, Role, TagAdded, Why};
+use wire::log::Event;
 use wire::{Code, Open, Time};
 
 use super::citing::{cite, on_card};
