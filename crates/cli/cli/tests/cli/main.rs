@@ -7,3 +7,5 @@ mod cases;
 mod census;
 #[cfg(test)]
 mod policy;
+#[cfg(test)]
+mod stand_ins;

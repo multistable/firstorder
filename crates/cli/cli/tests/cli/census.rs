@@ -1,27 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Judgements, Ruled, Rules, run};
+use firstorder_cli::{COMMANDS, run};
 use serde_json::Value;
-use wire::policy::{Policy, Problem};
 
-/// Rules that know no rule.
-struct NoRules;
-
-impl Rules for NoRules {
-    fn answer(&self, _: &str, _: &Value) -> Ruled {
-        Ruled::NoSuchRule
-    }
-}
-
-/// Judgements that refuse nothing.
-struct NoJudgements;
-
-impl Judgements for NoJudgements {
-    fn judge(&self, _: &Policy) -> Vec<Problem> {
-        Vec::new()
-    }
-}
+use crate::stand_ins::{NoJudgements, NoRules};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
@@ -31,7 +14,7 @@ fn answered(line: &str) -> (u8, String) {
         &words,
         "1.2.3",
         &NoRules,
-        &NoJudgements,
+        &NoJudgements::default(),
         std::io::empty(),
         &mut output,
     )
