@@ -63,6 +63,76 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
     assert_eq!(history, None);
 }
 
+/// Two runs of the board's migrations at once take turns, and each migration runs once.
+///
+/// Scenario: on an empty database, a session holds the lock that a run of the board's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
+///
+/// Expected behavior:
+/// - a run waits for the lock, which the store's tests see;
+/// - both runs end well;
+/// - the history holds the first migration once.
+#[tokio::test]
+async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
+    let fresh = Fresh::unshaped().await;
+    let mut holding = fresh.database().begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('board_migrations'))")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+
+    let (first, second, ended) = tokio::join!(
+        migrate(fresh.database()),
+        migrate(fresh.database()),
+        async {
+            fresh.waiting().await;
+            holding.finish().await
+        },
+    );
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(versions, [1]);
+}
+
+/// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
+///
+/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it; the table is dropped, and the migrations run again.
+///
+/// Expected behavior:
+/// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
+/// - after it, no session holds a lock of the advisory kind on the database;
+/// - the second run ends well, and the history holds the first migration.
+#[tokio::test]
+async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
+    let fresh = Fresh::unshaped().await;
+    fresh.kept("CREATE TABLE boards (id text)").await;
+
+    let failed = migrate(fresh.database()).await;
+    let mut reading = fresh.database().begin().await.unwrap();
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    )
+    .fetch_one(reading.connection())
+    .await
+    .unwrap();
+    drop(reading);
+    fresh.kept("DROP TABLE boards").await;
+    let again = migrate(fresh.database()).await;
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
+    assert_eq!(
+        failed,
+        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+    );
+    assert_eq!(held, 0);
+    assert_eq!(again, Ok(()));
+    assert_eq!(versions, [1]);
+}
+
 /// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps.
 ///
 /// Scenario: a card is created on `main`; its lines are deleted by hand, and it is locked; then the head is deleted by hand, and a unit creates a second card.
@@ -179,4 +249,13 @@ async fn appended<S: Store>(store: &S, card: wire::board::CardId) -> Result<(), 
     let (unit, _) = store.now(unit).await?;
     let (unit, _) = store.append(unit, &[created(card)]).await?;
     store.finish(unit).await
+}
+
+/// Returns the versions of the board's migrations that `fresh`'s history holds, in order.
+async fn history(fresh: &Fresh) -> Vec<i64> {
+    let mut reading = fresh.database().begin().await.unwrap();
+    sqlx::query_scalar("SELECT version FROM board_migrations ORDER BY version")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
 }
