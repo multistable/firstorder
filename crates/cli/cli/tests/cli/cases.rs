@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::{Ruled, Rules, run};
+use firstorder_cli::run;
 use serde_json::{Value, json};
-use wire::{Outcome, Raised};
 
-/// Rules that stand in for the program's: `echo` answers its case's `value`, `refuses` raises, and no other rule exists.
-struct StandIn;
-
-impl Rules for StandIn {
-    fn answer(&self, rule: &str, case: &Value) -> Ruled {
-        match rule {
-            "echo" => case.get("value").map_or_else(
-                || Ruled::Unreadable("gives no value.".to_owned()),
-                |value| Ruled::Outcome(Outcome::Ok(value.clone())),
-            ),
-            "refuses" => Ruled::Outcome(Outcome::Raised(Raised {
-                error: "Refused".to_owned(),
-                message: "no".to_owned(),
-            })),
-            _ => Ruled::NoSuchRule,
-        }
-    }
-}
+use crate::stand_ins::{EchoRules, NoJudgements};
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
     let mut output = Vec::new();
     let words = ["dev".into(), "cases".into()];
-    let exit = run(&words, "1.2.3", &StandIn, input.as_bytes(), &mut output).unwrap();
+    let exit = run(
+        &words,
+        "1.2.3",
+        &EchoRules,
+        &NoJudgements,
+        input.as_bytes(),
+        &mut output,
+    )
+    .unwrap();
     let text = String::from_utf8(output).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())

@@ -19,7 +19,7 @@ use crate::sample::Sample;
 pub struct Checked {
     /// The policy's files that were read, in the order in which they are read.
     pub read: Vec<PolicyFile>,
-    /// Each open card two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names. Empty where none do.
+    /// Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names; empty where none do. A caller sees it empty today, since `policy check` is given no card.
     pub disagreeing: Vec<Disagreeing>,
 }
 

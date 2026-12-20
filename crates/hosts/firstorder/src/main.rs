@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It hands its words, its rules and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It hands its words, its rules, its judgements and its input to the commands, and exits with the status that they answer.
 
 mod cases;
+mod policy;
 
 use std::process::ExitCode;
 
@@ -15,6 +16,7 @@ fn main() -> std::io::Result<ExitCode> {
         &words,
         env!("CARGO_PKG_VERSION"),
         &cases::Recorded,
+        &policy::Contexts,
         std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?;

@@ -10,7 +10,7 @@ The first reader of the program is another program: an agent that runs `firstord
 
 - **The answer is JSON whatever the command and whoever reads it:** no table, no colour, and no flag that turns JSON on.
 - **A command that did not do what was asked answers with an envelope too.** A caller never reads prose to learn that something failed.
-- **The envelope has two shapes, and `ok` says which:** an answer holds `result`, and a refusal holds `error` and `fix`. Both hold `command`, the command that ran or that was asked for, and `next_actions`. The two are two types, so that no answer holds both or neither. Both may hold `args`, the arguments that the command ran with. No maker of `crates/wire` sets it today: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole) says what the change that first needs it brings.
+- **The envelope has two shapes, and `ok` says which:** an answer holds `result`, and a refusal holds `error` and `fix`. Both hold `command`, the command that ran or that was asked for, and `next_actions`. The two are two types, so that no answer holds both or neither. Both may hold `args`, the arguments that the command ran with, each under its name, which `Envelope::with_args` sets, and only where it took some: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole).
 - **A field that has nothing to say is absent, and never `null`.**
 - **A reader passes over a field that it does not know,** since a newer program may write one. So a published shape may gain a field, and never loses one.
 
