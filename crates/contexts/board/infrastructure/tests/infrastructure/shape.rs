@@ -101,7 +101,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
 ///
-/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
+/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again. Each outcome is asserted as soon as it is read, so that a lock kept by the failed run fails the test at its count, and not at a later read that the lock left without its table.
 ///
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
@@ -126,17 +126,18 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .await
     .unwrap();
     drop(reading);
-    fresh.kept("DROP TABLE boards").await;
-    let again = migrate(fresh.database()).await;
-    let versions = history(&fresh).await;
-    fresh.remove().await;
-
     assert_eq!(
         failed,
         Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
     );
     assert_eq!(held, 0);
+
+    fresh.kept("DROP TABLE boards").await;
+    let again = migrate(fresh.database()).await;
     assert_eq!(again, Ok(()));
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
     assert_eq!(versions, [1]);
 }
 
