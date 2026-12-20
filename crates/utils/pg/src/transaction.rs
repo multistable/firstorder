@@ -5,7 +5,9 @@ use sqlx::{PgConnection, Postgres};
 
 use crate::Failure;
 
-/// One transaction: all of its writes are kept by [`Transaction::finish`], or none is. After any of its statements fails, the transaction is over: nothing of it is kept, `finish` answers a failure, and it is dropped; a try is a new transaction.
+/// One transaction: all of its writes are kept by [`Transaction::finish`], or none is. After a statement that Postgres failed, which is a failure that carries a code, or after its connection is lost, the transaction is over: nothing of it is kept, `finish` answers a failure, and it is dropped; a try is a new transaction. That is not so where the statement ran inside a savepoint of the caller's own that the caller then rolled back to.
+///
+/// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
 ///
 /// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
@@ -24,11 +26,11 @@ impl Transaction {
         &mut self.inner
     }
 
-    /// Keeps all that it wrote, and answers once the server has. It first asks the server whether the transaction still stands, since Postgres answers a commit of a transaction that met a failure with no error: one round trip more than the commit.
+    /// Keeps all that it wrote, and answers once the server has. It first runs one statement, which shows whether Postgres failed a statement of the transaction, since Postgres answers a commit of such a transaction with no error: one round trip more than the commit. It shows no more than that: a caller who ends the transaction by hand through its connection gets no such answer, and `finish` then answers `Ok` with nothing kept.
     ///
     /// # Errors
     ///
-    /// - Where a statement of the transaction failed before: [`Failure::Reported`] with `25P02`, or [`Failure::Lost`]; nothing of it was kept.
+    /// - Where Postgres failed a statement of the transaction before: [`Failure::Reported`] with `25P02`; or where its connection went: [`Failure::Lost`]. Nothing of it was kept. A failure with no code, the driver's own, is not among these, and what the transaction wrote is kept.
     /// - Where the commit itself fails, as a deferred unique key that is already kept does: the failure, and nothing of it was kept.
     /// - [`Failure::Lost`] where the connection went during the commit, which leaves it unknown whether the transaction was kept.
     pub async fn finish(mut self) -> Result<(), Failure> {

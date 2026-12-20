@@ -45,7 +45,7 @@ async fn a_transactions_writes_are_kept_by_finish_and_lost_when_it_is_dropped() 
     assert_eq!(rows, [1]);
 }
 
-/// A transaction in which a statement failed keeps nothing, and `finish` fails.
+/// A transaction in which Postgres failed a statement keeps nothing, and `finish` fails.
 ///
 /// Scenario: a table whose one column is unique holds the row 1; one transaction writes the row 2, then the row 1 again, and is finished; a new transaction reads the table.
 ///

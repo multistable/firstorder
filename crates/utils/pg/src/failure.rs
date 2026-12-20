@@ -11,13 +11,13 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// - `08000`, connection exception: the connection failed;
 /// - `08003`, connection does not exist: there is none to use;
 /// - `08006`, connection failure: the connection failed while in use;
-/// - `08001`, unable to establish a connection: none was made;
+/// - `08001`, unable to establish a connection: none was made; one that an extension raises for its own connection to another server, as `dblink` does, is read as the session's own, though the session stands;
 /// - `08004`, the server rejected the connection: none was made;
 /// - `08007`, transaction resolution unknown: the connection went during a commit;
 /// - `25P03`, idle in transaction session timeout: the server ended the session, since its transaction sat idle for longer than the connection allows;
 /// - `57P01`, admin shutdown: the server ended the session, as an administrator or its own shutdown asked;
 /// - `57P02`, crash shutdown: the server ended the session, since another of its processes crashed;
-/// - `57P03`, cannot connect now: the server is starting or stopping, and made no connection;
+/// - `57P03`, cannot connect now: the server is starting or stopping, and made no connection; through `begin` the pool tries it again until its wait ends as `Busy`, so it reads as `Lost` only on a connection made off the pool, as a test database's own is;
 /// - `57P04`, database dropped: the session's database was dropped;
 /// - `57P05`, idle session timeout: the server ended a session that sat idle.
 ///
@@ -33,16 +33,16 @@ const UNIQUE_VIOLATION: &str = "23505";
 /// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing; a try is a new transaction, which may succeed.
+    /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
     Busy,
     /// The connection went, or none was made: it failed, or the server ended it, as one of the codes by which Postgres says so tells (`57P01`, where the server shuts down or an administrator ends the session; `25P03`, where its transaction sat idle for longer than the connection allows). Before a transaction's [`finish`](crate::Transaction::finish), nothing of it was kept; during it, whether it was kept is unknown.
     Lost,
-    /// A row whose unique key is already kept (`23505`), under the constraint that the server named. The transaction is over and keeps nothing: a caller that reads it as already kept goes on in a new transaction.
+    /// A row whose unique key is already kept (`23505`), under the constraint that the server named. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to: a caller that reads it as already kept goes on in a new transaction.
     Unique {
         /// The constraint, where the server named one.
         constraint: Option<String>,
     },
-    /// Any other failure, with the code that the server reported, where it reported one.
+    /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
     Reported {
         /// The server's code for it, where the server reported it.
         code: Option<String>,
