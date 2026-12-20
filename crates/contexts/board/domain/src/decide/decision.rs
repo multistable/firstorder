@@ -161,7 +161,7 @@ pub(super) fn judge_yes(
             "An engineer declined the card, and a turn's citation never overturns a no: only a person accepts it now.",
         ));
     }
-    let nobody = in_effect(card.tags.values(), given)
+    let nobody = in_effect(card.tags.values(), &given.tags)
         .any(|(_, declared)| declared.acceptance == Some(Acceptance::Nobody));
     if nobody && !card.held_by_a_person() {
         return Err(refuse(

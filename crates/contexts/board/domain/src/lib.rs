@@ -9,6 +9,7 @@ mod decide;
 mod evolve;
 mod given;
 mod moves;
+pub mod policy;
 mod round_robin;
 mod tags;
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The problems of a policy, each one thing wrong with it: the file, where in it, and a sentence; and the refusal `bad_policy` that says them.
+//! The problems of a policy, each one thing wrong with it: the file, what of the file it is said of, and a sentence; and the refusal `bad_policy` that says them.
 //!
 //! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
 //!
@@ -13,19 +13,19 @@ use serde::Serialize;
 use crate::sample::Sample;
 use crate::{Code, Refusal};
 
-/// A problem of a policy: one thing wrong with it, as the file, where in it, and what is wrong.
+/// A problem of a policy: one thing wrong with it, as the file, what of the file it is said of, and what is wrong.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problem {
     /// The file, by its name: a policy file, or a name beside them that is none.
     pub file: String,
-    /// Where in the file, as `location` says.
+    /// What of the file the problem is said of, as `location` says.
     #[serde(flatten)]
     pub location: Location,
     /// What is wrong, in a sentence.
     pub message: String,
 }
 
-/// Where in a policy file a problem is, from a set that may grow: its case, as `location`, beside what that case says.
+/// What of its file a problem is said of, from a set that may grow: the file as a whole, a line and a column of the file as written, or a value in it. Its case is written as `location`, beside what that case says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "location", rename_all = "snake_case")]
 pub enum Location {
@@ -48,7 +48,7 @@ pub enum Location {
 /// The `details` of a refusal whose code is `bad_policy`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problems {
-    /// The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the order of the names; a context's check's in the order that it gives them.
+    /// The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them.
     #[schemars(length(min = 1))]
     pub problems: Vec<Problem>,
 }
@@ -109,7 +109,7 @@ impl Problem {
         }
     }
 
-    /// Returns the problem for a person: the file, where in it, and what is wrong.
+    /// Returns the problem for a person: the file, what of it the problem is said of, and what is wrong.
     fn said(&self) -> String {
         let location = match &self.location {
             Location::Whole => String::new(),
