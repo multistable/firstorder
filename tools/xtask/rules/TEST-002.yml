@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # It reads names, and not what a call reaches: a helper that does the reading passes it. A
 # host and an `infrastructure` crate are what reaches the machine, so their tests may. The
+# tests of `utils/pg` reach the server that `verify` starts through the crate's own helper,
+# and are read here as any other, so they name nothing of the machine themselves. The
 # rule's other half, `TEST-002.beside`, reads the tests that stand inside `src/`.
 #
 # The names are from https://github.com/multistable/munus at

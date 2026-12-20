@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An empty database of its own for each test, on the server that `cargo xtask verify` names.
+
+use std::env;
+use std::ffi::OsString;
+use std::fmt;
+use std::str::FromStr;
+
+use sqlx::postgres::PgConnectOptions;
+use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use uuid::Uuid;
+
+use crate::{Database, Failure, Timeouts};
+
+/// The variable that names the tests' server: its maintenance database, as a user who may make databases.
+const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
+
+/// What every test database's name opens with, so that one that a failed test left is known by it.
+const PREFIX: &str = "firstorder_test_";
+
+/// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
+pub struct TestDatabase {
+    /// The database, as the test takes it.
+    database: Database,
+    /// Its name.
+    name: String,
+    /// The tests' server, as the variable names it, which no text of this crate holds.
+    server: PgConnectOptions,
+}
+
+impl TestDatabase {
+    /// Makes an empty database on the tests' server, and connects to it, each connection set as `timeouts` says. It reads `FIRSTORDER_TEST_POSTGRES_URL` each time that it is called.
+    ///
+    /// # Errors
+    ///
+    /// [`NotMade::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`NotMade::Unreadable`] where it holds no Postgres address, and [`NotMade::Failed`] where the server fails.
+    pub async fn create(timeouts: Timeouts) -> Result<Self, NotMade> {
+        Self::create_on(server()?, timeouts).await
+    }
+
+    /// Makes an empty database on `server`, and connects to it, each connection set as `timeouts` says.
+    async fn create_on(server: PgConnectOptions, timeouts: Timeouts) -> Result<Self, NotMade> {
+        Self::create_named(
+            server,
+            format!("{PREFIX}{}", Uuid::new_v4().simple()),
+            timeouts,
+        )
+        .await
+    }
+
+    /// Makes an empty database of the name `name` on `server`, and connects to it, each connection set as `timeouts` says. Where it cannot connect, it drops the database that it made.
+    async fn create_named(
+        server: PgConnectOptions,
+        name: String,
+        timeouts: Timeouts,
+    ) -> Result<Self, NotMade> {
+        let failed = |error: sqlx::Error| NotMade::Failed(Failure::of(&error));
+        let mut maintenance = PgConnection::connect_with(&server).await.map_err(failed)?;
+        let made = sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE {name}")))
+            .execute(&mut maintenance)
+            .await;
+        made.map_err(failed)?;
+        let connected = Database::connect(server.clone().database(&name), timeouts).await;
+        let database = match connected {
+            Ok(database) => database,
+            Err(failure) => {
+                // The test is told why it could not connect; where the drop fails too, the database stays, known by its prefix.
+                let _ = sqlx::raw_sql(AssertSqlSafe(format!("DROP DATABASE {name}")))
+                    .execute(&mut maintenance)
+                    .await;
+                return Err(NotMade::Failed(failure));
+            }
+        };
+        maintenance.close().await.map_err(failed)?;
+        Ok(Self {
+            database,
+            name,
+            server,
+        })
+    }
+
+    /// Returns the database.
+    #[must_use]
+    pub const fn database(&self) -> &Database {
+        &self.database
+    }
+
+    /// Drops it from the server, which ends every connection to it, one that a transaction of the test still holds among them, so that none is waited for; then lets its connections go.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where it could not drop it.
+    pub async fn remove(self) -> Result<(), Failure> {
+        let failed = |error: sqlx::Error| Failure::of(&error);
+        let mut maintenance = PgConnection::connect_with(&self.server)
+            .await
+            .map_err(failed)?;
+        let dropped = sqlx::raw_sql(AssertSqlSafe(format!(
+            "DROP DATABASE {} WITH (FORCE)",
+            self.name
+        )))
+        .execute(&mut maintenance)
+        .await;
+        dropped.map_err(failed)?;
+        maintenance.close().await.map_err(failed)
+    }
+}
+
+/// Why a test database was not made: named so, and not a failure, since a failure is Postgres's, and this is the test's want of one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotMade {
+    /// `FIRSTORDER_TEST_POSTGRES_URL` is not set, or is empty.
+    Unset,
+    /// `FIRSTORDER_TEST_POSTGRES_URL` holds no Postgres address.
+    Unreadable,
+    /// The server that it names failed.
+    Failed(Failure),
+}
+
+impl fmt::Display for NotMade {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unset => write!(
+                formatter,
+                "`{VARIABLE}` is not set. Run the tests through `cargo xtask verify`, which starts a Postgres for them, or set it to the address of a Postgres 16 whose user may make databases."
+            ),
+            Self::Unreadable => write!(
+                formatter,
+                "`{VARIABLE}` holds no Postgres address. Set it to one, as `postgresql://<user>:<password>@<host>:<port>/<database>`."
+            ),
+            Self::Failed(failure) => write!(
+                formatter,
+                "The server that `{VARIABLE}` names failed. {failure}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for NotMade {}
+
+/// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
+fn server() -> Result<PgConnectOptions, NotMade> {
+    address(env::var_os(VARIABLE))
+}
+
+/// Returns the tests' server from the variable's `value`: an unset or empty one is [`NotMade::Unset`], and one that is no Postgres address [`NotMade::Unreadable`], which keeps nothing of the value.
+fn address(value: Option<OsString>) -> Result<PgConnectOptions, NotMade> {
+    let value = value
+        .filter(|value| !value.is_empty())
+        .ok_or(NotMade::Unset)?;
+    let text = value.to_str().ok_or(NotMade::Unreadable)?;
+    PgConnectOptions::from_str(text).map_err(|_| NotMade::Unreadable)
+}
+
+#[cfg(test)]
+mod tests;

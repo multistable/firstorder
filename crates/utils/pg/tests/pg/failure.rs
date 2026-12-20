@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Why Postgres did not do what it was asked, as a caller tells it apart.
+
+use std::io;
+use std::time::Duration;
+
+use firstorder_pg::{Database, Failure};
+
+use crate::{fresh, kept, marks};
+
+/// Runs `statement` in a new transaction of `database`, and returns its failure.
+async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
+    let mut transaction = database.begin().await.unwrap();
+    sqlx::query(statement)
+        .execute(transaction.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error))
+}
+
+/// A row that another transaction holds is busy once the wait for its lock ends.
+///
+/// Scenario: a table holds one row; one transaction locks it, and a second, whose connection waits 200 ms for a lock, writes it.
+///
+/// Expected behavior:
+/// - the write fails as `Failure::Busy`.
+#[tokio::test]
+async fn a_row_that_another_transaction_holds_is_busy_once_the_wait_ends() {
+    let test = fresh(Duration::from_millis(200), Duration::from_secs(2))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let mut holding = database.begin().await.unwrap();
+    sqlx::query("SELECT n FROM marks FOR UPDATE")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+    let failure = failure_of(database, "UPDATE marks SET n = 2").await;
+    drop(holding);
+    test.remove().await.unwrap();
+
+    assert_eq!(failure, Some(Failure::Busy));
+}
+
+/// A transaction that sat idle for longer than its connection allows is lost at its next use.
+///
+/// Scenario: on connections that let a transaction sit idle for 100 ms, one transaction takes a lock and sits idle; a second waits for that lock, which the server gives once it has ended the first; the first then reads.
+///
+/// Expected behavior:
+/// - the read fails as `Failure::Lost`.
+#[tokio::test]
+async fn a_transaction_idle_for_too_long_is_lost_at_its_next_use() {
+    let test = fresh(Duration::from_secs(2), Duration::from_millis(100))
+        .await
+        .unwrap();
+    let database = test.database();
+
+    let mut idle = database.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(1)")
+        .execute(idle.connection())
+        .await
+        .unwrap();
+    let mut waiting = database.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(1)")
+        .execute(waiting.connection())
+        .await
+        .unwrap();
+    let failure = sqlx::query("SELECT 1")
+        .execute(idle.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    drop((idle, waiting));
+    test.remove().await.unwrap();
+
+    assert_eq!(failure, Some(Failure::Lost));
+}
+
+/// A transaction whose session the server ended is lost, at its next statement and at `finish`, and keeps nothing.
+///
+/// Scenario: one transaction writes the row 1 to an empty table; a second ends the first's session and waits until it has ended; the first then reads, and is finished; a new transaction reads the table.
+///
+/// Expected behavior:
+/// - the session is ended within the wait;
+/// - the read fails as `Failure::Lost`;
+/// - `finish` fails as `Failure::Lost`;
+/// - the table holds no row.
+#[tokio::test]
+async fn a_transaction_whose_session_the_server_ended_is_lost_and_keeps_nothing() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    kept(database, "CREATE TABLE marks (n integer)")
+        .await
+        .unwrap();
+
+    let mut ended = database.begin().await.unwrap();
+    let session: i32 =
+        sqlx::query_scalar("INSERT INTO marks VALUES (1) RETURNING pg_backend_pid()")
+            .fetch_one(ended.connection())
+            .await
+            .unwrap();
+    let mut ending = database.begin().await.unwrap();
+    let gone: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1, 3000)")
+        .bind(session)
+        .fetch_one(ending.connection())
+        .await
+        .unwrap();
+    drop(ending);
+    let read = sqlx::query("SELECT 1")
+        .execute(ended.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    let finished = ended.finish().await;
+    let rows = marks(database).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert!(gone);
+    assert_eq!(read, Some(Failure::Lost));
+    assert_eq!(finished, Err(Failure::Lost));
+    assert_eq!(rows, Vec::<i32>::new());
+}
+
+/// A row whose unique key is kept already fails as unique, under the constraint's name.
+///
+/// Scenario: a table whose one column is unique holds the row 1, and a transaction writes the row 1 again.
+///
+/// Expected behavior:
+/// - the write fails as `Failure::Unique`, under `marks_n_key`, the name that Postgres gives the unique key of the column `n` of the table `marks`.
+#[tokio::test]
+async fn a_row_whose_unique_key_is_kept_fails_as_unique() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(1))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let failure = failure_of(database, "INSERT INTO marks VALUES (1)").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        failure,
+        Some(Failure::Unique {
+            constraint: Some("marks_n_key".to_owned())
+        })
+    );
+}
+
+/// Any other failure of the server is reported with its code and its words.
+///
+/// Scenario: a transaction reads a table that does not exist.
+///
+/// Expected behavior:
+/// - the read fails as `Failure::Reported`, with Postgres's code for a table that does not exist, `42P01`, and its words, `relation "missing" does not exist`.
+#[tokio::test]
+async fn any_other_failure_is_reported_with_its_code_and_words() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(1))
+        .await
+        .unwrap();
+
+    let failure = failure_of(test.database(), "SELECT n FROM missing").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        failure,
+        Some(Failure::Reported {
+            code: Some("42P01".to_owned()),
+            words: "relation \"missing\" does not exist".to_owned(),
+        })
+    );
+}
+
+/// No connection free in time is busy, and a connection that failed is lost.
+///
+/// Scenario: the driver's failure of a pool that gave no connection in time, and its failure of a connection that the other end reset, are read.
+///
+/// Expected behavior:
+/// - the first is `Failure::Busy`;
+/// - the second is `Failure::Lost`.
+#[test]
+fn no_connection_in_time_is_busy_and_a_failed_connection_is_lost() {
+    let reset = sqlx::Error::Io(io::Error::from(io::ErrorKind::ConnectionReset));
+
+    let read = [Failure::of(&sqlx::Error::PoolTimedOut), Failure::of(&reset)];
+
+    assert_eq!(read, [Failure::Busy, Failure::Lost]);
+}
+
+/// A reported failure's text gives its code, and never its words, which may quote a value.
+///
+/// Scenario: a failure that Postgres reported with its code for an input that does not parse, `22P02`, and words that quote the value that a statement was given, and one that the driver reported with no code, are written as text.
+///
+/// Expected behavior:
+/// - the first is the sentence of a failure with its code, `22P02`, and holds no word of the value;
+/// - the second is the sentence of a failure with no code.
+#[test]
+fn a_reported_failures_text_gives_its_code_and_never_its_words() {
+    let quoting = Failure::Reported {
+        code: Some("22P02".to_owned()),
+        words: "invalid input syntax for type integer: \"a-kept-value\"".to_owned(),
+    };
+    let codeless = Failure::Reported {
+        code: None,
+        words: "no rows returned by a query that expected to return at least one row".to_owned(),
+    };
+
+    let texts = [quoting.to_string(), codeless.to_string()];
+
+    assert_eq!(
+        texts,
+        [
+            "Postgres failed with `22P02`.",
+            "The driver failed, and Postgres gave no code."
+        ]
+    );
+}
