@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, and a declared tag's group, cap and setters.
 
+#[cfg(test)]
+mod guards;
+#[cfg(test)]
+mod ids;
+
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
