@@ -303,5 +303,5 @@ fn an_image_is_pinned_by_its_digest() {
             "doctor: 0 out of place. The pinned tools: pinned 1.2.3. The pinned images, which `verify` pulls: postgres 16.15\n".to_owned()
         )
     );
-    assert_eq!(tree.run("ls docker.log").exit, Some(1));
+    assert_eq!(tree.run("test -e docker.log").exit, Some(1));
 }
