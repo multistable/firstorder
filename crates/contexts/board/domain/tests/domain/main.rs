@@ -16,11 +16,9 @@ mod fixtures;
 #[cfg(test)]
 mod folds;
 #[cfg(test)]
-mod guards;
-#[cfg(test)]
-mod ids;
-#[cfg(test)]
 mod moves;
+#[cfg(test)]
+mod policy;
 #[cfg(test)]
 mod replay;
 #[cfg(test)]

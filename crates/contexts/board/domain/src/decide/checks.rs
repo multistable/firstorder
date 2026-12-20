@@ -55,7 +55,7 @@ pub(super) fn check(
         caller,
         Saying::Set,
     )?;
-    let required: Vec<Stage> = in_effect(card.tags.values(), given)
+    let required: Vec<Stage> = in_effect(card.tags.values(), &given.tags)
         .flat_map(|(_, declared)| &declared.requires)
         .filter(|required| required.check == command.check)
         .map(|required| required.before)

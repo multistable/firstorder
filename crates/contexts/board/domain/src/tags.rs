@@ -3,25 +3,24 @@
 //!
 //! Every rule that reads what a card's tags declare reads it through [`in_effect`], so that a tag added while plain gives no effect anywhere; and every rule that asks whether two declared tags may stand together asks [`disagreement`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use wire::board::{TagAdded, TagName};
 use wire::policy::Over;
 
-use crate::given::{Declared, Given};
+use crate::given::Declared;
 
-/// Returns the tags among `tags` that give a card their declared effects, each with its declaration: a tag that was declared when it was added, and is declared now. A tag added while plain keeps no effect when the policy declares it later, until an engineer adds it again; and a tag that the policy no longer declares gives none.
+/// Returns the tags among `tags` that give a card their declared effects, each with its declaration in `declared`, the declared tags as the given facts hold them: a tag that was declared when it was added, and is declared now. A tag added while plain keeps no effect when the policy declares it later, until an engineer adds it again; and a tag that the policy no longer declares gives none.
 pub fn in_effect<'a, 'g>(
     tags: impl IntoIterator<Item = &'a TagAdded>,
-    given: &'g Given,
+    declared: &'g BTreeMap<TagName, Declared>,
 ) -> impl Iterator<Item = (&'a TagName, &'g Declared)> {
     tags.into_iter()
         .filter(|added| !added.plain)
         .filter_map(|added| {
-            given
-                .tags
+            declared
                 .get(&added.name)
-                .map(|declared| (&added.name, declared))
+                .map(|declaration| (&added.name, declaration))
         })
 }
 
