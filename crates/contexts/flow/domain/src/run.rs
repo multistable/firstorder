@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, LinkId, Role, Seq, Why};
+use wire::board::{ActorId, Role, Seq, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
@@ -24,7 +24,7 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again, or the duplicate link is removed.
+    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again. Once every link of the kind `duplicate` is removed it may stay `Duplicate`, which is harmless: row 4 gives that move only while such a link stands on the card, and a link stands again only by a line (of the log) that calls for the move anew.
     pub follows: Option<Follow>,
     /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
@@ -41,11 +41,8 @@ pub enum Follow {
     Accepted,
     /// `declined`, into dropped, after `card.declined`.
     Declined,
-    /// `duplicate`, into dropped, after a link of the kind `duplicate`: the link's id, whose removal ends it.
-    Duplicate {
-        /// The link whose line (of the log) calls for the move.
-        link: LinkId,
-    },
+    /// `duplicate`, into dropped, after a link of the kind `duplicate`, while such a link stands on the card.
+    Duplicate,
 }
 
 impl Follow {
@@ -54,7 +51,7 @@ impl Follow {
     pub const fn to(self) -> Role {
         match self {
             Self::Accepted => Role::WaitingToStart,
-            Self::Declined | Self::Duplicate { link: _ } => Role::Dropped,
+            Self::Declined | Self::Duplicate => Role::Dropped,
         }
     }
 
@@ -64,7 +61,7 @@ impl Follow {
         match self {
             Self::Accepted => Why::Accepted,
             Self::Declined => Why::Declined,
-            Self::Duplicate { link: _ } => Why::Duplicate,
+            Self::Duplicate => Why::Duplicate,
         }
     }
 }
@@ -112,14 +109,8 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             owed: after_a_no(&run),
             ..run
         },
-        Said::Duplicate(link) => Run {
-            follows: Some(Follow::Duplicate { link: *link }),
-            ..run
-        },
-        Said::Unlinked(link) => Run {
-            follows: run
-                .follows
-                .filter(|follow| *follow != Follow::Duplicate { link: *link }),
+        Said::Duplicate => Run {
+            follows: Some(Follow::Duplicate),
             ..run
         },
         Said::Created(reporter) => Run {

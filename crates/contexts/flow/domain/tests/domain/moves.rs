@@ -8,8 +8,8 @@ use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, duplicate, ended, moved, person, platform, sample, session, situation, started, turn,
-    unlinked,
+    Log, at, declined, duplicate, ended, moved, person, platform, sample, session, situation,
+    started, turn, unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
@@ -34,13 +34,14 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
     })
 }
 
-/// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it; the duplicate's move ends with its link.
+/// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it, and a later such line takes its place; the duplicate's move, while a link of that kind stands on the card.
 ///
-/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. An investigated card in intake is linked as a duplicate by link 1; then link 1 is removed; or link 2 is removed instead. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
+/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. A card in intake that no turn worked is linked as a duplicate by link 1; by links 1 and 2, of which link 1 is then removed, or link 2, or both; and by link 3 once both are removed, while a link of the kind `duplicate` stands on it wherever one was not removed. An investigated card in waiting for a yes is accepted and then declined while a person holds it, and handed back; linked as a duplicate and then accepted; accepted and then linked as a duplicate. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
 ///
 /// Expected behavior:
-/// - the accepted card moves into waiting to start, for `accepted`; the declined one into dropped, for `declined`; the duplicate into dropped, for `duplicate`;
-/// - the duplicate whose link was removed waits for no time; the one whose other link was removed moves into dropped, for `duplicate`;
+/// - the accepted card moves into waiting to start, for `accepted`; the declined one into dropped, for `declined`;
+/// - each card on which a link of the kind `duplicate` stands moves into dropped, for `duplicate`, whichever link was removed; the card whose links were both removed is offered no move, and begins its investigation's first turn, as turn 1 in session 1;
+/// - the card accepted, declined and handed back moves for `declined`; the card linked and then accepted moves for `accepted`; the card accepted and then linked moves for `duplicate`: the later line takes the place of the earlier;
 /// - the card that a person holds waits for no time; the one that no one holds moves for `accepted`;
 /// - the card moved back begins the investigation's second turn, for the news of its move; once opened again, the card begins its reopen's turn; the card in working begins a build's first session: none moves for the yes;
 /// - an accepted card that then closed owes no move.
@@ -103,7 +104,7 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
         ),
     ];
 
-    for (name, log, card, expected) in cases.into_iter().chain(duplicates()) {
+    for (name, log, card, expected) in cases.into_iter().chain(duplicates()).chain(later_lines()) {
         assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
     }
     assert_eq!(
@@ -115,26 +116,78 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
 /// One case of the platform's moves: its name, its log, its situation, and the step that it expects.
 type Case = (&'static str, Log, Situation, Step);
 
-/// Returns the cases of a duplicate link: added; added and removed; added, with another link removed.
-fn duplicates() -> [Case; 3] {
-    let linked = investigated().person(0, duplicate(1));
+/// Returns the situation of a card in `role` on which a link of the kind `duplicate` stands.
+fn linked(role: Role) -> Situation {
+    Situation {
+        duplicate_linked: true,
+        ..situation(role)
+    }
+}
+
+/// Returns the cases of duplicate links, on a card in intake that no turn worked: one added; two added, and either or both removed; and one added again once both are removed.
+fn duplicates() -> [Case; 5] {
+    let one = Log::default().person(0, duplicate(1));
+    let two = one.clone().person(0, duplicate(2));
+    let neither = two.clone().person(0, unlinked(1)).person(0, unlinked(2));
+    let dropped = moving(Role::Dropped, Why::Duplicate);
+    [
+        ("a duplicate", one, linked(Role::Intake), dropped),
+        (
+            "two duplicates, the first removed",
+            two.clone().person(0, unlinked(1)),
+            linked(Role::Intake),
+            dropped,
+        ),
+        (
+            "two duplicates, the second removed",
+            two.person(0, unlinked(2)),
+            linked(Role::Intake),
+            dropped,
+        ),
+        (
+            "two duplicates, both removed",
+            neither.clone(),
+            situation(Role::Intake),
+            Step::Begin(Begin {
+                turn: turn(1),
+                session: session(1),
+                kind: Kind::Investigate,
+                occasion: Occasion::First,
+            }),
+        ),
+        (
+            "linked again",
+            neither.person(0, duplicate(3)),
+            linked(Role::Intake),
+            dropped,
+        ),
+    ]
+}
+
+/// Returns the cases of two lines (of the log) that each call for a move, on an investigated card in waiting for a yes: a yes and then a no while a person holds the card, which is then handed back; a duplicate link and then a yes; a yes and then a duplicate link.
+fn later_lines() -> [Case; 3] {
+    let accepted = || sample("card.accepted");
     [
         (
-            "a duplicate",
-            linked.clone(),
-            situation(Role::Intake),
-            moving(Role::Dropped, Why::Duplicate),
+            "a yes, then a no, handed back",
+            investigated()
+                .person(0, sample("card.taken"))
+                .person(0, accepted())
+                .person(0, sample("card.declined"))
+                .person(0, sample("card.handed_back")),
+            declined(Role::WaitingForYes),
+            moving(Role::Dropped, Why::Declined),
         ),
         (
-            "a duplicate whose link was removed",
-            linked.clone().person(0, unlinked(1)),
-            situation(Role::Intake),
-            Step::Wait { until: None },
+            "a duplicate link, then a yes",
+            investigated().person(0, duplicate(1)).person(0, accepted()),
+            linked(Role::WaitingForYes),
+            moving(Role::WaitingToStart, Why::Accepted),
         ),
         (
-            "a duplicate whose other link was removed",
-            linked.person(0, unlinked(2)),
-            situation(Role::Intake),
+            "a yes, then a duplicate link",
+            investigated().person(0, accepted()).person(0, duplicate(1)),
+            linked(Role::WaitingForYes),
             moving(Role::Dropped, Why::Duplicate),
         ),
     ]

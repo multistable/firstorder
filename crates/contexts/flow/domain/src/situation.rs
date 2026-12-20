@@ -17,6 +17,8 @@ pub struct Situation {
     pub decided: Decided,
     /// The card's word on the gate.
     pub gate: Gate,
+    /// Whether a link of the kind `duplicate` stands on the card, which the platform's move for `duplicate` needs.
+    pub duplicate_linked: bool,
     /// Whether a slot of the kind of session that the card's work begins in is free for it now.
     pub slot_free: bool,
 }

@@ -6,7 +6,7 @@ use wire::flow::{AttemptNumber, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
 use crate::begin::{Begin, Due, declining, due};
-use crate::run::Run;
+use crate::run::{Follow, Run};
 use crate::situation::Situation;
 use crate::turn::{Ended, Phase, Turn};
 
@@ -110,10 +110,14 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it.
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it; for `duplicate`, while a link of that kind stands on the card.
 fn follow(run: &Run, situation: &Situation) -> Option<Step> {
     let follows = run.follows?;
-    (situation.short_of_the_gate() && !situation.person_holds()).then_some(Step::Move {
+    let stands = match follows {
+        Follow::Accepted | Follow::Declined => true,
+        Follow::Duplicate => situation.duplicate_linked,
+    };
+    (stands && situation.short_of_the_gate() && !situation.person_holds()).then_some(Step::Move {
         to: follows.to(),
         why: follows.why(),
     })
