@@ -2,7 +2,7 @@
 //! A card's moves, and the acceptance and the decline that a move into waiting to start or dropped means: who may make each, by whose table, and the engineer that a card entering a role is given.
 
 use wire::access::Caller;
-use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role, TagName, Why};
+use wire::board::{CardAssigned, CardMoved, CardType, Event, Grounds, Move, Role, TagAdded, Why};
 use wire::{Code, Open, Time};
 
 use super::citing::{cite, on_card};
@@ -15,29 +15,28 @@ use crate::moves::{
     judge_platform_move, said,
 };
 use crate::round_robin::{Entering, engineer_for};
+use crate::tags::in_effect;
 
-/// Returns whether the card's work waits for a person's yes: a tag on the card that gives its type says so where it does, else the board's word for the type. A card with no type, or one that the board does not know, is untyped.
+/// Returns whether the card's work waits for a person's yes: a tag in effect on the card that gives its type says so where it does, else the board's word for the type. A card with no type, or one that the board does not know, is untyped.
 #[must_use]
 pub fn gate(card: &Card, given: &Given) -> Gate {
-    gate_of(card.card_type.as_ref(), card.tags.keys(), given)
+    gate_of(card.card_type.as_ref(), card.tags.values(), given)
 }
 
 /// Returns the gate of a card of `card_type` that carries `tags`, as [`gate`] says.
 pub(super) fn gate_of<'a>(
     card_type: Option<&CardType>,
-    tags: impl Iterator<Item = &'a TagName>,
+    tags: impl IntoIterator<Item = &'a TagAdded>,
     given: &Given,
 ) -> Gate {
     let Some(card_type) = card_type else {
         return Gate::Untyped;
     };
-    let mut tags = tags;
-    let by_tag = tags
-        .find_map(|name| {
-            given
-                .tags
-                .get(name)
-                .and_then(|declared| declared.card_type.as_ref())
+    let by_tag = in_effect(tags, given)
+        .find_map(|(_, declared)| {
+            declared
+                .card_type
+                .as_ref()
                 .filter(|typed| typed.is == *card_type)
         })
         .and_then(|typed| typed.gated);

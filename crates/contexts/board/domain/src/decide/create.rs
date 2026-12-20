@@ -11,13 +11,14 @@ use wire::board::{
 use wire::{Code, Open};
 
 use super::Written;
-use super::marks::{may_set, one_value};
+use super::marks::may_set;
 use super::moving::gate_of;
 use super::who::{Refused, Who, actor, live, may, refuse, words};
 use crate::card::Card;
 use crate::given::{Acceptance, Declared, Given};
-use crate::moves::awaits_yes;
+use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
+use crate::tags::{Disagreement, disagreement, in_effect};
 
 /// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
@@ -46,16 +47,13 @@ pub(super) fn create(
     let tags = tags(command, caller, given)?;
     let holder = holder(command, caller)?;
     let card_type = command.r#type.clone().or_else(|| {
-        command
-            .tags
-            .iter()
-            .filter_map(|name| given.tags.get(name))
-            .find_map(|declared| declared.card_type.as_ref().map(|typed| typed.is.clone()))
+        in_effect(&tags, given)
+            .find_map(|(_, declared)| declared.card_type.as_ref().map(|typed| typed.is.clone()))
     });
     let entering = Entering {
         from: None,
         to: Role::Intake,
-        gate: gate_of(card_type.as_ref(), command.tags.iter(), given),
+        gate: gate_of(card_type.as_ref(), &tags, given),
         mover: None,
     };
     let engineer = engineer_for(&entering, given.number, None, &given.engineers);
@@ -73,7 +71,7 @@ pub(super) fn create(
         role: Open::Known(Role::Intake),
         from: command.from,
     };
-    let accepts = creator_accepts(command, caller, given);
+    let accepts = creator_accepts(&tags, caller, given);
     let mut events = vec![Event::CardCreated(created)];
     events.extend(tags.into_iter().map(Event::TagAdded));
     if accepts {
@@ -108,7 +106,7 @@ fn holder(command: &Create, caller: &Caller) -> Result<Holder, Refused> {
 }
 
 /// Returns whether creating the card accepts it: one of its tags lets its creator accept and names the caller among its actors, and the caller is a person, from a page, the command line or a connector, or an extension. A turn's, a laptop's and the platform's create never accepts: the card is created waiting.
-fn creator_accepts(command: &Create, caller: &Caller, given: &Given) -> bool {
+fn creator_accepts(tags: &[TagAdded], caller: &Caller, given: &Given) -> bool {
     let says_yes = match Who::of(caller) {
         Who::Engineer | Who::Reporter | Who::Extension => true,
         Who::Laptop | Who::ReportersLaptop | Who::Build | Who::Investigation | Who::Platform => {
@@ -116,20 +114,15 @@ fn creator_accepts(command: &Create, caller: &Caller, given: &Given) -> bool {
         }
     };
     says_yes
-        && command
-            .tags
-            .iter()
-            .filter_map(|name| given.tags.get(name))
-            .any(|declared| match &declared.acceptance {
-                Some(Acceptance::Creator(actors)) => actors.contains(&actor(caller)),
-                Some(Acceptance::Engineer | Acceptance::Nobody) | None => false,
-            })
+        && in_effect(tags, given).any(|(_, declared)| match &declared.acceptance {
+            Some(Acceptance::Creator(actors)) => actors.contains(&actor(caller)),
+            Some(Acceptance::Engineer | Acceptance::Nobody) | None => false,
+        })
 }
 
 /// Returns the tags that a create adds, each judged as a `tag` would be beside those named before it, with the day's cap of each route.
 fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded>, Refused> {
     let mut seen = BTreeSet::new();
-    let mut groups = BTreeSet::new();
     let mut named: Vec<(&TagName, &Declared)> = Vec::new();
     let mut added = Vec::new();
     for name in &command.tags {
@@ -141,26 +134,22 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         }
         let declared = given.tags.get(name);
         may_set(name, declared, caller)?;
-        if let Some(group) = declared.and_then(|declared| declared.group.as_ref())
-            && !groups.insert(group.clone())
-        {
-            return Err(refuse(
-                Code::TagConflict,
-                &format!(
-                    "Two tags of the group `{group}` are named, and a card carries one at most."
-                ),
-            ));
-        }
         if let Some(declared) = declared {
-            let differs = named.iter().find_map(|(other, earlier)| {
-                one_value(declared, earlier).map(|effect| (other, effect))
+            let parted = named.iter().find_map(|(other, earlier)| {
+                disagreement(declared, earlier).map(|disagreement| (other, disagreement))
             });
-            if let Some((other, effect)) = differs {
+            if let Some((other, disagreement)) = parted {
                 return Err(refuse(
                     Code::TagConflict,
-                    &format!(
-                        "The tags `{other}` and `{name}` give two values of `{effect}`, and a card takes one."
-                    ),
+                    &match disagreement {
+                        Disagreement::Group(group) => format!(
+                            "Two tags of the group `{group}` are named, and a card carries one at most."
+                        ),
+                        Disagreement::Value(effect) => format!(
+                            "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
+                            effect.word()
+                        ),
+                    },
                 ));
             }
             named.push((name, declared));
@@ -195,7 +184,7 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is accepted first, and the yes covers its pieces. Its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role. Its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
@@ -208,10 +197,13 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
             "The card is closed: only an open card is split, so reopen it first.",
         ));
     }
-    if card.known_role().is_some_and(awaits_yes) {
+    if let Some(role) = card.known_role().filter(|role| awaits_yes(*role)) {
         return Err(refuse(
             Code::BeforeAcceptance,
-            "A card in a role that waits for a yes is not split: it is accepted first, and the yes covers its pieces.",
+            &format!(
+                "A card in {} is not split: only a card past the gate is.",
+                said(role)
+            ),
         ));
     }
     if command.pieces.is_empty() {

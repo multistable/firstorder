@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces.
+//! The commands that make cards: a create's tags and acceptance, and a split of an open card into numbered pieces; and a card's tags in effect, which a create and every later rule read alike.
+
+#[cfg(test)]
+mod split;
+#[cfg(test)]
+mod tags;
 
 use firstorder_board_domain::{
     Acceptance, Attempt, Card, Decision, Declared, Given, Route, Setter, TagType, Written, decide,

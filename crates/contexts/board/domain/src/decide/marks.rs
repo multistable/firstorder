@@ -11,11 +11,12 @@ use wire::{Code, Open};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::Card;
 use crate::given::{Declared, Given, Setter};
+use crate::tags::{Disagreement, disagreement, in_effect};
 
 /// Who may mark a card: an engineer, their laptop, and either kind of turn.
 const MARKERS: &[Who] = &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation];
 
-/// Decides a tag, and the type that a declared tag gives the card: a card carries one tag of a group at most, and one value of each effect that [`one_value`] names.
+/// Decides a tag, and the type that a declared tag gives the card: a card carries no two tags in effect that [`disagreement`] parts. A tag that the card carries plain, and that the policy declares now, is judged as a new one, since adding it again is how it gains its effect.
 pub(super) fn tag(
     card: &Card,
     command: &Tag,
@@ -24,40 +25,31 @@ pub(super) fn tag(
 ) -> Result<Vec<Event>, Refused> {
     let declared = given.tags.get(&command.name);
     may_set(&command.name, declared, caller)?;
-    if card.tags.contains_key(&command.name) {
+    let carried = card.tags.get(&command.name);
+    if carried.is_some_and(|added| !added.plain || declared.is_none()) {
         return Err(refuse(
             Code::Duplicate,
             &format!("The card carries the tag `{}` already.", command.name),
         ));
     }
-    if let Some(group) = declared.and_then(|declared| declared.group.as_ref()) {
-        let beside = card.tags.keys().find(|name| {
-            given.tags.get(*name).and_then(|other| other.group.as_ref()) == Some(group)
-        });
-        if let Some(beside) = beside {
-            return Err(refuse(
-                Code::TagConflict,
-                &format!(
-                    "The card carries `{beside}`, of the same group `{group}`, and a card carries one tag of a group at most: untag it first."
-                ),
-            ));
-        }
-    }
     if let Some(declared) = declared {
-        let differs = card.tags.keys().find_map(|beside| {
-            given
-                .tags
-                .get(beside)
-                .and_then(|other| one_value(declared, other))
-                .map(|effect| (beside, effect))
+        let parted = in_effect(card.tags.values(), given).find_map(|(beside, other)| {
+            disagreement(declared, other).map(|disagreement| (beside, disagreement))
         });
-        if let Some((beside, effect)) = differs {
+        if let Some((beside, disagreement)) = parted {
             return Err(refuse(
                 Code::TagConflict,
-                &format!(
-                    "The card carries `{beside}`, whose `{effect}` differs from that of `{}`, and a card takes one `{effect}`: untag it first.",
-                    command.name
-                ),
+                &match disagreement {
+                    Disagreement::Group(group) => format!(
+                        "The card carries `{beside}`, of the same group `{group}`, and a card carries one tag of a group at most: untag it first."
+                    ),
+                    Disagreement::Value(effect) => format!(
+                        "The card carries `{beside}`, whose `{}` differs from that of `{}`, and a card takes one `{}`: untag it first.",
+                        effect.word(),
+                        command.name,
+                        effect.word()
+                    ),
+                },
             ));
         }
     }
@@ -78,34 +70,6 @@ pub(super) fn tag(
         }));
     }
     Ok(events)
-}
-
-/// Returns the effect that two declared tags give two values of, of those that take one value on a card: `route`, `type`, `accept` and `runner`, by the words of the policy's file. Absent where they agree on each, or one of them says nothing of it.
-pub(super) fn one_value(declared: &Declared, other: &Declared) -> Option<&'static str> {
-    /// Returns whether both give a value, and they differ.
-    fn differ<T: PartialEq>(one: Option<&T>, other: Option<&T>) -> bool {
-        one.zip(other).is_some_and(|(one, other)| one != other)
-    }
-    [
-        (
-            "route",
-            differ(declared.route.as_ref(), other.route.as_ref()),
-        ),
-        (
-            "type",
-            differ(declared.card_type.as_ref(), other.card_type.as_ref()),
-        ),
-        (
-            "accept",
-            differ(declared.acceptance.as_ref(), other.acceptance.as_ref()),
-        ),
-        (
-            "runner",
-            differ(declared.runner.as_ref(), other.runner.as_ref()),
-        ),
-    ]
-    .into_iter()
-    .find_map(|(effect, differs)| differs.then_some(effect))
 }
 
 /// Decides an untag.

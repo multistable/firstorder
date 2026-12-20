@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A card's tags in effect, which every rule that reads a tag's effects reads, and the one judgement of whether two declared tags may stand on one card.
+
+use std::num::NonZeroU32;
+
+use firstorder_board_domain::{
+    Acceptance, Card, Declared, Disagreement, Gate, Given, OneValue, Required, Route, TagType,
+    decide, disagreement, evolve, gate,
+};
+use wire::access::{Caller, Role as PersonRole};
+use wire::board::{
+    Accept, CardAccepted, Check, CheckSet, CheckState, Command, Event, Stage, Subject, Tag,
+    TagAdded,
+};
+use wire::{Code, Open};
+
+use super::two_values;
+use crate::fixtures::{ada, bug, declared, engineer, entry, given, grace, now};
+
+/// Returns the given facts with `front` and `back` of the group `side`, `fast` routing to grace and `slow` to ada, `nobody`, which says that no one accepts, `checked`, which requires `lint` before landing, `quick`, which gives the type bug and says that it waits for no yes, and `aside`, which declares nothing.
+fn declaring() -> Given {
+    let mut given = given();
+    let route = |lead| Declared {
+        route: Some(Route {
+            lead,
+            cap_per_day: None,
+        }),
+        ..declared()
+    };
+    let side = Declared {
+        group: Some("side".parse().unwrap()),
+        ..declared()
+    };
+    let declarations = [
+        ("front", side.clone()),
+        ("back", side),
+        ("fast", route(grace())),
+        ("slow", route(ada())),
+        (
+            "nobody",
+            Declared {
+                acceptance: Some(Acceptance::Nobody),
+                ..declared()
+            },
+        ),
+        (
+            "checked",
+            Declared {
+                requires: vec![Required {
+                    check: "lint".parse().unwrap(),
+                    before: Stage::Landing,
+                }],
+                ..declared()
+            },
+        ),
+        (
+            "quick",
+            Declared {
+                card_type: Some(TagType {
+                    is: "bug".parse().unwrap(),
+                    gated: Some(false),
+                }),
+                ..declared()
+            },
+        ),
+        ("aside", declared()),
+    ];
+    for (name, declared) in declarations {
+        given.tags.insert(name.parse().unwrap(), declared);
+    }
+    given
+}
+
+/// Returns the bug carrying each tag of `tags`, plain where its flag says so.
+fn carrying(tags: &[(&str, bool)]) -> Card {
+    let mut card = bug().0;
+    for (name, plain) in tags {
+        let name: wire::board::TagName = name.parse().unwrap();
+        card.tags.insert(
+            name.clone(),
+            TagAdded {
+                name,
+                plain: *plain,
+            },
+        );
+    }
+    card
+}
+
+/// Returns a tag of `name`.
+fn tag(name: &str) -> Command {
+    Command::Tag(Tag {
+        name: name.parse().unwrap(),
+    })
+}
+
+/// Returns what `command` by `caller` writes on `card` with the facts `given`, or the code of its refusal.
+fn decided(
+    card: &Card,
+    command: &Command,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Code> {
+    decide(Some(card), command, caller, given, now())
+        .map(|lines| lines.into_iter().map(|line| line.event).collect())
+        .map_err(|refused| refused.code())
+}
+
+/// Returns the event that adds the tag `name`, declared.
+fn added(name: &str) -> Event {
+    Event::TagAdded(TagAdded {
+        name: name.parse().unwrap(),
+        plain: false,
+    })
+}
+
+/// Returns the event that sets `lint` passed on the card, holding up `stages`.
+fn lint_set(stages: Vec<Stage>) -> Event {
+    Event::CheckSet(CheckSet {
+        check: "lint".parse().unwrap(),
+        subject: Open::Known(Subject::Card),
+        stages: stages.into_iter().map(Open::Known).collect(),
+        state: Open::Known(CheckState::Passed),
+        url: None,
+        detail: None,
+    })
+}
+
+/// A tag gives a card its declared effects only while it is in effect, declared when it was added and declared now: a tag added while it was plain gives none of them when the policy declares it later, to any rule that reads them, nor does one that the policy no longer declares.
+///
+/// Scenario: the policy now declares `front`, `fast`, `nobody`, `checked` and `quick`, as [`declaring`] says. One copy of the bug carries the five tags plain, added before the policy declared them; another carries them declared. The second copy is also judged by a policy that no longer declares the five, and declares the rest. Each time, ada tags `back`, of the group of `front`, and `slow`, whose route differs from that of `fast`, accepts the card, and sets `lint` passed; and the bug's gate is read.
+///
+/// Expected behavior:
+/// - on the bug that carries them plain, and on the one that carries them declared by the policy that no longer declares them, the tag of `back` writes `tag.added` of `back` and that of `slow` of `slow`, each declared; the yes writes `card.accepted`, at no brief; `lint` is set holding up no stage; and the bug is gated, by the board's word for bugs;
+/// - on the bug that carries them declared, by the policy that declares them, the tags of `back` and `slow` are refused `tag_conflict`; the yes is refused `not_yours`; `lint` is set holding up landing; and the bug is ungated, by the word of `quick`.
+#[test]
+fn a_tag_added_while_plain_gives_no_effect_when_it_is_declared_later() {
+    let given = declaring();
+    let names = ["front", "fast", "nobody", "checked", "quick"];
+    let mut dropped = declaring();
+    for name in names {
+        dropped.tags.remove(&name.parse().unwrap());
+    }
+    let plain = carrying(&names.map(|name| (name, true)));
+    let in_effect = carrying(&names.map(|name| (name, false)));
+    let accept = Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+    });
+    let lint = Command::Check(Check {
+        check: "lint".parse().unwrap(),
+        subject: Subject::Card,
+        state: CheckState::Passed,
+        detail: None,
+        url: None,
+    });
+    let met = |card: &Card, given: &Given| {
+        (
+            decided(card, &tag("back"), &engineer(), given),
+            decided(card, &tag("slow"), &engineer(), given),
+            decided(card, &accept, &engineer(), given),
+            decided(card, &lint, &engineer(), given),
+            gate(card, given),
+        )
+    };
+
+    let met = [
+        met(&plain, &given),
+        met(&in_effect, &dropped),
+        met(&in_effect, &given),
+    ];
+
+    let yes = Event::CardAccepted(CardAccepted {
+        brief_revision: None,
+        cites: None,
+    });
+    let none = (
+        Ok(vec![added("back")]),
+        Ok(vec![added("slow")]),
+        Ok(vec![yes]),
+        Ok(vec![lint_set(Vec::new())]),
+        Gate::Gated,
+    );
+    assert_eq!(
+        met,
+        [
+            none.clone(),
+            none,
+            (
+                Err(Code::TagConflict),
+                Err(Code::TagConflict),
+                Err(Code::NotYours),
+                Ok(vec![lint_set(vec![Stage::Landing])]),
+                Gate::Ungated,
+            ),
+        ]
+    );
+}
+
+/// A tag that the card carries plain, and that the policy declares now, gains its effects by being added again: the `tag` is judged as that of a new declared tag, and writes it declared. A tag carried in effect, or carried plain and still undeclared, is on the card already.
+///
+/// Scenario: the bug carries `front` plain, now of the group `side`; `later` plain, which the policy still does not declare; and `aside` declared. Ada tags `front`, and the line is folded; ada then tags `back`, of the group `side`, on the card that it folds into. Ada's laptop tags `front` on the bug; ada tags `later` and `aside` on it.
+///
+/// Expected behavior:
+/// - ada's tag of `front` writes `tag.added` of `front`, declared, and the card that it folds into carries `front` declared;
+/// - on that card, the tag of `back` is refused `tag_conflict`;
+/// - the laptop's tag of `front` is refused `person_only`, as a declared tag's is;
+/// - the tags of `later` and `aside` are refused `duplicate`.
+#[test]
+fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
+    let given = declaring();
+    let bug = carrying(&[("front", true), ("later", true), ("aside", false)]);
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+
+    let again = decided(&bug, &tag("front"), &engineer(), &given);
+    let folded = again
+        .iter()
+        .flatten()
+        .zip(20_u64..)
+        .fold(bug.clone(), |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, &engineer(), now(), event)).unwrap()
+        });
+    let refused = [
+        decided(&folded, &tag("back"), &engineer(), &given),
+        decided(&bug, &tag("front"), &laptop, &given),
+        decided(&bug, &tag("later"), &engineer(), &given),
+        decided(&bug, &tag("aside"), &engineer(), &given),
+    ];
+
+    assert_eq!(again, Ok(vec![added("front")]));
+    assert_eq!(
+        folded.tags.get(&"front".parse().unwrap()),
+        Some(&TagAdded {
+            name: "front".parse().unwrap(),
+            plain: false,
+        })
+    );
+    assert_eq!(
+        refused,
+        [
+            Err(Code::TagConflict),
+            Err(Code::PersonOnly),
+            Err(Code::Duplicate),
+            Err(Code::Duplicate),
+        ]
+    );
+}
+
+/// One judgement says whether a card may carry two declared tags, and over what they part where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect parts from none over it.
+///
+/// Scenario: for each of the four effects, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`; then one of `side` beside one of `side` that routes elsewhere; then two tags that differ in their route and their type.
+///
+/// Expected behavior:
+/// - each pair of two values parts over its effect, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, parts over nothing;
+/// - the two tags of `side` part over `side`, and the tags of `side` and `other` over nothing;
+/// - the tags of `side` that route apart part over `side`, and the tags that differ in route and type part over `route`.
+#[test]
+fn two_declared_tags_part_over_their_group_else_the_first_effect_that_takes_one_value() {
+    let values: Vec<_> = two_values()
+        .into_iter()
+        .map(|(_, one, two)| {
+            (
+                disagreement(&one, &two),
+                disagreement(&two, &one),
+                disagreement(&one, &one),
+                disagreement(&one, &declared()),
+            )
+        })
+        .collect();
+    let of = |group: &str| Declared {
+        group: Some(group.parse().unwrap()),
+        ..declared()
+    };
+    let [route, typed] = [0, 1].map(|at| two_values().into_iter().nth(at).unwrap());
+    let routed_apart = Declared {
+        route: route.2.route.clone(),
+        ..of("side")
+    };
+    let one_way = Declared {
+        route: route.1.route.clone(),
+        card_type: typed.1.card_type.clone(),
+        ..declared()
+    };
+    let other_way = Declared {
+        route: route.2.route.clone(),
+        card_type: typed.2.card_type.clone(),
+        ..declared()
+    };
+    let grouped = [
+        disagreement(&of("side"), &of("side")),
+        disagreement(&of("side"), &of("other")),
+        disagreement(
+            &Declared {
+                route: route.1.route.clone(),
+                ..of("side")
+            },
+            &routed_apart,
+        ),
+        disagreement(&one_way, &other_way),
+    ];
+
+    let parted = |effect| Some(Disagreement::Value(effect));
+    assert_eq!(
+        values,
+        OneValue::ALL.map(|effect| (parted(effect), parted(effect), None, None))
+    );
+    assert_eq!(
+        OneValue::ALL.map(OneValue::word),
+        ["route", "type", "accept", "runner"]
+    );
+    let side = Some(Disagreement::Group("side".parse().unwrap()));
+    assert_eq!(grouped, [side.clone(), None, side, parted(OneValue::Route)]);
+}
