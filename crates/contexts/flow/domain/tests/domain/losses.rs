@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judging of a loss: which kind of line (of the log) the loss of a turn's attempt is, as the turn's lost attempts and its phase decide.
+//! The judging of a loss: which kind of line (of the log) the loss of a turn's attempt is, as the turn's crashed attempts and its phase decide.
 
 use firstorder_flow_domain::{AfterLoss, Running, Turn, judge_loss};
 use serde_json::json;

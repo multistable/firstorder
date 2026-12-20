@@ -197,7 +197,7 @@ fn an_event_of_the_boards_changes_nothing_of_the_run() {
 /// Scenario: a turn starts for an occasion that a newer program writes, `newer`; its first attempt crashes, and the program asks it to stop.
 ///
 /// Expected behavior:
-/// - after each of the three events, the turn in flight holds the occasion `newer`.
+/// - after the crash, and after the stop, the turn in flight holds the occasion `newer`.
 #[test]
 fn a_turn_in_flight_keeps_the_occasion_that_its_start_names() {
     let start = Event::TurnStarted(TurnStarted {
