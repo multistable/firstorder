@@ -16,7 +16,7 @@ use crate::tags::{Disagreement, disagreement, in_effect};
 /// Who may mark a card: an engineer, their laptop, and either kind of turn.
 const MARKERS: &[Who] = &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation];
 
-/// Decides a tag, and the type that a declared tag gives the card: a card carries no two tags in effect that [`disagreement`] parts. A tag that the card carries plain, and that the policy declares now, is judged as a new one, since adding it again is how it gains its effect.
+/// Decides a tag, and the type that a declared tag gives the card: a card carries no two tags in effect that disagree, as [`disagreement`] judges. A tag that the card carries plain, and that the policy declares now, is judged as a new one, since adding it again is how it gains its effect.
 pub(super) fn tag(
     card: &Card,
     command: &Tag,
@@ -33,10 +33,10 @@ pub(super) fn tag(
         ));
     }
     if let Some(declared) = declared {
-        let parted = in_effect(card.tags.values(), given).find_map(|(beside, other)| {
+        let disagreeing = in_effect(card.tags.values(), given).find_map(|(beside, other)| {
             disagreement(declared, other).map(|disagreement| (beside, disagreement))
         });
-        if let Some((beside, disagreement)) = parted {
+        if let Some((beside, disagreement)) = disagreeing {
             return Err(refuse(
                 Code::TagConflict,
                 &match disagreement {

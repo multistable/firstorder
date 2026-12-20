@@ -135,10 +135,10 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         let declared = given.tags.get(name);
         may_set(name, declared, caller)?;
         if let Some(declared) = declared {
-            let parted = named.iter().find_map(|(other, earlier)| {
+            let disagreeing = named.iter().find_map(|(other, earlier)| {
                 disagreement(declared, earlier).map(|disagreement| (other, disagreement))
             });
-            if let Some((other, disagreement)) = parted {
+            if let Some((other, disagreement)) = disagreeing {
                 return Err(refuse(
                     Code::TagConflict,
                     &match disagreement {

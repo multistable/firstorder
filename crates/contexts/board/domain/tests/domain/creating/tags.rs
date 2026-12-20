@@ -292,16 +292,16 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
     assert_eq!(by_ada, removed("aside"));
 }
 
-/// One judgement says whether a card may carry two declared tags, and over what they part where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect parts from none over it.
+/// One judgement says whether a card may carry two declared tags, and what they disagree over where it may not: their group where both are of one, else the first of `route`, `type`, `accept` and `runner` that both give two values of. It reads both alike, and a tag that says nothing of an effect disagrees with none over it.
 ///
 /// Scenario: for each of the four effects, two declared tags give it two values, as the tests of law 7 build them, and each is judged beside the other, beside itself and beside a tag that declares nothing. Two tags of the group `side` are judged, and one of `side` beside one of `other`; then one of `side` beside one of `side` that routes elsewhere; then two tags that differ in their route and their type.
 ///
 /// Expected behavior:
-/// - each pair of two values parts over its effect, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, parts over nothing;
-/// - the two tags of `side` part over `side`, and the tags of `side` and `other` over nothing;
-/// - the tags of `side` that route apart part over `side`, and the tags that differ in route and type part over `route`.
+/// - each pair of two values disagrees over its effect, whichever is judged first; a tag beside itself, and beside a tag that declares nothing, disagrees over nothing;
+/// - the two tags of `side` disagree over `side`, and the tags of `side` and `other` over nothing;
+/// - the tags of `side` that route apart disagree over `side`, and the tags that differ in route and type disagree over `route`.
 #[test]
-fn two_declared_tags_part_over_their_group_else_the_first_effect_that_takes_one_value() {
+fn two_declared_tags_disagree_over_their_group_else_the_first_effect_that_takes_one_value() {
     let values: Vec<_> = two_values()
         .into_iter()
         .map(|(_, one, two)| {
@@ -345,15 +345,18 @@ fn two_declared_tags_part_over_their_group_else_the_first_effect_that_takes_one_
         disagreement(&one_way, &other_way),
     ];
 
-    let parted = |effect| Some(Disagreement::Value(effect));
+    let disagree = |effect| Some(Disagreement::Value(effect));
     assert_eq!(
         values,
-        OneValue::ALL.map(|effect| (parted(effect), parted(effect), None, None))
+        OneValue::ALL.map(|effect| (disagree(effect), disagree(effect), None, None))
     );
     assert_eq!(
         OneValue::ALL.map(OneValue::word),
         ["route", "type", "accept", "runner"]
     );
     let side = Some(Disagreement::Group("side".parse().unwrap()));
-    assert_eq!(grouped, [side.clone(), None, side, parted(OneValue::Route)]);
+    assert_eq!(
+        grouped,
+        [side.clone(), None, side, disagree(OneValue::Route)]
+    );
 }
