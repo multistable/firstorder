@@ -51,7 +51,7 @@ fn a_start_opens_the_session_that_it_names_once() {
 
 /// The first end of the running attempt settles its turn, and no end after it changes the turn or its session.
 ///
-/// Scenario: a turn starts in session 1; an end of an attempt that never ran comes, with a result that read through line 3; then the running attempt's end, as stopped, which names no line; then a second end of the same attempt, with a result that read through line 9.
+/// Scenario: a turn starts in session 1; an end of an attempt that never ran comes, with a result that read through `seq` 3; then the running attempt's end, as stopped, which names no line (of the log); then a second end of the same attempt, with a result that read through `seq` 9.
 ///
 /// Expected behavior:
 /// - the end of the attempt that never ran leaves the turn running, and the session having read nothing;
@@ -78,16 +78,16 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
     assert_eq!(late.sessions[&session(1)].read_through, None);
 }
 
-/// An end moves its session's read through only where it names a line, and an end that names none leaves it where it stood.
+/// An end moves its session's read through only where it names a line (of the log), and an end that names none leaves it where it stood.
 ///
-/// Scenario: a session's first turn ends stopped, naming no line; its second ends with a result that read through line 4; its third ends stopped, naming none.
+/// Scenario: a session's first turn ends stopped, naming no line (of the log); its second ends with a result that read through `seq` 4; its third ends stopped, naming none.
 ///
 /// Expected behavior:
 /// - after the first end, the session has read nothing;
-/// - after the second, it has read through line 4;
+/// - after the second, it has read through `seq` 4;
 /// - after the third, it still has.
 #[test]
-fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
+fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line_of_the_log() {
     let first = [started(1, 1, Kind::Build), ended(1, 1, Ending::Stopped)];
     let second = [started(2, 1, Kind::Build), newer_end(2, 1, 4)];
     let third = [started(3, 1, Kind::Build), ended(3, 1, Ending::Stopped)];

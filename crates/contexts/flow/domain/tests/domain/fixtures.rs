@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests build their cases from: the numbers of turns, attempts and sessions, the lines of a turn, and the run that a list of lines folds into.
+//! What the tests build their cases from: the numbers of turns, attempts and sessions, the events of a turn, and the run that a list of events folds into.
 
 use std::num::NonZeroU32;
 
@@ -29,7 +29,7 @@ pub(crate) fn session(n: u32) -> SessionNumber {
     SessionNumber::new(NonZeroU32::new(n).unwrap())
 }
 
-/// Returns the line's number `n`.
+/// Returns the number `n` of a line (of the log).
 pub(crate) fn seq(n: u64) -> Seq {
     Seq::new(n).unwrap()
 }
@@ -61,7 +61,7 @@ pub(crate) fn stopping(n: u32, a: u32) -> Event {
     })
 }
 
-/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, naming no line that its session read through, as an end that brought no result does.
+/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, naming no line (of the log) that its session read through, as an end that brought no result does.
 pub(crate) fn ended(n: u32, a: u32, how: Ending) -> Event {
     Event::TurnEnded(TurnEnded {
         turn: turn(n),
@@ -74,7 +74,7 @@ pub(crate) fn ended(n: u32, a: u32, how: Ending) -> Event {
     })
 }
 
-/// Returns the end of turn `n` by its attempt `a` in a way that a newer program writes, `newer`, with a result that read through line `read_through`, at no cost.
+/// Returns the end of turn `n` by its attempt `a` in a way that a newer program writes, `newer`, with a result that read through the line (of the log) numbered `read_through`, at no cost.
 pub(crate) fn newer_end(n: u32, a: u32, read_through: u64) -> Event {
     Event::TurnEnded(TurnEnded {
         turn: turn(n),
@@ -113,5 +113,5 @@ pub(crate) fn folded(events: &[Event]) -> Run {
         .iter()
         .zip(1..)
         .map(|(event, n)| entry(n, event.clone()))
-        .fold(Run::default(), |run, line| fold(run, &line))
+        .fold(Run::default(), |run, entry| fold(run, &entry))
 }

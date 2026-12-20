@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's sessions, as its run keeps them, each by its number: opened by the first turn that names it, and read through as far as the ends of its turns that name a line say.
+//! A card's sessions, as its run keeps them, each by its number: opened by the first turn that names it, and read through as far as the ends of its turns that name a line (of the log) say.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ use wire::flow::{SessionNumber, TurnStarted};
 pub struct Session {
     /// Its kind, as the turn that opened it named it.
     pub kind: Open<Kind>,
-    /// The `seq` of the last line that it is known to have read, or none where it is known to have read none.
+    /// The `seq` of the last line (of the log) that it is known to have read, or none where it is known to have read none.
     pub read_through: Option<Seq>,
 }
 
@@ -29,7 +29,7 @@ pub(crate) fn opened(
     sessions
 }
 
-/// Returns `sessions` once a turn of `number` ended, naming `seq` as the line that the session read through: none leaves the session where it stood.
+/// Returns `sessions` once a turn of `number` ended, naming `seq` as the line (of the log) that the session read through: none leaves the session where it stood.
 pub(crate) fn read(
     mut sessions: BTreeMap<SessionNumber, Session>,
     number: SessionNumber,

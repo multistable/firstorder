@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-domain"
-description = "The flow's rules: how the lines of a card's log fold into its run, and what the loss of an attempt makes of its turn."
+description = "The flow's rules: how a card's log folds into its run, and what the loss of an attempt makes of its turn."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,5 +16,5 @@ workspace = true
 wire.workspace = true
 
 [dev-dependencies]
-# The tests read the instant of their lines from its JSON form, as the board's do.
+# The tests read the instant of their entries from its JSON form, as the board's do.
 serde_json.workspace = true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's run: what the program keeps of the card's progress, folded from the lines of the card's log, so that folding them again, in their order, gives the run again.
+//! A card's run: what the program keeps of the card's progress, folded from the card's log, so that folding it again, in its order, gives the run again.
 
 use std::collections::BTreeMap;
 
@@ -7,9 +7,9 @@ use wire::flow::{SessionNumber, UsdMicros};
 use wire::log::Entry;
 
 use crate::session::{Session, opened, read};
-use crate::turn::{Moved, Turn, TurnLine};
+use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the lines of the card's log: its sessions, its turn, and what its turns have cost.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, and what its turns have cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
@@ -20,13 +20,13 @@ pub struct Run {
     pub spent: UsdMicros,
 }
 
-/// Folds `entry` into `run`, the run that the card's lines before it made. A line of the board's changes nothing of the run.
+/// Folds `entry` into `run`, the run that the card's log made before it. A line (of the log) of the board's kinds changes nothing of the run.
 #[must_use]
 pub fn fold(run: Run, entry: &Entry) -> Run {
-    let Some(line) = TurnLine::of(&entry.event) else {
+    let Some(event) = TurnEvent::of(&entry.event) else {
         return run;
     };
-    let (turn, moved) = run.turn.after(line);
+    let (turn, moved) = run.turn.after(event);
     match moved {
         Moved::Began(started) => Run {
             sessions: opened(run.sessions, started),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's lines name, as each is made and read.
+//! The ids, the names and the priority, as each is read from text, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::num::NonZeroU32;
 

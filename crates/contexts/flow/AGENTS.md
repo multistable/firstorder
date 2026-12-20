@@ -5,7 +5,7 @@ The context `flow`, which holds one crate today: `domain/`, its rules, in the pa
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is flow as it runs. Held by review.
-- **The run is folded from the log alone, and a line of a turn is matched by the turn's state first; the board's kinds, which say nothing of a turn, are named in one arm,** so that a kind added to the log stops the build until the run says what that kind does to it. Held by SUM-001.
+- **The run is folded from the log alone, and a turn's line (of the log) is matched by the turn's state first; the board's kinds, which say nothing of a turn, are named in one arm,** so that a kind added to the log stops the build until the run says what that kind does to it. Held by SUM-001.
 
 ## Map
 

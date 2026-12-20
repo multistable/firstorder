@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules, as pure functions: how the lines of a card's log fold into its run, and what the loss of an attempt makes of its turn.
+//! The flow's rules, as pure functions: how a card's log folds into its run, and what the loss of an attempt makes of its turn.
 //!
-//! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and a turn's lines come from its card's log.
+//! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and what a turn did comes from its card's log.
 
 mod loss;
 mod run;

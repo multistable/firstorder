@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each line of a turn moves it as the table of the flow's page says, matched by the turn's state first.
+//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first.
 
 use wire::Open;
 use wire::board::Seq;
@@ -60,9 +60,9 @@ pub struct Ended {
     pub how: Open<Ending>,
 }
 
-/// A line of a turn, as the run reads it.
+/// An event of a turn, as the run reads it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum TurnLine<'a> {
+pub(crate) enum TurnEvent<'a> {
     /// `turn.started`.
     Started(&'a TurnStarted),
     /// `attempt.lost`.
@@ -73,8 +73,8 @@ pub(crate) enum TurnLine<'a> {
     Ended(&'a TurnEnded),
 }
 
-impl<'a> TurnLine<'a> {
-    /// Returns the line of a turn that `event` is, or none for a line of the board's, which says nothing of a turn.
+impl<'a> TurnEvent<'a> {
+    /// Returns the turn's event that `event` is, or none for an event of the board's, which says nothing of a turn.
     pub(crate) const fn of(event: &'a Event) -> Option<Self> {
         match event {
             Event::TurnStarted(started) => Some(Self::Started(started)),
@@ -111,30 +111,30 @@ impl<'a> TurnLine<'a> {
     }
 }
 
-/// What a line did to the turn, which the run's sessions follow.
+/// What an event did to the turn, which the run's sessions follow.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Moved<'a> {
     /// A turn began in the session that its start names, of the kind that it names.
     Began(&'a TurnStarted),
-    /// The turn that ran in `session` ended, naming the line that the session read through, or none.
+    /// The turn that ran in `session` ended, naming the line (of the log) that the session read through, or none.
     Settled {
         /// The session that it ran in.
         session: SessionNumber,
-        /// The line that its end says that the session read through, or none where the end names none.
+        /// The line (of the log) that its end says that the session read through, or none where the end names none.
         read_through: Option<Seq>,
         /// What its end says that it cost.
         spend: UsdMicros,
     },
-    /// The line moved the turn within its run, or not at all.
+    /// The event moved the turn within its run, or not at all.
     Within,
 }
 
 impl Turn {
-    /// Returns the turn after `line`, and what the line did to it: the turn's state is matched first, and the line inside it. A line that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
-    pub(crate) fn after(self, line: TurnLine<'_>) -> (Self, Moved<'_>) {
+    /// Returns the turn after `event`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
+    pub(crate) fn after(self, event: TurnEvent<'_>) -> (Self, Moved<'_>) {
         match self {
-            Self::Settled(ended) => match line {
-                TurnLine::Started(started) => (
+            Self::Settled(ended) => match event {
+                TurnEvent::Started(started) => (
                     Self::Running(Running {
                         turn: started.turn,
                         attempt: AttemptNumber::FIRST,
@@ -145,25 +145,25 @@ impl Turn {
                     }),
                     Moved::Began(started),
                 ),
-                TurnLine::Lost(_) | TurnLine::Stopping(_) | TurnLine::Ended(_) => {
+                TurnEvent::Lost(_) | TurnEvent::Stopping(_) | TurnEvent::Ended(_) => {
                     (Self::Settled(ended), Moved::Within)
                 }
             },
-            Self::Running(running) => running.after(line),
+            Self::Running(running) => running.after(event),
         }
     }
 }
 
 impl Running {
-    /// Returns whether a line that names `turn` and `attempt` names this turn and its attempt that runs now.
+    /// Returns whether an event that names `turn` and `attempt` names this turn and its attempt that runs now.
     fn named(&self, turn: TurnNumber, attempt: AttemptNumber) -> bool {
         self.turn == turn && self.attempt == attempt
     }
 
-    /// Returns the turn after `line`, while this one runs.
-    fn after(self, line: TurnLine<'_>) -> (Turn, Moved<'_>) {
-        match line {
-            TurnLine::Lost(lost) if self.named(lost.turn, lost.attempt) => {
+    /// Returns the turn after `event`, while this one runs.
+    fn after(self, event: TurnEvent<'_>) -> (Turn, Moved<'_>) {
+        match event {
+            TurnEvent::Lost(lost) if self.named(lost.turn, lost.attempt) => {
                 let counts = match lost.how {
                     Open::Known(Loss::Crashed) => 1,
                     Open::Known(Loss::Preempted) | Open::Unknown(_) => 0,
@@ -178,7 +178,7 @@ impl Running {
                 };
                 (Turn::Running(next), Moved::Within)
             }
-            TurnLine::Stopping(stopping) if self.named(stopping.turn, stopping.attempt) => {
+            TurnEvent::Stopping(stopping) if self.named(stopping.turn, stopping.attempt) => {
                 let next = Self {
                     turn: self.turn,
                     attempt: self.attempt,
@@ -189,7 +189,7 @@ impl Running {
                 };
                 (Turn::Running(next), Moved::Within)
             }
-            TurnLine::Ended(ended) if self.named(ended.turn, ended.attempt) => (
+            TurnEvent::Ended(ended) if self.named(ended.turn, ended.attempt) => (
                 Turn::Settled(Some(Ended {
                     turn: ended.turn,
                     how: ended.how.clone(),
@@ -200,10 +200,10 @@ impl Running {
                     spend: ended.spend.usd_micros,
                 },
             ),
-            TurnLine::Started(_)
-            | TurnLine::Lost(_)
-            | TurnLine::Stopping(_)
-            | TurnLine::Ended(_) => (Turn::Running(self), Moved::Within),
+            TurnEvent::Started(_)
+            | TurnEvent::Lost(_)
+            | TurnEvent::Stopping(_)
+            | TurnEvent::Ended(_) => (Turn::Running(self), Moved::Within),
         }
     }
 }
