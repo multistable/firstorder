@@ -14,7 +14,7 @@ use crate::board::{
     CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
-use crate::flow::{AttemptLost, TurnEnded, TurnStarted, TurnStopping};
+use crate::flow::{AttemptLost, CardHandedOn, TurnEnded, TurnStarted, TurnStopping};
 use crate::sample::Sample;
 
 /// What happened: an entry's kind, and its payload.
@@ -111,11 +111,14 @@ pub enum Event {
     /// A turn ended.
     #[serde(rename = "turn.ended")]
     TurnEnded(TurnEnded),
+    /// The program handed a card to a person, since its work on it could go no further.
+    #[serde(rename = "card.handed_on")]
+    CardHandedOn(CardHandedOn),
 }
 
 impl Event {
     /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
-    pub const KINDS: [(&'static str, NonZeroU16); 30] = [
+    pub const KINDS: [(&'static str, NonZeroU16); 31] = [
         ("card.created", NonZeroU16::MIN),
         ("card.edited", NonZeroU16::MIN),
         ("card.moved", NonZeroU16::MIN),
@@ -146,6 +149,7 @@ impl Event {
         ("attempt.lost", NonZeroU16::MIN),
         ("turn.stopping", NonZeroU16::MIN),
         ("turn.ended", NonZeroU16::MIN),
+        ("card.handed_on", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -193,6 +197,7 @@ impl Event {
             Self::AttemptLost(_) => Self::KINDS[27],
             Self::TurnStopping(_) => Self::KINDS[28],
             Self::TurnEnded(_) => Self::KINDS[29],
+            Self::CardHandedOn(_) => Self::KINDS[30],
         }
     }
 }
@@ -243,6 +248,7 @@ impl Sample for Event {
         all.extend(AttemptLost::samples().into_iter().map(Self::AttemptLost));
         all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
         all.extend(TurnEnded::samples().into_iter().map(Self::TurnEnded));
+        all.extend(CardHandedOn::samples().into_iter().map(Self::CardHandedOn));
         all
     }
 }
