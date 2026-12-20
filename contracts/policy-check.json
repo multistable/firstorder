@@ -70,7 +70,7 @@
           "items": {
             "$ref": "#/$defs/Disagreeing"
           },
-          "description": "Each open card, of those that the check is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names. Empty where none do; `policy check` is given no card, so it is empty from it."
+          "description": "Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names; empty where none do. A caller sees it empty today, since `policy check` is given no card."
         }
       },
       "required": [
