@@ -87,7 +87,7 @@ pub(super) fn move_card(
         let facts = facts(card, given, attempt, cited);
         judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?
     } else {
-        person_move(card, command, caller, from)?
+        person_move(card, command, caller, from, given)?
     };
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
@@ -98,6 +98,7 @@ fn person_move(
     command: &Move,
     caller: &Caller,
     from: Role,
+    given: &Given,
 ) -> Result<Grounds, Refused> {
     let to = command.to;
     let who = Who::of(caller);
@@ -122,6 +123,9 @@ fn person_move(
     };
     judge_person_move(from, to, role, &actor(caller), &card.reporter)
         .map_err(|code| move_refusal(code, from, to))?;
+    if awaits_yes(from) && to == Role::WaitingToStart {
+        someone_accepts(card, given)?;
+    }
     Ok(command.cites.map_or(Grounds::Own, Grounds::Cited))
 }
 
@@ -232,6 +236,11 @@ fn yes_or_no(
             "Only a card in intake or waiting for a yes is accepted or declined.",
         ));
     }
+    someone_accepts(card, given)
+}
+
+/// Refuses an acceptance where a tag of the card says that no one accepts it, until a person takes the card over.
+fn someone_accepts(card: &Card, given: &Given) -> Result<(), Refused> {
     let nobody = card
         .tags
         .keys()

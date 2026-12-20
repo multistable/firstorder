@@ -180,14 +180,15 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
     assert_eq!(conflict.code(), Code::TagConflict);
 }
 
-/// A drag writes only `card.moved`, and is judged as the act that it means: a drag into done closes the card by its role, and a laptop never accepts or declines.
+/// A drag writes only `card.moved`, and is judged as the act that it means: a drag into done closes the card by its role, a drag into waiting to start accepts it, and a laptop never accepts or declines.
 ///
-/// Scenario: an engineer drags the bug from working into done; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped.
+/// Scenario: an engineer drags the bug from working into done; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped; the engineer drags it from intake into waiting to start while it carries a tag that says that no one accepts it.
 ///
 /// Expected behavior:
 /// - the engineer's drag writes `card.moved` from working into done on their own grounds, and nothing else, and the card is then closed, with no `how`;
 /// - the reporter is refused `not_yours`;
-/// - the laptop is refused `person_only` both times.
+/// - the laptop is refused `person_only` both times;
+/// - the engineer's drag of the card that no one accepts is refused `not_yours`.
 #[test]
 fn a_drag_writes_only_its_move_and_is_judged_as_its_act() {
     let working = in_role(&bug().0, Role::Working);
@@ -233,6 +234,28 @@ fn a_drag_writes_only_its_move_and_is_judged_as_its_act() {
         refused(&to(Role::Dropped), &laptop, Role::Intake, &given()),
         Code::PersonOnly
     );
+    let mut nobody = given();
+    let held = Declared {
+        acceptance: Some(Acceptance::Nobody),
+        ..declared()
+    };
+    nobody.tags.insert("held".parse().unwrap(), held);
+    let mut card = bug().0;
+    card.tags.insert(
+        "held".parse().unwrap(),
+        TagAdded {
+            name: "held".parse().unwrap(),
+            plain: false,
+        },
+    );
+    let accept = decide(
+        Some(&card),
+        &to(Role::WaitingToStart),
+        &engineer(),
+        &nobody,
+        now(),
+    );
+    assert_eq!(accept.unwrap_err().code(), Code::NotYours);
 }
 
 /// Closing puts the card in the role that its `how` names, and a close as a duplicate needs the link to the card that it duplicates.
