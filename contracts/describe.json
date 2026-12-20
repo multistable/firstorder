@@ -137,7 +137,7 @@
       }
     },
     "Layer": {
-      "description": "A level inside a context, whose code imports only from the layers below it. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `api`: What callers come in by. It adapts a transport, and never decides. `processes`: Long coordination that keeps state. `application`: The use cases: they apply what the domain decides, and talk to ports. `infrastructure`: The adapters: they implement the ports, and speak to outside systems. `ports`: The traits that the layers above call and infrastructure implements. `domain`: The pure core: no clock, no network, no file and no randomness.",
+      "description": "A level inside a context, whose code imports only from the layers below it. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `api`: What callers come in by. It adapts a transport, and never decides. `processes`: Long coordination that keeps state. `application`: The use cases: they apply what the domain decides, and talk to ports. `infrastructure`: The only way in for a driver or an outside system. `ports`: The traits that the layers above call and infrastructure implements. `domain`: The pure core: no clock, no network, no file and no randomness.",
       "type": "string",
       "examples": [
         "api",
@@ -151,7 +151,7 @@
         "api": "What callers come in by. It adapts a transport, and never decides.",
         "processes": "Long coordination that keeps state.",
         "application": "The use cases: they apply what the domain decides, and talk to ports.",
-        "infrastructure": "The adapters: they implement the ports, and speak to outside systems.",
+        "infrastructure": "The only way in for a driver or an outside system.",
         "ports": "The traits that the layers above call and infrastructure implements.",
         "domain": "The pure core: no clock, no network, no file and no randomness."
       }

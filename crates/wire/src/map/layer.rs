@@ -17,7 +17,7 @@ pub enum Layer {
     Processes,
     /// The use cases: they apply what the domain decides, and talk to ports.
     Application,
-    /// The adapters: they implement the ports, and speak to outside systems.
+    /// The only way in for a driver or an outside system.
     Infrastructure,
     /// The traits that the layers above call and infrastructure implements.
     Ports,

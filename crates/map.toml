@@ -93,7 +93,7 @@ may_import = ["ports", "domain", "mechanisms", "wire"]
 reaches = ["application"]
 
 [layer.infrastructure]
-says = "The adapters: they implement the ports, and speak to outside systems."
+says = "The only way in for a driver or an outside system."
 may_import = ["ports", "domain", "wire", "utils/pg"]
 reaches = []
 
