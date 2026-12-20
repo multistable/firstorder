@@ -14,6 +14,8 @@ use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
 ///
 /// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order, its board's, then its card's (two cards by ascending id), then those of the contexts above, then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order is refused as [`Failure::Misused`], so that two units never wait on each other.
 ///
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`].
+///
 /// The reads that need no unit, [`Store::read_card`], [`Store::follow`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that its rows are kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
@@ -40,9 +42,9 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] after another lock or after the time was read, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where the store holds no row for the board.
     fn lock_board(
         &self,
-        unit: &mut Self::Unit,
+        unit: Self::Unit,
         board: &BoardId,
-    ) -> impl Future<Output = Result<NonZeroU32, Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, NonZeroU32), Failure>> + Send;
 
     /// Locks `card`'s row, and returns the card folded from its lines, read after the lock. None where the store holds no such card, which locks nothing: a second unit that creates it is turned away by [`Failure::Raced`].
     ///
@@ -51,16 +53,19 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, and [`Failure::Busy`] where the lock was not given in time.
     fn lock(
         &self,
-        unit: &mut Self::Unit,
+        unit: Self::Unit,
         card: CardId,
-    ) -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
     /// Returns the unit's time: read from the database's clock once, at the first call, and the same at every call after it.
     ///
     /// # Errors
     ///
     /// [`Failure::Misused`] after the head, and [`Failure::Lost`] as anywhere.
-    fn now(&self, unit: &mut Self::Unit) -> impl Future<Output = Result<Time, Failure>> + Send;
+    fn now(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
 
     /// Returns the given facts that `wanted` names, read under the locks that the unit holds; a capped tag's count is read under its board's lock.
     ///
@@ -69,9 +74,9 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] for a count of a board that the unit has not locked, or before the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
-        unit: &mut Self::Unit,
+        unit: Self::Unit,
         wanted: &Wanted,
-    ) -> impl Future<Output = Result<Facts, Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
 
     /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks; gives each line the next `seq` from the head, the next revision of its card and the unit's time; folds each card that the lines touch and keeps its row; moves each board's next number on by the cards that the lines create; and tells the followers that the log has grown.
     ///
@@ -80,9 +85,9 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not locked, or for a card created without its board's lock; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn append(
         &self,
-        unit: &mut Self::Unit,
+        unit: Self::Unit,
         lines: &[Line],
-    ) -> impl Future<Output = Result<Vec<Entry>, Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
 
     /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store holds no row for gains one, whose next card takes the number 1; a board's row is never made again.
     ///
@@ -91,9 +96,9 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] after a lock of the unit, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_policy(
         &self,
-        unit: &mut Self::Unit,
+        unit: Self::Unit,
         files: &BTreeMap<String, String>,
-    ) -> impl Future<Output = Result<PolicyNumber, Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, PolicyNumber), Failure>> + Send;
 
     /// Returns the last policy kept. None where none is.
     ///
@@ -102,8 +107,8 @@ pub trait Store: Send + Sync {
     /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn policy(
         &self,
-        unit: &mut Self::Unit,
-    ) -> impl Future<Output = Result<Option<KeptPolicy>, Failure>> + Send;
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptPolicy>), Failure>> + Send;
 
     /// Returns `card` folded from its lines, outside any unit. None where the store holds no such card.
     ///
