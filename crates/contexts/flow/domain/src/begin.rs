@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The turn that a card owes: of which kind, for which occasion, in which session and numbered how.
+
+use wire::access::Kind;
+use wire::board::Role;
+use wire::flow::{Ending, Occasion, SessionNumber, TurnNumber};
+use wire::{Open, Time};
+
+use crate::news::gathered;
+use crate::run::{Owed, Run};
+use crate::situation::{Decided, Gate, Situation};
+use crate::turn::{Ended, Turn};
+
+/// A turn to begin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Begin {
+    /// Its number: the one after the card's last turn.
+    pub turn: TurnNumber,
+    /// The session that it runs in: the one of its kind with the greatest number, or a new one numbered past every session of the card.
+    pub session: SessionNumber,
+    /// Its kind.
+    pub kind: Kind,
+    /// Why it begins.
+    pub occasion: Occasion,
+}
+
+/// Whether a card owes a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Due {
+    /// It owes this turn now.
+    Begin(Begin),
+    /// Its news gathers until then, and then owes a turn.
+    Gathering(Time),
+    /// It owes none.
+    Nothing,
+}
+
+/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else, of the kind that its role gives, the first of a reopen, the turn that a stop ended, a first session and news that wakes.
+pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
+    if let Some((ended, kind)) = declining(run, situation) {
+        return Due::Begin(Begin {
+            turn: ended.turn.next(),
+            session: ended.session,
+            kind,
+            occasion: Occasion::Declined,
+        });
+    }
+    let Some(kind) = kind_of(run, situation) else {
+        return Due::Nothing;
+    };
+    let found = run
+        .sessions
+        .iter()
+        .rev()
+        .find(|(_, session)| session.kind == Open::Known(kind));
+    let turn = next_turn(&run.turn);
+    let begin = |session, occasion| {
+        Due::Begin(Begin {
+            turn,
+            session,
+            kind,
+            occasion,
+        })
+    };
+    let new = || {
+        run.sessions
+            .last_key_value()
+            .map_or(SessionNumber::FIRST, |(number, _)| number.next())
+    };
+    match (run.owed, again(run, kind), found) {
+        (Some(Owed::Reopened), _, Some((number, _))) => begin(*number, Occasion::Reopened),
+        (Some(Owed::Reopened), _, None) => begin(new(), Occasion::Reopened),
+        (Some(Owed::Declined) | None, Some((session, occasion)), _) => begin(session, occasion),
+        (Some(Owed::Declined) | None, None, None) => begin(new(), Occasion::First),
+        (Some(Owed::Declined) | None, None, Some((number, session))) => {
+            match gathered(&run.wakes, session.woken_through()) {
+                Some(at) if at <= now => begin(*number, Occasion::News),
+                Some(at) => Due::Gathering(at),
+                None => Due::Nothing,
+            }
+        }
+    }
+}
+
+/// Returns the session and the occasion of the card's last turn where a stop ended it and it ran as `kind`, an occasion that the program knows and no decline's telling: that turn is owed again, once nothing that stops a turn stands. A telling that a stop ended is owed by `declining` alone, on a closed card.
+fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
+    let ended = settled(&run.turn)?;
+    let session = run.sessions.get(&ended.session)?;
+    match (&ended.how, &ended.occasion) {
+        (Open::Known(Ending::Stopped), Open::Known(occasion))
+            if session.kind == Open::Known(kind) && *occasion != Occasion::Declined =>
+        {
+            Some((ended.session, *occasion))
+        }
+        (Open::Known(Ending::Stopped | Ending::Lost | Ending::Completed) | Open::Unknown(_), _) => {
+            None
+        }
+    }
+}
+
+/// Returns the last turn, and the kind that it ran as, where the card owes its reporter the telling of a decline: a no came after the last turn that began to tell one, or a stop ended that turn; the card is closed, still carries the no, and the program holds it; and a turn of a kind that the program knows ran on it.
+pub(crate) fn declining<'a>(run: &'a Run, situation: &Situation) -> Option<(&'a Ended, Kind)> {
+    let stands = situation.decided == Decided::No;
+    if !(stands && situation.closed() && situation.program_holds()) {
+        return None;
+    }
+    let ended = settled(&run.turn)?;
+    let stopped_telling = ended.how == Open::Known(Ending::Stopped)
+        && ended.occasion == Open::Known(Occasion::Declined);
+    if !(run.owed == Some(Owed::Declined) || stopped_telling) {
+        return None;
+    }
+    acted(run, ended).map(|kind| (ended, kind))
+}
+
+/// Returns the kind of the card's next turn, as its role gives it: none where the role gives none. Needs a person gives the kind that acted last, but a build only where working would give one.
+fn kind_of(run: &Run, situation: &Situation) -> Option<Kind> {
+    match &situation.role {
+        Open::Known(Role::Intake | Role::WaitingForYes) => Some(Kind::Investigate),
+        Open::Known(Role::Working | Role::Landing) => working(situation),
+        Open::Known(Role::NeedsPerson) => settled(&run.turn)
+            .and_then(|ended| acted(run, ended))
+            .filter(|kind| match kind {
+                Kind::Build => working(situation) == Some(Kind::Build),
+                Kind::Investigate => true,
+            }),
+        Open::Known(Role::WaitingToStart | Role::AwaitingSignoff | Role::Done | Role::Dropped)
+        | Open::Unknown(_) => None,
+    }
+}
+
+/// Returns the kind that working and landing give, by the gate: an investigation where the card is ungated, and a build where it is gated or untyped and carries a yes; else none.
+const fn working(situation: &Situation) -> Option<Kind> {
+    match (situation.gate, situation.decided) {
+        (Gate::Ungated, Decided::Awaited | Decided::Yes | Decided::No) => Some(Kind::Investigate),
+        (Gate::Gated | Gate::Untyped, Decided::Yes) => Some(Kind::Build),
+        (Gate::Gated | Gate::Untyped, Decided::Awaited | Decided::No) => None,
+    }
+}
+
+/// Returns how the card's last turn ended, where no turn runs and one ran.
+const fn settled(turn: &Turn) -> Option<&Ended> {
+    match turn {
+        Turn::Settled(ended) => ended.as_ref(),
+        Turn::Running(_) => None,
+    }
+}
+
+/// Returns the kind that `ended` ran as, where the program knows it.
+fn acted(run: &Run, ended: &Ended) -> Option<Kind> {
+    match run
+        .sessions
+        .get(&ended.session)
+        .map(|session| &session.kind)
+    {
+        Some(Open::Known(kind)) => Some(*kind),
+        Some(Open::Unknown(_)) | None => None,
+    }
+}
+
+/// Returns the number of the turn after the card's last.
+const fn next_turn(turn: &Turn) -> TurnNumber {
+    match turn {
+        Turn::Settled(Some(ended)) => ended.turn.next(),
+        Turn::Settled(None) => TurnNumber::FIRST,
+        Turn::Running(running) => running.turn.next(),
+    }
+}
