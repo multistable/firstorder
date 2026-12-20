@@ -36,7 +36,7 @@ Status: accepted
 
 ## Consequences
 
-- The driver and its runtime bring 79 crates into `Cargo.lock`, each under a licence that `deny.toml` allows. The lockfile takes no release younger than 14 days, as the note of `deny.toml` on serde_json waits for one; six were held back to the release before.
+- The driver and its runtime bring 79 crates into `Cargo.lock`, each under a licence that `deny.toml` allows. The lockfile takes no release younger than 14 days on the day that it is taken, as the note of `deny.toml` on serde_json waits for one; seven were held back to the release before.
 - The four crates that hash are compiled optimised in every development build, which makes their first build slower.
 - The driver's types show in this crate's surface. A crate that holds a `Transaction` reaches the database through its connection, and the connection's own methods need no line of `deny.toml`: which crates import this one, and what they do through it, is held by review, as MAP-006 says. A new major release of sqlx changes this crate and its users together.
 - A test of a store needs the Postgres that `cargo xtask verify` starts, so a machine that runs it needs Docker; where there is none, `verify` says what to install.
