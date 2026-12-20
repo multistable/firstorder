@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, and a declared tag's group and cap.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, and a declared tag's group, cap and setters.
 
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
     Acceptance, Attempt, Decision, Declared, Route, Setter, TagType, closing_role, decide,
 };
-use wire::access::{Caller, Kind};
+use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     CardAccepted, CardCreated, Close, Closing, Command, Comment, Create, Event, Holder, Link,
     LinkKind, Move, Priority, Reopen, Role, Tag, TagAdded, Target, Untag,
@@ -158,6 +158,82 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
 
     assert_eq!(over.code(), Code::OverCap);
     assert_eq!(conflict.code(), Code::TagConflict);
+}
+
+/// A declared tag carries an effect, so an engineer adds or removes it themself, or one of its setters does, and never a laptop's session, whoever its person is; a plain tag stays anyone's who marks cards.
+///
+/// Scenario: the tag `urgent` is declared, its setters the turns of a build and the engineer ada. On the bug, ada tags it `urgent`; ada's laptop tags it `urgent`; a build's turn tags it `urgent`; an investigation's turn tags it `urgent`. Ada's laptop tags it with the plain `later`, and untags `urgent` from the bug that carries it.
+///
+/// Expected behavior:
+/// - ada's tag and the build's are written as `tag.added` of `urgent`, declared;
+/// - ada's laptop is refused `person_only`, both for the tag and for the untag;
+/// - the investigation's turn, which is no setter, is refused `not_yours`;
+/// - the laptop's plain tag is written as `tag.added` of `later`, plain.
+#[test]
+fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
+    let mut given = given();
+    let urgent = Declared {
+        setters: vec![Setter::Kind(Kind::Build), Setter::Actor(ada())],
+        ..declared()
+    };
+    given.tags.insert("urgent".parse().unwrap(), urgent);
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let tag = |name: &str| {
+        Command::Tag(Tag {
+            name: name.parse().unwrap(),
+        })
+    };
+    let added = |name: &str, plain| {
+        Ok(vec![Event::TagAdded(TagAdded {
+            name: name.parse().unwrap(),
+            plain,
+        })])
+    };
+    let card = bug().0;
+    let mut tagged = card.clone();
+    tagged.tags.insert(
+        "urgent".parse().unwrap(),
+        TagAdded {
+            name: "urgent".parse().unwrap(),
+            plain: false,
+        },
+    );
+    let untag = Command::Untag(Untag {
+        name: "urgent".parse().unwrap(),
+    });
+    let met = |card, command: &Command, caller: &Caller| {
+        decide(Some(card), command, caller, &given, now())
+            .map(|lines| lines.into_iter().map(|line| line.event).collect::<Vec<_>>())
+            .map_err(|refusal| refusal.code())
+    };
+
+    let by_each = [
+        met(&card, &tag("urgent"), &engineer()),
+        met(&card, &tag("urgent"), &laptop),
+        met(&card, &tag("urgent"), &turn(Kind::Build, Attempt::Live)),
+        met(
+            &card,
+            &tag("urgent"),
+            &turn(Kind::Investigate, Attempt::Live),
+        ),
+        met(&card, &tag("later"), &laptop),
+        met(&tagged, &untag, &laptop),
+    ];
+
+    assert_eq!(
+        by_each,
+        [
+            added("urgent", false),
+            Err(Code::PersonOnly),
+            added("urgent", false),
+            Err(Code::NotYours),
+            added("later", true),
+            Err(Code::PersonOnly),
+        ]
+    );
 }
 
 /// Closing puts the card in the role that its `how` names, and a close as a duplicate needs the link to the card that it duplicates.

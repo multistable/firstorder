@@ -84,7 +84,7 @@ pub(super) fn untag(
     })])
 }
 
-/// Judges whether `caller` may add the tag `name` or remove it: a plain tag by whoever marks cards; a declared one by an engineer, or by one of its setters.
+/// Judges whether `caller` may add the tag `name` or remove it: a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
 ///
 /// # Errors
 ///
@@ -98,6 +98,23 @@ pub(super) fn may_set(
     let Some(declared) = declared else {
         return may(who, MARKERS, "tag a card");
     };
+    let laptop = match who {
+        Who::Laptop | Who::ReportersLaptop => true,
+        Who::Engineer
+        | Who::Reporter
+        | Who::Build
+        | Who::Investigation
+        | Who::Extension
+        | Who::Platform => false,
+    };
+    if laptop {
+        return Err(refuse(
+            Code::PersonOnly,
+            &format!(
+                "The tag `{name}` carries an effect, so an engineer adds or removes it themself, or one of its setters does, never a laptop's session."
+            ),
+        ));
+    }
     let setter = declared
         .setters
         .iter()
@@ -106,7 +123,7 @@ pub(super) fn may_set(
             (Setter::Actor(setter), _) => *setter == actor(caller),
             (Setter::Kind(_), _) => false,
         });
-    if who.engineer() || setter {
+    if who == Who::Engineer || setter {
         Ok(())
     } else {
         Err(refuse(
