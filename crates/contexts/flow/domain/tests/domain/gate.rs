@@ -65,11 +65,12 @@ fn no_build_begins_on_a_card_that_carries_no_yes() {
 
 /// Needs a person gives the kind that acted last, and a build only where working would give one; a decline's telling is the one exception: it is of the kind that acted last, and is begun for the occasion `declined`.
 ///
-/// Scenario: a card's investigation ran in session 1 and its build in session 2. A person then commented on it, and it needs a person, of each word on the gate, with each of no decision, a yes and a no. Instead, a person declined it, and it is dropped, gated. Each is asked its step a minute after noon.
+/// Scenario: a card's investigation ran in session 1 and its build in session 2. A person then commented on it, and it needs a person, of each word on the gate, with each of no decision, a yes and a no. Instead, a person declined it, and it is dropped, gated. Another card's investigation alone ran, in session 1; a person commented on it, and it needs a person, gated, with no decision. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - the card that needs a person begins a build's turn 3 for the news, in session 2, only where it is gated or untyped and carries a yes, and else waits for no time;
-/// - the dropped card begins turn 3 in session 2 to tell the decline, of the kind that acted last, a build.
+/// - the dropped card begins turn 3 in session 2 to tell the decline, of the kind that acted last, a build;
+/// - the investigated card begins the investigation's turn 2 for the news, in session 1, though it carries no yes.
 #[test]
 fn needs_a_person_builds_only_where_working_would_and_a_telling_is_of_the_kind_that_acted_last() {
     let built = Log::default()
@@ -109,6 +110,26 @@ fn needs_a_person_builds_only_where_working_would_and_a_telling_is_of_the_kind_t
             "{gate:?}, {decided:?}"
         );
     }
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .person(0, sample("comment.added"));
+    assert_eq!(
+        next_step(
+            &investigated.run(),
+            &Situation {
+                decided: Decided::Awaited,
+                ..situation(Role::NeedsPerson)
+            },
+            at(60)
+        ),
+        Step::Begin(Begin {
+            turn: turn(2),
+            session: session(1),
+            kind: Kind::Investigate,
+            occasion: Occasion::News,
+        })
+    );
     assert_eq!(
         next_step(
             &built.person(0, sample("card.declined")).run(),
