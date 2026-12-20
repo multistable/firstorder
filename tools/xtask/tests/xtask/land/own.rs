@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tests of git's own merge, by which `land` judges a record of an earlier commit and `unread` prints what a read left unread: no setting, replaced object or graft of the user's, the checkout's or a calling process's merges in its place. Each test brings its own settings, so that neither the machine that runs it nor CI's lack of them decides it.
+//! The tests of git's own merge, by which `land` judges a record of an earlier commit and `remainder` prints the remainder of a head: no setting, replaced object or graft of the user's, the checkout's or a calling process's, and no attributes of the working tree, merge in its place. Each test brings its own settings, so that neither the machine that runs it nor CI's lack of them decides it.
 
 use super::landed_with;
 use super::merged::{Commits, ORIGIN, at, commit, origin, pull_main, upstream};
@@ -142,7 +142,7 @@ fn moved(name: &str) -> (Tree, Commits, String, String) {
 
 /// A record of an earlier commit is judged by git's own merge, so a merge that only the user's or a calling process's settings make counts for nothing.
 ///
-/// Scenario: two pairs of commits that git's own merge cannot join: a file that `main` and the read commit each add, and a file added to a folder that `main` moved. For each way to merge them anyway, a driver of the user's, git's own `union` in the user's attributes, another tree's attributes, a setting of the user's and one of the calling process, the head is the merge that it makes, with no hand, and a member's record names the read commit.
+/// Scenario: two pairs of commits that git's own merge cannot join: a file that `main` and the read commit each add, and a file added to a folder that `main` moved. For each way to merge them anyway, a driver of the user's, git's own `union` in the user's attributes, another tree's attributes, a setting of the user's, one of the calling process, and a `.gitattributes` that git does not track, in the working tree of the checkout that runs `land`, which gives every file to `union`, the head is the merge that it makes, with no hand, and a member's record names the read commit.
 ///
 /// Expected behavior:
 /// - each planted way merges the pair, with no conflict;
@@ -162,6 +162,18 @@ fn the_merge_that_judges_a_record_is_gits_own() {
             "{why}: {said}"
         );
     }
+    let union = "* merge=union\n";
+    tree.write(".gitattributes", union);
+    tree.write(&format!("{ORIGIN}/.gitattributes"), union);
+    let read = &commits.by_hand_read;
+    let head = merged_by(&tree, read, &[]);
+    tree.run(&format!("rm {ORIGIN}/.gitattributes"));
+    let (exit, said) = landed_with(&tree, &at(&head, read), " --check", &[]);
+    tree.run("rm .gitattributes");
+    assert!(
+        exit == Some(1) && said.contains("0 of the 1 records"),
+        "an untracked .gitattributes: {said}"
+    );
 }
 
 /// A replaced object or a graft in the checkout makes an id another commit, and neither changes the head's tree, the merge base or the merge that judge a record.

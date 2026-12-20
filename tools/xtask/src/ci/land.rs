@@ -5,7 +5,7 @@
 //!
 //! - it is open, against `main`, opened by an owner or a member of the repository or by Dependabot, and no draft;
 //! - its description fills each section of `.github/pull_request_template.md`;
-//! - it is not behind `main`; and, since its records are judged only on a head that holds `main`'s tip, a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git's own merge of it with `main`, with no merge driver, and no setting, replaced object or graft of the machine's, the user's or the caller's, gives the head's tree ([`git`]); two such for a change to a held path, each counting in either way;
+//! - it is not behind `main`; and, since its records are judged only on a head that holds `main`'s tip, a record counts for its head: a comment by an owner or a member, never edited, whose first line is `Accepted at` and a commit's full id, where that commit is the head, or where git's own merge of it with `main`, with no merge driver, no setting, replaced object or graft of the machine's, the user's or the caller's, and the attributes of `main`'s commit, gives the head's tree, with no conflict ([`git`]); two such for a change to a held path, each counting in either way;
 //! - a change that Dependabot opens on a held path is approved on its head by an owner or a member;
 //! - the newest check run named `ci-ok` on its head, by GitHub Actions, passed;
 //! - no review thread is open;
@@ -17,7 +17,7 @@
 
 mod git;
 mod github;
-pub(crate) mod unread;
+pub(crate) mod remainder;
 mod words;
 
 use std::io::{self, Write};
@@ -220,16 +220,16 @@ fn accepted(
         let what = format!(
             "#{number} has {records} of the {owed} records that its head `{head}` owes{why}."
         );
-        let unread = earlier
+        let remainders = earlier
             .iter()
-            .map(|read| format!("`cargo xtask unread {read} {head}`"))
+            .map(|read| format!("`cargo xtask remainder {read} {head}`"))
             .collect::<Vec<_>>();
-        let who = if unread.is_empty() {
+        let who = if remainders.is_empty() {
             "A reader".to_owned()
         } else {
             format!(
-                "A reader whose record names an earlier commit reads what that read left unread of the head, as this prints for each: {}. Any other reader",
-                unread.join(", ")
+                "A reader whose record names an earlier commit reads the remainder of the head beside it, as this prints for each: {}. Any other reader",
+                remainders.join(", ")
             )
         };
         let fix = format!(

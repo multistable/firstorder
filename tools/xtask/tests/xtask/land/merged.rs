@@ -59,6 +59,41 @@ pub(super) fn pull_main(tree: &Tree) {
     tree.write("target/gh/main", &json!({ "sha": main.trim() }).to_string());
 }
 
+/// Moves `origin`'s `main` on, and returns two heads, each the tree that git's own merge of its read commit with the new `main` writes, committed with no hand, where git finds a conflict in no one file; with its read commit, and what it stands for. From a folder `a` on `main`, one read commit splits it between `b` and `c`, and the other moves it to `b`; then `main` adds `a/z` and `b/z`. The checkout holds the new `main`.
+pub(super) fn folders(tree: &Tree) -> [(String, String, &'static str); 2] {
+    for file in ["x", "y", "w", "v"] {
+        tree.write(&format!("{ORIGIN}/a/{file}"), &format!("{file}\n"));
+    }
+    origin(tree, "add --all");
+    origin(tree, "commit --quiet --message folder");
+    origin(tree, "switch --quiet --create split");
+    tree.run(&format!("mkdir -p {ORIGIN}/b {ORIGIN}/c"));
+    for (file, to) in [("x", "b"), ("y", "b"), ("w", "c"), ("v", "c")] {
+        origin(tree, &format!("mv a/{file} {to}/{file}"));
+    }
+    origin(tree, "commit --quiet --message split");
+    let split = origin(tree, "rev-parse HEAD");
+    origin(tree, "switch --quiet --create moved main");
+    origin(tree, "mv a b");
+    origin(tree, "commit --quiet --message moved");
+    let moved = origin(tree, "rev-parse HEAD");
+    origin(tree, "switch --quiet main");
+    tree.write(&format!("{ORIGIN}/b/z"), "other\n");
+    commit(tree, "a/z", "z\n", "adds");
+    pull_main(tree);
+    [(split, "a folder split"), (moved, "a file in the way")].map(|(read, why)| {
+        let line = format!(
+            "git -C {ORIGIN} -c core.attributesFile=/dev/null merge-tree --write-tree --no-messages main {read}"
+        );
+        let merged = tree.run(&line);
+        let message = format!("{why}: {:?} {}", merged.exit, merged.out);
+        assert!(merged.exit == Some(1) && merged.out.lines().count() == 1, "{message}");
+        let made = merged.out.trim();
+        let head = origin(tree, &format!("commit-tree {made} -p {read} -p main -m merged"));
+        (head, read, why)
+    })
+}
+
 /// Returns a repository on `main`, as `repository` gives it, and the commits of its `origin`, of which the checkout holds `main`'s alone.
 pub(super) fn upstream(name: &str) -> (Tree, Commits) {
     let tree = repository(name);
@@ -159,12 +194,12 @@ fn a_record_counts_where_git_merges_it_with_main_into_the_head() {
     }
 }
 
-/// A record of an earlier commit counts for nothing where git's merge of it with `main` gives another tree than the head's, or none, or where the commit cannot be had.
+/// A record of an earlier commit counts for nothing where git's merge of it with `main` conflicts, whatever files it names, or gives another tree than the head's, or none, or where the commit cannot be had.
 ///
-/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, and an annotated tag of it, neither of which is a commit itself; a commit that shares no history with `main`.
+/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, and an annotated tag of it, neither of which is a commit itself; a commit that shares no history with `main`. Then `main` moves on, and the record names the read commit of each head that is the tree that git's merge writes where it finds a conflict in no one file: a folder that the read commit split, and a file in the way of a folder that it moved.
 ///
 /// Expected behavior:
-/// - each exits 1 with one refusal of `LAND-001`, that the head has 0 of the 1 records that it owes, whose move is a record of the head, after a read of what the record's read left unread of the head, by the command filled in with both ids, or of the head whole.
+/// - each exits 1 with one refusal of `LAND-001`, that the head has 0 of the 1 records that it owes, whose move is a record of the head, after a read of the remainder of the head beside the record's commit, by the command filled in with both ids, or of the head whole.
 #[test]
 fn a_record_counts_for_nothing_where_the_head_holds_more() {
     let (tree, commits) = upstream("land-merged-more");
@@ -175,6 +210,21 @@ fn a_record_counts_for_nothing_where_the_head_holds_more() {
         &format!("tag --annotate --message t t1 {}", commits.read),
     );
     let tag = origin(&tree, "rev-parse t1");
+    let refused = |head: &str, read: &str, why: &str| {
+        let (exit, said) = landed(&tree, &at(head, read), " --check");
+        assert_eq!(exit, Some(1), "{why}: {said}");
+        let start = "[LAND-001] CONTRIBUTING.md:1: #7 has 0 of the 1 records";
+        let remainder = format!(
+            "the remainder of the head beside it, as this prints for each: `cargo xtask remainder {read} {head}`. Any other reader reads the head whole."
+        );
+        assert!(
+            said.starts_with(start)
+                && said.contains(&format!("`Accepted at {head}`"))
+                && said.contains(&remainder)
+                && said.lines().count() == 1,
+            "{why}: {said}"
+        );
+    };
     for (head, read, why) in [
         (&commits.by_hand, &commits.by_hand_read, "by hand"),
         (&commits.own, &commits.read, "own"),
@@ -184,19 +234,10 @@ fn a_record_counts_for_nothing_where_the_head_holds_more() {
         (&commits.once, &tag, "a tag"),
         (&commits.once, &commits.lone, "no history in common"),
     ] {
-        let (exit, said) = landed(&tree, &at(head, read), " --check");
-        assert_eq!(exit, Some(1), "{why}: {said}");
-        let start = "[LAND-001] CONTRIBUTING.md:1: #7 has 0 of the 1 records";
-        let unread = format!(
-            "left unread of the head, as this prints for each: `cargo xtask unread {read} {head}`. Any other reader reads the head whole."
-        );
-        assert!(
-            said.starts_with(start)
-                && said.contains(&format!("`Accepted at {head}`"))
-                && said.contains(&unread)
-                && said.lines().count() == 1,
-            "{why}: {said}"
-        );
+        refused(head, read, why);
+    }
+    for (head, read, why) in folders(&tree) {
+        refused(&head, &read, why);
     }
 }
 

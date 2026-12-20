@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `land` asks of git: whether a record of a commit other than the head counts for the head, which it does where git's own merge of that commit with `main` gives the head's tree; and what a read of that commit left unread of the head, which `cargo xtask unread` prints.
+//! What `land` asks of git: whether a record of a commit other than the head counts for the head, which it does where git's own merge of that commit with `main` gives the head's tree; and the remainder of the head beside that commit, which `cargo xtask remainder` prints.
 //!
 //! Every fact of the pull request is GitHub's, read through `gh`, and so are the three commits that this names: `main`'s, the head's and the record's, each by its full id. Git gives their objects alone, and those are GitHub's wherever they were fetched from, since an object is named by its id: a commit's id names its tree and its parents, and so all that it holds. What the checkout lacks of them is fetched from `origin` by its id.
 //!
-//! Git's own merge is its built-in merge with its own defaults ([`own`]): a merge driver, a setting, a replaced object or a graft of the machine's, the user's or the caller's would judge another merge than the one that is read. What a read of a commit left unread of a head is how the head's tree differs from git's own merge of that commit with `main`: empty, the record of that read counts.
+//! Git's own merge is its built-in merge with its own defaults ([`own`]): a merge driver, a setting, a replaced object or a graft of the machine's, the user's or the caller's, or the attributes of the change itself, would judge another merge than the one that is read. The remainder of a head beside a read commit is what a reader of that commit has not read of the head: the messages of the commits that neither that commit nor `main` holds, and how the head's tree differs from git's own merge of that commit with `main`. Where the tree does not differ and the merge is clean, the record of that read counts.
 //!
-//! Git's verdict is told from git's failure. A record counts for nothing where it names a commit that `origin` does not hold, an object that is no commit, a commit that shares no history with `main`, or one whose merge conflicts or gives another tree. A git that cannot fetch the head, read its tree, or end the merge with a tree is a tool that failed.
+//! Git's verdict is told from git's failure. A record counts for nothing where it names a commit that `origin` does not hold, an object that is no commit, a commit that shares no history with `main`, or one whose merge conflicts, whatever files git names, or gives another tree. A git that cannot fetch the head, read its tree, or end the merge with a tree is a tool that failed.
 //!
 //! The rule is from <https://github.com/multistable/kinegraph> at 5c02834e974e5facb296e7e423539c949ee75735, its `tools/xtask/src/land.rs`, by The kinegraph Authors.
 
@@ -19,10 +19,10 @@ use crate::tool;
 const CALLERS: [&str; 3] = ["GIT_CONFIG", "GIT_ATTR_SOURCE", "GIT_REPLACE_REF_BASE"];
 
 /// What to do where git failed `land`.
-const LAND_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.38 or later, and that the checkout's own settings of git leave its merge as it is; then run `land` again.";
+const LAND_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.41 or later, and that the checkout's own settings of git leave its merge as it is; then run `land` again.";
 
-/// What to do where git failed `unread`.
-const UNREAD_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.38 or later, and that the checkout's own settings of git leave its merge as it is; then run `unread` again.";
+/// What to do where git failed `remainder`.
+const REMAINDER_AGAIN: &str = "See that `origin` is the repository on GitHub and that git reaches it, from a whole clone, that git is 2.41 or later, and that the checkout's own settings of git leave its merge as it is; then run `remainder` again.";
 
 /// What git said.
 struct Said {
@@ -46,19 +46,25 @@ enum Named {
 }
 
 /// Git's own merge of two commits.
-struct Merged {
+pub(super) struct Merged {
+    /// Whether git found no conflict, which it says by its exit alone: a conflict over a folder names no file.
+    pub(super) clean: bool,
     /// The tree that it writes, with the markers of each conflict that it found.
     tree: String,
     /// The files whose merge conflicted.
-    conflicted: Vec<String>,
+    pub(super) conflicted: Vec<String>,
+    /// Git's own lines on each conflict, which name what no file does.
+    pub(super) conflicts: Vec<String>,
 }
 
-/// What a read of a commit left unread of a head.
-pub(super) struct Unread {
+/// The remainder of a head beside a read commit: what a reader of that commit has not read of the head.
+pub(super) struct Remainder {
     /// The commit of `main` that the head holds, which the read commit was merged with.
     pub(super) main: String,
-    /// The files whose merge conflicted.
-    pub(super) conflicted: Vec<String>,
+    /// Each commit that the head holds and that neither the read commit nor that commit of `main` holds, with its message, as `git log` prints them.
+    pub(super) commits: String,
+    /// Git's own merge of the read commit with that commit of `main`.
+    pub(super) merged: Merged,
     /// How the head's tree differs from the merge, as `git diff-tree --patch` prints it.
     pub(super) shown: String,
 }
@@ -86,15 +92,15 @@ pub(super) fn merged_alone(
         return Ok(false);
     }
     let merged = merge(root, main, read, LAND_AGAIN)?;
-    Ok(merged.is_some_and(|merged| merged.conflicted.is_empty() && merged.tree == tree))
+    Ok(merged.is_some_and(|merged| merged.clean && merged.tree == tree))
 }
 
-/// Returns what a read of `read` left unread of `head`: how the head's tree differs from git's own merge of `read` with the commit of `origin/main` that the head holds, so that a head behind `main` shows nothing of `main`'s later commits.
+/// Returns the remainder of `head` beside `read`, against the commit of `origin/main` that the head holds, so that a head behind `main` shows nothing of `main`'s later commits.
 ///
 /// # Errors
 ///
-/// A failure where either id names no commit, with what to pass; where `read` shares no history with `main`; or where git cannot be run, or cannot merge or compare.
-pub(super) fn unread(root: &Path, read: &str, head: &str) -> Result<Unread, Failure> {
+/// A failure where either id names no commit, with what to pass; where `read` shares no history with `main`; or where git cannot be run, or cannot list, merge or compare.
+pub(super) fn remainder(root: &Path, read: &str, head: &str) -> Result<Remainder, Failure> {
     for id in [read, head] {
         let fetched = fetch(root, id)?;
         match named(root, id)? {
@@ -116,11 +122,11 @@ pub(super) fn unread(root: &Path, read: &str, head: &str) -> Result<Unread, Fail
             }
         }
     }
-    let main = own(root, &["merge-base", head, "origin/main"])?;
+    let main = own(root, None, &["merge-base", head, "origin/main"])?;
     let what = format!("find the commit of `origin/main` that `{head}` holds");
-    let main = answered(main, &what, UNREAD_AGAIN)?.trim().to_owned();
-    let tree = tree_of(root, head, UNREAD_AGAIN)?;
-    let Some(merged) = merge(root, &main, read, UNREAD_AGAIN)? else {
+    let main = answered(main, &what, REMAINDER_AGAIN)?.trim().to_owned();
+    let tree = tree_of(root, head, REMAINDER_AGAIN)?;
+    let Some(merged) = merge(root, &main, read, REMAINDER_AGAIN)? else {
         let what = format!("`{read}` shares no history with `main`, which git does not merge");
         return Err(Failure::new(
             "xtask",
@@ -128,6 +134,17 @@ pub(super) fn unread(root: &Path, read: &str, head: &str) -> Result<Unread, Fail
             "Read the head whole: no read of an earlier commit stands for any of it.",
         ));
     };
+    let (outside_read, outside_main) = (format!("^{read}"), format!("^{main}"));
+    let words = [
+        "log",
+        "--no-color",
+        "--format=commit %H%n%n%w(0,4,4)%B",
+        head,
+        &outside_read,
+        &outside_main,
+    ];
+    let what = format!("list the commits of `{head}` that neither `{read}` nor `{main}` holds");
+    let commits = answered(own(root, None, &words)?, &what, REMAINDER_AGAIN)?;
     let words = [
         "diff-tree",
         "--patch",
@@ -138,47 +155,46 @@ pub(super) fn unread(root: &Path, read: &str, head: &str) -> Result<Unread, Fail
         &tree,
     ];
     let what = format!("compare the tree of `{head}` with git's own merge");
-    let shown = answered(own(root, &words)?, &what, UNREAD_AGAIN)?;
-    Ok(Unread {
+    let shown = answered(own(root, Some(&main), &words)?, &what, REMAINDER_AGAIN)?;
+    Ok(Remainder {
         main,
-        conflicted: merged.conflicted,
+        commits,
+        merged,
         shown,
     })
 }
 
-/// Returns git's own merge of `read` with `main`, or none where the two share no history, which git does not merge.
+/// Returns git's own merge of `read` with `main`, which reads the attributes of `main`'s commit, or none where the two share no history, which git does not merge.
 fn merge(root: &Path, main: &str, read: &str, fix: &str) -> Result<Option<Merged>, Failure> {
-    if own(root, &["merge-base", main, read])?.exit == Some(1) {
+    if own(root, None, &["merge-base", main, read])?.exit == Some(1) {
         return Ok(None);
     }
-    let words = [
-        "merge-tree",
-        "--write-tree",
-        "--no-messages",
-        "--name-only",
-        main,
-        read,
-    ];
-    let merged = own(root, &words)?;
-    match merged.exit {
-        // A conflict, which only a hand or a tool settles, still writes a tree, with the conflict's markers, and then the files that conflicted.
-        Some(0 | 1) => {
-            let mut lines = merged.out.lines();
-            let tree = lines.next().unwrap_or_default().to_owned();
-            let conflicted = lines.take_while(|line| !line.is_empty());
-            Ok(Some(Merged {
-                tree,
-                conflicted: conflicted.map(str::to_owned).collect(),
-            }))
-        }
-        _ => Err(failed(&merged, &format!("merge `{read}` with `main`"), fix)),
-    }
+    let words = ["merge-tree", "--write-tree", "--name-only", main, read];
+    let merged = own(root, Some(main), &words)?;
+    // Exit 0 is a clean merge, and 1 a conflict, whatever files git names. A conflict still writes a tree, with the conflict's markers; then the files that conflicted, and, after a blank line, git's lines on the merge.
+    let clean = match merged.exit {
+        Some(0) => true,
+        Some(1) => false,
+        _ => return Err(failed(&merged, &format!("merge `{read}` with `main`"), fix)),
+    };
+    let mut lines = merged.out.lines();
+    let tree = lines.next().unwrap_or_default().to_owned();
+    let conflicted = lines.by_ref().take_while(|line| !line.is_empty());
+    let conflicted = conflicted.map(str::to_owned).collect();
+    let conflicts = lines.filter(|line| line.starts_with("CONFLICT"));
+    Ok(Some(Merged {
+        clean,
+        tree,
+        conflicted,
+        conflicts: conflicts.map(str::to_owned).collect(),
+    }))
 }
 
 /// Returns the tree of `head`, as git's own reads it.
 fn tree_of(root: &Path, head: &str, fix: &str) -> Result<String, Failure> {
     let tree = own(
         root,
+        None,
         &["rev-parse", "--verify", &format!("{head}^{{tree}}")],
     )?;
     let what = format!("read the tree of the head `{head}`");
@@ -187,7 +203,7 @@ fn tree_of(root: &Path, head: &str, fix: &str) -> Result<String, Failure> {
 
 /// Returns what `id` names in the checkout, by its kind, as git's own reads it: a tag that names a commit is a tag.
 fn named(root: &Path, id: &str) -> Result<Named, Failure> {
-    let kind = own(root, &["cat-file", "-t", id])?;
+    let kind = own(root, None, &["cat-file", "-t", id])?;
     Ok(match (kind.exit, kind.out.trim()) {
         (Some(0), "commit") => Named::Commit,
         (Some(0), other) => Named::Other(other.to_owned()),
@@ -236,12 +252,12 @@ fn git(root: &Path, words: &[&str]) -> Result<Said, Failure> {
     ran(git, root, words)
 }
 
-/// Runs git with `words` at `root` as git's own, the one way in which a commit, a tree or a merge is read for a judgement here, and returns what it said.
+/// Runs git with `words` at `root` as git's own, the one way in which a commit, a tree, a merge or a difference is read for a judgement here, and returns what it said. A merge or a difference reads the attributes of files from `attributes`, the commit of `main` that it merges with, and never from the working tree, which a change can set; a call that reads none is given none.
 ///
-/// Git reads none of the settings of the machine or of the user, neither their settings nor their attributes, which may give a file to a merge driver, as to git's own `union`, or change a merge with no driver, as `merge.directoryRenames` does; none that a calling process gives, by `git -c`, another tree's attributes or other replaced objects; and no replaced object and no graft, which make an id another commit. Still in force are the checkout's own settings, in `.git/config` and a worktree's `config.worktree`, and its `.git/info/attributes`; the `.gitattributes` of the working tree, tracked or not; and git's version.
+/// Git reads none of the settings of the machine or of the user, neither their settings nor their attributes, which may give a file to a merge driver, as to git's own `union`, or change a merge with no driver, as `merge.directoryRenames` does; none that a calling process gives, by `git -c`, another tree's attributes or other replaced objects; and no replaced object and no graft, which make an id another commit. Still in force are the checkout's own settings, in `.git/config` and a worktree's `config.worktree`, and its `.git/info/attributes`; and git's version, 2.41 or later, since an older git refuses `--attr-source`.
 ///
 /// It fails closed. Git reads `safe.directory` from the settings of the machine and of the user alone, so it refuses this in a checkout that another account owns; and it fetches nothing with the user's settings, so a checkout that lacks objects, and reaches `origin` only through such a setting, cannot merge. Each is a failure.
-fn own(root: &Path, words: &[&str]) -> Result<Said, Failure> {
+fn own(root: &Path, attributes: Option<&str>, words: &[&str]) -> Result<Said, Failure> {
     let mut git = Command::new("git");
     tool::inside(&mut git, root);
     for (name, _) in std::env::vars_os() {
@@ -263,6 +279,9 @@ fn own(root: &Path, words: &[&str]) -> Result<Said, Failure> {
         "-c",
         "advice.graftFileDeprecated=false",
     ]);
+    if let Some(commit) = attributes {
+        git.arg(format!("--attr-source={commit}"));
+    }
     ran(git, root, words)
 }
 
