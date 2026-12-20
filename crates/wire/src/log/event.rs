@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The events: what an entry of the log says happened, each a kind with a payload of its own.
+//! The events: what an entry of the log says happened, each a kind with a payload of its own. The log is one, so its sum holds the board's kinds and the flow's, each payload in the module of the context that states it.
 //!
 //! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
 
@@ -14,6 +14,7 @@ use crate::board::{
     CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
+use crate::flow::{AttemptLost, TurnEnded, TurnStarted, TurnStopping};
 use crate::sample::Sample;
 
 /// What happened: an entry's kind, and its payload.
@@ -98,11 +99,23 @@ pub enum Event {
     /// A check was waived.
     #[serde(rename = "check.waived")]
     CheckWaived(CheckWaived),
+    /// A turn began, in a session of its card.
+    #[serde(rename = "turn.started")]
+    TurnStarted(TurnStarted),
+    /// An attempt of a turn went without a result, and the turn goes on with its next.
+    #[serde(rename = "attempt.lost")]
+    AttemptLost(AttemptLost),
+    /// The program asked a turn to stop.
+    #[serde(rename = "turn.stopping")]
+    TurnStopping(TurnStopping),
+    /// A turn ended.
+    #[serde(rename = "turn.ended")]
+    TurnEnded(TurnEnded),
 }
 
 impl Event {
     /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
-    pub const KINDS: [(&'static str, NonZeroU16); 26] = [
+    pub const KINDS: [(&'static str, NonZeroU16); 30] = [
         ("card.created", NonZeroU16::MIN),
         ("card.edited", NonZeroU16::MIN),
         ("card.moved", NonZeroU16::MIN),
@@ -129,6 +142,10 @@ impl Event {
         ("ask.withdrawn", NonZeroU16::MIN),
         ("check.set", NonZeroU16::MIN),
         ("check.waived", NonZeroU16::MIN),
+        ("turn.started", NonZeroU16::MIN),
+        ("attempt.lost", NonZeroU16::MIN),
+        ("turn.stopping", NonZeroU16::MIN),
+        ("turn.ended", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -172,6 +189,10 @@ impl Event {
             Self::AskWithdrawn(_) => Self::KINDS[23],
             Self::CheckSet(_) => Self::KINDS[24],
             Self::CheckWaived(_) => Self::KINDS[25],
+            Self::TurnStarted(_) => Self::KINDS[26],
+            Self::AttemptLost(_) => Self::KINDS[27],
+            Self::TurnStopping(_) => Self::KINDS[28],
+            Self::TurnEnded(_) => Self::KINDS[29],
         }
     }
 }
@@ -218,6 +239,10 @@ impl Sample for Event {
         all.extend(AskWithdrawn::samples().into_iter().map(Self::AskWithdrawn));
         all.extend(CheckSet::samples().into_iter().map(Self::CheckSet));
         all.extend(CheckWaived::samples().into_iter().map(Self::CheckWaived));
+        all.extend(TurnStarted::samples().into_iter().map(Self::TurnStarted));
+        all.extend(AttemptLost::samples().into_iter().map(Self::AttemptLost));
+        all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
+        all.extend(TurnEnded::samples().into_iter().map(Self::TurnEnded));
         all
     }
 }

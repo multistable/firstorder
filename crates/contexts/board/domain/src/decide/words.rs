@@ -3,9 +3,10 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Event, Note,
+    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
     NoteAdded, WithdrawComment,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use super::who::{Refused, Who, actor, may, refuse, words};

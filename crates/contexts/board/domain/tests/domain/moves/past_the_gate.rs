@@ -4,8 +4,9 @@
 use firstorder_board_domain::{Attempt, Card, Decision, decide};
 use wire::access::Kind;
 use wire::board::{
-    Assignment, CardAssigned, CardMoved, Command, Event, Grounds, Move, Piece, Role, Split,
+    Assignment, CardAssigned, CardMoved, Command, Grounds, Move, Piece, Role, Split,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{ada, bug, engineer, given, id, now, short_of_the_gate, turn};

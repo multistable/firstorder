@@ -14,9 +14,10 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    CardCreated, CardSplit, Close, Closing, Command, Create, Event, Holder, Piece, Priority, Role,
-    Split, Tag, TagAdded,
+    CardCreated, CardSplit, Close, Closing, Command, Create, Holder, Piece, Priority, Role, Split,
+    Tag, TagAdded,
 };
+use wire::log::Event;
 use wire::policy::Runner;
 use wire::{Code, Open};
 

@@ -8,8 +8,9 @@ use wire::Open;
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{
     Addressee, AskAnswered, AskKind, AskOption, AskPut, AskShown, AskWithdrawn, CommentAdded,
-    CommentEdited, CommentWithdrawn, Event, Need, NoteAdded, Via,
+    CommentEdited, CommentWithdrawn, Need, NoteAdded, Via,
 };
+use wire::log::Event;
 
 use super::{card, fold, later, revision};
 use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};

@@ -4,7 +4,8 @@
 use std::num::NonZeroU16;
 
 use board_domain::Card;
-use wire::board::{ActorId, CardId, Entry, Event, PolicyNumber, Seq, Via};
+use wire::board::{ActorId, CardId, PolicyNumber, Seq, Via};
+use wire::log::{Entry, Event};
 
 /// A line that a unit hands to the store to write: what happened on a card, before the store gives it its `seq`, its revision and its time.
 ///
