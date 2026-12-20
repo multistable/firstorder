@@ -26,6 +26,7 @@ Status: accepted
 - **It re-exports no name of the driver, and hands on two of its types:** the connection that `Transaction::connection` gives, on which a store runs its queries in the transaction, and the error that `Failure::of` reads.
 - **The line of sqlx in `deny.toml` lists `firstorder-pg`,** and keeps its reason.
 - **The crates that hash a sign-in, `sqlx-postgres`, `sha2`, `hmac` and `digest`, are built optimised in a development build too,** in [`Cargo.toml`](../../Cargo.toml).
+- **The rule that a test names nothing of the machine, TEST-002, is loosened** to admit the tests of this crate, which reach the server that `cargo xtask verify` starts through the crate's own helper, as before it admitted only a host's tests and an `infrastructure` crate's. Its home is [`tools/xtask/rules.toml`](../../tools/xtask/rules.toml).
 - **Out until its first user:** listening (`LISTEN`), a pool's tuning, a role for each context, TLS and the credentials of a deployed server, the migrations' runner, connecting from an address that the host gives, and every other setting of a connection.
 
 ## Alternatives
@@ -39,6 +40,7 @@ Status: accepted
 - The driver and its runtime bring 79 crates into `Cargo.lock`, each under a licence that `deny.toml` allows. The lockfile takes no release younger than 14 days on the day that it is taken, as the note of `deny.toml` on serde_json waits for one; seven were held back to the release before.
 - The four crates that hash are compiled optimised in every development build, which makes their first build slower.
 - The driver's types show in this crate's surface. A crate that holds a `Transaction` reaches the database through its connection, and the connection's own methods need no line of `deny.toml`: which crates import this one, and what they do through it, is held by review, as MAP-006 says. A new major release of sqlx changes this crate and its users together.
+- TEST-002's sentence, and the three places that say it again, admit the tests of `utils/pg`. Its check still reads them, so they reach the server only through the crate's helper, and name nothing of the machine themselves.
 - A test of a store needs the Postgres that `cargo xtask verify` starts, so a machine that runs it needs Docker; where there is none, `verify` says what to install.
 - Checked queries need the schema when the program is built: the change that brings them says how.
 - Held by MAP-006, through the line of `deny.toml`; by the crate's tests, in [`crates/utils/pg/tests/pg/`](../../crates/utils/pg/tests/pg/main.rs); and by review, for what it hands on and what stays out.
