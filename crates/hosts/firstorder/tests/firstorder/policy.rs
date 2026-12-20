@@ -48,9 +48,6 @@ days = ["monday", "tuesday", "wednesday", "thursday", "friday"]
 zone = "Europe/London"
 
 [reminders]
-remind_after_working_days = 1
-lead_after_working_days = 2
-someone_else_after_working_days = 3
 unseen_after_hours = 24
 "#;
 
@@ -266,6 +263,39 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
             (&json!("tags.toml"), &Value::Null),
             (&json!("notes.txt"), &Value::Null),
         ]
+    );
+}
+
+/// A `people.toml` that still counts a person's wait in working days is refused, with the key that the file no longer takes named.
+///
+/// Scenario: the program checks a policy that holds but for its `people.toml`, whose `[reminders]` also sets `remind_after_working_days`, a key of the file's older shape.
+///
+/// Expected behavior:
+/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
+/// - its one problem is at `people.toml`, at the key's line, and names the key and the one key that `[reminders]` takes.
+#[test]
+fn a_people_file_of_the_older_shape_is_refused_with_its_key_named() {
+    let folder = folder("older-people", "OPS", "grace@example.com");
+    let older = PEOPLE.replace(
+        "[reminders]\n",
+        "[reminders]\nremind_after_working_days = 1\n",
+    );
+    fs::write(folder.join("people.toml"), older).unwrap();
+
+    let (exit, answer) = checked(&folder);
+
+    assert_eq!(exit, Some(6), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("bad_policy"));
+    assert_eq!(
+        answer["error"]["details"]["problems"],
+        json!([{
+            "file": "people.toml",
+            "location": "text",
+            "line": 17,
+            "column": 1,
+            "message": "Unknown field `remind_after_working_days`, expected `unseen_after_hours`.",
+        }])
     );
 }
 
