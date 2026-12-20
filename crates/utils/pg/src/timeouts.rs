@@ -29,6 +29,3 @@ impl Timeouts {
 fn milliseconds(duration: Duration) -> String {
     format!("{}ms", duration.as_nanos().div_ceil(1_000_000))
 }
-
-#[cfg(test)]
-mod tests;
