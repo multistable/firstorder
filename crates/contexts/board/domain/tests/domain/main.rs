@@ -10,6 +10,8 @@ mod citations;
 #[cfg(test)]
 mod commands;
 #[cfg(test)]
+mod creating;
+#[cfg(test)]
 mod fixtures;
 #[cfg(test)]
 mod folds;

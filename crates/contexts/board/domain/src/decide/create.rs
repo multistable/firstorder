@@ -171,13 +171,19 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`; its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card alone; its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
         &[Who::Engineer, Who::Laptop, Who::Build],
         "split a card",
     )?;
+    if card.closed.is_some() {
+        return Err(refuse(
+            Code::NoSuchMove,
+            "The card is closed: only an open card is split, so reopen it first.",
+        ));
+    }
     if command.pieces.is_empty() {
         return Err(refuse(Code::Usage, "A split names one piece at least."));
     }
