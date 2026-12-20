@@ -25,7 +25,7 @@ pub struct Problem {
     pub message: String,
 }
 
-/// What of a policy file a problem is said of, from a set that may grow: the file as a whole, a spot of its text, or a value in it. Its case is written as `location`, beside what that case says.
+/// What of a policy file a problem is said of, from a set that may grow: the file as a whole, a line and a column of the file as written, or a value in it. Its case is written as `location`, beside what that case says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "location", rename_all = "snake_case")]
 pub enum Location {
