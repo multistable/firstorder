@@ -244,6 +244,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-flow-domain"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-wire",
+ "serde_json",
+]
+
+[[package]]
 name = "firstorder-wire"
 version = "0.1.0-alpha.1"
 dependencies = [

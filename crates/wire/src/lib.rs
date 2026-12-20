@@ -8,6 +8,7 @@ pub mod board;
 mod cases;
 mod description;
 mod envelope;
+pub mod flow;
 mod generated;
 mod map;
 mod next;

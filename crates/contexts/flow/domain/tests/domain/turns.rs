@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The turn's table: how each line of a turn moves the turn that a run keeps, and that the board's lines move nothing of it.
+
+use std::collections::BTreeSet;
+
+use firstorder_flow_domain::{Ended, Phase, Run, Running, Turn, fold};
+use wire::Open;
+use wire::Sample;
+use wire::access::Kind;
+use wire::board::Event;
+use wire::flow::{Ending, Loss};
+
+use crate::fixtures::{attempt, ended, entry, folded, lost, session, started, stopping, turn};
+
+/// Returns the tests' first turn, running in session 1 at attempt `a`, with `lost` attempts lost with their pods, in `phase`.
+fn running(a: u32, lost: u32, phase: Phase) -> Turn {
+    Turn::Running(Running {
+        turn: turn(1),
+        attempt: attempt(a),
+        session: session(1),
+        lost,
+        phase,
+    })
+}
+
+/// Returns the tests' first turn, ended as `how` says.
+fn settled(how: Ending) -> Turn {
+    Turn::Settled(Some(Ended {
+        turn: turn(1),
+        how: Open::Known(how),
+    }))
+}
+
+/// Returns the tests' second turn, working at its first attempt in session 1, as the start of the tables makes it.
+fn second() -> Turn {
+    Turn::Running(Running {
+        turn: turn(2),
+        attempt: attempt(1),
+        session: session(1),
+        lost: 0,
+        phase: Phase::Working,
+    })
+}
+
+/// Returns the seven lines of the table that meet a run whose running attempt, or whose last, is `own`, and whose other attempt is `other`: a start of turn 2; the loss of `own` with its pod; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
+fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
+    [
+        ("a start", started(2, 1, Kind::Build)),
+        ("a loss with its pod", lost(1, own, Loss::Lost)),
+        ("a preemption", lost(1, own, Loss::Preempted)),
+        ("a loss of another attempt", lost(1, other, Loss::Lost)),
+        ("a stop", stopping(1, own)),
+        ("an end", ended(1, own, Ending::Lost, 9)),
+        ("an end of another turn", ended(2, own, Ending::Stopped, 9)),
+    ]
+}
+
+/// Each state of a turn meets each line of a turn as the turn's table says.
+///
+/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn works at its second attempt, its first lost with its pod; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the loss of its running attempt with its pod and by preemption, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
+///
+/// Expected behavior:
+/// - a start begins the second turn, working at its first attempt in session 1, where no turn runs, and changes nothing where one does;
+/// - the loss of the running attempt gives the turn its next attempt, counted where its pod was lost and not where it was preempted, and keeps the turn's phase;
+/// - a stop asked of the running attempt puts a working turn into stopping;
+/// - the end of the running attempt settles the turn as it says, lost;
+/// - a loss, a stop or an end where no turn runs, or of another attempt or another turn, changes nothing.
+#[test]
+fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
+    let first = started(1, 1, Kind::Build);
+    let states = [
+        ("no turn ever ran", vec![], 1, 2),
+        (
+            "the first turn ended stopped",
+            vec![first.clone(), ended(1, 1, Ending::Stopped, 4)],
+            1,
+            2,
+        ),
+        (
+            "the first turn works at attempt 2",
+            vec![first.clone(), lost(1, 1, Loss::Lost)],
+            2,
+            1,
+        ),
+        (
+            "the first turn is stopping",
+            vec![first.clone(), stopping(1, 1)],
+            1,
+            2,
+        ),
+    ];
+    let none = Turn::Settled(None);
+    let expected = [
+        [
+            second(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none,
+        ],
+        [
+            second(),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+        ],
+        [
+            running(2, 1, Phase::Working),
+            running(3, 2, Phase::Working),
+            running(3, 1, Phase::Working),
+            running(2, 1, Phase::Working),
+            running(2, 1, Phase::Stopping),
+            settled(Ending::Lost),
+            running(2, 1, Phase::Working),
+        ],
+        [
+            running(1, 0, Phase::Stopping),
+            running(2, 1, Phase::Stopping),
+            running(2, 0, Phase::Stopping),
+            running(1, 0, Phase::Stopping),
+            running(1, 0, Phase::Stopping),
+            settled(Ending::Lost),
+            running(1, 0, Phase::Stopping),
+        ],
+    ];
+
+    for ((state, before, own, other), row) in states.into_iter().zip(expected) {
+        for ((line, event), turn) in lines(own, other).into_iter().zip(row) {
+            let mut log = before.clone();
+            log.push(event);
+
+            assert_eq!(folded(&log).turn, turn, "{state}, then {line}");
+        }
+    }
+}
+
+/// A line of the board's changes nothing of the run.
+///
+/// Scenario: a run whose first turn works at its second attempt is folded; then each sample line of every kind that is not one of a turn's four is folded into it.
+///
+/// Expected behavior:
+/// - the samples hold the board's 26 kinds;
+/// - after each, the run is the one before it.
+#[test]
+fn a_line_of_the_boards_changes_nothing_of_the_run() {
+    let turns = [
+        "turn.started",
+        "attempt.lost",
+        "turn.stopping",
+        "turn.ended",
+    ];
+    let before = folded(&[started(1, 1, Kind::Build), lost(1, 1, Loss::Lost)]);
+    let mut kinds = BTreeSet::new();
+
+    for event in Event::samples() {
+        if turns.contains(&event.kind()) {
+            continue;
+        }
+        let kind = event.kind();
+        let after: Run = fold(before.clone(), &entry(3, event));
+
+        assert_eq!(after, before, "{kind}");
+        kinds.insert(kind);
+    }
+    assert_eq!(kinds.len(), 26);
+}

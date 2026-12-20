@@ -64,7 +64,12 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
 /// Folds a line other than `card.created` into the card.
 fn fold(card: &mut Card, entry: &Entry) {
     match &entry.event {
-        Event::CardCreated(_) | Event::NoteAdded(_) => {}
+        Event::CardCreated(_)
+        | Event::NoteAdded(_)
+        | Event::TurnStarted(_)
+        | Event::AttemptLost(_)
+        | Event::TurnStopping(_)
+        | Event::TurnEnded(_) => {}
         Event::CardEdited(edited) => {
             if let Some(title) = &edited.title {
                 card.title.clone_from(title);
@@ -287,6 +292,10 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::LinkRemoved(_)
         | Event::FileAttached(_)
         | Event::CheckSet(_)
-        | Event::CheckWaived(_) => {}
+        | Event::CheckWaived(_)
+        | Event::TurnStarted(_)
+        | Event::AttemptLost(_)
+        | Event::TurnStopping(_)
+        | Event::TurnEnded(_) => {}
     }
 }

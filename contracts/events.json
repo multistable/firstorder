@@ -38,7 +38,7 @@
     },
     "kind": {
       "type": "string",
-      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived.",
+      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended.",
       "examples": [
         "card.created",
         "card.edited",
@@ -65,7 +65,11 @@
         "ask.answered",
         "ask.withdrawn",
         "check.set",
-        "check.waived"
+        "check.waived",
+        "turn.started",
+        "attempt.lost",
+        "turn.stopping",
+        "turn.ended"
       ],
       "x-known-values": {
         "card.created": "A card was created.",
@@ -93,7 +97,11 @@
         "ask.answered": "An ask was answered.",
         "ask.withdrawn": "An ask was withdrawn.",
         "check.set": "A check was set, or its state changed.",
-        "check.waived": "A check was waived."
+        "check.waived": "A check was waived.",
+        "turn.started": "A turn began, in a session of its card.",
+        "attempt.lost": "An attempt of a turn went without a result, and the turn goes on with its next.",
+        "turn.stopping": "The program asked a turn to stop.",
+        "turn.ended": "A turn ended."
       }
     },
     "payload": {
@@ -551,6 +559,93 @@
         "waived": "A person let it go.",
         "not_needed": "The card does not need it."
       }
+    },
+    "TurnNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a turn on its card, from 1. A turn with a greater number began later."
+    },
+    "AttemptNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it."
+    },
+    "SessionNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a session on its card, from 1. A session with a greater number opened later."
+    },
+    "Kind": {
+      "description": "A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `build`: A session that changes code, and reads no confidential data. `investigate`: A session that may read production, and changes nothing.",
+      "type": "string",
+      "examples": [
+        "build",
+        "investigate"
+      ],
+      "x-known-values": {
+        "build": "A session that changes code, and reads no confidential data.",
+        "investigate": "A session that may read production, and changes nothing."
+      }
+    },
+    "Occasion": {
+      "description": "Why a turn began, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind.",
+      "type": "string",
+      "examples": [
+        "first"
+      ],
+      "x-known-values": {
+        "first": "It is the card's first turn of its kind."
+      }
+    },
+    "Loss": {
+      "description": "How an attempt went without a result, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `lost`: Its pod was lost: the attempt counts against its turn. `preempted`: Its pod was taken back, to make room for other work: the attempt counts nothing against its turn.",
+      "type": "string",
+      "examples": [
+        "lost",
+        "preempted"
+      ],
+      "x-known-values": {
+        "lost": "Its pod was lost: the attempt counts against its turn.",
+        "preempted": "Its pod was taken back, to make room for other work: the attempt counts nothing against its turn."
+      }
+    },
+    "Ending": {
+      "description": "How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: It lost more attempts than a turn survives.",
+      "type": "string",
+      "examples": [
+        "stopped",
+        "lost"
+      ],
+      "x-known-values": {
+        "stopped": "The program asked it to stop, and its attempt is gone.",
+        "lost": "It lost more attempts than a turn survives."
+      }
+    },
+    "Spend": {
+      "type": "object",
+      "properties": {
+        "usd_micros": {
+          "$ref": "#/$defs/UsdMicros",
+          "description": "The cost, in millionths of a US dollar."
+        }
+      },
+      "required": [
+        "usd_micros"
+      ],
+      "description": "What a turn is known to have cost, over all of its attempts."
+    },
+    "UsdMicros": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
     },
     "PolicyNumber": {
       "type": "integer",
@@ -1172,6 +1267,113 @@
         "reason"
       ],
       "description": "The payload of `check.waived`."
+    },
+    "turn.started": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "The turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt that began with it."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionNumber",
+          "description": "The session that it runs in."
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind",
+          "description": "The kind of its session."
+        },
+        "occasion": {
+          "$ref": "#/$defs/Occasion",
+          "description": "Why it began."
+        }
+      },
+      "required": [
+        "turn",
+        "attempt",
+        "session",
+        "kind",
+        "occasion"
+      ],
+      "description": "The payload of `turn.started`: a turn began, in a session of its card."
+    },
+    "attempt.lost": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "The turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt that went."
+        },
+        "how": {
+          "$ref": "#/$defs/Loss",
+          "description": "How it went."
+        }
+      },
+      "required": [
+        "turn",
+        "attempt",
+        "how"
+      ],
+      "description": "The payload of `attempt.lost`: an attempt of a turn went without a result, and the turn goes on with its next attempt."
+    },
+    "turn.stopping": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "The turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt that it asked."
+        }
+      },
+      "required": [
+        "turn",
+        "attempt"
+      ],
+      "description": "The payload of `turn.stopping`: the program asked a turn to stop. The line that led to it is the entry's `cause`."
+    },
+    "turn.ended": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "The turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "Its attempt that ended it."
+        },
+        "how": {
+          "$ref": "#/$defs/Ending",
+          "description": "How it ended."
+        },
+        "spend": {
+          "$ref": "#/$defs/Spend",
+          "description": "What it cost."
+        },
+        "read_through": {
+          "$ref": "#/$defs/Seq",
+          "description": "The `seq` of the last line that its session is known to have read: where the turn brought a result, the one through which the result says that it read; where it brought none, the one that the session had read before the turn began."
+        }
+      },
+      "required": [
+        "turn",
+        "attempt",
+        "how",
+        "spend",
+        "read_through"
+      ],
+      "description": "The payload of `turn.ended`: a turn ended."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"
