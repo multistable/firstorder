@@ -36,8 +36,8 @@ pub struct Running {
     pub session: SessionNumber,
     /// Why it began, as its start says.
     pub occasion: Open<Occasion>,
-    /// How many of its attempts were lost with their pods. A preempted attempt, and one lost in a way that this program does not know, is not counted.
-    pub lost: u32,
+    /// How many of its attempts crashed. A preempted attempt, and one taken in a way that this program does not know, is not counted.
+    pub crashes: u32,
     /// Whether the program asked it to stop.
     pub phase: Phase,
 }
@@ -140,7 +140,7 @@ impl Turn {
                         attempt: AttemptNumber::FIRST,
                         session: started.session,
                         occasion: started.occasion.clone(),
-                        lost: 0,
+                        crashes: 0,
                         phase: Phase::Working,
                     }),
                     Moved::Began(started),
@@ -165,7 +165,7 @@ impl Running {
         match line {
             TurnLine::Lost(lost) if self.named(lost.turn, lost.attempt) => {
                 let counts = match lost.how {
-                    Open::Known(Loss::Lost) => 1,
+                    Open::Known(Loss::Crashed) => 1,
                     Open::Known(Loss::Preempted) | Open::Unknown(_) => 0,
                 };
                 let next = Self {
@@ -173,7 +173,7 @@ impl Running {
                     attempt: self.attempt.next(),
                     session: self.session,
                     occasion: self.occasion,
-                    lost: self.lost.saturating_add(counts),
+                    crashes: self.crashes.saturating_add(counts),
                     phase: self.phase,
                 };
                 (Turn::Running(next), Moved::Within)
@@ -184,7 +184,7 @@ impl Running {
                     attempt: self.attempt,
                     session: self.session,
                     occasion: self.occasion,
-                    lost: self.lost,
+                    crashes: self.crashes,
                     phase: Phase::Stopping,
                 };
                 (Turn::Running(next), Moved::Within)

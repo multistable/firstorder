@@ -94,7 +94,7 @@ fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
 
 /// A lost attempt never ends its turn, however many are lost: only an end does.
 ///
-/// Scenario: a turn starts, and seven of its attempts are lost with their pods, one after another.
+/// Scenario: a turn starts, and seven of its attempts crash, one after another.
 ///
 /// Expected behavior:
 /// - the turn still runs, at its eighth attempt, with seven counted.
@@ -102,11 +102,11 @@ fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
 fn a_lost_attempt_never_ends_its_turn() {
     let mut log = vec![started(1, 1, Kind::Build)];
     for a in 1..=7 {
-        log.push(lost(1, a, Loss::Lost));
+        log.push(lost(1, a, Loss::Crashed));
     }
 
     match folded(&log).turn {
-        Turn::Running(running) => assert_eq!((running.attempt, running.lost), (attempt(8), 7)),
+        Turn::Running(running) => assert_eq!((running.attempt, running.crashes), (attempt(8), 7)),
         Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
     }
 }

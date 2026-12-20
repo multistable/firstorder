@@ -25,14 +25,14 @@ pub enum Occasion {
 
 impl Grows for Occasion {}
 
-/// How an attempt went without a result, from a set that may grow.
+/// What took an attempt, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Loss {
-    /// Its pod was lost: the attempt counts against its turn.
-    Lost,
-    /// Its pod was taken back, to make room for other work: the attempt counts nothing against its turn.
+    /// Where it ran crashed: the attempt counts against its turn.
+    Crashed,
+    /// Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.
     Preempted,
 }
 
@@ -45,7 +45,7 @@ impl Grows for Loss {}
 pub enum Ending {
     /// The program asked it to stop, and its attempt is gone.
     Stopped,
-    /// It lost more attempts than a turn survives.
+    /// Its attempts were lost past what a turn survives.
     Lost,
 }
 
@@ -64,14 +64,14 @@ pub struct TurnStarted {
     pub occasion: Open<Occasion>,
 }
 
-/// The payload of `attempt.lost`: an attempt of a turn went without a result, and the turn goes on with its next attempt.
+/// The payload of `attempt.lost`: an attempt of a turn was lost, whatever took it, and the turn goes on with its next attempt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AttemptLost {
     /// The turn.
     pub turn: TurnNumber,
-    /// The attempt that went.
+    /// The attempt that was lost.
     pub attempt: AttemptNumber,
-    /// How it went.
+    /// What took it.
     pub how: Open<Loss>,
 }
 

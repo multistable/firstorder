@@ -12,14 +12,14 @@ use wire::log::Event;
 
 use crate::fixtures::{attempt, ended, entry, folded, lost, session, started, stopping, turn};
 
-/// Returns the tests' first turn, running in session 1 at attempt `a`, with `lost` attempts lost with their pods, in `phase`.
-fn running(a: u32, lost: u32, phase: Phase) -> Turn {
+/// Returns the tests' first turn, running in session 1 at attempt `a`, with `crashes` of its attempts crashed, in `phase`.
+fn running(a: u32, crashes: u32, phase: Phase) -> Turn {
     Turn::Running(Running {
         turn: turn(1),
         attempt: attempt(a),
         session: session(1),
         occasion: Open::Known(Occasion::First),
-        lost,
+        crashes,
         phase,
     })
 }
@@ -39,18 +39,18 @@ fn second() -> Turn {
         attempt: attempt(1),
         session: session(1),
         occasion: Open::Known(Occasion::First),
-        lost: 0,
+        crashes: 0,
         phase: Phase::Working,
     })
 }
 
-/// Returns the seven lines of the table that meet a run whose running attempt, or whose last, is `own`, and whose other attempt is `other`: a start of turn 2; the loss of `own` with its pod; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
+/// Returns the seven lines of the table that meet a run whose running attempt, or whose last, is `own`, and whose other attempt is `other`: a start of turn 2; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
 fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
     [
         ("a start", started(2, 1, Kind::Build)),
-        ("a loss with its pod", lost(1, own, Loss::Lost)),
+        ("a crash", lost(1, own, Loss::Crashed)),
         ("a preemption", lost(1, own, Loss::Preempted)),
-        ("a loss of another attempt", lost(1, other, Loss::Lost)),
+        ("a loss of another attempt", lost(1, other, Loss::Crashed)),
         ("a stop", stopping(1, own)),
         ("an end", ended(1, own, Ending::Lost)),
         ("an end of another turn", ended(2, own, Ending::Stopped)),
@@ -59,11 +59,11 @@ fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
 
 /// Each state of a turn meets each line of a turn as the turn's table says.
 ///
-/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn works at its second attempt, its first lost with its pod; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the loss of its running attempt with its pod and by preemption, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
+/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn works at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, and the end of a second turn.
 ///
 /// Expected behavior:
 /// - a start begins the second turn, working at its first attempt in session 1, where no turn runs, and changes nothing where one does;
-/// - the loss of the running attempt gives the turn its next attempt, counted where its pod was lost and not where it was preempted, and keeps the turn's phase;
+/// - the loss of the running attempt gives the turn its next attempt, counted where it crashed and not where it was preempted, and keeps the turn's phase;
 /// - a stop asked of the running attempt puts a working turn into stopping;
 /// - the end of the running attempt settles the turn as it says, lost;
 /// - a loss, a stop or an end where no turn runs, or of another attempt or another turn, changes nothing.
@@ -80,7 +80,7 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
         ),
         (
             "the first turn works at attempt 2",
-            vec![first.clone(), lost(1, 1, Loss::Lost)],
+            vec![first.clone(), lost(1, 1, Loss::Crashed)],
             2,
             1,
         ),
@@ -156,7 +156,7 @@ fn a_line_of_the_boards_changes_nothing_of_the_run() {
         "turn.stopping",
         "turn.ended",
     ];
-    let before = folded(&[started(1, 1, Kind::Build), lost(1, 1, Loss::Lost)]);
+    let before = folded(&[started(1, 1, Kind::Build), lost(1, 1, Loss::Crashed)]);
     let mut kinds = BTreeSet::new();
 
     for event in Event::samples() {
@@ -174,7 +174,7 @@ fn a_line_of_the_boards_changes_nothing_of_the_run() {
 
 /// A turn in flight keeps the occasion that its start names, as it came, through each line that moves it.
 ///
-/// Scenario: a turn starts for an occasion that a newer program writes, `newer`; its first attempt is lost with its pod, and the program asks it to stop.
+/// Scenario: a turn starts for an occasion that a newer program writes, `newer`; its first attempt crashes, and the program asks it to stop.
 ///
 /// Expected behavior:
 /// - after each of the three lines, the turn in flight holds the occasion `newer`.
@@ -188,7 +188,7 @@ fn a_turn_in_flight_keeps_the_occasion_that_its_start_names() {
     });
     let mut log = vec![start];
 
-    for line in [lost(1, 1, Loss::Lost), stopping(1, 2)] {
+    for line in [lost(1, 1, Loss::Crashed), stopping(1, 2)] {
         log.push(line);
         match folded(&log).turn {
             Turn::Running(running) => {
