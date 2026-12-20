@@ -8,11 +8,11 @@ use firstorder_board_domain::{
     Acceptance, Card, Declared, Given, Route, TagType, decide, disagreement,
 };
 use wire::Code;
-use wire::board::{ActorId, Command, Tag, TagAdded};
+use wire::board::{ActorId, Command};
 use wire::policy::{Over, Runner};
 
-use super::create_tagged;
-use crate::fixtures::{ada, bug, declared, engineer, given, grace, now};
+use super::{carrying, create_tagged, tag};
+use crate::fixtures::{ada, declared, engineer, given, grace, now};
 
 /// Returns a declared tag that routes to `lead`, with `cap` cards a day where one is given.
 fn route(lead: ActorId, cap: Option<u32>) -> Declared {
@@ -31,24 +31,6 @@ fn of(group: &str) -> Declared {
         group: Some(group.parse().unwrap()),
         ..declared()
     }
-}
-
-/// Returns the bug, carrying each of `names` in effect.
-fn carrying(names: &[&str]) -> Card {
-    let mut card = bug().0;
-    for name in names {
-        let name: wire::board::TagName = name.parse().unwrap();
-        card.tags
-            .insert(name.clone(), TagAdded { name, plain: false });
-    }
-    card
-}
-
-/// Returns an engineer's tag of `name`.
-fn tag(name: &str) -> Command {
-    Command::Tag(Tag {
-        name: name.parse().unwrap(),
-    })
 }
 
 /// Returns the code and the sentence of the refusal that an engineer's `command` meets on `card`, or as a create where there is none, with the facts `given`.
@@ -102,7 +84,7 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
     let met = [("channel:manual", "channel:night"), ("one", "two")].map(|(first, second)| {
         [
             refusal(None, &create_tagged(&[first, second]), &given),
-            refusal(Some(&carrying(&[first])), &tag(second), &given),
+            refusal(Some(&carrying(&[(first, false)])), &tag(second), &given),
         ]
     });
 
@@ -153,7 +135,12 @@ fn a_tag_that_meets_two_tags_names_the_first() {
             given.tags.insert(name.parse().unwrap(), declared);
         }
         [
-            refusal(Some(&carrying(&["aaa", "zzz"])), &tag("mid"), &given).1,
+            refusal(
+                Some(&carrying(&[("aaa", false), ("zzz", false)])),
+                &tag("mid"),
+                &given,
+            )
+            .1,
             refusal(None, &create_tagged(&["aaa", "zzz", "mid"]), &given).1,
         ]
     });
@@ -192,7 +179,7 @@ fn two_routes_to_one_lead_disagree_over_their_caps() {
         disagreement(&five, &free),
         disagreement(&five, &five),
     ];
-    let tagged = refusal(Some(&carrying(&["five"])), &tag("six"), &given);
+    let tagged = refusal(Some(&carrying(&[("five", false)])), &tag("six"), &given);
 
     let route = BTreeSet::from([Over::Route]);
     assert_eq!(judged, [route.clone(), route, BTreeSet::new()]);
