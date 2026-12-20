@@ -173,19 +173,21 @@ fn each_wrong_file_is_said_whichever_file_reads() {
 
 /// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
 ///
-/// Scenario: the board's prefix is written in small letters and the tags file's tag has a key that no tag has, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, and the repositories file's `merge` is `rebase`, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
 ///
 /// Expected behavior:
-/// - the problems are the board file's, the tags file's, `README.md` and `a.toml`, in that order.
+/// - the problems are the board file's, the tags file's, the repositories file's, `README.md` and `a.toml`, in that order.
 #[test]
 fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
     let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+    let repositories = REPOSITORIES.replacen("merge = \"queue\"", "merge = \"rebase\"", 1);
 
     let (_, problems) = refused(&files(
         &[
             ("board.toml", &boards),
             ("tags.toml", tags),
+            ("repositories.toml", &repositories),
             ("a.toml", ""),
             ("README.md", "# Read me"),
         ],
@@ -199,7 +201,13 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             .iter()
             .map(|problem| problem["file"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["board.toml", "tags.toml", "README.md", "a.toml"]
+        [
+            "board.toml",
+            "tags.toml",
+            "repositories.toml",
+            "README.md",
+            "a.toml"
+        ]
     );
 }
 

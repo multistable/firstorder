@@ -54,11 +54,11 @@ fn a_required_status_waits_until_each_run_has_reported() {
 
 /// The latest run that ran, passed or failed, decides a required named status; a run with no time counts as the earliest, and of two that finished at one time, the failed one.
 ///
-/// Scenario: `ci-ok` is required, and its runs are one failed and then one passed later; one passed and then one failed later, in the read's reverse order; one failed with no time and one passed; one passed with no time and one failed; and one passed and one failed at the same second.
+/// Scenario: `ci-ok` is required, and its runs are one failed and then one passed later; one passed and then one failed later, in the read's reverse order; one failed with no time and one passed; one passed with no time and one failed; and one passed and one failed at the same second, in each order of the read.
 ///
 /// Expected behavior:
 /// - the first and the third pass, and keep nothing;
-/// - the second, the fourth and the fifth keep the pull as `ci-ok` failed, which its author acts on.
+/// - the second, the fourth and both ties keep the pull as `ci-ok` failed, which its author acts on.
 #[test]
 fn the_latest_run_that_ran_decides_a_required_status() {
     let passes = [
@@ -69,6 +69,7 @@ fn the_latest_run_that_ran_decides_a_required_status() {
         vec![run("failed", Some(2)), run("passed", Some(1))],
         vec![run("passed", None), run("failed", Some(1))],
         vec![run("passed", Some(1)), run("failed", Some(1))],
+        vec![run("failed", Some(1)), run("passed", Some(1))],
     ];
 
     for runs in passes {
@@ -82,12 +83,12 @@ fn the_latest_run_that_ran_decides_a_required_status() {
 
 /// A required named status none of whose runs ran passes where every run was skipped, and fails where one was cancelled; a run that ran decides over both.
 ///
-/// Scenario: `ci-ok` is required, and its runs are one skipped; two skipped; one cancelled; one skipped and one cancelled; and one cancelled and then one passed.
+/// Scenario: `ci-ok` is required, and its runs are one skipped; two skipped; one cancelled; one skipped and one cancelled; one cancelled and then one passed; and one passed and then one cancelled.
 ///
 /// Expected behavior:
 /// - the skipped runs alone pass, and keep nothing;
 /// - a cancelled run with no run that ran keeps the pull as `ci-ok` failed;
-/// - the passed run decides over the cancelled one, and keeps nothing.
+/// - the passed run decides over the cancelled one, before it or after it, and keeps nothing.
 #[test]
 fn a_required_status_that_only_skipped_passes_and_one_cancelled_fails() {
     assert_eq!(kept(&[run("skipped", Some(1))]), []);
@@ -102,6 +103,10 @@ fn a_required_status_that_only_skipped_passes_and_one_cancelled_fails() {
     );
     assert_eq!(
         kept(&[run("cancelled", Some(1)), run("passed", Some(2))]),
+        []
+    );
+    assert_eq!(
+        kept(&[run("passed", Some(1)), run("cancelled", Some(2))]),
         []
     );
 }
@@ -131,12 +136,12 @@ fn a_status_that_the_repository_does_not_require_keeps_nothing() {
 
 /// A conflict keeps an open pull, and so does being more than 20 commits behind where the repository merges directly; a queue, which tests the pull on the latest base, takes it however far behind.
 ///
-/// Scenario: a pull whose required `ci-ok` passed is 20 behind, then 21 behind, then 21 behind and in conflict, in a repository that merges directly; then 50 behind and in conflict in one that merges through a queue.
+/// Scenario: a pull whose required `ci-ok` passed is 20 behind, then 21 behind, then 21 behind and in conflict, in a repository that merges directly; then 50 behind and in conflict, and as far behind as a read can say, in one that merges through a queue.
 ///
 /// Expected behavior:
 /// - 20 behind keeps nothing, and 21 keeps it as 21 behind, which its author acts on;
 /// - the conflict keeps it before being behind, and its author acts on it;
-/// - through the queue, only the conflict keeps it.
+/// - through the queue, only the conflict keeps it, and being behind keeps nothing however far.
 #[test]
 fn a_conflict_and_a_pull_far_behind_keep_it_where_no_queue_tests_it() {
     let pull = |behind: u32, conflict: bool| {
@@ -156,6 +161,7 @@ fn a_conflict_and_a_pull_far_behind_keep_it_where_no_queue_tests_it() {
         [Status::Conflict, Status::Behind(21)]
     );
     assert_eq!(statuses(&pull(50, true), &queue), [Status::Conflict]);
+    assert_eq!(statuses(&pull(u32::MAX, false), &queue), []);
     assert_eq!(Status::Behind(21).acts(), WhoActs::Author);
     assert_eq!(Status::Conflict.acts(), WhoActs::Author);
 }
@@ -239,13 +245,13 @@ fn asked(reviews: &[Value]) -> Vec<Status> {
 
 /// A person's request for changes stands while it is their last review, and comes in the order of each reviewer's first review; a bot's keeps nothing.
 ///
-/// Scenario: `ada` asks for changes; then `grace` asks for changes, `ada` asks again and `grace` approves; then the bot `reviewer` asks for changes; then `grace` approves and `ada` and `linus` ask for changes.
+/// Scenario: `ada` asks for changes; then `grace` asks for changes, `ada` asks again and `grace` approves; then the bot `reviewer` asks for changes; then `grace` approves and `ada` and `linus` ask for changes; then `linus`, `ada` and `linus` again ask; then `ada`, `linus` and `ada` again.
 ///
 /// Expected behavior:
 /// - `ada`'s request keeps the pull, for its author;
 /// - `grace`'s approval takes hers back, and `ada`'s stands, once;
 /// - the bot's keeps nothing;
-/// - `ada`'s and then `linus`'s stand, in the order of their first reviews.
+/// - the requests stand in the order of each reviewer's first review: `ada` then `linus`; `linus` then `ada`; and `ada` then `linus`, though `linus` asked last but one.
 #[test]
 fn a_persons_last_request_for_changes_stands_until_they_approve() {
     let review = |by: &str, said: &str| json!({"by": {"person": by}, "said": said});
@@ -278,16 +284,39 @@ fn a_persons_last_request_for_changes_stands_until_they_approve() {
             Status::ChangesAsked(person("linus")),
         ]
     );
+    assert_eq!(
+        asked(&[
+            review("linus", "changes_asked"),
+            review("ada", "changes_asked"),
+            review("linus", "changes_asked"),
+        ]),
+        [
+            Status::ChangesAsked(person("linus")),
+            Status::ChangesAsked(person("ada")),
+        ]
+    );
+    assert_eq!(
+        asked(&[
+            review("ada", "changes_asked"),
+            review("linus", "changes_asked"),
+            review("ada", "changes_asked"),
+        ]),
+        [
+            Status::ChangesAsked(person("ada")),
+            Status::ChangesAsked(person("linus")),
+        ]
+    );
 }
 
 /// A dismissal takes back an approval by anyone, and a request for changes only where a person with the right to write made it.
 ///
-/// Scenario: `ada` asks for changes, and her request is dismissed by a person who may write; by a person who may only read; by a person from outside; by a bot that may write; and by a dismissal whose maker the forge did not say. Then `ada` asks for changes, approves, and her approval is dismissed by `grace`, from outside.
+/// Scenario: `ada` asks for changes, and her request is dismissed by a person who may write; by a person who may only read; by a person from outside; by a bot that may write; and by a dismissal whose maker the forge did not say. Then `ada` asks for changes, approves, and her approval is dismissed by `grace`, from outside, and then by the bot `tidy`. Then `ada` approves, and her approval is dismissed by a dismissal whose maker and matter the forge did not say.
 ///
 /// Expected behavior:
 /// - the person who may write takes the request back, and nothing keeps the pull;
-/// - each other dismissal leaves `ada`'s request standing;
-/// - the dismissed approval leaves no request.
+/// - each other dismissal of the request leaves `ada`'s request standing;
+/// - each dismissed approval leaves no request;
+/// - the unsaid dismissal of the approval counts as a request for changes by `ada` that stands.
 #[test]
 fn a_dismissal_takes_a_request_back_only_by_a_person_who_may_write() {
     let asks = json!({"by": {"person": "ada"}, "said": "changes_asked"});
@@ -326,12 +355,22 @@ fn a_dismissal_takes_a_request_back_only_by_a_person_who_may_write() {
         ]),
         standing
     );
+    for by in [grace, json!({"bot": "tidy"})] {
+        assert_eq!(
+            asked(&[
+                asks.clone(),
+                json!({"by": {"person": "ada"}, "said": "approved"}),
+                dismissed("approved", by.clone(), "outside"),
+            ]),
+            [],
+            "{by}"
+        );
+    }
     assert_eq!(
         asked(&[
-            asks,
             json!({"by": {"person": "ada"}, "said": "approved"}),
-            dismissed("approved", grace, "outside"),
+            json!({"by": {"person": "ada"}, "said": "dismissed"}),
         ]),
-        []
+        standing
     );
 }
