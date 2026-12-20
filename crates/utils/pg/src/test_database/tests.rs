@@ -4,7 +4,6 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
-use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
 use super::{NotMade, PREFIX, TestDatabase, address, server};
@@ -89,7 +88,7 @@ async fn a_failure_says_neither_the_address_nor_the_password() {
 
 /// A test database whose connections the server refuses is dropped, and the server's failure is told.
 ///
-/// Scenario: a test database of a known name is made on the tests' server with a wait for a lock of thirty days, longer than Postgres allows, so that the server refuses each of its connections; then the server is asked for a database of that name.
+/// Scenario: a test database of a known name is made on the tests' server with a wait for a lock of thirty days, longer than Postgres allows, so that the server refuses each of its connections; then a second test database asks the server for a database of that name.
 ///
 /// Expected behavior:
 /// - the failure is the server's own, reported with Postgres's code for a value that a setting does not take, `22023`;
@@ -103,17 +102,24 @@ async fn a_test_database_whose_connections_are_refused_is_dropped() {
         idle: Duration::from_secs(1),
     };
 
-    let failure = TestDatabase::create_named(server.clone(), name.clone(), timeouts)
+    let failure = TestDatabase::create_named(server, name.clone(), timeouts)
         .await
         .err()
         .unwrap();
-    let mut asking = PgConnection::connect_with(&server).await.unwrap();
+    let asking = TestDatabase::create(Timeouts {
+        lock: Duration::from_secs(1),
+        idle: Duration::from_secs(1),
+    })
+    .await
+    .unwrap();
+    let mut transaction = asking.database().begin().await.unwrap();
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_database WHERE datname = $1")
         .bind(&name)
-        .fetch_one(&mut asking)
+        .fetch_one(transaction.connection())
         .await
         .unwrap();
-    asking.close().await.unwrap();
+    drop(transaction);
+    asking.remove().await.unwrap();
 
     let code = match failure {
         NotMade::Failed(Failure::Reported { code, words: _ }) => code,
