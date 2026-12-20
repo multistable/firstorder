@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use crate::{fresh, kept};
+use firstorder_pg::Failure;
+
+use crate::{fresh, kept, marks};
 
 /// A transaction's writes are kept by `finish`, and lost when it is dropped.
 ///
@@ -40,5 +42,57 @@ async fn a_transactions_writes_are_kept_by_finish_and_lost_when_it_is_dropped() 
     drop(reading);
     test.remove().await.unwrap();
 
+    assert_eq!(rows, [1]);
+}
+
+/// A transaction in which a statement failed keeps nothing, and `finish` fails.
+///
+/// Scenario: a table whose one column is unique holds the row 1; one transaction writes the row 2, then the row 1 again, and is finished; a new transaction reads the table.
+///
+/// Expected behavior:
+/// - the second write fails as `Failure::Unique`, under `marks_n_key`;
+/// - `finish` fails as `Failure::Reported`, with Postgres's code for a transaction that met a failure, `25P02`, and its words;
+/// - the table holds the row 1 alone.
+#[tokio::test]
+async fn a_transaction_in_which_a_statement_failed_keeps_nothing_and_finish_fails() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database();
+    kept(
+        database,
+        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
+    )
+    .await
+    .unwrap();
+
+    let mut failing = database.begin().await.unwrap();
+    sqlx::query("INSERT INTO marks VALUES (2)")
+        .execute(failing.connection())
+        .await
+        .unwrap();
+    let again = sqlx::query("INSERT INTO marks VALUES (1)")
+        .execute(failing.connection())
+        .await
+        .err()
+        .map(|error| Failure::of(&error));
+    let finished = failing.finish().await;
+    let rows = marks(database).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        again,
+        Some(Failure::Unique {
+            constraint: Some("marks_n_key".to_owned())
+        })
+    );
+    assert_eq!(
+        finished,
+        Err(Failure::Reported {
+            code: Some("25P02".to_owned()),
+            words:
+                "current transaction is aborted, commands ignored until end of transaction block"
+                    .to_owned(),
+        })
+    );
     assert_eq!(rows, [1]);
 }

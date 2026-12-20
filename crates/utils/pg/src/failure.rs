@@ -16,11 +16,11 @@ const UNIQUE_VIOLATION: &str = "23505";
 /// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a caller reads it; every other failure is [`Failure::Reported`], with the server's code where it gave one. Its words never hold the database's address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. Trying again may succeed.
+    /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing; a try is a new transaction, which may succeed.
     Busy,
     /// The connection went: it failed, or the server ended it since its transaction sat idle for longer than the connection allows (`25P03`). Before a transaction's [`finish`](crate::Transaction::finish), nothing of it was kept; during it, whether it was kept is unknown.
     Lost,
-    /// A row whose unique key is already kept (`23505`), under the constraint that the server named.
+    /// A row whose unique key is already kept (`23505`), under the constraint that the server named. The transaction is over and keeps nothing: a caller that reads it as already kept goes on in a new transaction.
     Unique {
         /// The constraint, where the server named one.
         constraint: Option<String>,

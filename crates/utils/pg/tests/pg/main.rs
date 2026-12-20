@@ -19,6 +19,15 @@ async fn fresh(lock: Duration, idle: Duration) -> Result<TestDatabase, TestFailu
     TestDatabase::create(Timeouts { lock, idle }).await
 }
 
+/// Returns the rows of the table `marks` of `database`, in order, as a new transaction reads them.
+async fn marks(database: &Database) -> Result<Vec<i32>, Failure> {
+    let mut transaction = database.begin().await?;
+    sqlx::query_scalar("SELECT n FROM marks ORDER BY n")
+        .fetch_all(transaction.connection())
+        .await
+        .map_err(|error| Failure::of(&error))
+}
+
 /// Runs `statements` in one transaction of `database`, and keeps it.
 async fn kept(database: &Database, statements: &'static str) -> Result<(), Failure> {
     let mut transaction = database.begin().await?;
