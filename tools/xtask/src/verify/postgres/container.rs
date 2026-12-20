@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
-use super::{DATABASE, FIX, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, USER};
+use super::{DATABASE, FIX, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, SLOW, USER};
 use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
@@ -109,25 +109,27 @@ fn pulled(place: (&Path, &OsStr), image: &str, limits: Limits) -> Result<(), Fai
     }
 }
 
-/// Waits inside the container `name` until its server answers over TCP, in one call of `limit` seconds at most, which ends the start where the container stops or the limit runs out.
+/// Waits inside the container `name` until its server answers over TCP, in one call of `limit` seconds at most, which ends the start where the container stops or the limit runs out. Where the limit runs out, Docker answered: the fix is to try again or to give a server of one's own.
 fn answered(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failure> {
     let wait = format!(
         "until pg_isready --host 127.0.0.1 --username {USER} --dbname {DATABASE} --quiet; do sleep 0.1; done"
     );
     let ask = ["docker", "exec", name, "sh", "-c", &wait];
-    let what = match asked(place, "postgres-ready", &ask, limit) {
+    let (what, fix) = match asked(place, "postgres-ready", &ask, limit) {
         Ok(_) => return Ok(()),
         Err(Unanswered::Absent) => return Err(absent()),
-        Err(Unanswered::Stopped(limit)) => {
-            format!("the Postgres of `{name}` did not answer within its limit of {limit} s")
-        }
-        Err(Unanswered::Said(why)) => {
+        Err(Unanswered::Stopped(limit)) => (
+            format!("the Postgres of `{name}` did not answer within its limit of {limit} s"),
+            SLOW,
+        ),
+        Err(Unanswered::Said(why)) => (
             format!(
                 "the wait inside the container `{name}` ended before its server answered: {why}"
-            )
-        }
+            ),
+            FIX,
+        ),
     };
-    Err(Failure::new("docker", &what, FIX))
+    Err(Failure::new("docker", &what, fix))
 }
 
 /// Removes the container `name`, within `limit` seconds, and no longer removes it where the run is told to end.
@@ -194,7 +196,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
-    use super::super::Limits;
+    use super::super::{FIX, Limits, SLOW};
     use super::up;
     use crate::finding::Form;
     use crate::tool::Scratch;
@@ -262,6 +264,7 @@ mod tests {
     ///
     /// Expected behavior:
     /// - each start fails, and says that the call ran for its kind's limit and ended the start, or that the server did not answer within it;
+    /// - where the server did not answer, Docker did: the fix says to run it again or to give a server of one's own, and not to install Docker;
     /// - Docker is given no call after the one that it did not answer.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
@@ -279,7 +282,8 @@ mod tests {
             let limit = if hung == "pull" { 10 } else { 3 };
             let failure = ended.unwrap_err();
             let outlasted = if hung == "exec" {
-                "did not answer within its limit of 3 s.".to_owned()
+                assert!(!failure.contains(FIX), "{failure}");
+                format!("did not answer within its limit of 3 s. — fix: {SLOW}.")
             } else {
                 format!(
                     "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
