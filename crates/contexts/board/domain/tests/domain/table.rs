@@ -244,7 +244,7 @@ fn mark_command(name: &str) -> Option<Command> {
         }),
         "attach" => Command::Attach(Attach { file: id(500) }),
         "check" => Command::Check(Check {
-            check: "lint".parse().unwrap(),
+            check: "audit".parse().unwrap(),
             subject: Subject::Card,
             state: CheckState::Passed,
             detail: None,

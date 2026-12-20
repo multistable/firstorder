@@ -61,64 +61,64 @@ fn met(
         .map_err(|refusal| json!(refusal.code()).as_str().unwrap().to_owned())
 }
 
-/// Each sort of caller, with what the seven commands of the test meet, in their order: `ok` where the command is written, else its refusal's code.
+/// Each sort of caller, with what the nine commands of the test meet, in their order: `ok` where the command is written, else its refusal's code.
 fn table() -> [(&'static str, Caller, &'static str); 10] {
     let laptop = |actor, role| Caller::Laptop { actor, role };
     [
         (
             "an engineer",
             engineer(),
-            "ok ok never_waivable usage not_yours never_waivable ok",
+            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
         ),
         (
             "an owner",
             person(id(5), PersonRole::Owner),
-            "ok ok never_waivable usage not_yours never_waivable ok",
+            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
         ),
         (
             "a reporter",
             person(reporter(), PersonRole::Reporter),
-            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
         ),
         (
             "a guest",
             person(id(4), PersonRole::Guest),
-            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
         ),
         (
             "an engineer's laptop",
             laptop(ada(), PersonRole::Engineer),
-            "person_only person_only never_waivable usage not_yours person_only person_only",
+            "person_only person_only never_waivable usage not_yours not_yours not_yours person_only person_only",
         ),
         (
             "a reporter's laptop",
             laptop(reporter(), PersonRole::Reporter),
-            "not_yours not_yours not_yours not_yours not_yours person_only person_only",
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours person_only person_only",
         ),
         (
             "a build's turn",
             turn(Kind::Build, Attempt::Live),
-            "person_only person_only never_waivable usage ok never_waivable ok",
+            "person_only person_only never_waivable usage ok ok not_yours never_waivable ok",
         ),
         (
             "an investigation's turn",
             turn(Kind::Investigate, Attempt::Live),
-            "not_yours not_yours not_yours not_yours not_yours person_only person_only",
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours person_only person_only",
         ),
         (
             "an extension",
             Caller::Extension { actor: id(60) },
-            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
+            "not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours not_yours",
         ),
         (
             "the platform",
             platform(),
-            "ok ok never_waivable usage not_yours not_yours not_yours",
+            "ok ok never_waivable usage not_yours not_yours ok not_yours not_yours",
         ),
     ]
 }
 
-/// Returns the bug with the engineer's comment, `ci` pending as the platform set it, and `lint` pending as a build's turn set it.
+/// Returns the bug with the engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
 fn checked() -> Card {
     let mut seq = 1;
     let said = Command::Comment(Comment {
@@ -144,20 +144,27 @@ fn checked() -> Card {
         now(),
         &mut seq,
     );
+    let (card, _) = apply(
+        card,
+        &check("review", CheckState::Pending),
+        &platform(),
+        now(),
+        &mut seq,
+    );
     card.unwrap()
 }
 
-/// One guard judges `check` and `waive` for every sort of caller: no agent sets `ci`, `signoff` or `approval`, no one waives them or says that they are not needed, `check` never waives, and only a check's owner says that it is not needed.
+/// One guard judges `check` and `waive` for every sort of caller: no agent sets `ci`, `signoff` or `approval`, no one waives them or says that they are not needed, `check` never waives, and only the actor that first set a check sets its state after.
 ///
-/// Scenario: the bug carries an engineer's comment, `ci` pending as the platform set it, and `lint` pending as a build's turn set it. Each sort of caller sends seven commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
+/// Scenario: the bug carries an engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
 ///
 /// Expected behavior:
 /// - each command meets what the test's table says for its caller;
-/// - an engineer and an owner set `ci` and `signoff` passed and waive `lint`;
+/// - an engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
 /// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`;
 /// - everyone is refused `never_waivable` on `ci` not needed, and on a waiver of `ci` where they may waive at all;
 /// - `check` of `lint` as waived is refused `usage`, whoever may set a check;
-/// - only the build's turn, which first set `lint`, says that it is not needed, and the others who may set a check are refused `not_yours`;
+/// - only the build's turn, which first set `lint`, sets its state, and only the platform, which first set `ci` and `review`, sets theirs: the others who may set a check are refused `not_yours`;
 /// - a reporter, a guest, an investigation's turn and an extension set no check, and only an engineer, an owner or a build's turn that cites an engineer waives one;
 /// - the platform's `ci` passed, the build's `lint` not needed and its waiver of `lint` each write their one event, whole.
 #[test]
@@ -173,6 +180,8 @@ fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
         check("ci", CheckState::NotNeeded),
         check("lint", CheckState::Waived),
         check("lint", CheckState::NotNeeded),
+        check("lint", CheckState::Passed),
+        check("review", CheckState::Passed),
         waive("ci"),
         waive("lint"),
     ];
@@ -197,7 +206,7 @@ fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
         Ok(vec![set("lint", CheckState::NotNeeded)])
     );
     assert_eq!(
-        met(&card, &commands[6], &build, &given),
+        met(&card, &commands[8], &build, &given),
         Ok(vec![Event::CheckWaived(CheckWaived {
             check: "lint".parse().unwrap(),
             subject: Open::Known(Subject::Card),

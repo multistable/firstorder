@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only a check's owner says that it is not needed, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
+//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::Caller;
 use wire::board::{
@@ -88,7 +88,7 @@ pub(super) fn check(
 ///
 /// # Errors
 ///
-/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `usage` where `check` would waive; and `not_yours` where another than the check's owner says that it is not needed.
+/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `usage` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
 fn may_say(
     card: &Card,
     name: &CheckName,
@@ -131,11 +131,11 @@ fn may_say(
         .iter()
         .find(|on| on.set.check == *name && on.set.subject == Open::Known(subject))
         .map(|on| on.owner);
-    if state == CheckState::NotNeeded && owner.is_some_and(|owner| owner != actor(caller)) {
+    if saying == Saying::Set && owner.is_some_and(|owner| owner != actor(caller)) {
         return Err(refuse(
             Code::NotYours,
             &format!(
-                "Only the check's owner, the actor that first set `{name}` on the card, says that it is not needed."
+                "Only the actor that first set `{name}` on the card sets its state, since it runs the check: another lets it go by `waive`, where it may."
             ),
         ));
     }
