@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the map's `tests_may_import` lets a layer's tests import, held to a workspace of the test's own: what the tests may import, what the code may not, and a crate that a manifest names for both.
+//! What the map's `tests_may_import` lets a layer's tests import, held to a workspace of the test's own: what the tests may import, what the code may not, a crate that a manifest names for both, and the line of each finding in every form of table.
 
 use super::{manifest, name, said, workspace};
 
@@ -168,4 +168,70 @@ fn a_layer_that_the_map_names_twice_is_said_once() {
 
     let owed = "[MAP-001] crates/contexts/flow/application/Cargo.toml:6: The crate imports `firstorder-flow-processes`, and the tests of the layer `application` may import `ports`, `domain`, `mechanisms`, `wire`, `infrastructure` alone.";
     assert_eq!((exit, found), (Some(1), vec![owed.to_owned()]));
+}
+
+/// A finding stands at the line that names the import for its part, where a manifest gives the crate a table of its own or names it under a target's table.
+///
+/// Scenario: the map lets the tests of an `application` import the `infrastructure` of their own context. One application's code imports its `infrastructure` in a table of that crate alone, `[dependencies.<name>]`; another's tests import a layer above their own in a table of that crate alone, `[dev-dependencies.<name>]`; and a third's tests import a layer above their own under `[target.'cfg(unix)'.dev-dependencies]`.
+///
+/// Expected behavior:
+/// - the first two are each one finding at the heading of the crate's own table, the manifest's fourth line;
+/// - the third is one finding at the line under the target's table that names the crate, the fifth;
+/// - each says who may: the tests alone, or what the tests may;
+/// - nothing else is.
+#[test]
+fn a_finding_stands_at_its_parts_line_in_a_table_of_its_own_or_a_targets() {
+    let of = |context: &str, layer: &str| format!("crates/contexts/{context}/{layer}");
+    let alone = |folder: String| {
+        let text = manifest(&name(&folder), &[]);
+        (folder, text)
+    };
+    let tabled = |folder: String, tables: String| {
+        let text = format!(
+            "[package]\nname = \"{}\"\nedition = \"2024\"\n{tables}",
+            name(&folder)
+        );
+        (folder, text)
+    };
+    let path = |folder: &str| format!("path = \"{{root}}/{folder}\"");
+    let (store, above) = (of("board", "infrastructure"), of("landing", "processes"));
+    let (also_above, target) = (of("access", "processes"), "target.'cfg(unix)'");
+    let crates = [
+        alone(store.clone()),
+        alone(above.clone()),
+        alone(also_above.clone()),
+        tabled(
+            of("board", "application"),
+            format!("[dependencies.{}]\n{}\n", name(&store), path(&store)),
+        ),
+        tabled(
+            of("landing", "application"),
+            format!("[dev-dependencies.{}]\n{}\n", name(&above), path(&above)),
+        ),
+        tabled(
+            of("access", "application"),
+            format!(
+                "[{target}.dev-dependencies]\n{} = {{ {} }}\n",
+                name(&also_above),
+                path(&also_above)
+            ),
+        ),
+    ];
+    let crates: Vec<(&str, String)> = crates
+        .iter()
+        .map(|(folder, text)| (folder.as_str(), text.clone()))
+        .collect();
+    let tree = workspace("map-tables", &crates);
+
+    let (exit, mut found) = said(&tree.xtask("map"));
+    found.sort();
+
+    let tests = "the tests of the layer `application` may import `ports`, `domain`, `mechanisms`, `wire`, `infrastructure` alone";
+    let mut owed = vec![
+        "[MAP-001] crates/contexts/board/application/Cargo.toml:4: The crate imports `firstorder-board-infrastructure`, and the tests of the layer `application` alone may import `infrastructure`, under `[dev-dependencies]`.".to_owned(),
+        format!("[MAP-001] crates/contexts/landing/application/Cargo.toml:4: The crate imports `firstorder-landing-processes`, and {tests}."),
+        format!("[MAP-001] crates/contexts/access/application/Cargo.toml:5: The crate imports `firstorder-access-processes`, and {tests}."),
+    ];
+    owed.sort();
+    assert_eq!((exit, found), (Some(1), owed));
 }
