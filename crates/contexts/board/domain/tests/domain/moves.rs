@@ -414,13 +414,13 @@ fn the_platforms_table_names_each_code_and_moves_a_held_card_only_by_its_pulls()
     );
 }
 
-/// The platform's refused move names the code that its table has no row for, since the table opens a move by its code: the same table moves the same card into the same role for another.
+/// The platform's refused move names the code that its table has no row for, by its published name, since the table opens a move by its code: the same table moves the same card into the same role for another.
 ///
-/// Scenario: the platform moves the reporter's bug, in intake, into dropped, for `begun`, for `answered` and for `withdrawn`.
+/// Scenario: the platform moves the reporter's bug, in intake, into dropped, for `begun`, for `signed_off` and for `withdrawn`.
 ///
 /// Expected behavior:
 /// - for `begun`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `begun`.";
-/// - for `answered`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `answered`.";
+/// - for `signed_off`, it is refused `no_such_move`: "The mover's table opens no move of this card from intake into dropped for `signed_off`.";
 /// - for `withdrawn`, it writes `card.moved`.
 #[test]
 fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
@@ -436,7 +436,7 @@ fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
             .map_err(|refused| (refused.code(), refused.to_string()))
     };
     let begun = refused(Why::Begun);
-    let answered = refused(Why::Answered);
+    let signed_off = refused(Why::SignedOff);
     let withdrawn = platform_decided(&card, Role::Dropped, Why::Withdrawn)
         .map(|(events, _)| events.iter().map(Event::kind).collect::<Vec<_>>());
 
@@ -449,10 +449,10 @@ fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
         ))
     );
     assert_eq!(
-        answered,
+        signed_off,
         Err((
             Code::NoSuchMove,
-            "The mover's table opens no move of this card from intake into dropped for `answered`."
+            "The mover's table opens no move of this card from intake into dropped for `signed_off`."
                 .to_owned()
         ))
     );
