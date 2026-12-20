@@ -101,6 +101,37 @@ fn each_occasion_begins_the_turn_that_it_owes() {
     }
 }
 
+/// A role that gives no kind begins no turn, whatever news wakes its card: awaiting sign-off, and waiting to start where no slot is free for it.
+///
+/// Scenario: a built card in awaiting sign-off, and an investigated card that waits to start with no slot free, each hear a person's comment; each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - each card waits for a line, and begins no turn for the news.
+#[test]
+fn a_role_that_gives_no_kind_begins_no_turn() {
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed));
+    let comment = || sample("comment.added");
+
+    assert_eq!(
+        next_step(
+            &built().person(5, comment()).run(),
+            &situation(Role::AwaitingSignoff),
+            at(60)
+        ),
+        Step::Wait { until: None }
+    );
+    assert_eq!(
+        next_step(
+            &investigated.person(5, comment()).run(),
+            &situation(Role::WaitingToStart),
+            at(60)
+        ),
+        Step::Wait { until: None }
+    );
+}
+
 /// A turn for a decline or a reopen pays what its line owed once; a decline is told only on a closed card that the program holds, and that a turn acted on.
 ///
 /// Scenario: an investigated card is declined and dropped, and its telling turn begins and ends; a built card is opened again into working, and its reopen's turn begins and ends; a card that no turn worked is declined and dropped; an investigated card is declined and dropped, and a person holds it; an investigated card in working, gated, is declined. Each is asked its step a minute after noon.

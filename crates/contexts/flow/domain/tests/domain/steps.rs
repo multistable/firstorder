@@ -153,9 +153,33 @@ fn turns_settled() -> Vec<Case> {
     ]
 }
 
+/// Returns the cases where no turn runs and the card waits for a line, though it owes a turn or hears news: the fifth and the seventh rows.
+fn cards_wait() -> Vec<Case> {
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed));
+    vec![
+        (
+            "an open card that a person took, which owes a first session",
+            Log::default(),
+            Situation {
+                holder: Open::Known(person()),
+                ..situation(Role::Intake)
+            },
+            Step::Wait { until: None },
+        ),
+        (
+            "a card that waits to start, with no slot free",
+            investigated.person(0, sample("comment.added")),
+            situation(Role::WaitingToStart),
+            Step::Wait { until: None },
+        ),
+    ]
+}
+
 /// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
 ///
-/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
+/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
 ///
 /// Expected behavior:
 /// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or closes;
@@ -163,13 +187,18 @@ fn turns_settled() -> Vec<Case> {
 /// - the lost turn's card is handed on, though a person took it;
 /// - the accepted card is moved into waiting to start, for `accepted`, though it is held;
 /// - the held card that waits to start waits, though a slot is free;
+/// - the card in intake that a person took waits, though it owes a first session; the card with no slot free waits, though it heard a comment;
 /// - the done card closes its run, though it heard a comment;
 /// - the card that waits to start moves into working, for `begun`;
 /// - the accepted card in working begins turn 2, a build's first, in session 2;
 /// - the card that waits for a yes waits, for no time.
 #[test]
 fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
-    for (name, log, situation, expected) in turns_run().into_iter().chain(turns_settled()) {
+    for (name, log, situation, expected) in turns_run()
+        .into_iter()
+        .chain(turns_settled())
+        .chain(cards_wait())
+    {
         assert_eq!(
             next_step(&log.run(), &situation, at(60)),
             expected,
