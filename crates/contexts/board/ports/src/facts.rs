@@ -12,8 +12,8 @@ pub struct Wanted {
     pub capped: Option<(BoardId, Vec<TagName>)>,
     /// The card that a new card grows out of, whose reporter passes to it.
     pub from: Option<CardId>,
-    /// The comment that the command cites.
-    pub cited: Option<CommentId>,
+    /// The comment that the command cites, by the name that wire's commands give it.
+    pub cites: Option<CommentId>,
 }
 
 /// The given facts that the store reads, each as [`Wanted`] asked, and the cause of the command's lines.
