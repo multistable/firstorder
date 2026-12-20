@@ -161,31 +161,39 @@ fn a_record_counts_where_git_merges_it_with_main_into_the_head() {
 
 /// A record of an earlier commit counts for nothing where git's merge of it with `main` gives another tree than the head's, or none, or where the commit cannot be had.
 ///
-/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, which is no commit; a commit that shares no history with `main`.
+/// Scenario: a member's record names, for a head that merged `main` in: the commit before a merge whose conflict was resolved by hand; the read commit, before a commit of the author's own; a commit of another pull request; a commit that `origin` does not hold; the tree of the read commit, and an annotated tag of it, neither of which is a commit itself; a commit that shares no history with `main`.
 ///
 /// Expected behavior:
-/// - each exits 1 with one refusal of `LAND-001`, that the head has 0 of the 1 records that it owes, whose move is a record of the head and says when an earlier commit's holds.
+/// - each exits 1 with one refusal of `LAND-001`, that the head has 0 of the 1 records that it owes, whose move is a record of the head, after a read of what the record's read left unread of the head, by the command filled in with both ids, or of the head whole.
 #[test]
 fn a_record_counts_for_nothing_where_the_head_holds_more() {
     let (tree, commits) = upstream("land-merged-more");
     let missing = "3".repeat(40);
     let tree_of_read = origin(&tree, &format!("rev-parse {}^{{tree}}", commits.read));
+    origin(
+        &tree,
+        &format!("tag --annotate --message t t1 {}", commits.read),
+    );
+    let tag = origin(&tree, "rev-parse t1");
     for (head, read, why) in [
         (&commits.by_hand, &commits.by_hand_read, "by hand"),
         (&commits.own, &commits.read, "own"),
         (&commits.once, &commits.other, "another pull request"),
         (&commits.once, &missing, "not held"),
-        (&commits.once, &tree_of_read, "no commit"),
+        (&commits.once, &tree_of_read, "a tree"),
+        (&commits.once, &tag, "a tag"),
         (&commits.once, &commits.lone, "no history in common"),
     ] {
         let (exit, said) = landed(&tree, &at(head, read), " --check");
         assert_eq!(exit, Some(1), "{why}: {said}");
         let start = "[LAND-001] CONTRIBUTING.md:1: #7 has 0 of the 1 records";
-        let holds = "a record of an earlier commit counts only where git's own merge of it with `main`'s tip gives the head's tree, as `REVIEW.md` says. Where the commits since the read are merges of `main`, and a hand or a tool resolved a conflict of one or more of them, the read is of the resolution of each of those alone, which `cargo xtask resolution <merge>` prints.";
+        let unread = format!(
+            "left unread of the head, as this prints for each: `cargo xtask unread {read} {head}`. Any other reader reads the head whole."
+        );
         assert!(
             said.starts_with(start)
                 && said.contains(&format!("`Accepted at {head}`"))
-                && said.contains(holds)
+                && said.contains(&unread)
                 && said.lines().count() == 1,
             "{why}: {said}"
         );

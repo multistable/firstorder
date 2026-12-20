@@ -52,9 +52,9 @@ cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
     --check    judges, and merges nothing. It judges in three stages, the checkout, then the pull request, then GitHub's verdict, and stops at the first that refuses, so a run may not show all that is owed
     exit 0: merged, or would be; 1: refused; 2: `gh` or git failed, or an answer cannot be read
-cargo xtask resolution <commit>
-    prints the resolution of a merge commit, by its full id: what a hand or a tool made of the merge where it differs from git's own merge of its parents, with no merge driver and no setting of the machine's or the user's, as `git show --remerge-diff` gives it; or a line that says that it is git's own merge
-    exit 0: printed; 2: the id names no merge of two parents that the checkout holds, or git failed
+cargo xtask unread <read> <head>
+    prints what a reader of the commit <read> has not read of the commit <head>, each by its full id: how the tree of <head> differs from git's own merge of <read> with the commit of `main` that <head> holds, as the checkout's `origin/main` has it, with no merge driver, and no setting, replaced object or graft of the machine's, the user's or the caller's. Its first line names that commit of `main`, and the files whose merge conflicted come before the difference; where there is none, a line says so. What the checkout lacks of either commit is fetched from `origin` by its id
+    exit 0: printed; 2: an id names no commit, or git failed
 cargo xtask guides [--format text|json|github]
     prints each way in which a hub, a skill, a pattern or a rule card breaks a rule of guides
     exit 0: none; 1: at least one; 2: a guide or `tools/xtask/guides.toml` cannot be read
@@ -100,8 +100,8 @@ pub(crate) enum Asked {
     Ci(Ci),
     /// A pull request to land.
     Land(land::Asked),
-    /// The merge commit whose resolution to print, by its whole id.
-    Resolution(String),
+    /// What a read of the first commit left unread of the second, the head, each by its full id.
+    Unread(String, String),
     /// The rule to explain, as a finding names it, or none for the list.
     Explain(Option<String>),
 }
@@ -177,7 +177,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
         Some("ci") => return ci(words).map(Asked::Ci),
         Some("land") => return landed(words).map(Asked::Land),
-        Some("resolution") => return resolution(words).map(Asked::Resolution),
+        Some("unread") => return unread(words),
         Some("explain") => {
             let rule = words.next().map(str::to_owned);
             return words.next().map_or(Ok(Asked::Explain(rule)), |word| {
@@ -272,24 +272,27 @@ fn landed<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<land::Asked, S
     }
 }
 
-/// Returns the commit after `resolution`, a whole id of hexadecimal digits, so that git never reads it as an option.
-fn resolution<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<String, String> {
-    match (words.next(), words.next()) {
-        (Some(commit), None) if id(commit) => Ok(commit.to_owned()),
-        (Some(_), Some(other)) => Err(format!("`resolution` takes one commit, and no `{other}`")),
-        _ => Err("`resolution` takes a merge commit by its full id".to_owned()),
+/// Returns the two commits after `unread`, the one that was read and the head, each by its full id as a record of a review names it, so that git never reads one as an option.
+fn unread<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String> {
+    match (words.next(), words.next(), words.next()) {
+        (Some(read), Some(head), None) if land::full(read) && land::full(head) => {
+            Ok(Asked::Unread(read.to_owned(), head.to_owned()))
+        }
+        (Some(_), Some(_), Some(other)) => {
+            Err(format!("`unread` takes two commits, and no `{other}`"))
+        }
+        _ => Err("`unread` takes the commit that was read and the head, each by its full id, 40 lowercase hex characters".to_owned()),
     }
-}
-
-/// Whether `value` is a whole id, as GitHub gives it: 40 hexadecimal digits, or 64 in a repository of SHA-256.
-fn id(value: &str) -> bool {
-    [40, 64].contains(&value.len()) && value.chars().all(|letter| letter.is_ascii_hexdigit())
 }
 
 /// Returns the two commits after `--between`, each a whole id of hexadecimal digits, so that git never reads one as an option.
 fn between(given: &[(&str, Vec<&str>)]) -> Result<Option<(String, String)>, String> {
     let Some((_, values)) = given.iter().find(|(word, _)| *word == "--between") else {
         return Ok(None);
+    };
+    // A whole id, as GitHub gives it: 40 hexadecimal digits, or 64 in a repository of SHA-256.
+    let id = |value: &str| {
+        [40, 64].contains(&value.len()) && value.chars().all(|letter| letter.is_ascii_hexdigit())
     };
     match values[..] {
         [base, head] if id(base) && id(head) => Ok(Some((base.to_owned(), head.to_owned()))),
