@@ -48,7 +48,7 @@ pub(super) fn create(
     let tags = tags(command, caller, given)?;
     let holder = holder(command, caller)?;
     let card_type = command.r#type.clone().or_else(|| {
-        in_effect(&tags, given)
+        in_effect(&tags, &given.tags)
             .find_map(|(_, declared)| declared.card_type.as_ref().map(|typed| typed.is.clone()))
     });
     let entering = Entering {
@@ -115,7 +115,7 @@ fn creator_accepts(tags: &[TagAdded], caller: &Caller, given: &Given) -> bool {
         }
     };
     says_yes
-        && in_effect(tags, given).any(|(_, declared)| match &declared.acceptance {
+        && in_effect(tags, &given.tags).any(|(_, declared)| match &declared.acceptance {
             Some(Acceptance::Creator(actors)) => actors.contains(&actor(caller)),
             Some(Acceptance::Engineer | Acceptance::Nobody) | None => false,
         })

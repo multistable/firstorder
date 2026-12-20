@@ -45,15 +45,12 @@ Owns:
 - **via**: the door that an act came through, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or one that a newer program wrote, kept as it came. `Open` in the code, read for each set that says how its unknown values are written, by `Grows`.
 - **sample**: a value that a type of this crate gives through `Sample`, published or the policy's: one or more for each case, which together leave out each field that the case may leave out.
-- **policy file**: a file of the policy, by name, from a set that may grow; never the board's **file**. `PolicyFile`.
-- **problem (of a policy)**: one thing wrong with a policy: its `file`, `location` (`whole`; `text`, with `line` and `column`; or `value`, with `pointer`) and `message`, listed in `bad_policy`'s `details` as `problems`.
-- **checked (policy)**: what `policy check` answers: the files `read`, and `disagreeing`, each two `tags` of an open `card` that disagree, with every key they disagree `over`.
 - **case answer**: what `dev cases` answers for one case, in the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`. The result of `dev cases` is the list of them, in the order of the lines.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 
-Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, and the words of the board's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) states; caller, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
+Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, policy file, problem (of a policy) and checked (policy), and the words of the board's shapes and their fields, which [`docs/spec/board.md`](../../docs/spec/board.md) states; caller, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
 Never says: lane; ledger.
 
