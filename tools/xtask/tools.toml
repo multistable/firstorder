@@ -13,6 +13,13 @@
 # A release is at least 14 days old when it is taken here, since a bad one is most often
 # found, and withdrawn, in its first days. A younger one is taken where it mends an
 # advisory in the version before it, and the line above it says which.
+#
+# An `[[image]]` is one whose container `verify` starts, for tests that need a server.
+# One row serves every machine: the `reference` names the release's index by its
+# digest, and the index an image for each machine. Docker pulls it at the first run that
+# needs it; `doctor` names it, and asks nothing of Docker.
+#
+# - `reference` is `<repository>:<version>@sha256:<digest>`.
 
 # Of 16 November 2026. Its releases on GitHub are zip archives, which not every `tar`
 # reads: these are npm's, and the program in them is the same, byte for byte.
@@ -147,3 +154,11 @@ url = "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/carg
 sha256 = "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4"
 program = "cargo-about-0.9.3-x86_64-unknown-linux-musl/cargo-about"
 program_sha256 = "e902609296601f873c08ca912acea0c37b375128ea3940eb307a76080afb8211"
+
+# Of 6 October 2026, as its configuration says. Postgres 16, for the tests of the store,
+# from AWS's copy of Docker's official image, since Docker Hub limits the pulls of CI's
+# machines that are not signed in.
+[[image]]
+name = "postgres"
+version = "16.15"
+reference = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"

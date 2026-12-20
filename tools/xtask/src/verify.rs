@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs the members' checks, and says what they found.
 //!
-//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone. Only a whole run judges the list of known findings. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, and the sum.
+//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone. Only a whole run judges the list of known findings. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
+//!
+//! A run whose tests need a Postgres starts one beside the checks ([`postgres`]).
+
+mod postgres;
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -57,15 +61,28 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     };
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
-    let (ended, took) = timed(|| {
-        let run = |(name, of): &(String, Member)| commands((&root, &path, &own), name, of, asked);
-        tool::at_once(&members, run)
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
+    let testing = members.iter().filter(|(_, of)| {
+        let mut checks = owed(of, asked);
+        checks.any(|(_, check)| check.kind == Kind::Test)
+    });
+    let testing: Vec<String> = testing.map(|(name, _)| name.clone()).collect();
+    let ((ended, (server, removal)), took) = timed(|| {
+        let starting = postgres::Starting::new((&root, &path), &testing);
+        let run = |(name, of): &(String, Member)| {
+            commands((&root, &path, &own), (name, of), asked, &starting)
+        };
+        let ended = tool::at_once(&members, run).into_iter().flatten();
+        (ended.collect::<Vec<_>>(), starting.ended((&root, &path)))
     });
     let commands = ended.len();
     let (mut findings, mut failures) = noted(ended, err)?;
+    if let Some(server) = server {
+        writeln!(err, "note: {server}")?;
+    }
+    failures.extend(removal);
+    // The checks that a server that could not be had keeps from running fail as one tool.
+    let mut seen = BTreeSet::new();
+    failures.retain(|failure| seen.insert(failure.print(Form::Text)));
     let whole = !asked.fast && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
     if let Err(failure) = known::settle(&root, &mut findings, run) {
@@ -178,18 +195,26 @@ fn owed<'a>(of: &'a Member, asked: &Verify) -> impl Iterator<Item = &'a (String,
     checks.filter(move |(_, check)| !fast || check.kind == Kind::Lint)
 }
 
-/// Runs the commands of one member, and returns what each came to.
+/// Runs the commands of one member, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.
 fn commands(
     place: (&Path, &OsStr, &Path),
-    member: &str,
-    of: &Member,
+    (member, of): (&str, &Member),
     asked: &Verify,
+    starting: &postgres::Starting,
 ) -> Vec<Ended> {
     let mut all = Vec::new();
     for (own, check) in owed(of, asked) {
         let name = format!("{member}/{own}");
         let (judged, took) = timed(|| {
-            let printed = match tool::run(place, &name, &check.run, check.limit) {
+            let given = match check.kind {
+                Kind::Test => starting.given(member),
+                Kind::Lint => Ok(Vec::new()),
+            };
+            let hidden = starting.hidden();
+            let ran = given.and_then(|given| {
+                tool::run_with(place, &name, (&check.run, &given, &hidden), check.limit)
+            });
+            let printed = match ran {
                 Err(failure) => return (Vec::new(), Some(failure)),
                 Ok(Ran::Content) => return (Vec::new(), None),
                 Ok(Ran::Printed(printed)) => printed,

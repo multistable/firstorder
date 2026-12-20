@@ -23,6 +23,12 @@ use signal_hook::iterator::Signals;
 
 use crate::finding::Failure;
 
+mod asked;
+mod containers;
+
+pub(crate) use asked::{Unanswered, asked, asked_with};
+pub(crate) use containers::{contained, released};
+
 /// The folder that holds what each command printed, from the repository's root.
 const LOGS: &str = "target/xtask";
 
@@ -69,6 +75,9 @@ pub(crate) enum Ran {
     Stopped(u64, String),
 }
 
+/// What stands in what a command printed for a secret that it was given.
+const MASK: &str = "***";
+
 /// How many lines of each stream a stopped command shows.
 const LAST: usize = 3;
 
@@ -96,9 +105,19 @@ pub(crate) fn log(name: &str) -> String {
 ///
 /// Returns how it came to its end, and the failure of one that could not start.
 pub(crate) fn run(
-    (root, path, own): (&Path, &OsStr, &Path),
+    place: (&Path, &OsStr, &Path),
     name: &str,
     command: &str,
+    limit: Option<u64>,
+) -> Result<Ran, Failure> {
+    run_with(place, name, (command, &[], &[]), limit)
+}
+
+/// Runs `command` as `run` does, with the variables `given` too; and with each of `hidden` masked in what it printed, as all that this tool says of it reads that, but in its log, which keeps what it wrote.
+pub(crate) fn run_with(
+    (root, path, own): (&Path, &OsStr, &Path),
+    name: &str,
+    (command, given, hidden): (&str, &[(&str, &str)], &[&str]),
     limit: Option<u64>,
 ) -> Result<Ran, Failure> {
     let mut words = command.split_whitespace();
@@ -114,6 +133,7 @@ pub(crate) fn run(
         .env("NEXTEST_EXPERIMENTAL_LIBTEST_JSON", "1")
         .env("COLUMNS", "1000")
         .env_remove("FORCE_COLOR")
+        .envs(given.iter().copied())
         .stdin(Stdio::null());
     let log = log(name);
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));
@@ -138,6 +158,7 @@ pub(crate) fn run(
             &fix,
         )
     })?;
+    let [stdout, stderr] = [stdout, stderr].map(|text| masked(text, hidden));
     let Some(status) = status else {
         // Cargo prints its report as JSON, and what a person reads beside it.
         let last = |text: &str| {
@@ -178,6 +199,12 @@ pub(crate) fn run(
         unread,
         code: status.code(),
     }))
+}
+
+/// Returns `text` with [`MASK`] in the place of each of `hidden`.
+fn masked(text: String, hidden: &[&str]) -> String {
+    let secrets = hidden.iter().filter(|secret| !secret.is_empty());
+    secrets.fold(text, |text, secret| text.replace(secret, MASK))
 }
 
 /// Takes from `tool` each variable by which its verdict could be another outside this repository, and gives cargo the checkout's own folder to build in: in one that checkouts share, cargo takes a file of this one for the file of another that it has judged.
@@ -276,6 +303,7 @@ pub(crate) fn end_with_this() -> Result<(), Failure> {
             // Held to the end, so that no other check starts.
             let groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
             at_once(&groups, |&group| end(group));
+            containers::removed();
             let folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
             for folder in folders.iter() {
                 // What is written there meanwhile can stop it, a few times.

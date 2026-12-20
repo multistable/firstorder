@@ -6,7 +6,7 @@ firstorder is not ready for use, and its contracts are still being designed. An 
 
 1. Open an issue first. Until the contracts are settled, a pull request from outside may wait a long time or be declined for its timing alone.
 2. Make the change on a branch of your fork, and sign off each commit (see below).
-3. Run the checks below. They need Rust by rustup, which installs the version that `rust-toolchain.toml` names.
+3. Run the checks below. They need Rust by rustup, which installs the version that `rust-toolchain.toml` names, and, for the tests that need a database, a running Docker engine or `FIRSTORDER_TEST_POSTGRES_URL`; `cargo xtask verify --fast`, which runs no test, needs neither.
 4. Open a pull request against `main`. A pushed branch is never rebased or force-pushed: merge `main` into it instead.
 5. Someone who did not write the change reads it before it merges. A change from a person outside waits for the maintainer before an agent runs or merges it.
 6. Fill each section of the pull request's template. Under "The review", the author says only that nobody has read the change yet: a reader's record is a comment on the pull request, in the form that [`REVIEW.md`](REVIEW.md#the-record-of-a-review) gives, and whoever lands the change writes into the section who read it, at which commit, and what they found. A change lands by `cargo xtask land <number>`, run from `main` as GitHub has it: it squashes the pull request at the head that was read, once each reader has posted a comment whose first line is `Accepted at <that commit>` (two for a change to a held path, which `tools/xtask/door.toml` lists), `ci-ok` has passed on that head, the branch is not behind `main` and every thread is resolved. `--check` says whether it would, and merges nothing; where it would not, each line says what to do.
@@ -20,7 +20,7 @@ cargo xtask verify               # every check that members.toml lists; --fast l
 cargo xtask explain <rule>       # why a rule holds, and what to do
 ```
 
-The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests.
+The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests' database is a throwaway Postgres 16, which `cargo xtask verify` starts in Docker and removes after; a server of your own, whose address `FIRSTORDER_TEST_POSTGRES_URL` gives, must let its user make databases and roles.
 
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge. The checks run on macOS on Apple silicon (`macos-aarch64`) and on Linux on x86-64 (`linux-x86_64`), which are the machines that the tools are pinned for; on another, `verify` and `doctor` say so and exit 2.
 

@@ -33,6 +33,8 @@ mod shape;
 mod tests;
 #[cfg(test)]
 mod tree;
+#[cfg(test)]
+mod verify;
 
 #[cfg(test)]
 use crate::tree::Tree;
