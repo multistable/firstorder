@@ -1,57 +1,108 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An agent's move into accepted work of a card that has not passed the gate, whatever was decided of it.
+//! An agent's move into accepted work of a card short of the gate, whatever was decided of it.
 
-use firstorder_board_domain::{Attempt, Decision, decide};
-use wire::Code;
+use firstorder_board_domain::{Attempt, Card, Decision, decide};
 use wire::access::Kind;
-use wire::board::{Command, Move, Role};
+use wire::board::{
+    Assignment, CardAssigned, CardMoved, Command, Event, Grounds, Move, Piece, Role, Split,
+};
+use wire::{Code, Open};
 
-use crate::fixtures::{given, now, short_of_the_gate, turn};
+use crate::fixtures::{ada, bug, engineer, given, id, now, short_of_the_gate, turn};
 
-/// An agent moves no card out of a role that waits for a yes into accepted work, whatever was decided of it, and the refusal names the two roles: only a card past the gate is moved there.
+/// Returns what `command` by `caller` writes on `card`, or the code and the sentence of its refusal.
+fn decided(
+    card: &Card,
+    command: &Command,
+    caller: &wire::access::Caller,
+) -> Result<Vec<Event>, (Code, String)> {
+    decide(Some(card), command, caller, &given(), now())
+        .map(|lines| lines.into_iter().map(|line| line.event).collect())
+        .map_err(|refused| (refused.code(), refused.to_string()))
+}
+
+/// Returns an agent's move into `role`, citing nothing.
+fn to(role: Role) -> Command {
+    Command::Move(Move {
+        to: role,
+        cites: None,
+    })
+}
+
+/// An agent's move out of a role that waits for a yes into accepted work, where no row of its table opens it, is refused whatever was decided of the card, by a sentence said of the card refused: it stands short of the gate, and no agent moves it there until it is past the gate. An ungated card in intake is short of the gate too, and passes it by the row for ungated cards, without a yes.
 ///
-/// Scenario: the three copies of the bug of [`short_of_the_gate`]: accepted in intake, accepted and moved into waiting for a yes, and reopened after its reporter withdrew it. A build's turn moves each into working, citing nothing.
+/// Scenario: a build's turn moves into working each of the three bugs of [`short_of_the_gate`], accepted in intake, accepted in waiting for a yes, and reopened after a withdrawal, and an untyped copy of the bug in intake. The turn then moves a question, which waits for no yes, from intake into working, and into needs a person; and ada splits the question.
 ///
 /// Expected behavior:
-/// - the accepted bug in intake is refused `before_acceptance`: "A card in intake is not moved into working by an agent: only a card past the gate is.";
-/// - the accepted bug in waiting for a yes is refused `before_acceptance`: "A card in waiting for a yes is not moved into working by an agent: only a card past the gate is.";
-/// - the reopened bug, with nothing decided, is refused `before_acceptance` with the sentence of intake.
+/// - each of the three bugs and the untyped card is refused `before_acceptance`: "The card stands in intake, short of the gate: no agent moves it into working until it is past the gate.", and from waiting for a yes, the same sentence of waiting for a yes;
+/// - the question's move into working writes `card.moved` and `card.assigned` to ada by the round robin, and its move into needs a person is refused `before_acceptance` with the sentence of intake and needs a person;
+/// - the question's split is refused `before_acceptance`: "A card in intake is not split: only a card past the gate is.", so that both sentences hold of it.
 #[test]
 fn an_agent_moves_no_card_short_of_the_gate_into_work_whatever_was_decided() {
-    let into_working = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
     let build = turn(Kind::Build, Attempt::Live);
+    let typed = |card_type: Option<&str>| Card {
+        card_type: card_type.map(|name| name.parse().unwrap()),
+        ..bug().0
+    };
+    let mut cards = short_of_the_gate().to_vec();
+    cards.push(typed(None));
+    let question = typed(Some("question"));
+    let split = Command::Split(Split {
+        pieces: vec![Piece {
+            card: id(101),
+            title: "Read the export".to_owned(),
+        }],
+    });
 
-    let met: Vec<_> = short_of_the_gate()
+    let refused: Vec<_> = cards
         .iter()
-        .map(|card| {
-            let refused = decide(Some(card), &into_working, &build, &given(), now()).unwrap_err();
-            (card.decision, refused.code(), refused.to_string())
-        })
+        .map(|card| (card.decision, decided(card, &to(Role::Working), &build)))
         .collect();
+    let question_met = [
+        decided(&question, &to(Role::Working), &build),
+        decided(&question, &to(Role::NeedsPerson), &build),
+        decided(&question, &split, &engineer()),
+    ];
 
-    let from_intake =
-        "A card in intake is not moved into working by an agent: only a card past the gate is.";
+    let sentence = |from: &str, to: &str| {
+        Err((
+            Code::BeforeAcceptance,
+            format!(
+                "The card stands in {from}, short of the gate: no agent moves it into {to} until it is past the gate."
+            ),
+        ))
+    };
     let yes = Decision::Accepted {
         brief_revision: None,
     };
     assert_eq!(
-        met,
+        refused,
         [
-            (yes, Code::BeforeAcceptance, from_intake.to_owned()),
-            (
-                yes,
+            (yes, sentence("intake", "working")),
+            (yes, sentence("waiting for a yes", "working")),
+            (Decision::Awaited, sentence("intake", "working")),
+            (Decision::Awaited, sentence("intake", "working")),
+        ]
+    );
+    assert_eq!(
+        question_met,
+        [
+            Ok(vec![
+                Event::CardMoved(CardMoved {
+                    from: Open::Known(Role::Intake),
+                    to: Open::Known(Role::Working),
+                    grounds: Grounds::Own,
+                }),
+                Event::CardAssigned(CardAssigned {
+                    engineer: ada(),
+                    how: Open::Known(Assignment::RoundRobin),
+                }),
+            ]),
+            sentence("intake", "needs a person"),
+            Err((
                 Code::BeforeAcceptance,
-                "A card in waiting for a yes is not moved into working by an agent: only a card past the gate is."
-                    .to_owned()
-            ),
-            (
-                Decision::Awaited,
-                Code::BeforeAcceptance,
-                from_intake.to_owned()
-            ),
+                "A card in intake is not split: only a card past the gate is.".to_owned()
+            )),
         ]
     );
 }
