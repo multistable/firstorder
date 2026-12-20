@@ -3,3 +3,14 @@
 # With `--locked`, a `Cargo.lock` that does not fit stops it with cargo's own error.
 [alias]
 xtask = "run --locked --quiet --package xtask --"
+
+# The queries of an `infrastructure` crate are checked as it is built against the
+# descriptions in the crate's `.sqlx/`, never against a live database, so that every
+# machine builds them alike and no build reaches one: a `DATABASE_URL` in the
+# environment or in a `.env` would otherwise make sqlx's macros describe each query
+# live. A variable that the environment already holds wins over this one, which is how
+# the descriptions are written again, after `cargo clean --package <the crate>`: nothing
+# that the macros read is tracked but the migrations, so a crate already built would
+# keep its build, and write none.
+[env]
+SQLX_OFFLINE = "true"
