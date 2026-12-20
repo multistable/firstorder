@@ -253,10 +253,10 @@ fn a_tool_has_one_version() {
 
 /// An image is pinned by its version and by the digest of its index, and `doctor` names it and asks nothing of Docker.
 ///
-/// Scenario: beside the tool, `tools.toml` pins an image by its tag alone; then by a digest, under a tag that is not its version; then as it should be. A stand-in for Docker writes down each command that it is given.
+/// Scenario: beside the tool, `tools.toml` pins an image by its tag alone; then by a digest of 63 hex digits, and of 64 with one that is not hex; then by a digest under a tag that is not its version; then as it should be. A stand-in for Docker writes down each command that it is given.
 ///
 /// Expected behavior:
-/// - for each of the first two, `verify` and `doctor` exit 2 and say what is wrong with the row;
+/// - for each but the last, `verify` and `doctor` exit 2 and say what is wrong with the row;
 /// - for the last, the install exits 0, `doctor` names the image beside the tool, and Docker is given nothing.
 #[test]
 fn an_image_is_pinned_by_its_digest() {
@@ -275,6 +275,14 @@ fn an_image_is_pinned_by_its_digest() {
         (
             "16.15".to_owned(),
             "the image `postgres` is not named by the digest of its index: `public.ecr.aws/docker/library/postgres:16.15` holds no `@sha256:` and 64 hex digits",
+        ),
+        (
+            format!("16.15@sha256:{}", digest.get(1..).unwrap_or_default()),
+            "the image `postgres` is not named by the digest of its index: `public.ecr.aws/docker/library/postgres:16.15@sha256:a0bd",
+        ),
+        (
+            format!("16.15@sha256:{}g", digest.get(1..).unwrap_or_default()),
+            "the image `postgres` is not named by the digest of its index: `public.ecr.aws/docker/library/postgres:16.15@sha256:a0bd",
         ),
         (
             format!("16.14@sha256:{digest}"),

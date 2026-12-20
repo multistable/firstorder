@@ -177,6 +177,47 @@ fn an_empty_variable_is_an_unset_one() {
     assert_eq!(seen, [url.as_str(), url.as_str(), ""]);
 }
 
+/// A removal at the end that fails is a failed tool that says to remove the container by hand, and the note no longer says that it was removed.
+///
+/// Scenario: every removal fails, that of what an earlier run may have left as well; the tests pass.
+///
+/// Expected behavior:
+/// - the run exits 2 with no finding, and its one failure is of `docker`, with the command and how to remove the container by hand;
+/// - the note says that `verify` started the server, and not that it removed it;
+/// - the tests of `crates` ran on the server.
+#[test]
+fn a_removal_that_fails_says_to_remove_the_container_by_hand() {
+    let tree = needing("postgres-unremoved");
+    tree.write("unremoved", "");
+
+    let said = tree.xtask("verify");
+
+    let name = container(&given(&tree));
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(2), ""),
+        "{}",
+        said.err
+    );
+    let failures: Vec<&str> = said
+        .err
+        .lines()
+        .filter(|line| line.starts_with("tool `"))
+        .collect();
+    let unremoved = format!(
+        "tool `docker` failed: `docker rm --force {name}` did not succeed: it ended with exit status: 1, and printed: Error response from daemon: cannot remove container: could not kill: permission denied. — fix: Remove it by hand: `docker rm --force {name}`."
+    );
+    assert_eq!(failures, [unremoved.as_str()], "{}", said.err);
+    let note = format!(
+        "note: the tests of `crates` ran on a throwaway Postgres of `{IMAGE}`, which `verify` started\n"
+    );
+    assert!(said.err.contains(&note), "{}", said.err);
+    assert!(
+        tree.read("test.seen")
+            .starts_with("postgresql://firstorder:")
+    );
+}
+
 /// A run that is told to end removes the container that it started.
 ///
 /// Scenario: a test check that is given the server waits; the run is interrupted, as by a person's Ctrl-C.

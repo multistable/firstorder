@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so neither another container nor another machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. No line that the run prints holds the address. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install or what to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
 //! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again, and never taken for a server that does not answer yet. So a daemon that takes a call and never answers ends the start within one limit of each kind: [`LIMIT`] seconds for an inspection of the image, a removal, the start or the address, ten times as long for a pull, and [`READY`] seconds for an asking whether the server answers. The askings that a local engine answers at once, in about a tenth of a second, are bounded by their count, [`ATTEMPTS`].
 //!
@@ -82,7 +82,7 @@ enum Server {
     Started(Container),
     /// None could be had, and why: the member's test checks do not run.
     Failed(Failure),
-    /// Cargo could not list the crates, so the run cannot tell whether a test needs a server.
+    /// Cargo could not list the crates, so the run cannot tell which tests need a server: no test check runs.
     Unread(Failure),
 }
 
@@ -147,6 +147,10 @@ impl Starting {
 
     /// Returns the variables that a test check of `member` takes: none at once for a member that needs no server, and else once the server answers; or, where it needs one and none could be had, the failure that the check is.
     pub(crate) fn given(&self, member: &str) -> Result<Vec<(&'static str, &str)>, Failure> {
+        // Where the crates cannot be listed, no member's tests can be told to need no server: none runs without one.
+        if let Some(Server::Unread(failure)) = self.server.get() {
+            return Err(failure.clone());
+        }
         if self.member.as_deref() != Some(member) {
             return Ok(Vec::new());
         }
@@ -162,25 +166,27 @@ impl Starting {
         self.server();
         let member = self.member.unwrap_or_default();
         match self.server.into_inner().unwrap_or(Server::Unneeded) {
-            Server::Unneeded | Server::Failed(_) => (None, None),
-            Server::Unread(failure) => (None, Some(failure)),
+            Server::Unneeded | Server::Failed(_) | Server::Unread(_) => (None, None),
             Server::Given => (
                 Some(format!(
                     "the tests of `{member}` ran on the Postgres of `{VARIABLE}`, which the caller gave"
                 )),
                 None,
             ),
-            Server::Started(started) => (
-                Some(format!(
-                    "the tests of `{member}` ran on a throwaway Postgres of `{}`, which `verify` started and then removed",
+            Server::Started(started) => {
+                let removal = removed(place, &started.name).err();
+                drop(started.lock);
+                let after = if removal.is_none() {
+                    " and then removed"
+                } else {
+                    ""
+                };
+                let note = format!(
+                    "the tests of `{member}` ran on a throwaway Postgres of `{}`, which `verify` started{after}",
                     started.image
-                )),
-                {
-                    let removal = removed(place, &started.name).err();
-                    drop(started.lock);
-                    removal
-                },
-            ),
+                );
+                (Some(note), removal)
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Runs of one checkout beside each other: neither removes the server of the other.
+//! Runs beside each other: of one checkout, neither removes the server of the other; of two checkouts, their containers have two names.
 
 use super::{container, given, needing};
 
@@ -51,4 +51,27 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
         tree.read("second.err")
     );
     assert!(!tree.read("first.err").contains("waits"));
+}
+
+/// Two checkouts give their containers two names, so that the runs of one never remove the server of the other.
+///
+/// Scenario: two checkouts of one repository are checked.
+///
+/// Expected behavior: each run exits 0, and Docker is given two names, each of the form of the containers of `verify`.
+#[test]
+fn two_checkouts_give_two_names() {
+    let trees = ["postgres-one-checkout", "postgres-another-checkout"].map(needing);
+
+    let said = trees.each_ref().map(|tree| tree.xtask("verify"));
+
+    for said in &said {
+        assert_eq!(said.exit, Some(0), "{}", said.err);
+    }
+    let [one, another] = trees.each_ref().map(|tree| container(&given(tree)));
+    assert!(one.starts_with("firstorder-verify-postgres-"), "{one}");
+    assert!(
+        another.starts_with("firstorder-verify-postgres-"),
+        "{another}"
+    );
+    assert_ne!(one, another);
 }

@@ -40,21 +40,27 @@ fn failed(tree: &Tree, said: &Said, (tool, why): (&str, &str)) -> String {
 
 /// Where no server can be had, the checks that need one do not run, and are one failed tool that says what to do; the others run.
 ///
-/// Scenario: the members are checked where no daemon answers, in the words of two versions of Docker's client, and where the user may not use its socket; where each pull fails; where the server never answers; and where there is no `docker` on `PATH`. A stand-in for `sleep` ends at once.
+/// Scenario: the members are checked where no daemon answers, in the words of two versions of Docker's client, and where the user may not use its socket; where each pull fails; where the server never answers; and where there is no `docker` on `PATH`. A stand-in for `sleep` writes down what it is given, and ends at once.
 ///
 /// Expected behavior:
 /// - each run exits 2 with no finding, and its one failure says what failed and to install Docker and start it, so that `docker info` succeeds as the user, or to set the variable;
-/// - each of the first three stops at its first pull, which no other try mends; a pull that fails is tried three times;
+/// - each of the first three stops at its first pull, which no other try mends, and waits for nothing; a pull that fails is tried three times, with a wait of 5 s between two tries;
 /// - a server that never answers is asked 600 times, and its container is removed;
 /// - the test checks of `crates` do not run, and that of `other` does.
 #[test]
 fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
     let tree = needing("postgres-unhad");
-    tree.write("sleep", "#!/bin/sh\nexit 0\n");
+    tree.write("sleep", "#!/bin/sh\necho $* >> slept.log\n");
     tree.run("chmod +x sleep");
     let failed = |said: &Said, why: &str| {
         let line = failed(&tree, said, ("docker", why));
         assert!(line.ends_with(FIX), "{line}");
+        line
+    };
+    let slept = || {
+        let said = tree.run("sh says.sh slept.log 0 1").out;
+        tree.run("rm -f slept.log");
+        said
     };
     let pull = format!("pull --quiet {IMAGE}");
 
@@ -73,12 +79,14 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
         );
         down.extend(given(&tree));
     }
+    let down_slept = slept();
     tree.run("mv down unpulled");
     failed(
         &tree.xtask("verify"),
         &format!("`docker {pull}` failed in 3 of 3 tries: "),
     );
     let unpulled = given(&tree);
+    let unpulled_slept = slept();
     tree.run("mv unpulled unready");
     failed(
         &tree.xtask("verify"),
@@ -115,6 +123,42 @@ fn no_server_to_be_had_is_a_failed_tool_that_says_what_to_do() {
     assert_eq!(asked, 600);
     let name = container(&unready);
     assert_eq!(unready.last(), Some(&format!("rm --force {name}")));
+    assert_eq!(
+        (down_slept.as_str(), unpulled_slept.as_str()),
+        ("", "5\n5\n")
+    );
+}
+
+/// A container that stops before its server answers is asked no more, and the failure says so.
+///
+/// Scenario: Docker answers each asking whether the server answers that there is no such container, as where its server stopped and the container was removed.
+///
+/// Expected behavior: the server is asked once, and the run's one failure says that the container stopped before its server answered, with what Docker printed.
+#[test]
+fn a_container_that_stops_is_asked_once() {
+    let tree = needing("postgres-stopped");
+    tree.write("stopped", "");
+
+    let said = tree.xtask("verify");
+
+    let line = failed(
+        &tree,
+        &said,
+        ("docker", "The container `firstorder-verify-postgres-"),
+    );
+    let given = given(&tree);
+    let name = container(&given);
+    let gone = format!(
+        "` stopped before its server answered: it ended with exit status: 1, and printed: Error response from daemon: No such container: {name}."
+    );
+    assert!(line.contains(&gone), "{line}");
+    assert_eq!(
+        given
+            .iter()
+            .filter(|line| line.starts_with("exec "))
+            .count(),
+        1
+    );
 }
 
 /// A call to Docker that outlasts its limit ends the start, and the checks of a member that needs no server do not wait for it.
@@ -155,4 +199,51 @@ fn a_call_that_outlasts_its_limit_ends_the_start_and_only_the_holder_waits() {
         given.last(),
         Some(&format!("rm --force {}", container(&given)))
     );
+}
+
+/// Where Cargo cannot list the crates, no run can tell which tests need a server: no test check runs, and the run is one failed tool.
+///
+/// Scenario: a stand-in for `cargo` fails as it would on a manifest that it cannot read.
+///
+/// Expected behavior:
+/// - the run exits 2 with no finding, and its one failure is of `cargo`, which says that the crates cannot be listed;
+/// - no test check runs, of either member, and Docker is given nothing.
+#[test]
+fn crates_that_cannot_be_listed_keep_every_test_from_running() {
+    let tree = needing("postgres-unlisted");
+    tree.write(
+        "cargo",
+        "#!/bin/sh\necho 'error: failed to parse manifest at `Cargo.toml`' >&2\nexit 101\n",
+    );
+    tree.run("chmod +x cargo");
+
+    let said = tree.xtask("verify");
+
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(2), ""),
+        "{}",
+        said.err
+    );
+    let failures: Vec<&str> = said
+        .err
+        .lines()
+        .filter(|line| line.starts_with("tool `"))
+        .collect();
+    let unlisted = "tool `cargo` failed: The crates cannot be listed, so no run can tell whether a test needs a Postgres: ";
+    assert_eq!(failures.len(), 1, "{}", said.err);
+    assert!(
+        failures.iter().all(|line| line.starts_with(unlisted)),
+        "{}",
+        said.err
+    );
+    assert!(
+        said.err.contains(" and 1 failed tool in 4 commands,"),
+        "{}",
+        said.err
+    );
+    let ran = ["test", "examples", "other"]
+        .map(|check| tree.run(&format!("test -e {check}.seen")).exit == Some(0));
+    assert_eq!(ran, [false, false, false]);
+    assert_eq!(given(&tree), Vec::<String>::new());
 }
