@@ -75,7 +75,9 @@ may_import = []
 # A layer's `may_import` names layers of its own context, rows, and single crates
 # of a row by their path, as `utils/pg`. Where the row `contexts` allows more than
 # a layer does, the layer's list holds. `reaches` names the layers that it may
-# import of a context that its own may reach.
+# import of a context that its own may reach. `tests_may_import` names the layers
+# of its own context that its tests alone may import besides, under
+# `[dev-dependencies]`.
 
 [layer.api]
 says = "What callers come in by. It adapts a transport, and never decides."
@@ -90,6 +92,7 @@ reaches = []
 [layer.application]
 says = "The use cases: they apply what the domain decides, and talk to ports."
 may_import = ["ports", "domain", "mechanisms", "wire"]
+tests_may_import = ["infrastructure"]
 reaches = ["application"]
 
 [layer.infrastructure]

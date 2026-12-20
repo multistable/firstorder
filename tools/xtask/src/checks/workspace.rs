@@ -31,6 +31,17 @@ pub(crate) struct Import {
     pub(crate) name: String,
     /// The line of the manifest that names it.
     pub(crate) line: u32,
+    /// The part of the crate that names it.
+    pub(crate) part: Part,
+}
+
+/// The part of a crate that names an import.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Its code or its build, whether or not its tests name it as well.
+    Code,
+    /// Its tests alone: each line that names it stands under `[dev-dependencies]`.
+    Tests,
 }
 
 /// Returns each crate of the workspace, by its folder.
@@ -75,15 +86,25 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
                     folder: below(one["path"].as_str()?),
                     name: named.to_owned(),
                     line: line(&manifest, "dependencies]", named),
+                    part: match one["kind"].as_str() {
+                        Some("dev") => Part::Tests,
+                        _ => Part::Code,
+                    },
                 })
             });
             Crate {
                 folder: path.trim_end_matches("/Cargo.toml").to_owned(),
                 imports: {
-                    // A crate that is both a dependency and a dev-dependency is one import, at its first line.
+                    // A crate that is both a dependency and a dev-dependency is one import, at its first line, and the code's.
                     let mut imports: Vec<Import> = imports.collect();
                     imports.sort_by(|a, b| (&a.folder, a.line).cmp(&(&b.folder, b.line)));
-                    imports.dedup_by(|b, a| a.folder == b.folder);
+                    imports.dedup_by(|b, a| {
+                        let same = a.folder == b.folder;
+                        if same && b.part == Part::Code {
+                            a.part = Part::Code;
+                        }
+                        same
+                    });
                     imports
                 },
                 named_at: line(&manifest, "[package]", "name"),

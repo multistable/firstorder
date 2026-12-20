@@ -128,6 +128,16 @@ fn manifest(named: &str, imports: &[&str]) -> String {
     format!("[package]\nname = \"{named}\"\nedition = \"2024\"\n[dependencies]\n{lines}")
 }
 
+/// Returns the text of a manifest as `manifest` writes it, and after it the crates that its tests alone import.
+fn tested(named: &str, imports: &[&str], tests: &[&str]) -> String {
+    let lines = tests.iter().map(|import| {
+        let name = name(import);
+        format!("{name} = {{ path = \"{{root}}/{import}\" }}\n")
+    });
+    let lines: String = lines.collect();
+    format!("{}[dev-dependencies]\n{lines}", manifest(named, imports))
+}
+
 /// Returns a workspace of `crates`, with the map of this repository.
 fn workspace(name: &str, crates: &[(&str, String)]) -> Tree {
     workspace_with(name, crates, &[], "")
@@ -277,6 +287,11 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
             "contexts = [\"lake\", \"flow\",",
             "lists the context `lake`, and says nothing of it",
         ),
+        (
+            "tests_may_import = [\"infrastructure\"]",
+            "tests_may_import = [\"store\"]",
+            "`application` names `store`, which the map does not list",
+        ),
     ];
     for (right, wrong, why) in faults {
         assert!(map.contains(right), "{right}");
@@ -332,4 +347,59 @@ fn what_is_outside_or_for_the_tests_is_held_too() {
         "{}",
         all.out
     );
+}
+
+/// A layer's tests import what the map names for them, and its code does not.
+///
+/// Scenario: the map lets the tests of an `application` import the `infrastructure` of their own context. One application imports it for its tests; one for its code; one both ways; one imports, for its tests, the `infrastructure` of another context and a layer above its own; and a `domain` imports the `infrastructure` of its own context for its tests.
+///
+/// Expected behavior:
+/// - the first is no finding;
+/// - each other import is one finding at the first line that names it, and says who may: the tests alone, what the tests may, or what the layer may.
+#[test]
+fn a_layers_tests_import_what_the_map_names_for_them_alone() {
+    let of = |context: &str, layer: &str| format!("crates/contexts/{context}/{layer}");
+    let alone = |context: &str, layer: &str| {
+        let folder = of(context, layer);
+        let text = manifest(&name(&folder), &[]);
+        (folder, text)
+    };
+    let crate_of = |context: &str, layer: &str, imports: &[&str], tests: &[&str]| {
+        let folder = of(context, layer);
+        let text = tested(&name(&folder), imports, tests);
+        (folder, text)
+    };
+    let store = |context: &str| of(context, "infrastructure");
+    let (board, landing, access) = (store("board"), store("landing"), store("access"));
+    let above = of("flow", "processes");
+    let crates = [
+        alone("board", "infrastructure"),
+        alone("landing", "infrastructure"),
+        alone("access", "infrastructure"),
+        alone("flow", "processes"),
+        crate_of("board", "application", &[], &[&board]),
+        crate_of("landing", "application", &[&landing], &[]),
+        crate_of("access", "application", &[&access], &[&access]),
+        crate_of("flow", "application", &[], &[&board, &above]),
+        crate_of("access", "domain", &[], &[&access]),
+    ];
+    let crates: Vec<(&str, String)> = crates
+        .iter()
+        .map(|(folder, text)| (folder.as_str(), text.clone()))
+        .collect();
+    let tree = workspace("map-tests", &crates);
+
+    let (exit, mut found) = said(&tree.xtask("map"));
+    found.sort();
+
+    let code = "the tests of the layer `application` alone may import `infrastructure`, under `[dev-dependencies]`";
+    let mut owed = vec![
+        format!("[MAP-001] crates/contexts/landing/application/Cargo.toml:5: The crate imports `firstorder-landing-infrastructure`, and {code}."),
+        format!("[MAP-001] crates/contexts/access/application/Cargo.toml:5: The crate imports `firstorder-access-infrastructure`, and {code}."),
+        "[MAP-001] crates/contexts/flow/application/Cargo.toml:6: The crate imports `firstorder-board-infrastructure`, and of another context, the layer `application` may import `application` alone.".to_owned(),
+        "[MAP-001] crates/contexts/flow/application/Cargo.toml:7: The crate imports `firstorder-flow-processes`, and the tests of the layer `application` may import `ports`, `domain`, `mechanisms`, `wire`, `infrastructure` alone.".to_owned(),
+        "[MAP-001] crates/contexts/access/domain/Cargo.toml:6: The crate imports `firstorder-access-infrastructure`, and the layer `domain` may import `mechanisms`, `wire` alone.".to_owned(),
+    ];
+    owed.sort();
+    assert_eq!((exit, found), (Some(1), owed));
 }
