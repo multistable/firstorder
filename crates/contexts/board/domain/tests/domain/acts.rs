@@ -14,8 +14,8 @@ use wire::board::{
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, decided, declared, engineer, given, id, in_role, now, person, refused,
-    reporter, turn,
+    ada, apply, bug, create_bug, decided, declared, engineer, given, id, in_role, now, person,
+    refused, reporter, turn,
 };
 
 /// Returns a move into `to`, citing nothing.
@@ -245,4 +245,51 @@ fn a_reporters_drop_of_their_own_card_is_a_withdrawal_and_no_decline() {
     );
     assert_eq!(declined.1.decision, Decision::Declined);
     assert_eq!(cited_no.unwrap_err(), Code::NotTheReporter);
+}
+
+/// A reporter who is also an engineer says no to their own card two ways: their own move of it into dropped is their withdrawal, and their `decline` is an engineer's no, written as one.
+///
+/// Scenario: the engineer ada creates a bug, so she is its reporter, and it waits for a yes in intake. She drags it into dropped; on the same card, she sends `decline`.
+///
+/// Expected behavior:
+/// - the drag writes `card.moved` from intake into dropped on her own grounds, alone, and the card is dropped and still awaits a decision;
+/// - the `decline` writes `card.declined` at no brief, citing nothing, with her reason, and the card is declined.
+#[test]
+fn a_reporter_who_is_an_engineer_withdraws_by_a_move_and_declines_by_decline() {
+    let mut seq = 0;
+    let card = apply(None, &create_bug(), &engineer(), now(), &mut seq)
+        .0
+        .unwrap();
+    let decline = Command::Decline(Decline {
+        brief_revision: NonZeroU32::MIN,
+        cites: None,
+        reason: "Not needed any more.".to_owned(),
+    });
+    let cited = Author::Person(PersonRole::Engineer);
+
+    let withdrawn = decided(&card, &to(Role::Dropped), &engineer(), cited).unwrap();
+    let declined = decided(&card, &decline, &engineer(), cited).unwrap();
+
+    assert_eq!(card.reporter, ada());
+    assert_eq!(
+        withdrawn.0,
+        [Event::CardMoved(CardMoved {
+            from: Open::Known(Role::Intake),
+            to: Open::Known(Role::Dropped),
+            grounds: Grounds::Own,
+        })]
+    );
+    assert_eq!(
+        (withdrawn.1.known_role(), withdrawn.1.decision),
+        (Some(Role::Dropped), Decision::Awaited)
+    );
+    assert_eq!(
+        declined.0,
+        [Event::CardDeclined(CardDeclined {
+            brief_revision: None,
+            cites: None,
+            reason: "Not needed any more.".to_owned(),
+        })]
+    );
+    assert_eq!(declined.1.decision, Decision::Declined);
 }
