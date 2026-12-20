@@ -50,8 +50,8 @@ fn lines(own: u32, other: u32) -> [(&'static str, Event); 7] {
         ("a preemption", lost(1, own, Loss::Preempted)),
         ("a loss of another attempt", lost(1, other, Loss::Lost)),
         ("a stop", stopping(1, own)),
-        ("an end", ended(1, own, Ending::Lost, 9)),
-        ("an end of another turn", ended(2, own, Ending::Stopped, 9)),
+        ("an end", ended(1, own, Ending::Lost)),
+        ("an end of another turn", ended(2, own, Ending::Stopped)),
     ]
 }
 
@@ -72,7 +72,7 @@ fn each_state_of_a_turn_meets_each_line_as_its_table_says() {
         ("no turn ever ran", vec![], 1, 2),
         (
             "the first turn ended stopped",
-            vec![first.clone(), ended(1, 1, Ending::Stopped, 4)],
+            vec![first.clone(), ended(1, 1, Ending::Stopped)],
             1,
             2,
         ),

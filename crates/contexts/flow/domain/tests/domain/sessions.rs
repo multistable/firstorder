@@ -6,11 +6,11 @@ use wire::Open;
 use wire::access::Kind;
 use wire::flow::{Ending, Loss};
 
-use crate::fixtures::{attempt, ended, folded, lost, seq, session, started, turn};
+use crate::fixtures::{attempt, ended, folded, lost, newer_end, seq, session, started, turn};
 
 /// A start opens the session that it names, of the kind that it names, where the run has none of that number, and the sessions keep the order in which they opened.
 ///
-/// Scenario: an investigation's first turn starts in session 1 and ends; its second starts in session 1 again, and, while it runs, a start of a third turn names session 3; the second ends, and a build's turn starts in session 2.
+/// Scenario: an investigation's first turn starts in session 1 and ends stopped; its second starts in session 1 again, and, while it runs, a start of a third turn names session 3; the second ends stopped, and a build's turn starts in session 2.
 ///
 /// Expected behavior:
 /// - the run keeps two sessions: session 1, an investigation's, then session 2, a build's;
@@ -19,10 +19,10 @@ use crate::fixtures::{attempt, ended, folded, lost, seq, session, started, turn}
 fn a_start_opens_the_session_that_it_names_once() {
     let run = folded(&[
         started(1, 1, Kind::Investigate),
-        ended(1, 1, Ending::Stopped, 2),
+        ended(1, 1, Ending::Stopped),
         started(2, 1, Kind::Investigate),
         started(3, 3, Kind::Investigate),
-        ended(2, 1, Ending::Stopped, 5),
+        ended(2, 1, Ending::Stopped),
         started(4, 2, Kind::Build),
     ]);
 
@@ -32,7 +32,7 @@ fn a_start_opens_the_session_that_it_names_once() {
             Session {
                 number: session(1),
                 kind: Open::Known(Kind::Investigate),
-                read_through: Some(seq(5)),
+                read_through: None,
             },
             Session {
                 number: session(2),
@@ -43,21 +43,21 @@ fn a_start_opens_the_session_that_it_names_once() {
     );
 }
 
-/// The first end of the running attempt settles its turn and sets its session's read-through, and no end after it changes either.
+/// The first end of the running attempt settles its turn, and no end after it changes the turn or its session.
 ///
-/// Scenario: a turn starts in session 1; the end of an attempt that never ran comes, then its running attempt's end, as stopped, read through line 4; then a second end of the same attempt, as lost, read through line 9.
+/// Scenario: a turn starts in session 1; an end of an attempt that never ran comes, with a result that read through line 3; then the running attempt's end, as stopped, which names no line; then a second end of the same attempt, with a result that read through line 9.
 ///
 /// Expected behavior:
-/// - the end of the attempt that never ran leaves the turn running and the session read through nothing;
-/// - the turn is settled, stopped, and the session read through line 4, after both ends that follow it.
+/// - the end of the attempt that never ran leaves the turn running, and the session having read nothing;
+/// - the turn is settled, stopped, and the session has read nothing, after both ends that follow it.
 #[test]
 fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
-    let early = folded(&[started(1, 1, Kind::Build), ended(1, 2, Ending::Lost, 3)]);
+    let early = folded(&[started(1, 1, Kind::Build), newer_end(1, 2, 3)]);
     let late = folded(&[
         started(1, 1, Kind::Build),
-        ended(1, 2, Ending::Lost, 3),
-        ended(1, 1, Ending::Stopped, 4),
-        ended(1, 1, Ending::Lost, 9),
+        newer_end(1, 2, 3),
+        ended(1, 1, Ending::Stopped),
+        newer_end(1, 1, 9),
     ]);
 
     assert!(matches!(early.turn, Turn::Running(_)), "{:?}", early.turn);
@@ -69,7 +69,27 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
             how: Open::Known(Ending::Stopped),
         }))
     );
-    assert_eq!(late.sessions[0].read_through, Some(seq(4)));
+    assert_eq!(late.sessions[0].read_through, None);
+}
+
+/// An end moves its session's read through only where it names a line, and an end that names none leaves it where it stood.
+///
+/// Scenario: a session's first turn ends stopped, naming no line; its second ends with a result that read through line 4; its third ends stopped, naming none.
+///
+/// Expected behavior:
+/// - after the first end, the session has read nothing;
+/// - after the second, it has read through line 4;
+/// - after the third, it still has.
+#[test]
+fn an_end_moves_its_sessions_read_through_only_where_it_names_a_line() {
+    let first = [started(1, 1, Kind::Build), ended(1, 1, Ending::Stopped)];
+    let second = [started(2, 1, Kind::Build), newer_end(2, 1, 4)];
+    let third = [started(3, 1, Kind::Build), ended(3, 1, Ending::Stopped)];
+    let read = |ends: &[&[_]]| folded(&ends.concat()).sessions[0].read_through;
+
+    assert_eq!(read(&[&first]), None);
+    assert_eq!(read(&[&first, &second]), Some(seq(4)));
+    assert_eq!(read(&[&first, &second, &third]), Some(seq(4)));
 }
 
 /// A lost attempt never ends its turn, however many are lost: only an end does.

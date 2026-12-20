@@ -1363,15 +1363,14 @@
         },
         "read_through": {
           "$ref": "#/$defs/Seq",
-          "description": "The `seq` of the last line that its session is known to have read: where the turn brought a result, the one through which the result says that it read; where it brought none, the one that the session had read before the turn began."
+          "description": "The `seq` of a line that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none."
         }
       },
       "required": [
         "turn",
         "attempt",
         "how",
-        "spend",
-        "read_through"
+        "spend"
       ],
       "description": "The payload of `turn.ended`: a turn ended."
     },

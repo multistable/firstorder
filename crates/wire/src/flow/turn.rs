@@ -97,8 +97,9 @@ pub struct TurnEnded {
     pub how: Open<Ending>,
     /// What it cost.
     pub spend: Spend,
-    /// The `seq` of the last line that its session is known to have read: where the turn brought a result, the one through which the result says that it read; where it brought none, the one that the session had read before the turn began.
-    pub read_through: Seq,
+    /// The `seq` of a line that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_through: Option<Seq>,
 }
 
 impl Sample for TurnStarted {
@@ -133,17 +134,29 @@ impl Sample for TurnStopping {
 }
 
 impl Sample for TurnEnded {
+    /// Returns a stopped end, which names no line, and an end of a way that a newer program writes, with a result that read through line 3.
     fn samples() -> Vec<Self> {
-        UsdMicros::new(1_250_000)
-            .zip(Seq::new(3))
-            .map(|(usd_micros, read_through)| Self {
-                turn: TurnNumber::new(NonZeroU32::MIN),
-                attempt: AttemptNumber::new(NonZeroU32::MIN).next(),
+        let turn = TurnNumber::new(NonZeroU32::MIN);
+        let attempt = AttemptNumber::new(NonZeroU32::MIN).next();
+        let spend = |n| UsdMicros::new(n).map(|usd_micros| Spend { usd_micros });
+        [
+            spend(1_250_000).map(|spend| Self {
+                turn,
+                attempt,
                 how: Ending::Stopped.into(),
-                spend: Spend { usd_micros },
-                read_through,
-            })
-            .into_iter()
-            .collect()
+                spend,
+                read_through: None,
+            }),
+            spend(0).map(|spend| Self {
+                turn,
+                attempt,
+                how: Open::Unknown("newer".into()),
+                spend,
+                read_through: Seq::new(3),
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }

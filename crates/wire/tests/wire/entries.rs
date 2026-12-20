@@ -273,7 +273,7 @@ fn a_move_is_written_with_its_one_ground() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 80 such values: the 45 lines' `via`, and 35 in their payloads.
+/// - the samples hold 82 such values: the 46 lines' `via`, and 36 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -320,7 +320,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 80);
+    assert_eq!(planted, 82);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

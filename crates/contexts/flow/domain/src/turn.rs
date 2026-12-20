@@ -114,12 +114,12 @@ impl<'a> TurnLine<'a> {
 pub(crate) enum Moved<'a> {
     /// A turn began in the session that its start names, of the kind that it names.
     Began(&'a TurnStarted),
-    /// The turn that ran in `session` ended, and the session read through `read_through`.
+    /// The turn that ran in `session` ended, naming the line that the session read through, or none.
     Settled {
         /// The session that it ran in.
         session: SessionNumber,
-        /// What its end says that the session read through.
-        read_through: Seq,
+        /// The line that its end says that the session read through, or none where the end names none.
+        read_through: Option<Seq>,
     },
     /// The line moved the turn within its run, or not at all.
     Within,

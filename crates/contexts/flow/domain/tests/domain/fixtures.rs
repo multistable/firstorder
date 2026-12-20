@@ -62,8 +62,8 @@ pub(crate) fn stopping(n: u32, a: u32) -> Event {
     })
 }
 
-/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, its session having read through line `read_through`.
-pub(crate) fn ended(n: u32, a: u32, how: Ending, read_through: u64) -> Event {
+/// Returns the end of turn `n` by its attempt `a`, as `how` says, at a cost of $2, naming no line that its session read through, as an end that brought no result does.
+pub(crate) fn ended(n: u32, a: u32, how: Ending) -> Event {
     Event::TurnEnded(TurnEnded {
         turn: turn(n),
         attempt: attempt(a),
@@ -71,7 +71,20 @@ pub(crate) fn ended(n: u32, a: u32, how: Ending, read_through: u64) -> Event {
         spend: Spend {
             usd_micros: UsdMicros::new(2_000_000).unwrap(),
         },
-        read_through: seq(read_through),
+        read_through: None,
+    })
+}
+
+/// Returns the end of turn `n` by its attempt `a` in a way that a newer program writes, `newer`, with a result that read through line `read_through`, at no cost.
+pub(crate) fn newer_end(n: u32, a: u32, read_through: u64) -> Event {
+    Event::TurnEnded(TurnEnded {
+        turn: turn(n),
+        attempt: attempt(a),
+        how: Open::Unknown(json!("newer")),
+        spend: Spend {
+            usd_micros: UsdMicros::new(0).unwrap(),
+        },
+        read_through: Some(seq(read_through)),
     })
 }
 

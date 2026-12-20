@@ -32,9 +32,15 @@ pub(crate) fn opened(mut sessions: Vec<Session>, started: &TurnStarted) -> Vec<S
     sessions
 }
 
-/// Returns `sessions` once a turn of `number` ended, having read through `seq`.
-pub(crate) fn read(mut sessions: Vec<Session>, number: SessionNumber, seq: Seq) -> Vec<Session> {
-    if let Some(session) = sessions.iter_mut().find(|session| session.number == number) {
+/// Returns `sessions` once a turn of `number` ended, naming `seq` as the line that the session read through: none leaves the session where it stood.
+pub(crate) fn read(
+    mut sessions: Vec<Session>,
+    number: SessionNumber,
+    seq: Option<Seq>,
+) -> Vec<Session> {
+    if let Some(seq) = seq
+        && let Some(session) = sessions.iter_mut().find(|session| session.number == number)
+    {
         session.read_through = Some(seq);
     }
     sessions
