@@ -104,7 +104,7 @@ fn creation(event: &Event) -> Option<&CardCreated> {
     None
 }
 
-/// Moves the head on by `count` lines, and returns the `seq` of the first of them. The head's row stays locked until the unit ends, so that no other unit numbers a line meanwhile.
+/// Moves the head on by `count` lines, and returns the `seq` of the first of them. The head's row stays locked until the unit ends, so that no other unit numbers a line meanwhile. A `seq` past its bound is refused as its line is numbered.
 async fn head(unit: &mut Transaction, count: usize) -> Result<i64, Failure> {
     let count = i64::try_from(count).unwrap_or(i64::MAX);
     let last = sqlx::query_scalar!("UPDATE head SET seq = seq + $1 RETURNING seq", count)
@@ -112,9 +112,6 @@ async fn head(unit: &mut Transaction, count: usize) -> Result<i64, Failure> {
         .await
         .map_err(|error| of(&error))?
         .ok_or_else(|| Failure::Corrupt("The log's head is missing.".to_owned()))?;
-    if u64::try_from(last).is_ok_and(|last| last > GREATEST_EXACT) {
-        return Err(past_seq(last));
-    }
     Ok(last.saturating_sub(count).saturating_add(1))
 }
 

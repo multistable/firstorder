@@ -57,7 +57,7 @@ pub async fn lines_are_numbered_on_from_the_head_and_each_cards_from_its_revisio
 
 /// A board's next number moves on by the cards that a unit creates on it, and by nothing else; a board and a number are one card's, and a card's id is one card's on every board.
 ///
-/// Scenario: a policy names the boards `main` and `other`. On `main`, a unit creates one card; a second creates three; a third notes a card; a fourth creates a card at a number already taken. Then a unit creates a card on `main` and, while it holds the head, another creates a card of the same id on `other`, and the first finishes.
+/// Scenario: a policy names the boards `main` and `other`. On `main`, a unit creates one card; a second creates three and notes one of them; a third notes a card; a fourth creates a card at a number already taken. Then a unit creates a card on `main` and, while it holds the head, another creates a card of the same id on `other`, and the first finishes.
 ///
 /// Expected behavior:
 /// - `main`'s next number is 1, then 2, 5 and 5;
@@ -81,11 +81,12 @@ pub async fn a_boards_next_number_moves_by_the_cards_that_a_unit_creates<S: Stor
     .await;
     next.push(next_number(&store, &main).await);
     let pieces = [card(2), card(3), card(4)];
-    let made: Vec<_> = pieces
+    let mut made: Vec<_> = pieces
         .iter()
         .zip(2..)
         .map(|(piece, number)| created(*piece, &main, number))
         .collect();
+    made.push(note(card(2), "noted"));
     written(&store, Some(&main), &pieces, &made).await;
     next.push(next_number(&store, &main).await);
     written(&store, None, &[card(1)], &[note(card(1), "noted")]).await;
