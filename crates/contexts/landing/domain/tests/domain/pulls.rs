@@ -43,3 +43,30 @@ fn a_pull_named_twice_is_refused_before_any_rule_reads_it() {
     );
     assert!(Pulls::new(vec![draft, four], vec![]).is_ok());
 }
+
+/// Of two pulls that a change each names twice, the one named a second time first is refused, the reads before the pulls that the read did not reach.
+///
+/// Scenario: the pulls of a change are made from pulls 1, 2, 2 and 1 read, in that order; then from pulls 1 and 2 read, with pulls 2 and 1 unread.
+///
+/// Expected behavior:
+/// - each is refused, naming pull 2.
+#[test]
+fn of_two_pulls_named_twice_the_one_named_again_first_is_refused() {
+    let one = pull(SITE, 1, "open", &json!({}));
+    let two = pull(SITE, 2, "merged", &json!({}));
+    let twice = Err(NamedTwice {
+        pull: number(SITE, 2),
+    });
+
+    assert_eq!(
+        Pulls::new(
+            vec![one.clone(), two.clone(), two.clone(), one.clone()],
+            vec![]
+        ),
+        twice
+    );
+    assert_eq!(
+        Pulls::new(vec![one, two], vec![number(SITE, 2), number(SITE, 1)]),
+        twice
+    );
+}

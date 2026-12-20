@@ -47,14 +47,22 @@ impl Status {
 /// Returns the statuses that keep `pull`, an open pull of `repository`, from merging, in this order: each required named status that has not passed, once, in the order of `required`; a conflict; being behind; each open thread, in the read's order; and each request for changes that stands, in the order of its reviewer's first review. Empty where nothing that the forge reports keeps it.
 #[must_use]
 pub fn statuses(pull: &OpenPull, repository: &Repository) -> Vec<Status> {
+    kept(pull, &repository.required, repository.merge)
+}
+
+/// Returns the statuses that keep `pull` from merging, in [`statuses`]' order, where it owes the named statuses `required`, in their order, and its repository merges by `merge`.
+pub(crate) fn kept(pull: &OpenPull, required: &[StatusName], merge: Merge) -> Vec<Status> {
     let mut seen = BTreeSet::new();
-    let required = repository
-        .required
+    let required = required
         .iter()
         .filter(|name| seen.insert(*name))
-        .filter_map(|name| required(name, &pull.statuses));
+        .filter_map(|name| match standing(name, &pull.statuses) {
+            Standing::Passed => None,
+            Standing::Waiting => Some(Status::Waiting(name.clone())),
+            Standing::Failed => Some(Status::Failed(name.clone())),
+        });
     let conflict = pull.conflict.then_some(Status::Conflict);
-    let behind = match repository.merge {
+    let behind = match merge {
         Merge::Direct => (pull.behind > BEHIND_MOST).then_some(Status::Behind(pull.behind)),
         Merge::Queue => None,
     };
@@ -82,19 +90,30 @@ enum Ran {
     Failed,
 }
 
-/// Returns what keeps the pull of the required status `name`, among `statuses`: it waits where no run of the name has reported, where one runs, or where one stands in a state that the program does not know; else the latest run that ran decides, a run with no time counting as the earliest, and of runs that finished at one time a failed one; and where none ran, it passes where every run was skipped, and fails where one was cancelled.
-fn required(name: &StatusName, statuses: &[StatusRun]) -> Option<Status> {
+/// Where a named status stands, as law 1 reads a required one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// It passed.
+    Passed,
+    /// It has not reported, it runs, or one of its runs stands in a state that the program does not know.
+    Waiting,
+    /// It failed.
+    Failed,
+}
+
+/// Returns where the named status `name` stands, among `statuses`: it waits where no run of the name has reported, where one runs, or where one stands in a state that the program does not know; else the latest run that ran decides, a run with no time counting as the earliest, and of runs that finished at one time a failed one; and where none ran, it passes where every run was skipped, and fails where one was cancelled.
+pub(crate) fn standing(name: &StatusName, statuses: &[StatusRun]) -> Standing {
     let runs: Vec<&StatusRun> = statuses.iter().filter(|run| run.name == *name).collect();
     if runs.is_empty() {
-        return Some(Status::Waiting(name.clone()));
+        return Standing::Waiting;
     }
     let mut ran: Vec<(Option<Time>, Ran)> = Vec::new();
     let mut cancelled = false;
     for run in runs {
         match &run.state {
-            Open::Unknown(_) => return Some(Status::Waiting(name.clone())),
+            Open::Unknown(_) => return Standing::Waiting,
             Open::Known(state) => match state {
-                StatusState::Pending => return Some(Status::Waiting(name.clone())),
+                StatusState::Pending => return Standing::Waiting,
                 StatusState::Passed => ran.push((run.at, Ran::Passed)),
                 StatusState::Failed => ran.push((run.at, Ran::Failed)),
                 StatusState::Skipped => {}
@@ -107,5 +126,9 @@ fn required(name: &StatusName, statuses: &[StatusRun]) -> Option<Status> {
         Some((_, Ran::Passed)) => false,
         None => cancelled,
     };
-    failed.then(|| Status::Failed(name.clone()))
+    if failed {
+        Standing::Failed
+    } else {
+        Standing::Passed
+    }
 }

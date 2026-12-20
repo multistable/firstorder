@@ -66,12 +66,21 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
         .each()
         .filter_map(|(_, pulled)| match pulled {
             Pulled::Read(PullRead::Open(open)) => Some(open),
-            Pulled::Read(PullRead::Merged { pull: _ } | PullRead::Closed { pull: _ })
+            Pulled::Read(
+                PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                }
+                | PullRead::Closed { pull: _ },
+            )
             | Pulled::Unread => None,
         })
         .collect();
     let merged = pulls.each().any(|(_, pulled)| match pulled {
-        Pulled::Read(PullRead::Merged { pull: _ }) => true,
+        Pulled::Read(PullRead::Merged {
+            pull: _,
+            statuses: _,
+        }) => true,
         Pulled::Read(PullRead::Open(_) | PullRead::Closed { pull: _ }) | Pulled::Unread => false,
     });
     let unread = pulls.each().any(|(_, pulled)| match pulled {
@@ -92,7 +101,13 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
             Pulled::Read(PullRead::Closed { pull: _ }) if open.is_empty() && merged => {
                 vec![Flaw::Closed(pull.clone())]
             }
-            Pulled::Read(PullRead::Closed { pull: _ } | PullRead::Merged { pull: _ }) => Vec::new(),
+            Pulled::Read(
+                PullRead::Closed { pull: _ }
+                | PullRead::Merged {
+                    pull: _,
+                    statuses: _,
+                },
+            ) => Vec::new(),
         }
     });
     let mut several: BTreeMap<&RepositoryName, Vec<PullNumber>> = BTreeMap::new();

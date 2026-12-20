@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The file `repositories.toml`: the repositories that a change may touch, in their order, each with the statuses that it requires and how it merges.
+//! The file `repositories.toml`: the repositories that a change may touch, in their order, each with the statuses that it requires, how it merges, and the statuses that report its apply, where it has one.
 //!
 //! The file may be absent: a policy without it names no repository, so its install lands nothing. What a key means is landing's, which `docs/spec/landing.md` states.
 
 use serde::Deserialize;
 
-use crate::landing::{RepositoryName, StatusName};
+use crate::landing::{RepositoryName, StatusBeginning, StatusName};
 use crate::sample::Sample;
 
 /// The file `repositories.toml`: each repository, as `[[repository]]` lists it, in the order in which a change lands.
@@ -27,6 +27,8 @@ pub struct Repository {
     pub required: Vec<StatusName>,
     /// How it merges.
     pub merge: Merge,
+    /// Where it lands once an apply of each merge has passed: the beginning of the names of the named statuses that report the apply on the commit that the merge made. Absent where it lands once merged.
+    pub applied_by: Option<StatusBeginning>,
 }
 
 /// How a repository merges a pull.
@@ -40,7 +42,7 @@ pub enum Merge {
 }
 
 impl Sample for Repositories {
-    /// Returns the table that an absent file gives, which names no repository; and a table of two repositories, the first merged through a queue and the second directly.
+    /// Returns the table that an absent file gives, which names no repository; and a table of three repositories: the first merged through a queue, the second directly, and the third directly, landed once its apply passed.
     fn samples() -> Vec<Self> {
         let repository = |name: &str, required: &[&str], merge| Repository {
             name: RepositoryName::named(name),
@@ -49,6 +51,7 @@ impl Sample for Repositories {
                 .map(|name| StatusName::named(name))
                 .collect(),
             merge,
+            applied_by: None,
         };
         vec![
             Self::default(),
@@ -56,6 +59,10 @@ impl Sample for Repositories {
                 repository: vec![
                     repository("multistable/firstorder", &["ci-ok"], Merge::Queue),
                     repository("multistable/site", &["ci-ok", "preview"], Merge::Direct),
+                    Repository {
+                        applied_by: Some(StatusBeginning::named("apply/")),
+                        ..repository("multistable/infrastructure", &["plan"], Merge::Direct)
+                    },
                 ],
             },
         ]

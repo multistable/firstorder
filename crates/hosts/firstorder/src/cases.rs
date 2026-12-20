@@ -71,6 +71,10 @@ const RULES: &[Rule] = &[
         name: "landing.statuses",
         answer: landing::statuses,
     },
+    Rule {
+        name: "landing.verdict",
+        answer: landing::verdict,
+    },
 ];
 
 /// A diff's patch ids, written as a case writes them: both ids under the type's name, or null where the diff has none.
