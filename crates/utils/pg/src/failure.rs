@@ -30,7 +30,7 @@ const GONE: [&str; 12] = [
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a caller reads it; every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
+/// Why Postgres did not do what it was asked, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing; a try is a new transaction, which may succeed.
