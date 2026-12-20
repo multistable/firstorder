@@ -189,9 +189,16 @@ case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
 unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them."
 
 [PIN-001]
-rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one; and each image whose container a run starts is pinned there by its version and the digest of its index."
-because = "so that a laptop and CI run the same tools and the same servers"
-fix = "Run `cargo xtask doctor --install`. Name an image as `<repository>:<version>@sha256:<digest>`."
+rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."
+because = "so that a laptop and CI run the same tools"
+fix = "Run `cargo xtask doctor --install`."
+held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
+case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
+
+[PIN-002]
+rule = "Each image whose container a run starts is pinned in `tools/xtask/tools.toml` by its version and the digest of its index."
+because = "so that a laptop and CI run the same servers"
+fix = "Name the image there as `<repository>:<version>@sha256:<digest>`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
 case = "tools/xtask/tests/xtask/doctor.rs::an_image_is_pinned_by_its_digest"
 unseen = "A digest of one machine's image, and not of the release's index, which names an image for each machine: it reads the reference's form alone, and review holds that the digest is of the index."
