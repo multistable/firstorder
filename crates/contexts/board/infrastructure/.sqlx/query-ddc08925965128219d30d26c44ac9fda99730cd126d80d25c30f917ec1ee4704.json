@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT card FROM links WHERE form = $1 AND locator = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "card",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "links",
+            "name": "card"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ddc08925965128219d30d26c44ac9fda99730cd126d80d25c30f917ec1ee4704"
+}

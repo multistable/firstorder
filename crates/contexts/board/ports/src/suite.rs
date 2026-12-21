@@ -6,6 +6,7 @@ mod follow;
 mod given;
 mod kept;
 mod lines;
+mod lookups;
 mod numbers;
 mod order;
 mod policies;
@@ -24,7 +25,7 @@ pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
 };
-pub use given::{board, card, created};
+pub use given::{board, card, created, incompressible};
 pub use kept::{
     a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
     a_kept_command_of_a_newer_name_reads_as_unknown,
@@ -34,6 +35,13 @@ pub use kept::{
     what_a_key_holds_out_of_the_published_form_is_corrupt,
 };
 pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
+pub use lookups::{
+    a_card_is_read_by_its_board_and_its_number,
+    a_replay_finds_a_card_whose_kept_links_are_all_gone,
+    a_replay_finds_a_link_kept_off_its_cards_lines,
+    an_address_is_kept_and_found_whatever_its_length_and_its_characters,
+    the_cards_that_hold_a_link_to_an_address_are_found_each_once,
+};
 pub use numbers::{
     a_boards_next_number_moves_by_the_cards_that_a_unit_creates,
     a_number_past_its_bound_is_corrupt_and_writes_nothing,

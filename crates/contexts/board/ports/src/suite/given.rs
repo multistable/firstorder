@@ -58,6 +58,23 @@ pub fn board(name: &str) -> BoardId {
     sure(BoardId::from_str(name), "a board's id")
 }
 
+/// Returns an address of `length` characters that do not compress, as a long token in an address may be: after its scheme and its host, each is one of 64, drawn by a fixed sequence of numbers, so that it is the same at every call. A store's own tests take it too.
+#[must_use]
+pub fn incompressible(length: usize) -> String {
+    const SYMBOLS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut address = String::with_capacity(length);
+    address.push_str("https://example.com/?t=");
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    while address.len() < length {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let drawn = usize::try_from(state >> 58).unwrap_or(0);
+        address.push(SYMBOLS.get(drawn).map_or('A', |symbol| char::from(*symbol)));
+    }
+    address
+}
+
 /// Returns a line that creates `card` on `board`, numbered `number`, out of no other card, by one actor through a laptop, under the policy 1. A store's own tests take it too.
 ///
 /// # Panics
