@@ -110,7 +110,7 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open. The move owed while the program or no one holds the card is weighed first, though no holder lets both stand: the one stands only where no person holds the card, the other only where a person does.
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open. Each condition is the row of the board's table of the platform's moves for its code, which flow restates. The move owed while the program or no one holds the card is weighed first, though no holder lets both stand: the one stands only where no person holds the card, the other only where a person does.
 fn follow(run: &Run, situation: &Situation) -> Option<Step> {
     let unheld = situation.short_of_the_gate() && !situation.person_holds();
     let stands = |follow: &Follow| match follow {
@@ -129,7 +129,7 @@ fn follow(run: &Run, situation: &Situation) -> Option<Step> {
     })
 }
 
-/// Returns whether a card in `role` stands before its work: short of the gate, or waiting to start. A role that the program does not know does not.
+/// Returns whether a card in `role` stands before its work: short of the gate, or waiting to start. A role that the program does not know does not. Flow restates these roles from the row of the board's table of the platform's moves for `pull_opened`.
 const fn before_work(role: &Open<Role>) -> bool {
     match role {
         Open::Known(Role::Intake | Role::WaitingForYes | Role::WaitingToStart) => true,
@@ -145,7 +145,7 @@ const fn before_work(role: &Open<Role>) -> bool {
     }
 }
 
-/// Returns whether `role` is one that the program knows to be open: any role but done and dropped.
+/// Returns whether `role` is one that the program knows to be open: any role but done and dropped. Flow restates these roles from the row of the board's table of the platform's moves for `last_merged`.
 const fn known_open(role: &Open<Role>) -> bool {
     match role {
         Open::Known(

@@ -84,7 +84,7 @@ impl<'a> Said<'a> {
     }
 }
 
-/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move of another's card into dropped, out of a role short of the gate, by the mover's own right, where the other is the card's `reporter`. The reporter's move into dropped, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter the run does not know says none. This reading is the one rule of board's that flow restates.
+/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move of another's card into dropped, out of a role short of the gate, by the mover's own right, where the other is the card's `reporter`. The reporter's move into dropped, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter the run does not know says none. Flow restates this reading from the board's table.
 pub(crate) fn declines(moved: &CardMoved, actor: &ActorId, reporter: Option<&ActorId>) -> bool {
     let short = short_of_the_gate(&moved.from);
     let dropped = match &moved.to {
