@@ -2,7 +2,7 @@
 //! A command committed under its key: once, and answered the same each time that the key is given again.
 
 use firstorder_board_application::{Read, Store, commit};
-use wire::Code;
+use wire::{Code, Open};
 
 use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
 
@@ -206,9 +206,15 @@ async fn a_command_that_waits_past_the_stores_time_is_busy_and_its_key_commits_i
     assert!(again.is_ok(), "{again:?}");
 }
 
-/// Returns the code of the refusal that `answer` holds, where it holds one.
+/// Returns the code of the refusal that `answer` holds, where it holds one, as this program knows it.
 pub(crate) fn code<T>(answer: &Result<T, Box<wire::Refusal>>) -> Option<Code> {
-    answer.as_ref().err().map(|refusal| refusal.code())
+    answer
+        .as_ref()
+        .err()
+        .and_then(|refusal| match refusal.code() {
+            Open::Known(code) => Some(code),
+            Open::Unknown(_) => None,
+        })
 }
 
 /// Returns the revision of the card that `read` folded, none where it is no card.

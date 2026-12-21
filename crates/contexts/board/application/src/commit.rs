@@ -8,7 +8,7 @@ use board_ports::{Failure, Read, Store};
 use wire::access::Caller;
 use wire::board::{BoardId, CardId, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
-use wire::{Code, Refusal};
+use wire::{Code, Open, Refusal};
 
 use crate::act::{Act, body};
 use crate::failed::{at_finish, before_finish};
@@ -112,7 +112,7 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
     let (unit, earlier) = store.receipt(unit, *sent.caller.actor(), sent.key).await?;
     if let Some(kept) = earlier {
         // The unit wrote nothing, and is dropped.
-        return if kept.card == sent.card && &kept.command == sent.command {
+        return if kept.card == sent.card && kept.command == Open::Known(sent.command.clone()) {
             kept.receipt.answer().map_err(Stop::Answer)
         } else {
             Err(Stop::Answer(Box::new(Refusal::new(
