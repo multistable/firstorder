@@ -210,7 +210,10 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
         ));
     }
     if command.pieces.is_empty() {
-        return Err(refuse(Code::Usage, "A split names one piece at least."));
+        return Err(refuse(
+            Code::BadRequest,
+            "The split names no piece, and a split makes one new card at least. Send it again with at least one piece, each with the id that you make for it and its title.",
+        ));
     }
     let mut seen = BTreeSet::new();
     for piece in &command.pieces {

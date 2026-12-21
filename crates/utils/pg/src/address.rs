@@ -11,7 +11,7 @@ use url::Url;
 
 /// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to.
 ///
-/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers; a socket's folder, a path of those and `/`; a database's name holds no `@`, `:` or `/`. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
+/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers; a socket's folder, a path of those and `/`; a database's name, as the driver reads it, decoded, of letters, digits, `.`, `-` and `_` alone, so that a separator encoded twice is no `%` that a line writes. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
 #[derive(Clone)]
 pub struct Address {
     /// What to connect to.
@@ -38,7 +38,7 @@ impl Address {
         };
         let database = options
             .get_database()
-            .is_none_or(|database| !database.contains(['@', ':', '/']));
+            .is_none_or(|database| database.chars().all(plain));
         if !(place && database) {
             return Err(Unread::NotAnAddress);
         }
@@ -72,7 +72,7 @@ impl Address {
     }
 }
 
-/// Returns whether `character` is one that a host's name may hold: a letter or a digit of ASCII, `.`, `-` or `_`.
+/// Returns whether `character` is one that a host's name, a socket's folder or a database's name may hold: a letter or a digit of ASCII, `.`, `-` or `_`.
 const fn plain(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
 }
@@ -162,7 +162,7 @@ impl fmt::Display for Unread {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::NotAnAddress => {
-                "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, whose socket's folder is a path of those and `/`, and whose database's name holds no `@`, `:` or `/`, as the driver takes each from the address or from Postgres's own variables."
+                "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, whose socket's folder is a path of those and `/`, and whose database's name is of letters, digits, `.`, `-` and `_` alone, as the driver takes each from the address or from Postgres's own variables."
             }
             Self::Tls(Asker::Address) => {
                 "The address asks for TLS, by its `sslmode`, and this build of the program speaks no TLS to its database."

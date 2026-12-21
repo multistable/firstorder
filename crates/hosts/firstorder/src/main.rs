@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It hands its words, its rules, its judgements, its server and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements and its server, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod cases;
 mod policy;
@@ -17,12 +17,15 @@ fn main() -> std::io::Result<ExitCode> {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
     };
+    let program = cli::Program {
+        version: env!("CARGO_PKG_VERSION"),
+        rules: &cases::Recorded,
+        judgements: &policy::Contexts,
+        serve: &server,
+    };
     let exit = cli::run(
+        &program,
         &words,
-        env!("CARGO_PKG_VERSION"),
-        &cases::Recorded,
-        &policy::Contexts,
-        &server,
         std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?;
