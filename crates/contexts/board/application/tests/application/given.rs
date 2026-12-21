@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the tests give the board's application: a store on an empty database of the board's shape, with a policy kept; the same policy as a caller holds it; a person who sends commands; and the commands.
+
+use std::collections::BTreeMap;
+use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr;
+
+use board_infrastructure::PostgresStore;
+use board_infrastructure::testing::Empty;
+use firstorder_board_application::{Judging, Store, commit, follow};
+use wire::Refusal;
+use wire::access::{Caller, Role, Surface};
+use wire::board::{
+    ActorId, BoardId, CardId, Command, CommandKey, Comment, CommentId, Committed, Create,
+    PolicyNumber, Seq,
+};
+use wire::policy::Policy;
+
+/// The roles of a board's columns, one column each, as `board.toml` writes them.
+const ROLES: [&str; 9] = [
+    "intake",
+    "waiting_for_yes",
+    "waiting_to_start",
+    "working",
+    "needs_person",
+    "awaiting_signoff",
+    "landing",
+    "done",
+    "dropped",
+];
+
+/// Returns the files of a policy that states the boards `boards`, each with a column of each role and a prefix of its own, no type, no person and no tag.
+pub(crate) fn files(boards: &[&str]) -> BTreeMap<String, String> {
+    let columns = ROLES
+        .iter()
+        .map(|role| format!("{{ name = \"{role}\", role = \"{role}\" }}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let board_toml = boards
+        .iter()
+        .zip('A'..='Z')
+        .map(|(id, prefix)| {
+            format!(
+                "[[board]]\nid = \"{id}\"\nprefix = \"P{prefix}\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {{}}\n\n"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
+    BTreeMap::from([
+        ("board.toml".to_owned(), board_toml),
+        ("people.toml".to_owned(), people.to_owned()),
+        ("tags.toml".to_owned(), "[tag]\n".to_owned()),
+    ])
+}
+
+/// Returns an empty database of the board's shape, whose store keeps the policy that states `boards`, as its first.
+pub(crate) async fn kept(boards: &[&str]) -> Empty {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.keep_policy(unit, &files(boards)).await.unwrap();
+    store.finish(unit).await.unwrap();
+    empty
+}
+
+/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer.
+pub(crate) fn judging(boards: &[&str]) -> Judging {
+    let policy = Policy::read(&files(boards)).unwrap();
+    Judging {
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        boards: policy.boards.board,
+        tags: BTreeMap::new(),
+        engineers: Vec::new(),
+        roles: BTreeMap::from([(person(), Role::Engineer)]),
+    }
+}
+
+/// Returns the person who sends the tests' commands.
+pub(crate) fn person() -> ActorId {
+    ActorId::from_str("00000000-0000-0000-0000-00000000e001").unwrap()
+}
+
+/// Returns the person of [`person`], an engineer, on the page.
+pub(crate) fn caller() -> Caller {
+    Caller::Person {
+        actor: person(),
+        role: Role::Engineer,
+        surface: Surface::Page,
+    }
+}
+
+/// Returns the card's id numbered `n`.
+pub(crate) fn card(n: u8) -> CardId {
+    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+}
+
+/// Returns the board's id `name`.
+pub(crate) fn board(name: &str) -> BoardId {
+    BoardId::from_str(name).unwrap()
+}
+
+/// Returns the command's key `text`.
+pub(crate) fn key(text: &str) -> CommandKey {
+    CommandKey::from_str(text).unwrap()
+}
+
+/// Returns a create of the card numbered `n` on `board`, or on the policy's one board, which its creator takes at once.
+pub(crate) fn create(n: u8, board: Option<&str>) -> Command {
+    creation(n, board, Some(true))
+}
+
+/// Returns a create of the card numbered `n` on the policy's one board, which its creator does not take.
+pub(crate) fn untaken(n: u8) -> Command {
+    creation(n, None, None)
+}
+
+/// Returns a create of the card numbered `n` on `board`, taken by its creator where `take` says so.
+fn creation(n: u8, board: Option<&str>, take: Option<bool>) -> Command {
+    Command::Create(Create {
+        id: card(n),
+        title: format!("The card {n}"),
+        body: None,
+        r#type: None,
+        priority: None,
+        tags: Vec::new(),
+        board: board.map(self::board),
+        from: None,
+        take,
+    })
+}
+
+/// Returns a comment numbered `n`, for everyone on the card, of the words `body`.
+pub(crate) fn comment(n: u8, body: &str) -> Command {
+    Command::Comment(Comment {
+        comment: comment_id(n),
+        body: body.to_owned(),
+        to: None,
+        private: None,
+        reply_to: None,
+    })
+}
+
+/// Returns the comment's id numbered `n`.
+pub(crate) fn comment_id(n: u8) -> CommentId {
+    CommentId::from_str(&format!("00000000-0000-0000-0000-00000000c{n:03}")).unwrap()
+}
+
+/// Commits `command` to `card` under the key `text`, by the person of [`person`], under the policy that states the board `main`, expecting no revision.
+pub(crate) async fn sent(
+    store: &PostgresStore,
+    card: CardId,
+    command: &Command,
+    text: &str,
+) -> Result<Committed, Box<Refusal>> {
+    commit(
+        store,
+        &judging(&["main"]),
+        card,
+        command,
+        &caller(),
+        &key(text),
+        None,
+    )
+    .await
+}
+
+/// Returns the log's head, as a follower reads it.
+pub(crate) async fn head(store: &PostgresStore) -> Option<Seq> {
+    follow(store, None, NonZeroU16::MIN).await.unwrap().head
+}

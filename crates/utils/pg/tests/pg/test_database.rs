@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
 use crate::{fresh, kept};
 
@@ -82,4 +82,42 @@ async fn a_test_database_is_removed_while_a_transaction_of_it_is_held() {
 
     assert_eq!(removed, Ok(()));
     assert_eq!(read, Some(Failure::Lost));
+}
+
+/// A test database opened by its name is the one that its maker made, and stays once the opener lets it go; a name that the server holds no database of is not opened.
+///
+/// Scenario: a test database is made, and a table is made in it; it is opened by its name, as another process of the tests opens it, and the opener reads it and is let go; a name that no database has is opened.
+///
+/// Expected behavior:
+/// - the opener reads the one table, under the maker's name;
+/// - once the opener is let go, the maker still reads its table;
+/// - the name that no database has is not opened, and the server's failure says so.
+#[tokio::test]
+async fn a_test_database_opened_by_its_name_is_its_makers_and_outlives_the_opener() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    kept(test.database(), "CREATE TABLE marks (n integer)")
+        .await
+        .unwrap();
+    let timeouts = Timeouts {
+        lock: wait,
+        idle: wait,
+    };
+
+    let opened = TestDatabase::open(test.name(), timeouts).await.unwrap();
+    let read = tables_and_name(&opened).await;
+    drop(opened);
+    let kept_after = tables_and_name(test.database()).await;
+    let none = TestDatabase::open("firstorder_test_none", timeouts)
+        .await
+        .err();
+    test.remove().await.unwrap();
+
+    assert_eq!(read, (1, kept_after.1.clone()));
+    assert_eq!(kept_after.0, 1);
+    let failed = match &none {
+        Some(NotMade::Failed(_)) => true,
+        Some(NotMade::Unset | NotMade::Unreadable) | None => false,
+    };
+    assert!(failed, "{none:?}");
 }

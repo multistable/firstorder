@@ -2,52 +2,48 @@
 //! A fresh database of the board's shape, and what the suite asks of a store's tests.
 
 use std::future::Future;
-use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
-use firstorder_board_infrastructure::{PostgresStore, migrate};
+use firstorder_board_infrastructure::PostgresStore;
+use firstorder_board_infrastructure::testing::{Empty, TIMEOUTS};
 use jiff::Timestamp;
-use pg::{TestDatabase, Timeouts};
+use pg::Timeouts;
 use wire::Time;
 
-/// How long a unit waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
-const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(1),
-    idle: Duration::from_secs(10),
-};
-
-/// How often [`Fresh::waiting`] asks whether a unit waits, at most, a pause of 5 ms between two asks.
-const ASKS: u32 = 400;
-
-/// An empty database of its own on the tests' server, brought to the board's shape.
+/// An empty database of its own on the tests' server, brought to the board's shape, as the store's feature `testing` makes it.
 pub(crate) struct Fresh {
     /// The database.
-    test: TestDatabase,
+    empty: Empty,
 }
 
 impl Fresh {
     /// Makes the database, and runs the board's migrations on it.
     pub(crate) async fn create() -> Self {
-        let fresh = Self::unshaped().await;
-        migrate(fresh.test.database()).await.unwrap();
-        fresh
+        Self {
+            empty: Empty::create().await.unwrap(),
+        }
     }
 
     /// Makes the database, and runs none of the board's migrations on it.
     pub(crate) async fn unshaped() -> Self {
+        Self::unshaped_with(TIMEOUTS).await
+    }
+
+    /// Makes the database, whose units wait and sit idle as `timeouts` say, and runs none of the board's migrations on it.
+    pub(crate) async fn unshaped_with(timeouts: Timeouts) -> Self {
         Self {
-            test: TestDatabase::create(TIMEOUTS).await.unwrap(),
+            empty: Empty::unshaped(timeouts).await.unwrap(),
         }
     }
 
     /// Drops the database from the server.
     pub(crate) async fn remove(self) {
-        self.test.remove().await.unwrap();
+        self.empty.remove().await.unwrap();
     }
 
     /// Runs `statements` in one transaction, and keeps it.
     pub(crate) async fn kept(&self, statements: &'static str) {
-        let mut transaction = self.test.database().begin().await.unwrap();
+        let mut transaction = self.database().begin().await.unwrap();
         sqlx::raw_sql(statements)
             .execute(transaction.connection())
             .await
@@ -57,7 +53,7 @@ impl Fresh {
 
     /// Returns the database, for what only Postgres shows.
     pub(crate) const fn database(&self) -> &pg::Database {
-        self.test.database()
+        self.empty.database()
     }
 }
 
@@ -65,42 +61,29 @@ impl Stores for Fresh {
     type Store<'a> = PostgresStore;
 
     fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.database().clone())
+        self.empty.store()
     }
 
     fn fixed(&self, at: Time) -> PostgresStore {
         let micros = Timestamp::from(at).as_microsecond();
-        PostgresStore::new(self.test.database().fixed(micros))
+        PostgresStore::new(self.database().fixed(micros))
     }
 
     async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {
         tokio::join!(first, second)
     }
 
-    /// Asks Postgres, from a transaction of its own each time, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
+    /// Asks Postgres whether a session of the database waits for a lock, as the store's feature `testing` asks it, until one does.
     async fn waiting(&self) {
-        for _ in 0..ASKS {
-            let mut probe = self.test.database().begin().await.unwrap();
-            let waits: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock')",
-            )
-            .fetch_one(probe.connection())
-            .await
-            .unwrap();
-            if waits {
-                return;
-            }
-            sqlx::query("SELECT pg_sleep(0.005)")
-                .execute(probe.connection())
-                .await
-                .unwrap();
-        }
-        panic!("No unit of the store came to wait for a lock within {ASKS} asks.");
+        let waiter = self.empty.waiter().await.unwrap();
+        assert!(
+            waiter.is_some(),
+            "No unit of the store came to wait for a lock."
+        );
     }
 
     async fn write_by_hand(&self, row: ByHand) {
-        let mut transaction = self.test.database().begin().await.unwrap();
+        let mut transaction = self.database().begin().await.unwrap();
         let connection = transaction.connection();
         match row {
             ByHand::Head(seq) => sqlx::query("UPDATE head SET seq = $1")

@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, which holds three crates today: `domain/`, its rules, in the package `firstorder-board-domain`; `ports/`, its store as a port and its suite, in `firstorder-board-ports`; and `infrastructure/`, its store on Postgres, in `firstorder-board-infrastructure`. This hub speaks for each. Its one port, `Store`, is earned by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store, on another database, is decided. What the board does, in its words and its laws, is its page's: [`docs/spec/board.md`](../../../docs/spec/board.md). This hub says where the code of it stands.
+The context `board`, in four crates named `firstorder-board-<folder>`: `domain/`, its rules; `ports/`, its store's port and suite; `infrastructure/`, its store on Postgres; and `application/`, its use cases. This hub speaks for each. Its one port, `Store`, is earned by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store, on another database, is decided. What the board does, its words and laws, is its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 
@@ -12,6 +12,7 @@ The context `board`, which holds three crates today: `domain/`, its rules, in th
 ## Map
 
 <!-- begin generated map -->
+- [`application/`](application/): the use cases: they apply what the domain decides, and talk to ports.
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
 - [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
@@ -20,10 +21,10 @@ The context `board`, which holds three crates today: `domain/`, its rules, in th
 ## Commands
 
 ```sh
-cargo test --package firstorder-board-domain  # the crate's tests
-cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's tests alone (the server: `../../utils/AGENTS.md`):
-FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-board-infrastructure
+cargo test -p firstorder-board-domain  # its tests
+cargo xtask verify --member crates  # the store's too, on a Postgres it starts
+# The Postgres tests alone (server: `../../utils/AGENTS.md`):
+FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run -p firstorder-board-infrastructure -p firstorder-board-application
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-board-infrastructure
 SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/board/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-board-infrastructure --all-targets
