@@ -4,6 +4,7 @@
 import contextlib
 import hashlib
 import io
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -34,6 +35,10 @@ from producer.notices import (
     write_notices,
 )
 from producer.release import PROGRAM, Release
+
+# A value that a template writes escaped for HTML, as Handlebars writes one in two
+# braces: the notices are text, so each value is written as it is, in three.
+ESCAPED = re.compile(r"(?<!\{)\{\{(?![{#/!])[^}]*\}\}(?!\})")
 
 # What `cargo tree` prints for a program: itself by its path, a crate, a
 # procedural macro, and a crate that it listed above.
@@ -124,6 +129,11 @@ def kept_cases() -> Cases:
             "is not kept",
             sorted(unplaced(TEMPLATE.read_bytes()))
             == sorted(kept["file"] for kept in kept_records()),
+        ),
+        (
+            "the template writes each value as it is, in three braces, and none escaped for HTML",
+            ESCAPED.findall(TEMPLATE.read_text()) == []
+            and ESCAPED.findall("{{name}} ({{{id}}}) {{#each used_by}}{{/each}}") == ["{{name}}"],
         ),
         (
             "a kept file that was read for another compiler is named",
