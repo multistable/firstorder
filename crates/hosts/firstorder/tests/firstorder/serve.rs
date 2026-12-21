@@ -163,6 +163,40 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
     test.remove().await.unwrap();
 }
 
+/// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.
+///
+/// Scenario: a test database's address is handed to a command that runs `serve`.
+///
+/// Expected behavior:
+/// - the command's environment sets one variable, `FIRSTORDER_DATABASE`, to an address of the test database's name;
+/// - its arguments are `serve` alone.
+#[tokio::test]
+async fn a_test_databases_address_reaches_the_environment_alone() {
+    let test = fresh().await;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+    command.arg("serve");
+
+    test.hand_to(&mut command, VARIABLE);
+    let name = test.name().to_owned();
+    test.remove().await.unwrap();
+
+    let set: Vec<_> = command.get_envs().collect();
+    let [(variable, Some(address))] = set.as_slice() else {
+        panic!("one variable is set: {set:?}");
+    };
+    assert_eq!(*variable, VARIABLE);
+    let address = address.to_str().unwrap();
+    assert!(
+        address.starts_with("postgres"),
+        "the address of a Postgres database"
+    );
+    assert!(
+        address.contains(&format!("/{name}")),
+        "the test database's address"
+    );
+    assert_eq!(command.get_args().collect::<Vec<_>>(), ["serve"]);
+}
+
 /// `serve` answers that it is not ready once its database is gone, though it runs.
 ///
 /// Scenario: the program serves a test database, which answers `/readyz`; the test database is then removed, and `/readyz` and `/healthz` are asked again.
