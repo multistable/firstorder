@@ -15,7 +15,7 @@ use wire::log::Entry;
 use crate::failures::{of, read};
 use crate::lines::{Readable, fold, number, of_card, readable, time, uuid};
 use crate::steps::{self, BOARD, CARD, TIME};
-use crate::{facts, keys, log, policies, reads};
+use crate::{facts, keys, links, log, policies, reads};
 
 /// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
 pub struct PostgresStore {
@@ -193,6 +193,10 @@ impl Store for PostgresStore {
         number: NonZeroU32,
     ) -> Result<Option<Read>, Failure> {
         reads::numbered(&self.database, board, number).await
+    }
+
+    async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
+        links::linked(&self.database, address).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {

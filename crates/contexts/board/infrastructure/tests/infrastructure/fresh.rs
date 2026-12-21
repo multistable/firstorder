@@ -130,6 +130,12 @@ impl Stores for Fresh {
                     .bind(i64::try_from(number).unwrap())
                     .execute(connection)
             }
+            ByHand::Locator(card, locator) => {
+                sqlx::query("UPDATE links SET locator = $2 WHERE card = $1::uuid")
+                    .bind(card.to_string())
+                    .bind(locator)
+                    .execute(connection)
+            }
             ByHand::Line { card, kind, v } => sqlx::query(
                 "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
                 card AS (UPDATE cards SET revision = revision + 1 WHERE id = $1::uuid

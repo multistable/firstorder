@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards that a door finds outside any unit: a card by its key.
+//! The cards that a door finds outside any unit: a card by its key, and the cards that hold a link to an address.
 
 use board_ports::{Failure, Read, Store};
-use wire::board::CardKey;
+use wire::board::{CardId, CardKey};
 
 use crate::judging::Judging;
 
@@ -24,4 +24,13 @@ pub async fn card<S: Store>(
         return Ok(None);
     };
     store.read_numbered(&board.id, key.number()).await
+}
+
+/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. It reads only what a unit kept: a caller that acts on one of the cards locks it, and the lock's read is the truth.
+///
+/// # Errors
+///
+/// The store's failure, as `Store::linked` says.
+pub async fn linked<S: Store>(store: &S, address: &str) -> Result<Vec<CardId>, Failure> {
+    store.linked(address).await
 }

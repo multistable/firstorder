@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own: a card, by its id or by its board and number, the feed and a replay of the whole log. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own: a card, by its id or by its board and number, the feed and a replay of the whole log, which compares each card's fold with its row and its links. Each folds a card's lines as a unit's lock does, by one function.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{Failure, Fed, Followed, Read, Replayed};
@@ -13,6 +13,7 @@ use crate::failures::{of, read};
 use crate::lines::{
     Readable, Row, card_id, fold, folded, of_card, readable, seq, seq_column, uuid,
 };
+use crate::links::{self, KeptLink};
 
 /// A card as the store keeps it beside its lines.
 struct Kept {
@@ -146,6 +147,10 @@ pub(crate) async fn replay(database: &Database) -> Result<Replayed, Failure> {
     .fetch_all(reading.connection())
     .await
     .map_err(|error| of(&error))?;
+    let linked = sqlx::query!("SELECT card, link, form, locator FROM links")
+        .fetch_all(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let mut replayed = Replayed {
         cards: 0,
@@ -157,15 +162,28 @@ pub(crate) async fn replay(database: &Database) -> Result<Replayed, Failure> {
     for row in rows {
         lines.entry(row.card).or_default().push(row);
     }
+    let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
+    for row in linked {
+        kept_links
+            .entry(row.card)
+            .or_default()
+            .insert((row.link, row.form, row.locator));
+    }
     for kept in cards {
         let rows = lines.remove(&kept.id).unwrap_or_default();
-        compare(&mut replayed, &kept, folded(rows)?)?;
+        let held = kept_links.remove(&kept.id).unwrap_or_default();
+        compare(&mut replayed, &kept, &held, folded(rows)?)?;
     }
     Ok(replayed)
 }
 
-/// Counts `read`, the fold of `kept`'s lines, in `replayed`: a card folded, which drifted where it differs from `kept` in its id, its board, its number or its revision; a card left unfolded, since it holds a line that a newer program wrote; or no card, which drifted.
-fn compare(replayed: &mut Replayed, kept: &Kept, read: Option<Read>) -> Result<(), Failure> {
+/// Counts `read`, the fold of `kept`'s lines, in `replayed`: a card folded, which drifted where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links, in its links; a card left unfolded, since it holds a line that a newer program wrote; or no card, which drifted.
+fn compare(
+    replayed: &mut Replayed,
+    kept: &Kept,
+    held: &BTreeSet<KeptLink>,
+    read: Option<Read>,
+) -> Result<(), Failure> {
     let same = match read {
         Some(Read::Card(card)) => {
             replayed.cards = replayed.cards.saturating_add(1);
@@ -173,6 +191,7 @@ fn compare(replayed: &mut Replayed, kept: &Kept, read: Option<Read>) -> Result<(
                 && card.board.as_str() == kept.board
                 && i64::from(card.number.get()) == kept.number
                 && i64::from(card.revision.get()) == kept.revision
+                && links::rows(card.links.values())? == *held
         }
         Some(Read::Newer { kind: _, v: _ }) => {
             replayed.newer = replayed.newer.saturating_add(1);

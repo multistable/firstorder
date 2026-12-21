@@ -168,6 +168,13 @@ pub trait Store: Send + Sync {
         number: NonZeroU32,
     ) -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
+    /// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. A link counts from the unit that adds it until the unit that removes it, and an address may be the target of links on several cards. It reads only what a unit kept: a caller that acts on one of the cards locks it, and the lock's read is the truth.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what the store keeps of a link does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn linked(&self, address: &str) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
+
     /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A follower keeps its own place, and asks again for more.
     ///
     /// # Errors
@@ -179,7 +186,7 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
     ///
     /// # Errors
     ///
