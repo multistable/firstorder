@@ -195,6 +195,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
+    use std::time::{Duration, Instant};
 
     use super::super::{FIX, LIMITS, Limits, SLOW};
     use super::up;
@@ -241,12 +242,16 @@ mod tests {
         limits
     }
 
-    /// Starts the server with `limits` in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`; but first holds that the stand-in may run. The folder holds no program: only what the stand-in reads. Returns the image or the failure, and the calls that Docker was given.
+    /// Starts the server with `limits` in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`; but first holds that the stand-in may run. The folder holds no program: only what the stand-in reads. Returns the image or the failure, the calls that Docker was given, and how long the start lasted.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a lower bound of how long a start lasts, which a machine at work only lengthens"
+    )]
     fn started(
         kind: &str,
         (hang, slow): (&str, bool),
         limits: Limits,
-    ) -> (Result<String, String>, Vec<String>) {
+    ) -> (Result<String, String>, Vec<String>, Duration) {
         runnable();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let scratch = Scratch::new(&root, kind).unwrap();
@@ -261,16 +266,18 @@ mod tests {
             fs::write(at.join("slow"), "").unwrap();
         }
         let path = format!("{STAND_IN}:/bin:/usr/bin");
+        let start = Instant::now();
         let ended = up(
             (at, path.as_ref()),
             "firstorder-verify-postgres-limits",
             limits,
         );
+        let took = start.elapsed();
         let calls = fs::read_to_string(at.join("docker.log")).unwrap_or_default();
         let ended = ended
             .map(|(image, _, _)| image)
             .map_err(|failure| failure.print(Form::Text));
-        (ended, calls.lines().map(str::to_owned).collect())
+        (ended, calls.lines().map(str::to_owned).collect(), took)
     }
 
     /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over; and each call is timed by a limit of its own.
@@ -280,7 +287,8 @@ mod tests {
     /// Expected behavior:
     /// - each start fails, and says that the call ran for its short limit and ended the start, or that the server did not answer within it;
     /// - where the server did not answer, Docker did: the fix says to run it again or to give a server of one's own, and not to install Docker;
-    /// - Docker is given each call before the one that it did not answer, and none after it.
+    /// - Docker is given each call before the one that it did not answer, and none after it;
+    /// - each start lasted at least the short limit, as one that the call ran for does.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
         let ended: Vec<_> = std::thread::scope(|scope| {
@@ -299,7 +307,7 @@ mod tests {
                 .collect()
         });
 
-        for (at, ((ended, calls), hung)) in ended.into_iter().zip(CALLS).enumerate() {
+        for (at, ((ended, calls, took), hung)) in ended.into_iter().zip(CALLS).enumerate() {
             let failure = ended.unwrap_err();
             let outlasted = if hung == "exec" {
                 assert!(!failure.contains(FIX), "{failure}");
@@ -313,6 +321,8 @@ mod tests {
             // A machine at work can stop the stand-in before it writes down the call that it never answers.
             let all = [&CALLS[..=at], &CALLS[..at]];
             assert!(all.iter().any(|given| calls == *given), "{hung}: {calls:?}");
+            // So the call that the failure blames was given to Docker, and ran for its limit: a machine at work only lengthens a start.
+            assert!(took >= Duration::from_secs(SHORT), "{hung}: {took:?}");
         }
     }
 
@@ -326,7 +336,7 @@ mod tests {
     /// - the program's limit of a pull is longer than that of each other call.
     #[test]
     fn a_pull_has_a_limit_of_its_own() {
-        let (ended, calls) = started("postgres-limits-slow", ("", true), LIMITS);
+        let (ended, calls, _) = started("postgres-limits-slow", ("", true), LIMITS);
 
         assert_eq!(ended, Ok(IMAGE.to_owned()));
         assert_eq!(calls, CALLS);
