@@ -1,6 +1,6 @@
 # The word table holds a row for each sense of a word, with the part that states it
 
-Status: accepted
+Status: replaced by 2026-12-21-the-word-table-points-at-each-parts-term.md
 
 ## Context
 
