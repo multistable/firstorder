@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that the tests start, run once before any test is timed: `cargo xtask programs`. A stand-in for nextest writes down its words and prints a listing, and a stand-in for a program of the workspace writes down that it ran.
 
+use std::path::Path;
+
+use toml::Table;
+
 use crate::tree::{Said, Tree};
 
 /// A stand-in for nextest. It writes its words and the folder that cargo builds in as a line of `nextest.log`; then fails as a build that fails does, where the file `build.fails` is there; or prints what `listing.json` holds.
@@ -88,4 +92,24 @@ fn a_build_that_fails_runs_nothing_and_a_listing_that_cannot_be_read_fails() {
     assert_eq!(read.exit, Some(2), "{}", read.err);
     let failed = "tool `cargo-nextest` failed: What `cargo-nextest nextest list --locked --workspace --message-format json` printed is not a listing that names its programs.";
     assert!(read.err.contains(failed), "{}", read.err);
+}
+
+/// The repository runs the programs before any test is timed: of the checks of `crates`, which `verify` runs one after another in the file's order, `programs` comes before `test`.
+///
+/// Scenario: the repository's own `members.toml` is read.
+///
+/// Expected behavior:
+/// - `crates` has both checks, and `programs` stands before `test`.
+#[test]
+fn the_programs_run_before_the_tests() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let members = std::fs::read_to_string(here.join("members.toml")).unwrap();
+    let members: Table = toml::from_str(&members).unwrap();
+
+    let checks = members["member"]["crates"]["check"].as_table().unwrap();
+
+    let at = |name: &str| checks.keys().position(|check| check == name);
+    let (programs, test) = (at("programs"), at("test"));
+    assert!(programs.is_some() && test.is_some(), "{checks:?}");
+    assert!(programs < test, "{programs:?} {test:?}");
 }
