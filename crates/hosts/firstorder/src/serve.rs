@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, its routes, and its stop on a signal.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, its routes, and its stop on a signal, which waits for the requests that it is answering within a bound.
 
 use std::ffi::OsString;
+use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -15,19 +16,34 @@ use board_infrastructure::PostgresStore;
 use cli::{Reading, Serve, Serving, Unserved};
 use pg::{Address, Database, Timeouts};
 use tokio::net::TcpListener;
-use tokio::signal::unix::{Signal, SignalKind, signal};
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
 use wire::{Code, Refusal, Served};
 
-/// What every connection to the database is set to: a lock waited for 5 s at most, and a transaction left idle for 10 s at most, so that a server that froze in mid-transaction holds nobody up for long.
-const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(5),
-    idle: Duration::from_secs(10),
+/// What the program sets of `serve`, which its composition gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Settings {
+    /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most, so that a server that froze in mid-transaction holds nobody up for long.
+    pub(crate) timeouts: Timeouts,
+    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; it then ends them, and the program answers.
+    pub(crate) stop: Duration,
+}
+
+/// The program's own settings: a lock waited for 5 s, a transaction left idle for 10 s, and a stop that waits 10 s, each at most.
+pub(crate) const SETTINGS: Settings = Settings {
+    timeouts: Timeouts {
+        lock: Duration::from_secs(5),
+        idle: Duration::from_secs(10),
+    },
+    stop: Duration::from_secs(10),
 };
 
-/// The server, with what the program's environment gave it.
+/// The server, with what the program's environment and its composition gave it.
 pub(crate) struct Server {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub(crate) variable: Option<OsString>,
+    /// What the program sets of `serve`.
+    pub(crate) settings: Settings,
 }
 
 impl Serve for Server {
@@ -48,20 +64,28 @@ impl Serve for Server {
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving))
+        runtime.block_on(served(serving, self.settings, signals))
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until the program is told to stop, and answers where it listened and the number of the policy in force.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
-async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
+async fn served<S, F>(
+    serving: Serving,
+    settings: Settings,
+    stops: S,
+) -> Result<Served, Box<Unserved>>
+where
+    S: FnOnce() -> Result<F, Box<Unserved>>,
+    F: Future<Output = ()> + Send + 'static,
+{
     let Serving {
         database,
         policy,
         listen,
     } = serving;
-    let mut stops = stops()?;
+    let stop = stops()?;
     let address = Address::read(&database).map_err(|unread| {
         usage(
             &format!("The database's address does not read. {unread}"),
@@ -77,7 +101,7 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
     let listened = socket
         .local_addr()
         .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
-    let database = Database::open(&address, TIMEOUTS)
+    let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address))?;
     board_infrastructure::migrate(&database)
@@ -91,30 +115,50 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .with_state(database);
-    axum::serve(socket, routes)
-        .with_graceful_shutdown(async move {
-            let [interrupt, terminate] = &mut stops;
-            tokio::select! {
-                _ = interrupt.recv() => {},
-                _ = terminate.recv() => {},
-            }
-        })
-        .await
-        .map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+    let (stopping, begun) = oneshot::channel();
+    let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
+        stop.await;
+        let _ = stopping.send(());
+    });
+    tokio::select! {
+        ended = server.into_future() => {
+            ended.map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+        }
+        () = cut(begun, settings.stop) => {}
+    }
     Ok(Served {
         listened: listened.to_string(),
         policy,
     })
 }
 
-/// Returns the two signals that stop the server once it serves, an interrupt and a request to end, each taken from now on, so that one that comes while it starts stops it as soon as it serves.
-fn stops() -> Result<[Signal; 2], Box<Unserved>> {
+/// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
+async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
+    if begun.await.is_ok() {
+        tokio::time::sleep(bound).await;
+    } else {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Takes the two signals that stop the server, an interrupt and a request to end, from now on, and returns what ends once either comes.
+///
+/// # Errors
+///
+/// `bug` where a signal cannot be taken.
+fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Unserved>> {
     let taken =
         |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
-    Ok([
+    let (mut interrupt, mut terminate) = (
         taken(SignalKind::interrupt())?,
         taken(SignalKind::terminate())?,
-    ])
+    );
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {},
+            _ = terminate.recv() => {},
+        }
+    })
 }
 
 /// Answers that the program runs: always 200.
