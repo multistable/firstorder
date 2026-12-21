@@ -19,4 +19,6 @@ wire.workspace = true
 
 [dev-dependencies]
 board-infrastructure = { workspace = true, features = ["testing"] }
+# A kept command that a newer program wrote, as the tests twist a key's receipt.
+serde_json.workspace = true
 tokio.workspace = true

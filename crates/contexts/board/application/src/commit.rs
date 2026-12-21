@@ -43,7 +43,7 @@ impl From<Failure> for Stop {
 ///
 /// # Errors
 ///
-/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
+/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
 pub async fn commit<S: Store>(
     store: &S,
     judging: &Judging,

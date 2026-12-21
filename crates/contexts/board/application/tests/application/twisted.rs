@@ -27,6 +27,8 @@ pub(crate) struct Twisted {
 pub(crate) enum Twist {
     /// After a read of a card outside any unit, the unit held here finishes, once: what it made is kept between that read and a lock of the card.
     FinishedAfterTheRead(Mutex<Option<Unit>>),
+    /// A key's lock reads this receipt under the key.
+    Kept(Box<KeptReceipt>),
 }
 
 impl Twisted {
@@ -53,7 +55,11 @@ impl Store for Twisted {
         actor: ActorId,
         key: &CommandKey,
     ) -> Result<(Unit, Option<KeptReceipt>), Failure> {
-        self.store.receipt(unit, actor, key).await
+        let (unit, found) = self.store.receipt(unit, actor, key).await?;
+        match &self.twist {
+            Twist::Kept(kept) => Ok((unit, Some(*kept.clone()))),
+            Twist::FinishedAfterTheRead(_) => Ok((unit, found)),
+        }
     }
 
     async fn lock_board(&self, unit: Unit, board: &BoardId) -> Result<(Unit, NonZeroU32), Failure> {
@@ -108,8 +114,10 @@ impl Store for Twisted {
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
         let read = self.store.read_card(card).await?;
-        let Twist::FinishedAfterTheRead(held) = &self.twist;
-        let holding = held.lock().unwrap().take();
+        let holding = match &self.twist {
+            Twist::FinishedAfterTheRead(held) => held.lock().unwrap().take(),
+            Twist::Kept(_) => None,
+        };
         if let Some(unit) = holding {
             self.store.finish(unit).await?;
         }

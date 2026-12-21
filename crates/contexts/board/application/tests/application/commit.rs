@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command committed under its key: once, and answered the same each time that the key is given again.
 
+use board_ports::KeptReceipt;
 use firstorder_board_application::{Read, Store, commit};
+use serde_json::json;
+use wire::board::Receipt;
 use wire::{Code, Open};
 
 use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
+use crate::twisted::{Twist, Twisted};
 
 /// A command commits once, and its key given again with it answers what it committed and writes nothing.
 ///
@@ -61,6 +65,45 @@ async fn a_key_given_again_with_another_command_or_card_is_refused_key_reused() 
     assert_eq!(code(&other_card), Some(Code::KeyReused));
     assert_eq!(after, before);
     assert_eq!(again, Ok(committed));
+}
+
+/// A key that holds a command that a newer program wrote, of a name that this program does not know, is refused `key_reused`, since the command sent is never that one, and writes nothing.
+///
+/// Scenario: the card 1 is created; a comment is sent to it under the key `newer` through a store whose lock of the key reads under it a command of the name `newer-command`, sent to the card 1, and committed.
+///
+/// Expected behavior:
+/// - the comment is refused `key_reused`, and the log's head does not move.
+#[tokio::test]
+async fn a_key_that_holds_a_command_of_a_newer_program_is_refused_key_reused() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let created = sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let kept_newer = KeptReceipt {
+        card: card(1),
+        command: serde_json::from_value(json!({"command": "newer-command", "args": {}})).unwrap(),
+        receipt: Receipt::committed(created),
+        at: serde_json::from_value(json!("2026-12-21T00:00:00Z")).unwrap(),
+    };
+    let newer = Twisted::new(empty.store(), Twist::Kept(Box::new(kept_newer)));
+
+    let answer = commit(
+        &newer,
+        &judging(&["main"]),
+        card(1),
+        &comment(1, "Go ahead."),
+        &caller(),
+        &key("newer"),
+        None,
+    )
+    .await;
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&answer), Some(Code::KeyReused));
+    assert_eq!(after, before);
 }
 
 /// A command that the board refuses writes no line, and its refusal is its key's receipt: the key answers it again where the command would now pass.
