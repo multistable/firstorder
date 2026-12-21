@@ -126,3 +126,62 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
     assert_eq!(held, "kept = true\n");
     assert!(!live, "no token was kept");
 }
+
+/// `serve --first-token` naming a file in a folder that its user may write in but not read is refused `usage`, since the folder cannot be synced after the file, removes the file, and keeps no token.
+///
+/// Scenario: a folder of mode 0300, which its user may write in and enter but not list; the test first sees that it cannot read the folder, and fails in words where it can, as a user that reads every folder does, since the case could not then be shown; then the program serves a made-up policy on an empty test database, with `--first-token` naming a new file in that folder.
+///
+/// Expected behavior:
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the file was written, names the folder that could not be synced, and says that the file is removed and no token kept;
+/// - its fix names a new file in a folder that this user may read and write in;
+/// - the folder is left empty, and the owner holds no live token.
+#[tokio::test]
+async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_kept() {
+    let shut = place("unread").join("shut");
+    fs::create_dir(&shut).unwrap();
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o300)).unwrap();
+    if fs::read_dir(&shut).is_ok() {
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
+        panic!(
+            "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
+        );
+    }
+    let test = fresh().await;
+    let policy = folder("served first token unread", "OPS", "grace@example.com");
+    let file = shut.join("credentials.toml");
+    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    command.arg("--first-token").arg(&file);
+    test.hand_to(&mut command, VARIABLE);
+
+    let (exit, answer) = ended(&mut command);
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
+    let left = fs::read_dir(&shut).unwrap().count();
+    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let unit = test.database().begin().await.unwrap();
+    let (_, live) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(exit, Some(2), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("usage"), "{answer}");
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(&format!(
+            "The first token was written to `{}`, and its folder, `{}`, could not be synced: ",
+            file.display(),
+            shut.display()
+        )),
+        "{message}"
+    );
+    assert!(
+        message.ends_with("The file is removed, and no token is kept."),
+        "{message}"
+    );
+    assert_eq!(
+        answer["fix"],
+        json!("Give `--first-token` a new file in a folder that this user may read and write in."),
+        "{answer}"
+    );
+    assert_eq!(left, 0, "the folder is left empty");
+    assert!(!live, "no token was kept");
+}

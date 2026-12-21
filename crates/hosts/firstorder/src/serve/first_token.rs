@@ -25,7 +25,7 @@ mod tests;
 ///
 /// # Errors
 ///
-/// `usage` where `file` exists or cannot be made, nothing then being kept, or where the policy names no owner; `busy` where a lock or a connection was not given in time; `away` where the database is not reached, or went as the unit was being kept; `bug` where randomness is not given, or the store fails otherwise. The file is removed where nothing was kept, and left where the database went as the unit was being kept, as the refusal says.
+/// `usage` where `file` exists or cannot be made, or its folder cannot be synced, nothing then being kept, or where the policy names no owner; `busy` where a lock or a connection was not given in time; `away` where the database is not reached, or went as the unit was being kept; `bug` where randomness is not given, or the store fails otherwise. The file is removed where nothing was kept, and left where the database went as the unit was being kept, as the refusal says.
 pub(super) async fn given<S, A>(
     board: &S,
     access: &A,
@@ -123,7 +123,7 @@ fn folder(file: &Path) -> &Path {
 ///
 /// # Errors
 ///
-/// `usage` where `file` exists or cannot be made; `bug` where it was made and not written, or its folder was not synced, and it is then removed.
+/// `usage` where `file` exists or cannot be made, or where its folder cannot be opened or synced, as a folder that this user may write in and not read, the file then being removed; `bug` where it was made and not written, and it is then removed.
 fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> {
     let shown = file.display();
     let text = toml::to_string(credentials)
@@ -147,11 +147,23 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> 
         })?;
     made.write_all(text.as_bytes())
         .and_then(|()| made.sync_all())
-        .and_then(|()| File::open(folder(file))?.sync_all())
         .map_err(|error| {
             let _ = fs::remove_file(file);
             bug(&format!(
                 "The first token was not written to `{shown}`: {error}."
             ))
+        })?;
+    let folder = folder(file);
+    File::open(folder)
+        .and_then(|opened| opened.sync_all())
+        .map_err(|error| {
+            let _ = fs::remove_file(file);
+            usage(
+                &format!(
+                    "The first token was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no token is kept.",
+                    folder.display()
+                ),
+                "Give `--first-token` a new file in a folder that this user may read and write in.",
+            )
         })
 }
