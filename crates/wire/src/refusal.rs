@@ -89,6 +89,8 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, or a `split` with no piece. The message says which, and what to send instead.
+    BadRequest,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
     /// A case names a rule that this program does not know.
@@ -146,6 +148,7 @@ impl Code {
             | Self::EmptyWords
             | Self::TooLong
             | Self::BadRef
+            | Self::BadRequest
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy => Class::Invalid,

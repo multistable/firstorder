@@ -11,7 +11,7 @@ mod read;
 mod serve;
 mod shell;
 
-pub use answers::{Parts, run, takes};
+pub use answers::{Program, run, takes};
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, Effect};
 pub use policy::Judgements;

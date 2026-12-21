@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Forge, Parts, Reading, Unasked, run};
+use firstorder_cli::{Forge, Program, Reading, Unasked, run};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Refusal, Time};
@@ -43,9 +43,8 @@ fn answered(after: &str, forge: &Answering) -> (u8, Value) {
         .collect();
     let mut output = Vec::new();
     let exit = run(
-        &words,
-        "1.2.3",
-        &Parts {
+        &Program {
+            version: "1.2.3",
             rules: &NoRules,
             judgements: &NoJudgements,
             serve: &NoServer {
@@ -54,6 +53,7 @@ fn answered(after: &str, forge: &Answering) -> (u8, Value) {
             },
             forge,
         },
+        &words,
         std::io::empty(),
         &mut output,
     )

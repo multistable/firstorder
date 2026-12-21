@@ -29,7 +29,7 @@ pub struct Serving {
     pub policy: BTreeMap<String, String>,
     /// The address to listen on.
     pub listen: SocketAddr,
-    /// The new file that the first token goes to, from `--first-token`, where it is given: the server writes the token there, readable by its owner alone, where no owner of the policy holds a live one.
+    /// The new file that the first token goes to, from `--first-token`, where it is given: the server writes the token there, readable by the user that it belongs to alone, where no owner of the policy holds a live one.
     pub first_token: Option<PathBuf>,
 }
 

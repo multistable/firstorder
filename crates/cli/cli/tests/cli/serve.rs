@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{COMMANDS, Effect, Parts, Reading, run};
+use firstorder_cli::{COMMANDS, Effect, Program, Reading, run};
 use serde_json::{Value, json};
 
 use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
@@ -14,14 +14,14 @@ fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, St
     let words: Vec<_> = line.split(' ').map(Into::into).collect();
     let mut output = Vec::new();
     let exit = run(
-        &words,
-        "1.2.3",
-        &Parts {
+        &Program {
+            version: "1.2.3",
             rules: &NoRules,
             judgements: &NoJudgements,
             serve: &NoServer { variable, reading },
             forge: &NoForge,
         },
+        &words,
         std::io::empty(),
         &mut output,
     )
