@@ -4,7 +4,7 @@
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
-use http::HeaderName;
+use http::{HeaderName, HeaderValue};
 use http_body_util::BodyExt;
 use landing_ports::Forge;
 use octocrab::Octocrab;
@@ -32,13 +32,23 @@ pub struct GitHub {
     client: Octocrab,
 }
 
-/// Why GitHub's client could not be made: the sentence of its own error.
+/// Why GitHub's client could not be made.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unbuilt(pub String);
+pub enum Unbuilt {
+    /// The token holds a character that no header of HTTP may hold, as a control character, a line's end among them. The token is not kept, so that no error writes it.
+    Token,
+    /// The client refused what it was given, as the sentence of its own error says: an address that is none, or no roots of trust on this machine.
+    Client(String),
+}
 
 impl Display for Unbuilt {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        write!(formatter, "GitHub's client could not be made: {}", self.0)
+        match self {
+            Self::Token => formatter.write_str(
+                "The token holds a character that no header of HTTP may hold, as a control character or a line's end",
+            ),
+            Self::Client(said) => write!(formatter, "GitHub's client could not be made: {said}"),
+        }
     }
 }
 
@@ -47,9 +57,15 @@ impl GitHub {
     ///
     /// # Errors
     ///
-    /// Where `address` is no address, or the client finds no roots of trust on this machine.
+    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold, before the client sees it, since the client would panic on it; [`Unbuilt::Client`] where `address` is no address, or the client finds no roots of trust on this machine.
     pub fn new(address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
-        let unbuilt = |error: octocrab::Error| Unbuilt(error.to_string());
+        if token
+            .as_ref()
+            .is_some_and(|token| HeaderValue::from_str(&format!("Bearer {token}")).is_err())
+        {
+            return Err(Unbuilt::Token);
+        }
+        let unbuilt = |error: octocrab::Error| Unbuilt::Client(error.to_string());
         let builder = Octocrab::builder()
             .base_uri(address)
             .map_err(unbuilt)?

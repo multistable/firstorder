@@ -7,6 +7,8 @@ mod failures;
 mod pulls;
 #[cfg(test)]
 mod recorded;
+#[cfg(test)]
+mod token;
 
 #[cfg(test)]
 pub(crate) mod stand_in {

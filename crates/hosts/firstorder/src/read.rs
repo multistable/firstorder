@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 
 use cli::{FORGE_TOKEN_VARIABLE, Forge, Unasked};
-use landing_infrastructure::GitHub;
+use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
 
@@ -42,12 +42,17 @@ impl Forge for OnGitHub<'_> {
                 )
             })?;
         runtime.block_on(async {
-            let forge = GitHub::new(self.address, token).map_err(|unbuilt| {
-                unasked(
+            let forge = GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
+                Unbuilt::Token => unasked(
+                    Code::Usage,
+                    &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
+                    &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
+                ),
+                Unbuilt::Client(_) => unasked(
                     Code::Bug,
                     &format!("{unbuilt}."),
                     "Give the machine the roots of trust that its system keeps, and run it again.",
-                )
+                ),
             })?;
             Ok(landing_ports::Forge::read(&forge, pulls).await)
         })

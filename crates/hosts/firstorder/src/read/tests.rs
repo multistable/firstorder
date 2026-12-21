@@ -167,3 +167,20 @@ fn a_token_that_is_no_text_is_refused_before_the_forge_is_asked() {
     assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
     assert_eq!(asked, Vec::<String>::new());
 }
+
+/// A token that holds a character that no header may hold is refused `usage`, and the forge is not asked.
+///
+/// Scenario: the composed forge, at the stand-in's address, is given a made-up token followed by a carriage return, as a file saved with CR LF line ends gives it, and asked for a pull.
+///
+/// Expected behavior:
+/// - it is refused `usage`, with a message that names `FIRSTORDER_FORGE_TOKEN` and holds nothing of the token;
+/// - the stand-in was asked nothing.
+#[test]
+fn a_token_that_no_header_can_carry_is_refused_before_the_forge_is_asked() {
+    let (code, message, asked) = refused(OsString::from("made-up-token-0000\r"));
+
+    assert_eq!(code, "usage");
+    assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
+    assert!(!message.contains("made-up"), "{message}");
+    assert_eq!(asked, Vec::<String>::new());
+}
