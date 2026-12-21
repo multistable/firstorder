@@ -5,20 +5,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::LinkId;
-use crate::landing::{Account, BranchName, Commit, Login, PullNumber, PullRef, RepositoryName};
+use crate::landing::Commit;
 use crate::sample::Sample;
 
-/// The payload of `pull.opened`: the engine found open a pull that a link ties to the card.
+/// The payload of `pull.opened`: the engine found open a pull that a link ties to the card. The link names the pull, and the line carries no copy of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PullOpened {
     /// The link that ties the pull to the card.
     pub link: LinkId,
-    /// The pull.
-    pub pull: PullRef,
-    /// The branch that it merges from.
-    pub branch: BranchName,
-    /// The account that opened it.
-    pub author: Account,
 }
 
 /// The payload of `pull.merged`: the engine found merged a pull that a link ties to the card.
@@ -41,12 +35,6 @@ impl Sample for PullOpened {
     fn samples() -> Vec<Self> {
         vec![Self {
             link: LinkId::numbered(31),
-            pull: PullRef {
-                repository: RepositoryName::named("multistable/firstorder"),
-                number: PullNumber::numbered(12),
-            },
-            branch: BranchName::named("the-engines-lease"),
-            author: Account::Person(Login::named("ada")),
         }]
     }
 }

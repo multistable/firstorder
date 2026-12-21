@@ -663,78 +663,6 @@
       "maximum": 9007199254740991,
       "description": "An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
     },
-    "PullRef": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "repository": {
-          "$ref": "#/$defs/RepositoryName",
-          "description": "Its repository."
-        },
-        "number": {
-          "$ref": "#/$defs/PullNumber",
-          "description": "Its number in that repository."
-        }
-      },
-      "required": [
-        "repository",
-        "number"
-      ],
-      "description": "A pull, by its repository and its number there."
-    },
-    "RepositoryName": {
-      "type": "string",
-      "pattern": "^[^/\\s]+/[^/\\s]+$",
-      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`."
-    },
-    "PullNumber": {
-      "type": "integer",
-      "format": "uint32",
-      "minimum": 1,
-      "maximum": 4294967295,
-      "description": "A pull's number in its repository, from 1."
-    },
-    "BranchName": {
-      "type": "string",
-      "minLength": 1,
-      "description": "A branch of a repository, by its name."
-    },
-    "Account": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "person": {
-              "$ref": "#/$defs/Login"
-            }
-          },
-          "required": [
-            "person"
-          ],
-          "additionalProperties": false,
-          "description": "A person, by their login."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "bot": {
-              "$ref": "#/$defs/Login"
-            }
-          },
-          "required": [
-            "bot"
-          ],
-          "additionalProperties": false,
-          "description": "A program, by its login."
-        }
-      ],
-      "description": "An account of the forge: a person's, or a bot's, which is a program's account."
-    },
-    "Login": {
-      "type": "string",
-      "minLength": 1,
-      "description": "An account of the forge, by its login."
-    },
     "Commit": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
@@ -1481,27 +1409,12 @@
         "link": {
           "$ref": "#/$defs/LinkId",
           "description": "The link that ties the pull to the card."
-        },
-        "pull": {
-          "$ref": "#/$defs/PullRef",
-          "description": "The pull."
-        },
-        "branch": {
-          "$ref": "#/$defs/BranchName",
-          "description": "The branch that it merges from."
-        },
-        "author": {
-          "$ref": "#/$defs/Account",
-          "description": "The account that opened it."
         }
       },
       "required": [
-        "link",
-        "pull",
-        "branch",
-        "author"
+        "link"
       ],
-      "description": "The payload of `pull.opened`: the engine found open a pull that a link ties to the card."
+      "description": "The payload of `pull.opened`: the engine found open a pull that a link ties to the card. The link names the pull, and the line carries no copy of it."
     },
     "pull.merged": {
       "type": "object",

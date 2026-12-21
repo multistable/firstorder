@@ -5,7 +5,6 @@
 //!
 //! A pull as read only enters the program, as a policy file does, so each of its shapes refuses a key that it does not know: a misspelt key never reads as one left out, which could pass a pull that should wait. A sum that its tag sorts carries its shared fields in each case, never in a flattened field, since serde refuses no unknown key beside a flattened one.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::Time;
@@ -75,9 +74,7 @@ pub struct OpenPull {
 }
 
 /// An account of the forge: a person's, or a bot's, which is a program's account.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Account {
     /// A person, by their login.
