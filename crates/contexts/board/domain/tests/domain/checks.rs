@@ -4,11 +4,15 @@
 use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{Check, CheckSet, CheckState, CheckWaived, Command, Comment, Subject, Waive};
+use wire::board::{
+    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Role, Split, Subject, Waive,
+};
 use wire::log::Event;
 use wire::{Code, Open};
 
-use crate::fixtures::{ada, apply, bug, code_of, engineer, given, id, now, person, reporter, turn};
+use crate::fixtures::{
+    ada, apply, bug, code_of, engineer, given, id, in_role, now, person, reporter, turn,
+};
 
 /// Returns a `check` of `name` in `state`, said of the card.
 fn check(name: &str, state: CheckState) -> Command {
@@ -67,12 +71,12 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "an engineer",
             engineer(),
-            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
+            "not_yours ok never_waivable bad_request not_yours not_yours not_yours never_waivable ok",
         ),
         (
             "an owner",
             person(id(5), PersonRole::Owner),
-            "not_yours ok never_waivable usage not_yours not_yours not_yours never_waivable ok",
+            "not_yours ok never_waivable bad_request not_yours not_yours not_yours never_waivable ok",
         ),
         (
             "a reporter",
@@ -87,7 +91,7 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "an engineer's laptop",
             laptop(ada(), PersonRole::Engineer),
-            "person_only person_only never_waivable usage not_yours not_yours not_yours person_only person_only",
+            "person_only person_only never_waivable bad_request not_yours not_yours not_yours person_only person_only",
         ),
         (
             "a reporter's laptop",
@@ -97,7 +101,7 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "a build's turn",
             turn(Kind::Build, Attempt::Live),
-            "person_only person_only never_waivable usage ok ok not_yours never_waivable ok",
+            "person_only person_only never_waivable bad_request ok ok not_yours never_waivable ok",
         ),
         (
             "an investigation's turn",
@@ -112,7 +116,7 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "the platform",
             platform(),
-            "ok ok never_waivable usage not_yours not_yours ok not_yours not_yours",
+            "ok ok never_waivable bad_request not_yours not_yours ok not_yours not_yours",
         ),
     ]
 }
@@ -162,7 +166,7 @@ fn checked() -> Card {
 /// - an engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
 /// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`;
 /// - everyone is refused `never_waivable` on `ci` not needed, and on a waiver of `ci` where they may waive at all;
-/// - `check` of `lint` as waived is refused `usage`, whoever may set a check;
+/// - `check` of `lint` as waived is refused `bad_request`, whoever may set a check;
 /// - only the build's turn, which first set `lint`, sets its state, and only the platform, which first set `ci` and `review`, sets theirs: the others who may set a check are refused `not_yours`;
 /// - a reporter, a guest, an investigation's turn and an extension set no check, and only an engineer, an owner or a build's turn that cites an engineer waives one;
 /// - the platform's `ci` passed, the build's `lint` not needed and its waiver of `lint` each write their one event, whole.
@@ -254,5 +258,38 @@ fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
             "The cited words are not an engineer's, and only an engineer's words waive a check."
                 .to_owned()
         )
+    );
+}
+
+/// A `check` that would waive and a `split` with no piece are requests that the board cannot take as they are written: each is refused `bad_request`, whose sentence says what was wrong and what to send instead.
+///
+/// Scenario: on the bug in working, an engineer sends `check` of `lint` as waived, then a split with no piece.
+///
+/// Expected behavior:
+/// - the check is refused `bad_request`, saying that `waive` lets a check go, with the check's name and a reason;
+/// - the split is refused `bad_request`, saying that it names no piece, and to send at least one.
+#[test]
+fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request() {
+    let card = in_role(&bug().0, Role::Working);
+    let split = Command::Split(Split { pieces: Vec::new() });
+    let met = |command: &Command| {
+        let refusal = decide(Some(&card), command, &engineer(), &given(), now()).unwrap_err();
+        (code_of(&refusal), refusal.to_string())
+    };
+
+    let met = [met(&check("lint", CheckState::Waived)), met(&split)];
+
+    assert_eq!(
+        met,
+        [
+            (
+                Code::BadRequest,
+                "`check` never sets `waived`: a check is let go by `waive`, which asks a reason. Send `waive` with the check's name, `lint`, and a reason.".to_owned()
+            ),
+            (
+                Code::BadRequest,
+                "The split names no piece, and a split makes one new card at least. Send it again with at least one piece, each with the id that you make for it and its title.".to_owned()
+            ),
+        ]
     );
 }
