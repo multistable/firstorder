@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fleet SET until = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'\n        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n        RETURNING engine",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "engine",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fleet",
+            "name": "engine"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "51277ee31ae189e01de1e38af527d7ed6914fed42eb20c2383d199cc77225224"
+}

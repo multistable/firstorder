@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The names that a pull as read is written in, as each is read from text.
+//! The names that a pull as read is written in, as each is read from text, and the schema of the one that a line of the log carries.
 
 use firstorder_wire::Code;
 use firstorder_wire::landing::{Commit, PullNumber, RepositoryName};
 use serde_json::json;
+
+use crate::contracts::{EVENTS, admits, definition, schema};
 
 /// A repository is named `owner/name`: two parts, neither empty, with no space and no other `/`; a pull's number is never 0.
 ///
@@ -71,4 +73,46 @@ fn a_commit_is_forty_lowercase_hexadecimal_digits() {
         );
         assert!(serde_json::from_value::<Commit>(json!(text)).is_err());
     }
+}
+
+/// The texts that are a commit: forty lowercase hexadecimal digits.
+const COMMITS: [&str; 3] = [
+    "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "0000000000000000000000000000000000000000",
+    "ffffffffffffffffffffffffffffffffffffffff",
+];
+
+/// The texts that are no commit: thirty-nine digits, forty-one, a capital, a letter past `f`, the empty text, a space before the digits or after them, a line feed after them, and a digit of another script among them.
+const NO_COMMITS: [&str; 9] = [
+    "4b825dc642cb6eb9a060e54bf8d69288fbee490",
+    "4b825dc642cb6eb9a060e54bf8d69288fbee49040",
+    "4B825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "4g825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "",
+    " 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "4b825dc642cb6eb9a060e54bf8d69288fbee4904 ",
+    "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n",
+    "\u{0664}b825dc642cb6eb9a060e54bf8d69288fbee4904",
+];
+
+/// The schema of a commit that the events' contract publishes admits each commit that the program reads, and no text that it refuses.
+///
+/// Scenario: the definition of a commit in the events' contract is asked of each of [`COMMITS`] and [`NO_COMMITS`], which the program reads and refuses, and of a number that is no text.
+///
+/// Expected behavior:
+/// - the program reads each of [`COMMITS`], and the schema admits each;
+/// - the program refuses each of [`NO_COMMITS`], and the schema admits none, nor the number.
+#[test]
+fn the_published_schema_of_a_commit_admits_the_commits_that_are_read() {
+    let published = definition(&schema(EVENTS), "Commit");
+
+    for text in COMMITS {
+        assert!(text.parse::<Commit>().is_ok(), "{text}");
+        assert!(admits(&published, &json!(text)), "{text}");
+    }
+    for text in NO_COMMITS {
+        assert!(text.parse::<Commit>().is_err(), "{text:?}");
+        assert!(!admits(&published, &json!(text)), "{text:?}");
+    }
+    assert!(!admits(&published, &json!(12)));
 }

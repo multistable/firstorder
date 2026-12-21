@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store's port: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store, and the cards due by a time, read outside one.
+
+use std::future::Future;
+use std::num::NonZeroU16;
+
+use flow_domain::{Lease, LeaseNumber};
+use wire::Time;
+use wire::board::{CardId, Seq};
+
+use crate::Failure;
+
+/// The flow's store: what keeps the engine's lease, its place in the feed and when each card is next due.
+///
+/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it.
+///
+/// A unit takes its locks in the order that the board's store states, and the fleet's lock comes after the cards' and before the board's time and its head: [`Store::claim`], [`Store::renew`] and [`Store::fence`] each take it, and may follow one another in a unit until `fence`, after which none of the three does. Every other call of a unit comes after `fence`, which checks that the lease is the caller's. `claim` and `renew` read the unit's one time after the fleet's lock, so that a unit that waited for the lock reads the time after its wait; the board's step of the time, which would read it otherwise, comes after the fleet's. A call out of that order fails with [`Failure::Misused`].
+///
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
+///
+/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back. So do [`Store::claim`] and [`Store::renew`] in a unit whose time is before it, since they read the unit's time; no other call reads it.
+///
+/// [`Store::due`], which needs no unit, takes a connection of its own.
+pub trait Store: Send + Sync {
+    /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
+    type Unit: Send;
+
+    /// Claims the lease where the last ran out, by the unit's time: its number is greater than every number that a claim was given before, kept or not, and is never given again, even where the unit is not kept; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands. The fleet's lock comes first, and the unit's time after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn claim(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Lease>), Failure>> + Send;
+
+    /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the unit's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where it is not the last claimed. The fleet's lock comes first, and the unit's time after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn renew(
+        &self,
+        unit: Self::Unit,
+        number: LeaseNumber,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
+
+    /// Fences the unit for the lease numbered `number`, where that lease is the last that a kept unit claimed, whether or not it ran out since: it locks the fleet until the unit ends, so that no lease is claimed meanwhile, and every write of the unit, before the fence or after it, is kept only while the lease is the caller's.
+    ///
+    /// It fences only a unit that calls it: the engine's own lines in the board's store are fenced only where the engine's unit calls it before it finishes, which is the caller's part.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Superseded`] where a later lease was claimed, or none numbered `number` was; [`Failure::Misused`] for a second fence, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn fence(
+        &self,
+        unit: Self::Unit,
+        number: LeaseNumber,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns the engine's place in the feed: the `seq` of the last line (of the log) that it followed. None where it has followed none.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] where the place is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn place(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
+
+    /// Makes each of `cards` due at `at`, where it is due at no earlier time, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, where `through` is not past the engine's place, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn mark_due(
+        &self,
+        unit: Self::Unit,
+        cards: &[CardId],
+        at: Time,
+        through: Seq,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns when `card` is next due, to the microsecond. None where it is due at no time.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn due_at(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
+
+    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_due(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        due: Option<Time>,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns the cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. It reads only what a unit kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn due(
+        &self,
+        at: Time,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
+}
