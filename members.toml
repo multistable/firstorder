@@ -101,6 +101,16 @@ limit = 300
 report = "own"
 fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
+# Each program that the tests start, run once before any test is timed: a system that
+# checks a newly built program on its first run makes that run slow, and each test that
+# starts the program would wait on it. It builds the tests, so the next check finds them built.
+[member.crates.check.programs]
+run = "xtask programs --format json"
+kind = "test"
+limit = 600
+report = "own"
+fix = "Run `cargo xtask programs`, and correct what it says."
+
 [member.crates.check.test]
 run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"

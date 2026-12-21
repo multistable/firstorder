@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The values that stand in for the program's when a test runs the commands, each written once.
 
-use firstorder_cli::{Judgements, Ruled, Rules};
+use std::ffi::OsString;
+
+use firstorder_cli::{Judgements, Reading, Ruled, Rules, Serve, Serving, Unserved};
 use serde_json::Value;
 use wire::policy::{Policy, Problem};
-use wire::{Outcome, Raised};
+use wire::{Code, Outcome, Raised, Refusal, Served};
 
 /// Rules that know no rule.
 pub(crate) struct NoRules;
@@ -40,5 +42,30 @@ pub(crate) struct NoJudgements;
 impl Judgements for NoJudgements {
     fn judge(&self, _: &Policy) -> Vec<Problem> {
         Vec::new()
+    }
+}
+
+/// A server that serves nothing, with the value of `FIRSTORDER_DATABASE` that it is given, and whose reader finds in every text what `reading` says. No test of the command line reaches its `serve`: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
+pub(crate) struct NoServer {
+    /// The value of `FIRSTORDER_DATABASE`, where it is set.
+    pub(crate) variable: Option<OsString>,
+    /// What its reader finds in every text.
+    pub(crate) reading: Reading,
+}
+
+impl Serve for NoServer {
+    fn variable(&self) -> Option<OsString> {
+        self.variable.clone()
+    }
+
+    fn read(&self, _: &str) -> Reading {
+        self.reading.clone()
+    }
+
+    fn serve(&self, _: Serving) -> Result<Served, Box<Unserved>> {
+        Err(Box::new(Unserved {
+            refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
+            fix: "Read the policy in a test of the built program.".to_owned(),
+        }))
     }
 }

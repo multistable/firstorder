@@ -4,7 +4,7 @@
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-use crate::{Failure, Timeouts, Transaction};
+use crate::{Address, Failure, Timeouts, Transaction};
 
 /// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and starts as its [`Timeouts`] say.
 ///
@@ -42,6 +42,15 @@ impl Database {
             pool,
             clock: Clock::Server,
         })
+    }
+
+    /// Connects to the database at `address`, each connection set as `timeouts` says, and answers once one connection is open.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
+    pub async fn open(address: &Address, timeouts: Timeouts) -> Result<Self, Failure> {
+        Self::connect(address.options().clone(), timeouts, PgPoolOptions::new()).await
     }
 
     /// Returns another handle on the same connections, whose transactions each answer `micros`, in microseconds since the Unix epoch, as their one time, and never read the server's clock: the clock of a test, which fixes the time that it writes.

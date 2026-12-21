@@ -106,7 +106,7 @@ fn the_copies_are_closed_and_go_with_the_scan() {
     let scanner = "#!/bin/sh\nls -l target/xtask > seen\nls target/xtask/* | grep -c 'txt$' >> seen\necho $$ > waits.pid\nexec sleep 60\n";
     tree.write("betterleaks", scanner);
     tree.run("chmod +x betterleaks");
-    tree.write("ends.sh", "\"$1\" secrets &\nfor _ in $(seq 500); do [ -s waits.pid ] && break; sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nexit $ended\n");
+    tree.write("ends.sh", "\"$1\" secrets &\nuntil [ -s waits.pid ] || ! kill -0 $! 2>/dev/null; do sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nexit $ended\n");
 
     let said = tree.run(&format!("sh ends.sh {}", env!("CARGO_BIN_EXE_xtask")));
 
@@ -141,7 +141,7 @@ fn a_folder_that_cannot_go_is_named() {
         "#!/bin/sh\nchmod 500 target/xtask/secrets-*\necho $$ > waits.pid\nexec sleep 60\n";
     tree.write("betterleaks", scanner);
     tree.run("chmod +x betterleaks");
-    tree.write("ends.sh", "\"$1\" secrets &\nfor _ in $(seq 500); do [ -s waits.pid ] && break; sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nchmod -R 700 target/xtask\nexit $ended\n");
+    tree.write("ends.sh", "\"$1\" secrets &\nuntil [ -s waits.pid ] || ! kill -0 $! 2>/dev/null; do sleep 0.02; done\nkill -TERM $!\nwait $!\nended=$?\nkill $(cat waits.pid)\nchmod -R 700 target/xtask\nexit $ended\n");
 
     let said = tree.run(&format!("sh ends.sh {}", env!("CARGO_BIN_EXE_xtask")));
 

@@ -8,20 +8,14 @@
 all-features = true
 
 [advisories]
-# An advisory is ignored only by its id, with the reason beside it. These three are
-# mended by serde_json 1.0.157, and go when the lockfile takes it, once that release
-# is 14 days old. Until then `cargo tree -e features -i serde_json` shows whether a
-# crate switches on `raw_value`.
-ignore = [
-    { id = "RUSTSEC-2026-0649", reason = "it is in `RawValue`, whose feature `raw_value` no crate here switches on" },
-    { id = "RUSTSEC-2026-0650", reason = "it is in `RawValue`, whose feature `raw_value` no crate here switches on" },
-    { id = "RUSTSEC-2026-0659", reason = "it is in reading a map whose keys are `bool`, and no type here is one" },
-]
+# An advisory is ignored only by its id, with the reason beside it.
+ignore = []
 
 [licenses]
 # A licence is allowed when a dependency in fact carries it and it is permissive. An
 # expression is met when one of its choices is allowed.
-allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+# BSD-3-Clause: `matchit`, the router of `axum`, which carries it beside MIT.
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
 # A licence that no crate carries any longer is a finding.
 unused-allowed-license = "deny"
 # The crates that only tests use are not checked, as no artefact holds them.

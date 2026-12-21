@@ -3,7 +3,7 @@
 //!
 //! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`], and the container's name in [`CONTAINER`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install, to try again or to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
-//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, counted from when the run holds the lock, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. A second run of the checkout first waits at the lock, with no limit, for as long as the first holds it. The limits are handed to the start as one value, so that a test gives it short ones.
+//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, counted from when the run holds the lock, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. A second run of the checkout first waits at the lock, with no limit, for as long as the first holds it. The limits are handed to the start as one value, a limit for each call, so that a test gives a short one to the call that it never answers, and none that is answered races it.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -60,22 +60,37 @@ const HOPELESS: [&str; 4] = [
     "permission denied while trying to connect to the",
 ];
 
-/// The seconds that each kind of the start's calls may run for: the program's are [`LIMITS`], and a test hands the start short ones.
+/// The seconds that each of the start's calls may run for: the program's are [`LIMITS`], and a test hands the start a short one for the call that it never answers.
 #[derive(Clone, Copy)]
 struct Limits {
-    /// A call that asks Docker or Cargo something: an inspection of the image, a removal, the start, its address, or the list of crates.
-    call: u64,
+    /// The inspection of the image.
+    image: u64,
     /// A pull, which fetches the image.
     pull: u64,
+    /// The removal of what an earlier run left.
+    left: u64,
+    /// The start.
+    run: u64,
+    /// The start's address.
+    port: u64,
     /// The one wait inside the container until its server answers, which takes a local engine a few seconds.
     ready: u64,
+    /// Any other call that asks Docker or Cargo something: the pause between two pulls, the removal of the container, or the list of crates.
+    call: u64,
 }
+
+/// The limit of a call that asks Docker or Cargo something.
+const CALL: u64 = 60;
 
 /// The limits of every run: no variable and no flag sets them.
 const LIMITS: Limits = Limits {
-    call: 60,
+    image: CALL,
     pull: 600,
+    left: CALL,
+    run: CALL,
+    port: CALL,
     ready: 60,
+    call: CALL,
 };
 
 /// What to do where no server can be had.
@@ -217,7 +232,7 @@ impl Starting {
     }
 }
 
-/// Starts a container of the pinned image, each call within its kind's limit of `limits`, and returns it once its server answers over TCP.
+/// Starts a container of the pinned image, each call within its limit of `limits`, and returns it once its server answers over TCP.
 fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
     let lock = match locked(place.0) {
         Ok(lock) => lock,
