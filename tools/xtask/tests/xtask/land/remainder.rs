@@ -2,12 +2,15 @@
 //! The tests of `cargo xtask remainder`: the remainder of a head beside a read commit, by git's own merge, whose difference is empty exactly where `land` counts the record of that read.
 
 use super::landed;
-use super::merged::{at, commit, folders, origin, pull_main, upstream};
+use super::merged::{ORIGIN, at, commit, folders, origin, pull_main, upstream};
 use super::own::{cases, merged_by, plant, taken};
 use crate::tree::{Said, Tree};
 
 /// The line by which `remainder` says that the head's tree is git's own merge, with no conflict.
 const NOTHING: &str = "remainder: no difference.";
+
+/// The trailer of a commit's message, as `git commit --trailer` takes it.
+const TRAILER: &str = "Test-Change=crates/c.rs::kept";
 
 /// The line by which `remainder` says that git's own merge conflicts and names no file.
 const NO_FILE: &str = "remainder: git's own merge conflicts, and names no file";
@@ -62,12 +65,29 @@ fn a_remainder_has_no_difference_exactly_where_a_record_counts() {
     judged(&pairs);
 }
 
+/// Makes two heads beside `read` and the commit `once`, and returns them: a merge of `main` that git makes cleanly, which adds a file of its own and ends its message with a trailer; and a merge titled as one of `main` of a branch that `main` does not hold.
+fn carried_and_titled(tree: &Tree, read: &str, once: &str) -> (String, String) {
+    origin(tree, &format!("switch --quiet --create carried {read}"));
+    origin(tree, "merge --quiet --no-commit main");
+    tree.write(&format!("{ORIGIN}/crates/c.rs"), "c\n");
+    origin(tree, "add --all");
+    let trailed = format!("commit --quiet --message carried --trailer {TRAILER}");
+    origin(tree, &trailed);
+    let carried = origin(tree, "rev-parse HEAD");
+    origin(tree, "switch --quiet --create side main");
+    commit(tree, "crates/s.rs", "s\n", "side");
+    origin(tree, &format!("switch --quiet --create titled {once}"));
+    let title = "Merge-branch-main-into-work";
+    origin(tree, &format!("merge --quiet --message {title} side"));
+    (carried, origin(tree, "rev-parse HEAD"))
+}
+
 /// The remainder of a head is every commit since the read, with its message, and everything in its tree that came neither from the read commit nor from `main` by git's own merge, whatever made it, and nothing of `main`'s later commits.
 ///
-/// Scenario: a member read the commit before each head. The heads: a merge of `main` whose conflict a hand resolved; a merge of `main` that git made cleanly, and that adds a file of its own; a merge of `main`, and then a merge titled as one of `main` of a branch that `main` does not hold; the read commit, a commit of the author's own, and a merge of `main`; the read commit with `main` merged in, after which `main` moves on.
+/// Scenario: a member read the commit before each head. The heads: a merge of `main` whose conflict a hand resolved; a merge of `main` that git made cleanly, and that adds a file of its own and ends its message with a trailer; a merge of `main`, and then a merge titled as one of `main` of a branch that `main` does not hold; the read commit, a commit of the author's own, and a merge of `main`; the read commit with `main` merged in, after which `main` moves on.
 ///
 /// Expected behavior:
-/// - each exits 0, its first line names the commit of `main` that the head holds, and it prints each commit since the read with its message;
+/// - each exits 0, its first line names the commit of `main` that the head holds, and it prints each commit since the read with its message, the clean merge's trailer included;
 /// - the merge by hand names the file that conflicted, and how the hand settled it;
 /// - the clean merge prints its own file, the branch that `main` does not hold prints its file, and the author's commit prints its file, each with nothing of `main`'s;
 /// - the head that is behind `main` says that its tree has no difference, and still prints its merge of `main`.
@@ -76,18 +96,7 @@ fn the_remainder_is_what_the_read_did_not_cover() {
     let (tree, commits) = upstream("land-remainder-cases");
     let main = tree.run("git rev-parse HEAD").out.trim().to_owned();
     let read = commits.read.as_str();
-    origin(&tree, &format!("switch --quiet --create carried {read}"));
-    origin(&tree, "merge --quiet --no-commit main");
-    let carried = commit(&tree, "crates/c.rs", "c\n", "carried");
-    origin(&tree, "switch --quiet --create side main");
-    commit(&tree, "crates/s.rs", "s\n", "side");
-    origin(
-        &tree,
-        &format!("switch --quiet --create titled {}", commits.once),
-    );
-    let title = "Merge-branch-main-into-work";
-    origin(&tree, &format!("merge --quiet --message {title} side"));
-    let titled = origin(&tree, "rev-parse HEAD");
+    let (carried, titled) = carried_and_titled(&tree, read, &commits.once);
     let authors = origin(&tree, &format!("rev-parse {}^1", commits.own));
     origin(&tree, "switch --quiet main");
     commit(&tree, "crates/later.rs", "later\n", "later");
@@ -114,22 +123,37 @@ fn the_remainder_is_what_the_read_did_not_cover() {
         "by hand: {}",
         shown(&by_hand)
     );
-    for (head, since, file, why) in [
-        (&carried, &carried, "crates/c.rs", "a merge's own file"),
+    // A message's lines after its first are printed too, each indented as the first, the blank one between included.
+    let trailed = "    \n    Test-Change: crates/c.rs::kept\n";
+    for (head, since, more, file, why) in [
+        (
+            &carried,
+            &carried,
+            trailed,
+            "crates/c.rs",
+            "a merge's own file",
+        ),
         (
             &titled,
             &titled,
+            "",
             "crates/s.rs",
             "a branch that `main` does not hold",
         ),
-        (&commits.own, &authors, "crates/b.rs", "the author's commit"),
+        (
+            &commits.own,
+            &authors,
+            "",
+            "crates/b.rs",
+            "the author's commit",
+        ),
     ] {
         let said = remainder(&tree, read, head, &[]);
         let main_files = ["crates/m.rs", "crates/n.rs", "crates/later.rs"];
         assert!(
             said.exit == Some(0)
                 && said.out.starts_with(&first(read, head))
-                && said.out.contains(&message(since))
+                && said.out.contains(&(message(since) + more))
                 && said.out.contains(&format!("+++ b/{file}"))
                 && !said.out.contains(NOTHING)
                 && main_files.iter().all(|of_main| !said.out.contains(of_main)),

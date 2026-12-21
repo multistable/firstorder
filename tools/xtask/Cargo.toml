@@ -18,6 +18,8 @@ workspace = true
 # `nix`, to end a stopped check's whole process group with no program of its
 # own, such as `kill`, which a slim image lacks, and no `unsafe`.
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+# The parts of the tests' server's address, decoded as sqlx decodes them (`checks/queries`).
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 # A guide's Markdown, read as it renders (`checks/guides`).
 pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
@@ -25,3 +27,5 @@ serde_json.workspace = true
 # To end the checks when this program is told to end, with no `unsafe`.
 signal-hook = "0.4.6"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "preserve_order", "serde", "std"] }
+# The tests' server's address, read as sqlx reads it (`checks/queries`).
+url = { version = "2.5.9", default-features = false, features = ["std"] }
