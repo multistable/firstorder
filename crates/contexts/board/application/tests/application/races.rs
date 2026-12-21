@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A create that another unit beat to a card of the same id runs once more, and finds what the other kept.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; and a split's piece that names a card already.
 
 use std::num::NonZeroU32;
 
 use board_ports::Line;
 use firstorder_board_application::{Store, commit};
-use wire::board::{CardCreated, Via};
+use wire::board::{CardCreated, Command, Move, Piece, Role, Split, Via};
 use wire::log::Event;
 use wire::{Code, Sample};
 
 use crate::commit::code;
-use crate::given::{board, caller, card, create, judging, kept, key, person};
+use crate::given::{board, caller, card, create, head, judging, kept, key, person, sent};
 
 /// A create that another unit beat to a card of the same id, on another board, runs once more, and is refused `duplicate`, which its key keeps.
 ///
@@ -54,6 +54,61 @@ async fn a_create_that_another_unit_beat_to_its_card_runs_once_more_and_is_refus
     };
     assert_eq!(on, Some(board("side")));
     assert_eq!(next, NonZeroU32::MIN);
+}
+
+/// A split whose piece names a card that the store holds is refused `duplicate`, which its key keeps, and the same split of new pieces takes the board's next numbers.
+///
+/// Scenario: the cards 1 and 2 are created, and the card 1 is moved into working; the card 1 is split into the cards 2 and 3 under the key `split`, twice; then into the cards 3 and 4 under `pieces`.
+///
+/// Expected behavior:
+/// - the first split is refused `duplicate` both times, with one refusal, and the log's head does not move;
+/// - the second commits, and the card 4 takes the number 4, after the card 3's.
+#[tokio::test]
+async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    sent(&store, card(2), &create(2, None), "create-2")
+        .await
+        .unwrap();
+    let working = Command::Move(Move {
+        to: Role::Working,
+        cites: None,
+    });
+    sent(&store, card(1), &working, "working").await.unwrap();
+    let before = head(&store).await;
+
+    let refused = sent(&store, card(1), &split(&[2, 3]), "split").await;
+    let again = sent(&store, card(1), &split(&[2, 3]), "split").await;
+    let after = head(&store).await;
+    let split = sent(&store, card(1), &split(&[3, 4]), "pieces").await;
+    let fourth = store.read_card(card(4)).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::Duplicate));
+    assert_eq!(again, refused);
+    assert_eq!(after, before);
+    assert!(split.is_ok(), "{split:?}");
+    let number = match fourth {
+        Some(firstorder_board_application::Read::Card(card)) => Some(card.number.get()),
+        Some(firstorder_board_application::Read::Newer { kind: _, v: _ }) | None => None,
+    };
+    assert_eq!(number, Some(4));
+}
+
+/// Returns a split into the cards numbered `pieces`.
+fn split(pieces: &[u8]) -> Command {
+    Command::Split(Split {
+        pieces: pieces
+            .iter()
+            .map(|n| Piece {
+                card: card(*n),
+                title: format!("The piece {n}"),
+            })
+            .collect(),
+    })
 }
 
 /// Returns a line that creates the card 9 on `side`, numbered `number`, by the person through the page.
