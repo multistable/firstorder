@@ -3,7 +3,7 @@
 //!
 //! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
 
-use std::fmt::{self, Display, Formatter};
+use std::fmt::{self, Display, Formatter, Write as _};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
@@ -101,12 +101,21 @@ impl Display for Commit {
 #[schemars(with = "String", transform = owner_and_name)]
 pub struct RepositoryName(String);
 
-/// The form of a repository's name, as its schema publishes it: what [`RepositoryName`] reads.
-const OWNER_AND_NAME: &str = r"^[^/\s]+/[^/\s]+$";
+/// The spaces that a repository's name never holds, one set for the type and for its published pattern: what Unicode counts as white space, and what ECMAScript's `\s`, by which a JSON Schema reads a pattern, matches beside it, U+FEFF.
+const SPACES: [char; 26] = [
+    '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{85}', '\u{a0}', '\u{1680}', '\u{2000}',
+    '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
+    '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+];
 
-/// Gives the schema of a repository's name its form.
+/// Gives the schema of a repository's name its form, what [`RepositoryName`] reads: two parts parted by `/`, neither empty, each holding no `/` and none of [`SPACES`], named in full, so that no reading of `\s` can widen or narrow it.
 fn owner_and_name(schema: &mut Schema) {
-    schema.insert("pattern".to_owned(), OWNER_AND_NAME.into());
+    let class = SPACES.iter().fold(String::new(), |mut class, space| {
+        let _ = write!(class, "\\u{:04x}", u32::from(*space));
+        class
+    });
+    let part = format!("[^/{class}]+");
+    schema.insert("pattern".to_owned(), format!("^{part}/{part}$").into());
 }
 
 impl RepositoryName {
@@ -125,13 +134,13 @@ impl RepositoryName {
 impl TryFrom<String> for RepositoryName {
     type Error = Refusal;
 
-    /// Reads `owner/name`, and refuses any other form.
+    /// Reads `owner/name`, and refuses any other form: a space is any of [`SPACES`].
     fn try_from(text: String) -> Result<Self, Refusal> {
         let whole = text
             .split_once('/')
             .is_some_and(|(owner, name)| !owner.is_empty() && !name.is_empty())
             && text.matches('/').count() == 1
-            && !text.chars().any(char::is_whitespace);
+            && !text.chars().any(|letter| SPACES.contains(&letter));
         if !whole {
             return Err(Refusal::new(
                 Code::BadRef,
