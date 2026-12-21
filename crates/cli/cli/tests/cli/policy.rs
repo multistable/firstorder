@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `policy check` as the command line reads its words, with judgements that stand in for the contexts'. What it answers of a folder is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
 
-use firstorder_cli::{Reading, run};
+use firstorder_cli::{Parts, Reading, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
@@ -13,11 +13,14 @@ fn answered(line: &str) -> (u8, Value) {
     let exit = run(
         &words,
         "1.2.3",
-        &NoRules,
-        &NoJudgements,
-        &NoServer {
-            variable: None,
-            reading: Reading::Address,
+        &Parts {
+            rules: &NoRules,
+            judgements: &NoJudgements,
+            serve: &NoServer {
+                variable: None,
+                reading: Reading::Address,
+            },
+            forge: &NoForge,
         },
         std::io::empty(),
         &mut output,

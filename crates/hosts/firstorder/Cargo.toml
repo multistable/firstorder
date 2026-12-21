@@ -22,6 +22,8 @@ board-infrastructure.workspace = true
 cli.workspace = true
 diffs.workspace = true
 landing-domain.workspace = true
+landing-infrastructure.workspace = true
+landing-ports.workspace = true
 pg.workspace = true
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }

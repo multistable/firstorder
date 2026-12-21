@@ -17,9 +17,10 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 - [`cli/`](cli/): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, and with the status to exit with.
 <!-- end generated map -->
 - [`cli/src/commands.rs`](cli/src/commands.rs): the list of commands, each with its words, its sentence and its effect.
-- [`cli/src/answers.rs`](cli/src/answers.rs): `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
+- [`cli/src/answers.rs`](cli/src/answers.rs): `Parts`, what the program hands the commands; `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
 - [`cli/src/cases.rs`](cli/src/cases.rs): what `dev cases` answers, and `Rules`, the value by which the program hands it its rules.
 - [`cli/src/policy.rs`](cli/src/policy.rs): what `policy check` answers, and `Judgements`, the value by which the program hands it the contexts' judgements.
+- [`cli/src/read.rs`](cli/src/read.rs): what `dev read` answers, and `Forge`, the value by which the program hands it the forge.
 - [`cli/src/serve.rs`](cli/src/serve.rs): what `serve` answers; `Serve`, the value by which the program hands it its server; `Serving`, what it is asked to serve; and `Unserved`, why it did not.
 - [`cli/tests/cli/census.rs`](cli/tests/cli/census.rs): the census.
 
@@ -30,6 +31,7 @@ Owns:
 - **command (of the command line)**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, and its effect. In this row command alone means this one; board owns **command (to the board)**.
 - **`describe`**: the command that says what the program is, and the parts that it is made of.
 - **`dev cases`**: the command that answers each case of standard input, one a line, by the rule that it names, and gives the answers in their order; one line that cannot be answered refuses all of them, with its number. It knows no rule: the program hands it its rules, as one value.
+- **`dev read`**: the command that asks the forge once for each pull named, each written `owner/name#number`, and answers each in the order named, as found or with its failure (of the forge), with what to run again for those that asking again may mend; a line that names no pull is refused before the forge is asked. The token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks. It knows no forge: the program hands it one, as one value, `Forge`.
 - **`policy check`**: the command that reads the policy in one folder, as `firstorder policy check <folder>`, and answers the policy files read, or refuses the policy with each of its problems: those of the folder's reading, else of the policy's, else those that the contexts judge. It is given no card, so it lists none. It knows no context: the program hands it their judgements, as one value.
 - **`serve`**: the command that serves the API on one database, under the policy in one folder, which it takes as it starts, as `firstorder serve --policy <folder>`, until a signal stops it, after which it waits 10 s at most for the requests that it is answering, and answers the address that it listened on and the policy's number; a signal that comes while it starts ends it with no line. The database is named by `FIRSTORDER_DATABASE`, or by `--database`, whose address may hold no password; what the address leaves out, the driver takes from Postgres's own variables, as `PGPASSWORD`; it listens on the address to listen on. It refuses a line, an address or a policy that is wrong before anything connects. It knows no server: the program hands it one, as one value, `Serve`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else the loopback's, `127.0.0.1:7171`. Port `0` lets the system choose, and `serve` answers the port chosen. In this row address to listen on is this one; utils owns **address (of a database)**.
@@ -39,7 +41,7 @@ Owns:
 - **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
 - **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 
-Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer and served. Reads from the board's page: policy, policy file, problem (of a policy) and checked (policy), which `wire` publishes. Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer, forge answer and served. Reads from the board's page: policy, policy file, problem (of a policy) and checked (policy); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
 
 Never says: lane; ledger.
 

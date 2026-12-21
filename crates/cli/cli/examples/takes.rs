@@ -43,18 +43,20 @@ mod tests {
 
     /// Each line asked has one answer, in its order: a command of the list with what it takes is taken, and another line is not, with why.
     ///
-    /// Scenario: `describe`, `dev cases` and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `policy check` with no folder and `policy check` with two.
+    /// Scenario: `describe`, `dev cases`, `dev read` with a pull and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `dev read` with no pull, `policy check` with no folder and `policy check` with two.
     ///
     /// Expected behavior:
-    /// - one line for each line asked: `yes` for the first three, and `no` for the other four, naming the words and the commands.
+    /// - one line for each line asked: `yes` for the first four, and `no` for the other five, naming the words and the commands.
     #[test]
     fn each_line_has_one_answer() {
         let asked = [
             "describe",
             "dev cases",
+            "dev read multistable/firstorder#12",
             "policy check <folder>",
             "nosuch",
             "describe more",
+            "dev read",
             "policy check",
             "policy check one two",
         ];
@@ -63,11 +65,11 @@ mod tests {
         let said = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines.len(), asked.len(), "{said}");
-        let (taken, refused) = lines.split_at(3);
-        assert_eq!(taken, ["yes"; 3], "{said}");
-        for (line, words) in refused.iter().zip(&asked[3..]) {
+        let (taken, refused) = lines.split_at(4);
+        assert_eq!(taken, ["yes"; 4], "{said}");
+        for (line, words) in refused.iter().zip(&asked[4..]) {
             let why = format!(
-                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `policy check`, `serve`"
+                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `dev read`, `policy check`, `serve`"
             );
             assert_eq!(*line, why, "{said}");
         }

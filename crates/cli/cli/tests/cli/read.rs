@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `dev read` as the command line reads its pulls and writes what a stand-in forge answers. The forge on GitHub is held by its adapter's tests, in `crates/contexts/landing/infrastructure/`.
+
+use std::cell::RefCell;
+
+use firstorder_cli::{Forge, Parts, Reading, Unasked, run};
+use serde_json::{Value, json};
+use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
+use wire::{Code, Refusal, Time};
+
+use crate::stand_ins::{NoJudgements, NoRules, NoServer};
+
+/// A forge that answers what it was given, and keeps the pulls that it was asked.
+struct Answering {
+    /// What it answers, or why it cannot be asked.
+    answers: Result<Vec<Result<PullFound, ForgeFailure>>, (Code, &'static str)>,
+    /// The pulls that it was asked, each call's in a list.
+    asked: RefCell<Vec<Vec<String>>>,
+}
+
+impl Forge for Answering {
+    fn read(
+        &self,
+        pulls: &[PullRef],
+    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+        self.asked
+            .borrow_mut()
+            .push(pulls.iter().map(ToString::to_string).collect());
+        self.answers.clone().map_err(|(code, message)| {
+            Box::new(Unasked {
+                refusal: Refusal::new(code, message),
+                fix: "Mend the forge.".to_owned(),
+            })
+        })
+    }
+}
+
+/// Runs `dev read` and the words of `after`, parted by a space, against `forge`, and returns the exit status and the line printed, read as JSON.
+fn answered(after: &str, forge: &Answering) -> (u8, Value) {
+    let words: Vec<_> = format!("dev read {after}")
+        .split_whitespace()
+        .map(Into::into)
+        .collect();
+    let mut output = Vec::new();
+    let exit = run(
+        &words,
+        "1.2.3",
+        &Parts {
+            rules: &NoRules,
+            judgements: &NoJudgements,
+            serve: &NoServer {
+                variable: None,
+                reading: Reading::Address,
+            },
+            forge,
+        },
+        std::io::empty(),
+        &mut output,
+    )
+    .unwrap();
+    (exit, serde_json::from_slice(&output).unwrap())
+}
+
+/// Returns the pull `n` of `multistable/firstorder`.
+fn pull(n: u32) -> PullRef {
+    format!("multistable/firstorder#{n}").parse().unwrap()
+}
+
+/// `dev read` gives each pull named, as found or with why it was not found, in the order named, and offers to ask again for those that asking again may mend.
+///
+/// Scenario: a stand-in forge answers six pulls: the first found open, a person's; the second missing; the third limited until 19 December 2026, 08:00 UTC; the fourth unreachable; the fifth unreadable; the sixth missing.
+///
+/// Expected behavior:
+/// - exit 0, the forge asked once for the six in their order, and `args` lists them;
+/// - the result is the first as found, then each other as not found with its failure, in their order;
+/// - three next actions, in the order of the first pull of each: `dev read` of the second and the sixth, missing; of the third, after the limit's time; and of the fourth, later; none for the fifth.
+#[test]
+fn each_pull_is_found_or_not_in_the_order_named() {
+    let open = PullFound {
+        pull: pull(1),
+        state: PullState::Open,
+        draft: false,
+        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
+        branch: "reminder".parse().unwrap(),
+        fork: false,
+        author: Account::Person("ada".parse().unwrap()),
+        text: "Card: FO-12".to_owned(),
+    };
+    let until: Time = serde_json::from_value(json!("2026-12-19T08:00:00Z")).unwrap();
+    let forge = Answering {
+        answers: Ok(vec![
+            Ok(open),
+            Err(ForgeFailure::Missing),
+            Err(ForgeFailure::Limited { until }),
+            Err(ForgeFailure::Unreachable),
+            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Missing),
+        ]),
+        asked: RefCell::default(),
+    };
+    let named: Vec<String> = (1..=6).map(|n| pull(n).to_string()).collect();
+    let not_found = |n: u32, failure: Value| json!({"not_found": {"pull": {"repository": "multistable/firstorder", "number": n}, "failure": failure}});
+    let again = |pulls: &str, description: &str| json!({"command": format!("firstorder dev read {pulls}"), "description": description});
+
+    let (exit, said) = answered(&named.join(" "), &forge);
+
+    assert_eq!(exit, 0);
+    assert_eq!(*forge.asked.borrow(), std::slice::from_ref(&named));
+    assert_eq!(said["args"], json!({"pulls": named}));
+    assert_eq!(
+        said["result"],
+        json!([
+            {"found": {
+                "pull": {"repository": "multistable/firstorder", "number": 1}, "state": "open",
+                "draft": false, "latest": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+                "branch": "reminder", "fork": false, "author": {"person": "ada"}, "text": "Card: FO-12",
+            }},
+            not_found(2, json!({"why": "missing"})),
+            not_found(3, json!({"why": "limited", "until": "2026-12-19T08:00:00Z"})),
+            not_found(4, json!({"why": "unreachable"})),
+            not_found(5, json!({"why": "unreadable"})),
+            not_found(6, json!({"why": "missing"})),
+        ])
+    );
+    assert_eq!(
+        said["next_actions"],
+        json!([
+            again(
+                "multistable/firstorder#2 multistable/firstorder#6",
+                "Ask again for the pulls that the forge did not show, once each is named right and the token in `FIRSTORDER_FORGE_TOKEN` may see it."
+            ),
+            again(
+                "multistable/firstorder#3",
+                "Ask again for the pulls that the forge's limit kept, after 2026-12-19T08:00:00Z."
+            ),
+            again(
+                "multistable/firstorder#4",
+                "Ask again later for the pulls that the forge did not answer."
+            ),
+        ])
+    );
+}
+
+/// A line that names no pull is refused before the forge is asked, and a forge that cannot be asked is refused with its own refusal.
+///
+/// Scenario: `dev read` is given no pull, a pull numbered 0, a repository with no owner, a repository with no number, a number with a sign, and two pulls of which one has no `#`; then one pull, of a forge that cannot be asked, which refuses `bug`.
+///
+/// Expected behavior:
+/// - each wrong line is refused `usage`, exit 2, with a fix that shows the form `owner/name#number`, and the forge was not asked;
+/// - the forge that cannot be asked was asked once, and its refusal is the answer, `bug`, with the pull under `args`.
+#[test]
+fn a_line_that_names_no_pull_is_refused_before_the_forge_is_asked() {
+    let forge = Answering {
+        answers: Err((Code::Bug, "The forge cannot be asked.")),
+        asked: RefCell::default(),
+    };
+
+    for line in [
+        "",
+        "multistable/firstorder#0",
+        "firstorder#1",
+        "multistable/firstorder",
+        "multistable/firstorder#+1",
+        "multistable/firstorder#1 multistable/firstorder",
+    ] {
+        let (exit, said) = answered(line, &forge);
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert!(said["fix"].as_str().unwrap().contains("owner/name#number"));
+    }
+    assert!(forge.asked.borrow().is_empty());
+
+    let (exit, said) = answered("multistable/firstorder#1", &forge);
+
+    assert_eq!(said["error"]["code"], "bug");
+    assert_eq!(exit, Code::Bug.exit());
+    assert_eq!(said["args"], json!({"pulls": ["multistable/firstorder#1"]}));
+    assert_eq!(forge.asked.borrow().len(), 1);
+}

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Reading, run};
+use firstorder_cli::{COMMANDS, Parts, Reading, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
@@ -13,11 +13,14 @@ fn answered(line: &str) -> (u8, String) {
     let exit = run(
         &words,
         "1.2.3",
-        &NoRules,
-        &NoJudgements,
-        &NoServer {
-            variable: None,
-            reading: Reading::Address,
+        &Parts {
+            rules: &NoRules,
+            judgements: &NoJudgements,
+            serve: &NoServer {
+                variable: None,
+                reading: Reading::Address,
+            },
+            forge: &NoForge,
         },
         std::io::empty(),
         &mut output,

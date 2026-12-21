@@ -7,16 +7,29 @@ use std::io::{BufRead, ErrorKind, Write};
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
 use crate::cases::{self, Rules};
-use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, POLICY_CHECK, SERVE};
+use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE};
 use crate::policy::{self, Judgements};
+use crate::read::{self, Forge};
 use crate::serve::{self, Serve};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
+/// What the program hands its commands, each part as one value.
+pub struct Parts<'a, R, J, S, F> {
+    /// The rules that answer the cases of `dev cases`.
+    pub rules: &'a R,
+    /// The contexts' judgements of the policy that `policy check` and `serve` read.
+    pub judgements: &'a J,
+    /// The server that `serve` serves with.
+    pub serve: &'a S,
+    /// The forge that `dev read` asks.
+    pub forge: &'a F,
+}
+
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`; `judgements` judge the policy that `policy check` and `serve` read; and `serve` serves. A caller that closed the output has read all that it wants, so that is no error.
+/// `version` is the program's, `parts` what the program hands its commands, and `input` what `dev cases` reads its cases from. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
@@ -38,6 +51,12 @@ const PROGRAM: &str = "firstorder";
 /// #         Vec::new()
 /// #     }
 /// # }
+/// # struct NoForge;
+/// # impl firstorder_cli::Forge for NoForge {
+/// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
+/// #         Ok(Vec::new())
+/// #     }
+/// # }
 /// # struct NoServe;
 /// # impl firstorder_cli::Serve for NoServe {
 /// #     fn variable(&self) -> Option<std::ffi::OsString> {
@@ -51,7 +70,8 @@ const PROGRAM: &str = "firstorder";
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, &NoServe, std::io::empty(), &mut output)?;
+/// let parts = firstorder_cli::Parts { rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, forge: &NoForge };
+/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &parts, std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
@@ -59,22 +79,24 @@ const PROGRAM: &str = "firstorder";
 pub fn run(
     words: &[OsString],
     version: &'static str,
-    rules: &impl Rules,
-    judgements: &impl Judgements,
-    serve: &impl Serve,
+    parts: &Parts<'_, impl Rules, impl Judgements, impl Serve, impl Forge>,
     input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
     if words == DEV_CASES.words.split(' ').collect::<Vec<_>>().as_slice() {
-        let answer = cases::answer(rules, input)?;
+        let answer = cases::answer(parts.rules, input)?;
+        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
+    }
+    if let Some(after) = after(&DEV_READ, words) {
+        let answer = read::answer(parts.forge, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&POLICY_CHECK, words) {
-        let answer = policy::answer(judgements, after);
+        let answer = policy::answer(parts.judgements, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&SERVE, words) {
-        let answer = serve::answer(serve, judgements, after);
+        let answer = serve::answer(parts.serve, parts.judgements, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     let answer = answer(words, version);
@@ -90,6 +112,8 @@ pub fn run(
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
 /// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0 --policy policy")));
+/// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
+/// assert!(!firstorder_cli::takes(&words("dev read")));
 /// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// ```
 #[must_use]
@@ -100,6 +124,8 @@ pub fn takes(words: &[OsString]) -> bool {
                 policy::folder(rest).is_some()
             } else if *command == SERVE {
                 serve::words(rest).is_some()
+            } else if *command == DEV_READ {
+                read::pulls(rest).is_some()
             } else {
                 rest.is_empty()
             }
@@ -142,7 +168,7 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
         ),
-        "Give `describe` or `dev cases` and nothing after it, `policy check` and one folder, or `serve` and `--policy` with its folder.",
+        "Give `describe` or `dev cases` and nothing after it, `dev read` and one or more pulls, `policy check` and one folder, or `serve` and `--policy` with its folder.",
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }

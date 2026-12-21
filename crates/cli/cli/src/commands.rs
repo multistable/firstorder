@@ -24,7 +24,7 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, POLICY_CHECK, SERVE];
+pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -37,6 +37,13 @@ pub(crate) const DESCRIBE: Command = Command {
 pub(crate) const DEV_CASES: Command = Command {
     words: "dev cases",
     says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
+    effect: Effect::Reads,
+};
+
+/// The pulls named, as the forge holds them.
+pub(crate) const DEV_READ: Command = Command {
+    words: "dev read",
+    says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
 };
 
