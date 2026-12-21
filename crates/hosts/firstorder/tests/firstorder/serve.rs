@@ -195,7 +195,7 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 ///
 /// Expected behavior:
 /// - it exits 7 with one line, which the committed schema admits: the refusal `away`, to be tried again;
-/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and the line holds no user.
+/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and so do its details, under `database`; the line holds no user.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
     let policy = folder("served away", "OPS", "grace@example.com");
@@ -216,6 +216,10 @@ fn a_database_that_cannot_be_reached_is_away() {
     assert_eq!(
         answer["error"]["message"],
         json!("The database at `/firstorder-no-such-folder/firstorder` cannot be reached.")
+    );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "database": "/firstorder-no-such-folder/firstorder" })
     );
     assert!(!answer.to_string().contains("nobody"), "{answer}");
 }
@@ -336,13 +340,15 @@ fn a_signal_while_serve_starts_ends_it() {
 /// Scenario: a test database is made and its address handed to the program, then the test database is removed before the program serves it.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, the refusal `usage`, whose message says that the database refused the connection with Postgres's code for a database that does not exist, `3D000`.
+/// - it exits 2 with one line, the refusal `usage`, whose message says that the database refused the connection;
+/// - its details give Postgres's code for a database that does not exist, `3D000`, under `postgres_code`, and the database by its host and its name, under `database`.
 #[tokio::test]
 async fn a_database_that_its_server_refuses_is_usage() {
     let test = fresh().await;
     let policy = folder("served refused", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
+    let name = test.name().to_owned();
     test.remove().await.unwrap();
 
     let (exit, answer) = ended(&mut command);
@@ -351,10 +357,10 @@ async fn a_database_that_its_server_refuses_is_usage() {
     assert!(admitted(&answer), "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("refused the connection"), "{message}");
-    assert!(
-        message.ends_with("Postgres failed with `3D000`."),
-        "{message}"
-    );
+    let details = &answer["error"]["details"];
+    assert_eq!(details["postgres_code"], json!("3D000"), "{answer}");
+    let database = details["database"].as_str().unwrap();
+    assert!(database.ends_with(&format!("/{name}")), "{answer}");
 }
 
 /// An address to listen on that another program holds is refused `address_taken` before anything connects.
@@ -362,16 +368,14 @@ async fn a_database_that_its_server_refuses_is_usage() {
 /// Scenario: the test holds an address of the loopback, and the program is told to listen on it, its database named by an address that cannot be reached.
 ///
 /// Expected behavior:
-/// - it exits 4 with one line, which the committed schema admits: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects.
+/// - it exits 4 with one line, which the committed schema admits: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
+/// - its details give the address, under `listen`.
 #[test]
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listen = held.local_addr().unwrap();
     let policy = folder("served taken", "OPS", "grace@example.com");
-    let mut command = serve(
-        &on(&policy, held.local_addr().unwrap())
-            .each_ref()
-            .map(String::as_str),
-    );
+    let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -382,6 +386,10 @@ fn an_address_that_another_program_holds_is_taken() {
         (&answer["error"]["code"], &answer["error"]["retryable"]),
         (&json!("address_taken"), &json!(false))
     );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "listen": listen.to_string() })
+    );
 }
 
 /// An address to listen on that is not this machine's is refused `usage`, with the system's own words.
@@ -389,7 +397,8 @@ fn an_address_that_another_program_holds_is_taken() {
 /// Scenario: the program is told to listen on an address of a network kept for documentation, `192.0.2.1`, its database named by an address that cannot be reached.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, the refusal `usage`, whose message names the address and gives the system's words after it.
+/// - it exits 2 with one line, the refusal `usage`, whose message names the address and gives the system's words after it;
+/// - its details give the address, under `listen`.
 #[test]
 fn an_address_that_is_not_this_machines_is_usage() {
     let policy = folder("served elsewhere", "OPS", "grace@example.com");
@@ -404,6 +413,10 @@ fn an_address_that_is_not_this_machines_is_usage() {
     assert!(
         message.starts_with("The address `192.0.2.1:7171` cannot be listened on: "),
         "{message}"
+    );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "listen": "192.0.2.1:7171" })
     );
 }
 

@@ -189,7 +189,8 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
 ///
 /// Expected behavior:
 /// - the server does not serve: the refusal is `busy`;
-/// - its message says that another program holds the lock, and its fix says to run `serve` again.
+/// - its message says that another program holds the lock, and its fix says to run `serve` again;
+/// - its details give the database by its host and its name, under `database`.
 #[tokio::test]
 async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     let wait = Duration::from_secs(10);
@@ -200,6 +201,7 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     .await
     .unwrap();
     let holding = test.hold(BOARDS_HISTORY).await.unwrap();
+    let name = test.name().to_owned();
     let settings = Settings {
         timeouts: Timeouts {
             lock: Duration::from_millis(200),
@@ -220,4 +222,7 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     assert_eq!(code, Code::Busy, "{message}");
     assert!(message.contains("another program holds"), "{message}");
     assert!(fix.contains("Run `serve` again"), "{fix}");
+    let details = serde_json::to_value(&unserved.refusal).unwrap()["details"].clone();
+    let database = details["database"].as_str().unwrap();
+    assert!(database.ends_with(&format!("/{name}")), "{details}");
 }

@@ -15,6 +15,7 @@ use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use cli::{Reading, Serve, Serving, Unserved};
 use pg::{Address, Database, Timeouts};
+use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
@@ -179,24 +180,27 @@ async fn readyz(State(database): State<Database>) -> StatusCode {
 
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
 fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
-    if error.kind() == ErrorKind::AddrInUse {
-        return Box::new(Unserved {
+    let unbound = if error.kind() == ErrorKind::AddrInUse {
+        Box::new(Unserved {
             refusal: Refusal::new(
                 Code::AddressTaken,
                 &format!("The address to listen on, `{listen}`, is held by another program."),
             ),
             fix: "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.".to_owned(),
-        });
-    }
-    usage(
-        &format!("The address `{listen}` cannot be listened on: {error}."),
-        "Give `--listen` an address of this machine, and a port that its user may take.",
-    )
+        })
+    } else {
+        usage(
+            &format!("The address `{listen}` cannot be listened on: {error}."),
+            "Give `--listen` an address of this machine, and a port that its user may take.",
+        )
+    };
+    told(*unbound, [("listen", listen.to_string())])
 }
 
 /// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's own, which the server never saw, and anything else, a `bug`.
 fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
-    match failure {
+    let database = ("database", address.to_string());
+    let unopened = match failure {
         pg::Failure::Busy | pg::Failure::Lost => away(address),
         pg::Failure::Reported {
             code: None,
@@ -205,24 +209,28 @@ fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
             "The database at `{address}` was not opened: the driver failed before Postgres answered, and gave no code."
         )),
         pg::Failure::Reported {
-            code: Some(_),
+            code: Some(code),
             words: _,
-        } => usage(
-            &format!("The database at `{address}` refused the connection. {failure}"),
-            &format!(
-                "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
-                cli::DATABASE_VARIABLE
-            ),
-        ),
+        } => {
+            let refused = usage(
+                &format!("The database at `{address}` refused the connection. {failure}"),
+                &format!(
+                    "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
+                    cli::DATABASE_VARIABLE
+                ),
+            );
+            return told(*refused, [database, ("postgres_code", code.clone())]);
+        }
         pg::Failure::Unique { constraint: _ } | pg::Failure::OutOfOrder => bug(&format!(
             "The database at `{address}` was not opened: {failure}"
         )),
-    }
+    };
+    told(*unopened, [database])
 }
 
 /// Reads why the board's store did not do what `doing` names, the migrations or the policy's keeping: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
 fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
-    match failure {
+    let unstored = match failure {
         Failure::Busy => Box::new(Unserved {
             refusal: Refusal::new(
                 Code::Busy,
@@ -242,7 +250,21 @@ fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
         Failure::Corrupt(sentence) => bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
-    }
+    };
+    told(*unstored, [("database", address.to_string())])
+}
+
+/// Returns `unserved` with `facts` as its refusal's details, each under its key, so that a caller reads them there and not out of its message: the database, by its host and its name alone; Postgres's code; the address to listen on.
+fn told<const N: usize>(unserved: Unserved, facts: [(&str, String); N]) -> Box<Unserved> {
+    let Unserved { refusal, fix } = unserved;
+    let details: Map<String, Value> = facts
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), Value::from(value)))
+        .collect();
+    Box::new(Unserved {
+        refusal: refusal.with_details(details),
+        fix,
+    })
 }
 
 /// The refusal `away`, of the database at `address`, which it names by its host and its name alone.
