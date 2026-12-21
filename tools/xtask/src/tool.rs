@@ -273,11 +273,7 @@ impl Drop for Scratch {
 pub(crate) fn git(at: &Path, words: &[&str]) -> Result<Vec<u8>, String> {
     let mut git = Command::new("git");
     inside(&mut git, at);
-    let said = git
-        .env("LC_ALL", "C")
-        .args(words)
-        .current_dir(at)
-        .output();
+    let said = git.env("LC_ALL", "C").args(words).current_dir(at).output();
     let said = said.map_err(|error| error.to_string())?;
     let why = || String::from_utf8_lossy(&said.stderr).trim().to_owned();
     if said.status.success() {
