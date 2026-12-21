@@ -85,7 +85,7 @@ pub(super) fn check(
 ///
 /// # Errors
 ///
-/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `usage` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
+/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `bad_request` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
 fn may_say(
     card: &Card,
     name: &CheckName,
@@ -119,8 +119,10 @@ fn may_say(
     }
     if state == CheckState::Waived && saying == Saying::Set {
         return Err(refuse(
-            Code::Usage,
-            "A check is waived by `waive`, which asks a reason: `check` never sets `waived`.",
+            Code::BadRequest,
+            &format!(
+                "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `{name}`, and a reason. An engineer sends `waive`, or a build's turn that cites an engineer's words; any other caller asks an engineer."
+            ),
         ));
     }
     let setter = card
