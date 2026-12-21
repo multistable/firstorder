@@ -79,7 +79,8 @@ may_import = []
 # of its own context that its tests alone may import besides, under
 # `[dev-dependencies]`. Cargo gives those to a crate's tests, its examples, its
 # benchmarks and the examples of its docs, and never to its library or its
-# program, so "its tests" here means all four.
+# program, so "its tests" here means all four. A crate's tests may import the
+# crate itself, so that a feature of its own turns on for them.
 
 [layer.api]
 says = "What callers come in by. It adapts a transport, and never decides."

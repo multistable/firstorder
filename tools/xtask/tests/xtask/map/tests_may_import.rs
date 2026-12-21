@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the map's `tests_may_import` lets a layer's tests import, held to a workspace of the test's own: what the tests may import, what the code may not, a crate that a manifest names for both, and the line of each finding in every form of table.
+//! What the map's `tests_may_import` lets a layer's tests import, held to a workspace of the test's own: what the tests may import, what the code may not, the crate itself, a crate that a manifest names for both, and the line of each finding in every form of table.
 
 use super::{manifest, name, said, workspace};
 
@@ -82,6 +82,27 @@ fn a_layers_tests_import_what_the_map_names_for_them_alone() {
     ];
     owed.sort();
     assert_eq!((exit, found), (Some(1), owed));
+}
+
+/// A crate's tests import the crate itself, so that a feature of its own turns on for them, and the map says nothing of that import.
+///
+/// Scenario: the board's `infrastructure` has a feature `testing`, and names itself under `[dev-dependencies]`, by another name than its package's, with that feature.
+///
+/// Expected behavior:
+/// - the run exits 0, with no finding.
+#[test]
+fn a_crates_tests_import_the_crate_itself() {
+    let folder = "crates/contexts/board/infrastructure";
+    let named = name(folder);
+    let itself = format!(
+        "{}[features]\ntesting = []\n[dev-dependencies]\nboard-infrastructure = {{ path = \"{{root}}/{folder}\", package = \"{named}\", features = [\"testing\"] }}\n",
+        manifest(&named, &[])
+    );
+    let tree = workspace("map-itself", &[(folder, itself)]);
+
+    let found = said(&tree.xtask("map"));
+
+    assert_eq!(found, (Some(0), Vec::new()));
 }
 
 /// A crate that a manifest names for its tests first and for its code after is one import of the code, held at the line that names it for the code and under that line's name.
