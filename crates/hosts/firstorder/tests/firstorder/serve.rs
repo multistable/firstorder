@@ -271,13 +271,13 @@ fn a_database_that_cannot_be_reached_is_away() {
     assert!(!answer.to_string().contains("nobody"), "{answer}");
 }
 
-/// An address whose user and password slipped out of place is refused `usage` before anything connects, given as an argument or held by the variable, and no line holds the password or the user; nor does one whose parameter `password` is named in percent-encoding.
+/// An address whose user and password slipped out of place is refused `usage` before anything connects, given as an argument or held by the variable, and no line holds the password or the user, whether they slipped into the database's name, the host or a socket's folder, or came from `PGHOST`; nor does one whose parameter `password` is named in percent-encoding.
 ///
-/// Scenario: the program serves a made-up policy on each of four addresses of a user `keeper` and a password `s3cret` whose `//` or `:` slipped, given as `--database`, then held by `FIRSTORDER_DATABASE`; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
+/// Scenario: the program serves a made-up policy on each of seven addresses of a user `keeper` and a password `s3cret`: four whose `//` or `:` slipped, one with them percent-encoded with their `@` in the host's place, one with them in the parameter `host`, and one with them in a socket's folder; each given as `--database`, then held by `FIRSTORDER_DATABASE` (the percent-encoded ones hold the placeholder `xxxx` as their password, which the scan for secrets passes over); then on an address that names no host, where `PGHOST` holds them; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits: the refusal `usage`;
-/// - the first eight say that the address does not read, and the last that it holds a password;
+/// - each but the last says that the address does not read, and the last that it holds a password;
 /// - no line holds `s3cret`, `xxxx` or `keeper`.
 #[test]
 fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
@@ -287,6 +287,9 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
         "postgresql:/keeper:s3cret@127.0.0.1:5433/served",
         "postgresql:///keeper:s3cret@127.0.0.1:5433/served",
         "postgresql://keeper/s3cret@db.example/served",
+        "postgresql://keeper%3Axxxx%40127.0.0.1:5433/served",
+        "postgresql:///served?host=keeper%3Axxxx%40127.0.0.1",
+        "postgresql:///served?host=/keeper:s3cret@run",
     ];
     let mut runs = Vec::new();
     for address in slipped {
@@ -297,6 +300,11 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
         runs.push((ended(&mut given), "does not read"));
         runs.push((ended(&mut held), "does not read"));
     }
+    let mut hosted = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    hosted
+        .env(VARIABLE, "postgresql:///served")
+        .env("PGHOST", "keeper:s3cret@127.0.0.1");
+    runs.push((ended(&mut hosted), "does not read"));
     let mut encoded = serve(&on(&policy, free()).each_ref().map(String::as_str));
     encoded.args([
         "--database",

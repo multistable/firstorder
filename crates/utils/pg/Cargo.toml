@@ -20,4 +20,6 @@ url = { version = "2.5.9", default-features = false, features = ["std"] }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 
 [dev-dependencies]
+# The reader of an address is held by a property, over any text.
+proptest.workspace = true
 tokio.workspace = true

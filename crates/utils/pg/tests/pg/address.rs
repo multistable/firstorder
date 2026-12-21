@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A database's address, read once from its text.
 
+use std::net::Ipv6Addr;
 use std::time::Duration;
 
 use firstorder_pg::{Address, Database, Failure, Timeouts, Unread};
+use proptest::prelude::*;
+use proptest::test_runner::{Config, TestRunner};
 
 /// An address is written as its host and its database's name alone, whatever else its text holds.
 ///
@@ -72,9 +75,9 @@ fn a_text_that_is_no_postgres_address_is_not_read() {
     assert!(!said.contains("s3cret"), "{said}");
 }
 
-/// A text whose user and password slipped out of their place is not read, so that no line writes them as a host or a database's name.
+/// A text whose user and password slipped out of their place is not read, so that no line writes them as a host, a socket's folder or a database's name.
 ///
-/// Scenario: addresses of a user `keeper` and a password `s3cret` are read with no `//` after the scheme, with one `/`, with `///`, and with a `/` in place of the `:` between the user and the password; then addresses whose database's name holds `:` or `/` alone.
+/// Scenario: addresses of a user `keeper` and a password `s3cret` are read with no `//` after the scheme, with one `/`, with `///`, and with a `/` in place of the `:` between the user and the password; then addresses whose database's name holds `:` or `/` alone; then the user and the password percent-encoded with their `@` in the host's place, given by the parameter `host`, and in a socket's folder, encoded and as the parameter `host`. The percent-encoded ones hold the placeholder `xxxx` as their password, which the scan for secrets passes over.
 ///
 /// Expected behavior:
 /// - each is `Unread::NotAnAddress`.
@@ -87,11 +90,82 @@ fn a_text_whose_user_and_password_slipped_out_of_place_is_not_read() {
         "postgresql://keeper/s3cret@db.example/served",
         "postgresql://db.example/served:again",
         "postgresql://db.example/served/again",
+        "postgresql://keeper%3Axxxx%40127.0.0.1:5433/served",
+        "postgresql:///served?host=keeper%3Axxxx%40127.0.0.1",
+        "postgresql://%2Fkeeper%3Axxxx%40run/served",
+        "postgresql:///served?host=/keeper:s3cret@run",
     ];
 
     let read = texts.map(|text| Address::read(text).err());
 
-    assert_eq!(read, [Some(Unread::NotAnAddress); 6]);
+    assert_eq!(read, [Some(Unread::NotAnAddress); 10]);
+}
+
+/// Whatever text it is given, the reader refuses it with one of its sentences, or writes a host or a socket's folder of plain characters alone, then a database's name with no `@` or `:`.
+///
+/// Scenario: texts of any characters are read; then texts of `postgresql://` and pieces of an address put together in any order: users, passwords, `@` and `:` as they are and percent-encoded, hosts, folders, the parameters `host`, `user` and `dbname`, `?`, `#`, `&`, `/` and `%`.
+///
+/// Expected behavior:
+/// - a text that is not read is refused with the sentence of a case of `Unread`, which holds nothing of it;
+/// - an address that is read is written as letters, digits, `.`, `-`, `_` and `/`, or an IPv6 address in its brackets, then, after its last `/`, a name with no `@` or `:`.
+#[test]
+fn whatever_text_is_read_what_is_written_of_it_is_plain() {
+    let sentences = [Unread::NotAnAddress, Unread::Tls].map(|unread| unread.to_string());
+    let piece = prop_oneof![
+        Just("keeper"),
+        Just("s3cret"),
+        Just("2024"),
+        Just(":"),
+        Just("%3A"),
+        Just("@"),
+        Just("%40"),
+        Just("/"),
+        Just("%2F"),
+        Just("?"),
+        Just("#"),
+        Just("&"),
+        Just("%"),
+        Just("127.0.0.1"),
+        Just("[::1]"),
+        Just("db.example"),
+        Just("served"),
+        Just("host="),
+        Just("user="),
+        Just("dbname="),
+        Just("sslmode=disable"),
+    ];
+    let built = proptest::collection::vec(piece, 0..12)
+        .prop_map(|pieces| format!("postgresql://{}", pieces.concat()));
+    let texts = prop_oneof![any::<String>(), built];
+    let mut runner = TestRunner::new(Config {
+        cases: 2000,
+        ..Config::default()
+    });
+
+    let checked = runner.run(&texts, |text| {
+        match Address::read(&text) {
+            Err(unread) => prop_assert!(sentences.contains(&unread.to_string()), "{unread}"),
+            Ok(address) => {
+                let written = address.to_string();
+                let (place, name) = written.rsplit_once('/').unwrap_or((written.as_str(), ""));
+                let bracketed = place
+                    .strip_prefix('[')
+                    .and_then(|inner| inner.strip_suffix(']'))
+                    .is_some_and(|inner| inner.parse::<Ipv6Addr>().is_ok());
+                let plain = place.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '/')
+                });
+                prop_assert!(bracketed || plain, "{text:?} is written {written:?}");
+                prop_assert!(
+                    !name.contains(['@', ':']),
+                    "{text:?} is written {written:?}"
+                );
+            }
+        }
+        Ok(())
+    });
+
+    assert!(checked.is_ok(), "{checked:?}");
 }
 
 /// An address that names no database is written as its host alone, never with the user's name that Postgres takes in its place.

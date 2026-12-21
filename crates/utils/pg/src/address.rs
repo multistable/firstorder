@@ -2,6 +2,8 @@
 //! A database's address, read once from its text.
 
 use std::fmt;
+use std::net::{IpAddr, Ipv6Addr};
+use std::path::Path;
 
 use sqlx::ConnectOptions;
 use sqlx::postgres::{PgConnectOptions, PgSslMode};
@@ -9,7 +11,7 @@ use url::Url;
 
 /// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to.
 ///
-/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more, so that no line that writes it holds a user or a password: its `Display` and its `Debug` alike. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
+/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers; a socket's folder, a path of those and `/`; a database's name holds no `@`, `:` or `/`. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
 #[derive(Clone)]
 pub struct Address {
     /// What to connect to.
@@ -23,17 +25,21 @@ impl Address {
     ///
     /// # Errors
     ///
-    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, as a user and a password that slipped out of place do, or is one that the driver does not read; [`Unread::Tls`] where it asks for TLS, by `sslmode` of `require` or stronger, which this build does not speak to its database. Either keeps nothing of the text.
+    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; [`Unread::Tls`] where it asks for TLS, by `sslmode` of `require` or stronger, which this build does not speak to its database. Either keeps nothing of the text.
     pub fn read(text: &str) -> Result<Self, Unread> {
         let url = Url::parse(text).map_err(|_| Unread::NotAnAddress)?;
         if !matches!(url.scheme(), "postgres" | "postgresql") || !url.has_authority() {
             return Err(Unread::NotAnAddress);
         }
         let options = PgConnectOptions::from_url(&url).map_err(|_| Unread::NotAnAddress)?;
-        if options
+        let place = match options.get_socket() {
+            Some(socket) => folder(socket),
+            None => host(options.get_host()),
+        };
+        let database = options
             .get_database()
-            .is_some_and(|database| database.contains(['@', ':', '/']))
-        {
+            .is_none_or(|database| !database.contains(['@', ':', '/']));
+        if !(place && database) {
             return Err(Unread::NotAnAddress);
         }
         match options.get_ssl_mode() {
@@ -57,6 +63,36 @@ impl Address {
     pub(crate) const fn options(&self) -> &PgConnectOptions {
         &self.options
     }
+}
+
+/// Returns whether `character` is one that a host's name may hold: a letter or a digit of ASCII, `.`, `-` or `_`.
+const fn plain(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+}
+
+/// Returns whether `host` is one that the driver connects to and a line may write: a name of plain characters, an address in numbers (an IPv6 one in its brackets), or a socket's folder where it begins with `/`, as `PGHOST` may give one.
+fn host(host: &str) -> bool {
+    if host.starts_with('/') {
+        return folder(Path::new(host));
+    }
+    let numbers = host
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .map_or_else(
+            || host.parse::<IpAddr>().is_ok(),
+            |inner| inner.parse::<Ipv6Addr>().is_ok(),
+        );
+    numbers || (!host.is_empty() && host.chars().all(plain))
+}
+
+/// Returns whether `folder` is a socket's folder that a line may write: a path that begins with `/`, of plain characters and `/`.
+fn folder(folder: &Path) -> bool {
+    folder.to_str().is_some_and(|folder| {
+        folder.starts_with('/')
+            && folder
+                .chars()
+                .all(|character| character == '/' || plain(character))
+    })
 }
 
 impl fmt::Display for Address {
@@ -84,7 +120,7 @@ impl fmt::Debug for Address {
 /// Why a text is not read as a database's address, from a closed set. Neither keeps anything of the text, which may hold a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unread {
-    /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, or is one that the driver does not read.
+    /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not.
     NotAnAddress,
     /// It asks for TLS, by `sslmode` of `require`, `verify-ca` or `verify-full`, and this build speaks no TLS to its database.
     Tls,
@@ -94,7 +130,7 @@ impl fmt::Display for Unread {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::NotAnAddress => {
-                "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose database's name holds no `@`, `:` or `/`."
+                "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, whose socket's folder is a path of those and `/`, and whose database's name holds no `@`, `:` or `/`, as the driver takes each from the address or from Postgres's own variables."
             }
             Self::Tls => {
                 "The address asks for TLS, by its `sslmode`, and this build of the program speaks no TLS to its database."
