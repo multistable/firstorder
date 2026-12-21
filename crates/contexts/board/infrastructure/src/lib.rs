@@ -3,7 +3,7 @@
 //!
 //! [`PostgresStore`] meets the port `Store` of `firstorder-board-ports`, its unit a transaction of `firstorder-pg`, so that another context's store writes in the same one. [`migrate`] brings a database to the shape that the store's queries were described against: each query is checked against that shape as the crate is built, from its description in the crate's folder `.sqlx`, so that a build needs no database.
 //!
-//! Under the feature `testing`, which only tests turn on, the module `testing` gives the store's own tests and those of the contexts above an empty database of the board's shape, and the means to end a process of theirs in the middle of a unit.
+//! Under the feature `testing`, which only tests turn on, the module `testing` gives the store's own tests and those of the other contexts that write in its unit an empty database of the board's shape, and the means to end a process of theirs in the middle of a unit.
 
 mod facts;
 mod failures;
