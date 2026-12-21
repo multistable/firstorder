@@ -95,14 +95,14 @@ impl GitHub {
             .await
             .map_err(|_| ForgeFailure::Unreachable)?;
         let (parts, body) = answer.into_parts();
-        if !parts.status.is_success() {
-            return Err(failure(parts.status, &parts.headers));
-        }
         let body = body
             .collect()
             .await
             .map_err(|_| ForgeFailure::Unreachable)?
             .to_bytes();
+        if !parts.status.is_success() {
+            return Err(failure(parts.status, &parts.headers, &body));
+        }
         found(pull, &body)
     }
 }

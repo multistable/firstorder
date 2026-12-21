@@ -23,11 +23,11 @@ fn at(second: i64) -> Time {
 
 /// GitHub's statuses that hold no pull are read as the failure (of the forge) that says why, and a limit as the time when GitHub takes questions again.
 ///
-/// Scenario: the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
+/// Scenario: the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 403 with a date and the message of GitHub's secondary limit, and with that of its primary limit; 403 with a date and another message; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
 ///
 /// Expected behavior:
 /// - 401 is refused;
-/// - the first 403 is limited until 30 s after the date, the second until the reset, and the third and the fourth are missing, since GitHub forbids the account the pull;
+/// - the first 403 is limited until 30 s after the date, the second until the reset, and the third and the fourth are missing, since GitHub forbids the account the pull; the two whose message names a rate limit are limited until a minute after the date, and the one with another message is missing;
 /// - the 429 with a date is limited until a minute after it, and the one with both is limited by `retry-after`, which comes first;
 /// - 404 and 410 are missing; 408, 500 and 503 unreachable; 422 and 304 unreadable.
 #[tokio::test]
@@ -47,6 +47,9 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
             .insert_header("x-ratelimit-remaining", "12")
             .insert_header("x-ratelimit-reset", "1797869381"),
         answer(403, &empty),
+        answer(403, &json!({"message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."})).insert_header("date", DATE),
+        answer(403, &json!({"message": "API rate limit exceeded for 192.0.2.1."})).insert_header("date", DATE),
+        dated(403),
         dated(429),
         spent(429)
             .insert_header("date", DATE)
@@ -59,7 +62,7 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
         answer(422, &empty),
         answer(304, &empty),
     ];
-    let numbers: Vec<u32> = (1..=14).collect();
+    let numbers: Vec<u32> = (1..=17).collect();
     let server = answering(
         numbers
             .iter()
@@ -81,6 +84,9 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
             limited(date + 30),
             limited(1_797_869_381),
             Err(ForgeFailure::Missing),
+            Err(ForgeFailure::Missing),
+            limited(date + 60),
+            limited(date + 60),
             Err(ForgeFailure::Missing),
             limited(date + 60),
             limited(date + 5),
