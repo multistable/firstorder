@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials, Refusal};
 
-use super::{bug, unstored, usage};
+use super::{bug, told, unstored, usage};
 
 #[cfg(test)]
 mod tests;
@@ -25,7 +25,7 @@ mod tests;
 ///
 /// # Errors
 ///
-/// `usage` where `file` exists or cannot be made, nothing then being kept, or where the policy names no owner; `away` where the database is not reached, or went as the unit was being kept; `bug` where randomness is not given, or the store fails otherwise. The file is removed where nothing was kept, and left where the database went as the unit was being kept, as the refusal says.
+/// `usage` where `file` exists or cannot be made, nothing then being kept, or where the policy names no owner; `busy` where a lock or a connection was not given in time; `away` where the database is not reached, or went as the unit was being kept; `bug` where randomness is not given, or the store fails otherwise. The file is removed where nothing was kept, and left where the database went as the unit was being kept, as the refusal says.
 pub(super) async fn given<S, A>(
     board: &S,
     access: &A,
@@ -71,7 +71,7 @@ where
 /// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
 fn unknown(file: &Path, address: &Address) -> Box<Unserved> {
     let shown = file.display();
-    Box::new(Unserved {
+    let unknown = Unserved {
         refusal: Refusal::new(
             Code::Away,
             &format!(
@@ -81,7 +81,8 @@ fn unknown(file: &Path, address: &Address) -> Box<Unserved> {
         fix: format!(
             "Use the token in `{shown}`: where it is refused, remove the file and run `serve --first-token` again."
         ),
-    })
+    };
+    told(unknown, [("database", address.to_string())])
 }
 
 /// Removes `file`, whose token was not kept.

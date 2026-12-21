@@ -290,17 +290,15 @@ fn told<const N: usize>(unserved: Unserved, facts: [(&str, String); N]) -> Box<U
     })
 }
 
-/// Reads why access's store did not do what `doing` names, its migrations: the database not reached, `away`; anything else, a `bug`, with what the store says of it.
+/// Reads why access's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
 fn unkept(failure: access_application::Failure, address: &Address, doing: &str) -> Box<Unserved> {
-    match failure {
-        access_application::Failure::Busy | access_application::Failure::Lost => away(address),
-        access_application::Failure::Misused(sentence) => bug(&format!(
-            "{doing} on the database at `{address}` did not run: {sentence}"
-        )),
-        access_application::Failure::Corrupt(sentence) => bug(&format!(
-            "{doing} on the database at `{address}` did not run: {sentence}"
-        )),
-    }
+    let read = match failure {
+        access_application::Failure::Busy => Failure::Busy,
+        access_application::Failure::Lost => Failure::Lost,
+        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
+        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+    };
+    unstored(read, address, doing)
 }
 
 /// The refusal `away`, of the database at `address`, which it names by its host and its name alone.

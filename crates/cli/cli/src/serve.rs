@@ -172,7 +172,7 @@ pub(crate) fn answer(
     }
 }
 
-/// Returns `serve` as `given` ran it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
+/// Returns `serve` as `given` ran it, `--first-token` among it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
 fn again(given: &Words<'_>) -> NextAction {
     let mut line = format!(
         "firstorder {} --policy {}",
@@ -181,6 +181,9 @@ fn again(given: &Words<'_>) -> NextAction {
     );
     if let Some(listen) = given.listen {
         line = format!("{line} --listen {}", quoted(listen));
+    }
+    if let Some(file) = given.first_token {
+        line = format!("{line} --first-token {}", quoted(file));
     }
     if given.database.is_none() {
         return NextAction::literal(&line, SERVE.says);

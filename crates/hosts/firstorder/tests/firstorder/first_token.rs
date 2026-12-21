@@ -16,6 +16,7 @@ use wire::board::ActorId;
 use wire::policy;
 
 use crate::policy::folder;
+use crate::running::Running;
 use crate::serve::{VARIABLE, admitted, asked, ended, free, fresh, on, serve, stopped};
 
 /// Returns an empty folder of its own for the files of the test `name`.
@@ -55,9 +56,9 @@ async fn serve_writes_the_first_token_once() {
         let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
         command.arg("--first-token").arg(file);
         test.hand_to(&mut command, VARIABLE);
-        let mut child = command.spawn().unwrap();
-        let ready = asked(&mut child, listen, "/readyz");
-        runs.push((listen, ready, stopped(child, "TERM")));
+        let mut running = Running::spawn(&mut command);
+        let ready = asked(&mut running, listen, "/readyz");
+        runs.push((listen, ready, stopped(running, "TERM")));
     }
     let mode = fs::metadata(&first).unwrap().permissions().mode() & 0o777;
     let credentials: Credentials = toml::from_str(&fs::read_to_string(&first).unwrap()).unwrap();

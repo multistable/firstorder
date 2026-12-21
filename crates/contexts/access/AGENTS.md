@@ -7,7 +7,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is access as it runs. Held by review.
 - **A token is kept by its hash alone, and no `Debug`, line or row holds its text:** only the file that `serve --first-token` writes does. Held by law 1's tests, and by `Token`, which has no `Display`.
 - **Whether a token has ended is the database's to say, by its clock:** the process reads none, and a caller compares no time. Held by law 2's tests, and by `clippy.toml`.
-- **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the build, offline by `.cargo/config.toml`, and by review.
+- **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
 
 ## Map
 
@@ -33,7 +33,7 @@ cargo test --package firstorder-access-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
 # The store's and the application's tests alone (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-access-infrastructure --package firstorder-access-application
-# The descriptions, into an emptied `.sqlx/`, from a migrated Postgres of the pin:
+# The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-access-infrastructure
-SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/access/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-access-infrastructure
+SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/access/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-access-infrastructure --all-targets
 ```

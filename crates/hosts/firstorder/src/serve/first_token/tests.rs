@@ -17,7 +17,7 @@ use cli::Unserved;
 use pg::{Address, TestDatabase, Timeouts};
 use wire::access::Role;
 use wire::policy::{self, People};
-use wire::{Code, Credentials, Sample};
+use wire::{Code, Credentials, Open, Sample};
 
 use self::lossy::{Ends, Lossy};
 use super::given;
@@ -86,7 +86,7 @@ fn people() -> People {
 }
 
 /// Returns the refusal of `answer`, its code, its message and its fix.
-fn refused(answer: Result<(), Box<Unserved>>) -> (Code, String, String) {
+fn refused(answer: Result<(), Box<Unserved>>) -> (Open<Code>, String, String) {
     let unserved = answer.err().unwrap();
     (
         unserved.refusal.code(),
