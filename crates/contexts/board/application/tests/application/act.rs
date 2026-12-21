@@ -61,9 +61,9 @@ async fn a_platforms_command_acts_in_a_unit_that_its_caller_opened() {
     );
 }
 
-/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card's board, since only `commit` takes the board's next number for it.
+/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it.
 ///
-/// Scenario: a unit is begun and locks the board `main` itself, through the store, and a create of the card 2 is acted in it.
+/// Scenario: a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would; a create of the card 2 is acted in it.
 ///
 /// Expected behavior:
 /// - the act fails as `Misused`, and the log holds nothing.
@@ -74,6 +74,7 @@ async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
 
     let unit = begin(&store).await.unwrap();
     let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
+    let (unit, _) = lock(&store, unit, card(2)).await.unwrap();
     let met = act(
         &store,
         unit,
