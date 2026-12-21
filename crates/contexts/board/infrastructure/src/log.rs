@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under the head, each with the next `seq`, its card's next revision and the unit's time, and with each card's row and each board's next number moved on.
+//! How a unit writes its lines: under the head, each with the next `seq`, its card's next revision and the unit's time, and with each card's row, each board's next number and each card's links moved on.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -11,6 +11,7 @@ use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
 use crate::lines::{body, creation, number, seq_column, time, uuid, via};
+use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
 /// Writes `lines`, in their order, as the port's `append` says, and returns them as the log holds them.
@@ -44,6 +45,7 @@ pub(crate) async fn append(
         revisions.insert(line.card, revision);
         let seq = Seq::new(seq.unsigned_abs()).ok_or_else(|| past_seq(seq))?;
         write(&mut unit, line, seq, revision, micros).await?;
+        links::keep(&mut unit, line).await?;
         entries.push(Entry {
             seq,
             spot: Some(Spot {

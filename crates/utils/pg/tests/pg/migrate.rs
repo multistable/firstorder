@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A context's migrations, run under a history of its own: the tests' two migrations, in the folder `history` beside this file.
+
+use std::time::Duration;
+
+use firstorder_pg::{Database, Failure, Unmigrated, migrate};
+use sqlx::migrate::Migrator;
+
+use crate::{fresh, kept};
+
+/// The history's table of the tests' migrations.
+const HISTORY: &str = "tests_migrations";
+
+/// Returns the tests' two migrations.
+fn migrations() -> Migrator {
+    sqlx::migrate!("tests/pg/history")
+}
+
+/// Returns the versions that the tests' history keeps of `database`, in order, as a new transaction reads them.
+async fn versions(database: &Database) -> Vec<i64> {
+    let mut reading = database.begin().await.unwrap();
+    sqlx::query_scalar("SELECT version FROM tests_migrations ORDER BY version")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}
+
+/// Returns whether `database` holds a table of the name `table`.
+async fn holds(database: &Database, table: &str) -> bool {
+    let mut reading = database.begin().await.unwrap();
+    sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
+        .bind(table)
+        .fetch_one(reading.connection())
+        .await
+        .unwrap()
+}
+
+/// Migrations run once on a database, each under its history, and a history that does not fit them is `Unfit`.
+///
+/// Scenario: the tests' migrations run on an empty database, and run again; then the checksum that the history keeps of the first migration is changed by hand, and they run once more.
+///
+/// Expected behavior:
+/// - the first run makes both tables, and the history holds the migrations 1 and 2;
+/// - the second does nothing, and ends well;
+/// - the third is `Unfit`, in the driver's words that the migration 1 has changed since it ran.
+#[tokio::test]
+async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+
+    let first = migrate(database, HISTORY, migrations()).await;
+    let made = (
+        holds(database, "first").await,
+        holds(database, "second").await,
+    );
+    let again = migrate(database, HISTORY, migrations()).await;
+    let ran = versions(database).await;
+    kept(
+        database,
+        "UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1",
+    )
+    .await
+    .unwrap();
+    let changed = migrate(database, HISTORY, migrations()).await;
+    test.remove().await.unwrap();
+
+    assert_eq!((first, made, again), (Ok(()), (true, true), Ok(())));
+    assert_eq!(ran, [1, 2]);
+    assert_eq!(
+        changed,
+        Err(Unmigrated::Unfit(
+            "migration 1 was previously applied but has been modified".to_owned()
+        ))
+    );
+}
+
+/// A history that holds a later migration than the program's, which a newer release ran, fits them: a run leaves it as it is and runs nothing again, and a migration of the program's that has changed since it ran is still `Unfit`.
+///
+/// Scenario: the tests' migrations run on an empty database; then a newer release's migration 3 is kept in the history by hand, with a table of its own, and the migrations run again, twice; last, the checksum that the history keeps of the migration 1 is changed by hand, and they run once more.
+///
+/// Expected behavior:
+/// - both runs after the migration 3 end well, and the history holds the migrations 1, 2 and 3;
+/// - the last run is `Unfit`, in the driver's words that the migration 1 has changed since it ran.
+#[tokio::test]
+async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed_one_is_unfit() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+    let first = migrate(database, HISTORY, migrations()).await;
+    kept(
+        database,
+        "CREATE TABLE third (n integer);
+        INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
+        VALUES (3, 'third', true, '\\x03', 1)",
+    )
+    .await
+    .unwrap();
+
+    let runs = [
+        migrate(database, HISTORY, migrations()).await,
+        migrate(database, HISTORY, migrations()).await,
+    ];
+    let ran = versions(database).await;
+    kept(
+        database,
+        "UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1",
+    )
+    .await
+    .unwrap();
+    let changed = migrate(database, HISTORY, migrations()).await;
+    test.remove().await.unwrap();
+
+    assert_eq!((first, runs), (Ok(()), [Ok(()), Ok(())]));
+    assert_eq!(ran, [1, 2, 3]);
+    assert_eq!(
+        changed,
+        Err(Unmigrated::Unfit(
+            "migration 1 was previously applied but has been modified".to_owned()
+        ))
+    );
+}
+
+/// A migration that Postgres fails is `Failed`, with Postgres's code, and the run keeps nothing.
+///
+/// Scenario: an empty database already holds a table of the name `second`; the tests' migrations run on it.
+///
+/// Expected behavior:
+/// - the run is `Failed`, with the code of a table that already exists, `42P07`;
+/// - the database holds no table `first`, which the run made before it failed, and no history.
+#[tokio::test]
+async fn a_migration_that_postgres_fails_is_failed_with_its_code_and_keeps_nothing() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(database, "CREATE TABLE second (n integer)")
+        .await
+        .unwrap();
+
+    let failed = migrate(database, HISTORY, migrations()).await;
+    let left = (
+        holds(database, "first").await,
+        holds(database, HISTORY).await,
+    );
+    test.remove().await.unwrap();
+
+    assert_eq!(reported(failed).as_deref(), Some("42P07"));
+    assert_eq!(left, (false, false));
+}
+
+/// How long a run waits for the other's: 3 s, within the 4 s that a test may take, so that the run that waits for the other's migrations on a loaded machine still takes its turn.
+const TURN: Duration = Duration::from_secs(3);
+
+/// Two runs at once take turns, and each migration runs once.
+///
+/// Scenario: on an empty database whose units wait for a lock as [`TURN`] says, a session holds the lock that a run takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
+///
+/// Expected behavior:
+/// - a run waits for the lock, which the server shows;
+/// - both runs end well;
+/// - the history holds each migration once, in order.
+#[tokio::test]
+async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
+    let test = fresh(TURN, Duration::from_secs(10)).await.unwrap();
+    let database = test.database();
+    let mut holding = database.begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('tests_migrations'))")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+
+    let (first, second, ended) = tokio::join!(
+        migrate(database, HISTORY, migrations()),
+        migrate(database, HISTORY, migrations()),
+        async {
+            let waited = waiting(database).await;
+            (waited, holding.finish().await)
+        },
+    );
+    let ran = versions(database).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(ended, (true, Ok(())));
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(ran, [1, 2]);
+}
+
+/// A run that failed keeps no lock, so the next run is not kept waiting.
+///
+/// Scenario: an empty database already holds a table of the name `second`, and the tests' migrations run on it. A second session takes the run's own lock, then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
+///
+/// Expected behavior:
+/// - the first run fails;
+/// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
+/// - the second run ends well, and the history holds each migration, in order.
+#[tokio::test]
+async fn a_run_that_failed_keeps_no_lock() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+    kept(database, "CREATE TABLE second (n integer)")
+        .await
+        .unwrap();
+
+    let failed = migrate(database, HISTORY, migrations()).await;
+    let mut reading = database.begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('tests_migrations'))")
+        .execute(reading.connection())
+        .await
+        .unwrap();
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    )
+    .fetch_one(reading.connection())
+    .await
+    .unwrap();
+    drop(reading);
+    assert!(failed.is_err(), "{failed:?}");
+    assert_eq!(held, 0);
+
+    kept(database, "DROP TABLE second").await.unwrap();
+    let again = migrate(database, HISTORY, migrations()).await;
+    let ran = versions(database).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(again, Ok(()));
+    assert_eq!(ran, [1, 2]);
+}
+
+/// Each history is its own: two contexts' migrations, under two histories on one database, are each numbered from 1, and one's history does not stand for the other's.
+///
+/// Scenario: on an empty database, the tests' migrations run under the history `tests_migrations`; then the migrations of a second context, the same two files, run under `other_migrations`.
+///
+/// Expected behavior:
+/// - the first run ends well, and its history holds the migrations 1 and 2;
+/// - the second reads no history of its own, so it runs its first migration again, which Postgres fails, since the table `first` exists;
+/// - `other_migrations` holds nothing, since the failed run kept nothing.
+#[tokio::test]
+async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+
+    let first = migrate(database, HISTORY, migrations()).await;
+    let ran = versions(database).await;
+    let other = migrate(database, "other_migrations", migrations()).await;
+    let other_kept = holds(database, "other_migrations").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(first, Ok(()));
+    assert_eq!(ran, [1, 2]);
+    assert_eq!(reported(other).as_deref(), Some("42P07"));
+    assert!(!other_kept);
+}
+
+/// Waits until a session of `database` waits for a lock, and returns whether one came to, within two seconds.
+async fn waiting(database: &Database) -> bool {
+    for _ in 0..400 {
+        let mut reading = database.begin().await.unwrap();
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+        if waits {
+            return true;
+        }
+        sqlx::query("SELECT pg_sleep(0.005)")
+            .execute(reading.connection())
+            .await
+            .unwrap();
+    }
+    false
+}
+
+/// Returns the code that Postgres reported where `run` failed so, and none for any other outcome.
+fn reported(run: Result<(), Unmigrated>) -> Option<String> {
+    match run {
+        Err(Unmigrated::Failed(Failure::Reported { code, words: _ })) => code,
+        Err(
+            Unmigrated::Failed(
+                Failure::Busy
+                | Failure::Lost
+                | Failure::Unique { constraint: _ }
+                | Failure::OutOfOrder,
+            )
+            | Unmigrated::Unfit(_),
+        )
+        | Ok(()) => None,
+    }
+}

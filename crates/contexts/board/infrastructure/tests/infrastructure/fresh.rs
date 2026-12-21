@@ -113,6 +113,15 @@ impl Stores for Fresh {
                     .bind(i64::try_from(number).unwrap())
                     .execute(connection)
             }
+            ByHand::Locator(card, locator) => {
+                sqlx::query("UPDATE links SET locator = $2 WHERE card = $1::uuid")
+                    .bind(card.to_string())
+                    .bind(locator)
+                    .execute(connection)
+            }
+            ByHand::Unlinked(card) => sqlx::query("DELETE FROM links WHERE card = $1::uuid")
+                .bind(card.to_string())
+                .execute(connection),
             ByHand::Kept {
                 actor,
                 key,

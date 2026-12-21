@@ -53,15 +53,41 @@ impl Display for Prefix {
 
 /// A card's key: its board's prefix, `-`, and its number (of a card), written from 1 with no zero before it, as `FO-12`. Its schema admits a number of any length, and the program reads one up to the greatest number of a card, 4,294,967,295.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(try_from = "String")]
-#[schemars(transform = written)]
-pub struct CardKey(String);
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String", transform = written)]
+pub struct CardKey {
+    /// The key as it is written.
+    text: String,
+    /// Its board's prefix.
+    prefix: Prefix,
+    /// Its card's number on the board.
+    number: NonZeroU32,
+}
 
 impl CardKey {
     /// Returns the key as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.text
+    }
+
+    /// Returns the prefix of the key's board.
+    #[must_use]
+    pub const fn prefix(&self) -> &Prefix {
+        &self.prefix
+    }
+
+    /// Returns the number of the key's card on its board.
+    #[must_use]
+    pub const fn number(&self) -> NonZeroU32 {
+        self.number
+    }
+}
+
+impl From<CardKey> for String {
+    /// Returns the key as it is written.
+    fn from(key: CardKey) -> Self {
+        key.text
     }
 }
 
@@ -70,21 +96,26 @@ impl TryFrom<String> for CardKey {
 
     /// Reads a key, and refuses any text but a prefix, `-` and a card's number written from 1 with no zero before it.
     fn try_from(text: String) -> Result<Self, Refusal> {
-        let read = text.split_once('-').is_some_and(|(prefix, number)| {
-            Prefix::try_from(prefix.to_owned()).is_ok()
-                && !number.starts_with('0')
-                && number.bytes().all(|digit| digit.is_ascii_digit())
-                && number.parse::<NonZeroU32>().is_ok()
+        let read = text.split_once('-').and_then(|(prefix, number)| {
+            let prefix = Prefix::try_from(prefix.to_owned()).ok()?;
+            let written =
+                !number.starts_with('0') && number.bytes().all(|digit| digit.is_ascii_digit());
+            let number = number.parse::<NonZeroU32>().ok().filter(|_| written)?;
+            Some((prefix, number))
         });
-        if !read {
+        let Some((prefix, number)) = read else {
             return Err(Refusal::new(
                 Code::BadRef,
                 &format!(
                     "`{text}` is no card's key: a key is its board's prefix in capitals, `-`, and the card's number from 1, as `FO-12`."
                 ),
             ));
-        }
-        Ok(Self(text))
+        };
+        Ok(Self {
+            text,
+            prefix,
+            number,
+        })
     }
 }
 
@@ -106,6 +137,6 @@ impl FromStr for CardKey {
 
 impl Display for CardKey {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(&self.text)
     }
 }

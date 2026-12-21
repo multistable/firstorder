@@ -10,6 +10,7 @@ mod failures;
 mod history;
 mod keys;
 mod lines;
+mod links;
 mod log;
 mod policies;
 mod reads;

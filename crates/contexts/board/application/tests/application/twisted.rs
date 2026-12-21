@@ -174,6 +174,18 @@ impl Store for Twisted {
         Ok(read)
     }
 
+    async fn read_numbered(
+        &self,
+        board: &BoardId,
+        number: NonZeroU32,
+    ) -> Result<Option<Read>, Failure> {
+        self.store.read_numbered(board, number).await
+    }
+
+    async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
+        self.store.linked(address).await
+    }
+
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         self.store.follow(after, limit).await
     }
