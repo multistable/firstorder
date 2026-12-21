@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's rules, as pure functions: what keeps an open pull from merging, of what the forge reports of it; what keeps the pulls of a card from being one change that may merge; the order in which a change's repositories land; the verdict on a change; and what landing refuses in a policy.
+//! Landing's rules, as pure functions: the cards that a pull is for; what keeps an open pull from merging, of what the forge reports of it; what keeps the pulls of a card from being one change that may merge; the order in which a change's repositories land; the verdict on a change; and what landing refuses in a policy.
 //!
-//! Nothing here reads a clock, the network, a file or randomness: the pulls as read, the policy, the program's own login, the checks that the board gives and the time come as values. Each rule is a law of `docs/spec/landing.md`.
+//! Nothing here reads a clock, the network, a file or randomness: a pull's text, the pulls as read, the policy, the program's own login, the checks that the board gives and the time come as values. Each rule is a law of `docs/spec/landing.md`.
 
+mod cards;
 mod flaws;
 mod order;
 pub mod policy;
@@ -12,6 +13,7 @@ mod statuses;
 mod verdict;
 mod who_acts;
 
+pub use cards::cards;
 pub use flaws::{Flaw, flaws};
 pub use order::Apply;
 pub use pulls::{NamedTwice, Pulls};

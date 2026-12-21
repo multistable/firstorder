@@ -2,13 +2,11 @@
 //! The file `board.toml`: the install's boards, each with its prefix, its columns, its types of card and its reopen window.
 
 use std::collections::BTreeMap;
-use std::fmt::{self, Display, Formatter};
 
 use serde::Deserialize;
 
-use crate::board::{BoardId, CardType, Role};
+use crate::board::{BoardId, CardType, Prefix, Role};
 use crate::sample::Sample;
-use crate::{Code, Refusal};
 
 /// The file `board.toml`: each board of the install, as `[[board]]` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -55,40 +53,6 @@ pub struct Type {
     pub gated: bool,
 }
 
-/// The letters that open the keys of a board's cards: one or more capitals, from A to Z.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(try_from = "String")]
-pub struct Prefix(String);
-
-impl Prefix {
-    /// Returns the prefix as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for Prefix {
-    type Error = Refusal;
-
-    /// Reads a prefix, and refuses one that is empty or holds anything but capitals from A to Z.
-    fn try_from(text: String) -> Result<Self, Refusal> {
-        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_uppercase()) {
-            return Err(Refusal::new(
-                Code::BadRef,
-                "A board's prefix is one or more capitals from A to Z.",
-            ));
-        }
-        Ok(Self(text))
-    }
-}
-
-impl Display for Prefix {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
 impl Sample for Boards {
     /// Returns a board whose nine columns each have their own role, with three types of card, the last of which is not gated.
     fn samples() -> Vec<Self> {
@@ -112,7 +76,7 @@ impl Sample for Boards {
         vec![Self {
             board: vec![Board {
                 id: BoardId::named("main"),
-                prefix: Prefix("FO".to_owned()),
+                prefix: Prefix::named("FO"),
                 hidden: false,
                 columns: columns.into(),
                 types: types.into(),

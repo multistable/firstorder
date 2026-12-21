@@ -140,6 +140,36 @@ fn each_landing_rule_answers_a_case_made_by_hand() {
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
 }
 
+/// The cards that a pull is for answer a case made by hand, in the card lines of a pull's text, as landing's page says.
+///
+/// Scenario: `landing.cards` of a text that names `FO-12`, then `OPS-3`, then `FO-12` again on card lines, beside a line that holds a card's key among words; then of a text with no card line.
+///
+/// Expected behavior:
+/// - the exit is 0;
+/// - the first is answered `FO-12` and `OPS-3`, in that order, each once, and the second nothing;
+/// - the committed schema admits the answer.
+#[test]
+fn the_cards_of_a_pull_answer_a_case_made_by_hand() {
+    let lines = [
+        json!({"rule": "landing.cards", "args": {"text": "Card: FO-12\nCard: OPS-3\nSee FO-4.\nCard: FO-12"}}),
+        json!({"rule": "landing.cards", "args": {"text": "Mends the reminder."}}),
+    ]
+    .map(|line| line.to_string());
+
+    let (exit, said) = cases(&(lines.join("\n") + "\n"));
+
+    assert_eq!(exit, Some(0), "{said}");
+    assert_eq!(
+        said["result"],
+        json!([
+            {"rule": "landing.cards", "ok": ["FO-12", "OPS-3"]},
+            {"rule": "landing.cards", "ok": []},
+        ])
+    );
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+}
+
 /// When the landing of each change of `landing.verdict`'s cases began.
 const BEGAN: &str = "2026-12-24T09:00:00Z";
 

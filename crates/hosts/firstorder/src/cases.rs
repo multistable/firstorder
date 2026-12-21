@@ -64,6 +64,10 @@ const RULES: &[Rule] = &[
         answer: patch_ids,
     },
     Rule {
+        name: "landing.cards",
+        answer: landing::cards,
+    },
+    Rule {
         name: "landing.flaws",
         answer: landing::flaws,
     },
