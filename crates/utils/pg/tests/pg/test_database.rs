@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An empty database of its own for each test.
 
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
@@ -140,7 +141,7 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
         lock: wait,
         idle: wait,
     };
-    let alone = test.connected(1, timeouts).await.unwrap();
+    let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
 
     let mut maker = test.database().begin().await.unwrap();
     let maker_session = session(&mut maker).await;

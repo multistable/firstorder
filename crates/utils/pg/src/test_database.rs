@@ -4,6 +4,7 @@
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::process::Command;
 use std::str::FromStr;
 
@@ -126,10 +127,10 @@ impl TestDatabase {
     /// The [`Failure`] of the server, where it could not connect.
     pub async fn connected(
         &self,
-        connections: u32,
+        connections: NonZeroU32,
         timeouts: Timeouts,
     ) -> Result<Database, Failure> {
-        let pool = PgPoolOptions::new().max_connections(connections);
+        let pool = PgPoolOptions::new().max_connections(connections.get());
         Database::connect(self.server.clone().database(&self.name), timeouts, pool).await
     }
 
