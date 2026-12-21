@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
@@ -19,16 +19,30 @@ use crate::policy::folder;
 use crate::running::Running;
 use crate::serve::{VARIABLE, admitted, asked, ended, free, fresh, on, serve, stopped};
 
+/// Returns where the files of the test `name` go, emptied or not.
+fn spot(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("firstorder-first-token")
+        .join(name)
+}
+
 /// Returns an empty folder of its own for the files of the test `name`.
 fn place(name: &str) -> PathBuf {
-    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join("firstorder-first-token")
-        .join(name);
+    let place = spot(name);
     if place.exists() {
         fs::remove_dir_all(&place).unwrap();
     }
     fs::create_dir_all(&place).unwrap();
     place
+}
+
+/// Gives a folder its owner's mode, 0700, when it is dropped, so that a run that fails after shutting the folder leaves it readable, and the next run can remove it.
+struct Reopened<'a>(&'a Path);
+
+impl Drop for Reopened<'_> {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o700));
+    }
 }
 
 /// Returns the made-up policy's owner, `grace@example.com`, as access keeps the address.
@@ -137,15 +151,21 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
 /// - the folder is left empty, and the owner holds no live token.
 #[tokio::test]
 async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_kept() {
+    // A run that the test runner ended runs no destructor and leaves `shut` at 0300, which
+    // `place` cannot remove: its mode is given back first. This test alone shuts a folder,
+    // so it heals its own before it asks `place` for a new one.
+    let stale = spot("unread").join("shut");
+    if stale.exists() {
+        fs::set_permissions(&stale, fs::Permissions::from_mode(0o700)).unwrap();
+    }
     let shut = place("unread").join("shut");
     fs::create_dir(&shut).unwrap();
     fs::set_permissions(&shut, fs::Permissions::from_mode(0o300)).unwrap();
-    if fs::read_dir(&shut).is_ok() {
-        fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
-        panic!(
-            "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
-        );
-    }
+    let reopened = Reopened(&shut);
+    assert!(
+        fs::read_dir(&shut).is_err(),
+        "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
+    );
     let test = fresh().await;
     let policy = folder("served first token unread", "OPS", "grace@example.com");
     let file = shut.join("credentials.toml");
@@ -154,7 +174,7 @@ async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_ke
     test.hand_to(&mut command, VARIABLE);
 
     let (exit, answer) = ended(&mut command);
-    fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
+    drop(reopened);
     let left = fs::read_dir(&shut).unwrap().count();
     let store = access_infrastructure::PostgresStore::new(test.database().clone());
     let unit = test.database().begin().await.unwrap();
