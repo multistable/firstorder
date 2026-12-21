@@ -57,9 +57,9 @@ pub enum Code {
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
-    /// The card is not at the revision that the command expected: a line was written on it since its sender read it.
+    /// The card is not at the revision that the command expected: a line was written on it since its sender read it. Read the card again, and send what is still wanted under a new key.
     Stale,
-    /// The key was given before with another command, and a key names one command.
+    /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
     /// The card, or what was asked of it, is another's.
     NotYours,
@@ -91,7 +91,7 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// The store did not answer in time. The same command, sent again under its key, may succeed, and is kept once at most.
+    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, sent again under its key, may succeed, and is kept once at most.
     Busy,
     /// The program failed, and its trace says where.
     Bug,
