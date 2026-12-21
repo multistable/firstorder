@@ -311,6 +311,25 @@ fn a_cards_key_is_its_boards_prefix_and_its_number_from_one() {
     );
 }
 
+/// A card's key gives its board's prefix and its card's number, as it was written.
+///
+/// Scenario: `FO-12`, `OPS-1` and `FO-4294967295`, the greatest number of a card, are read.
+///
+/// Expected behavior:
+/// - each gives the prefix before its dash, and the number after it.
+#[test]
+fn a_cards_key_gives_its_prefix_and_its_number() {
+    for (text, prefix, number) in [
+        ("FO-12", "FO", 12),
+        ("OPS-1", "OPS", 1),
+        ("FO-4294967295", "FO", u32::MAX),
+    ] {
+        let key: CardKey = text.parse().unwrap();
+        assert_eq!(key.prefix().as_str(), prefix, "{text}");
+        assert_eq!(key.number(), NonZeroU32::new(number).unwrap(), "{text}");
+    }
+}
+
 /// Two keys are equal where they are written the same, and by nothing less.
 ///
 /// Scenario: `FO-3` is read twice, and `OPS-3` and `FO-4` once each; then all four are put into one set.
