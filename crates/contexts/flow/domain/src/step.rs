@@ -110,17 +110,52 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it; for `duplicate`, while a link of that kind stands on the card.
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open.
 fn follow(run: &Run, situation: &Situation) -> Option<Step> {
     let follows = run.follows?;
+    let unheld = situation.short_of_the_gate() && !situation.person_holds();
     let stands = match follows {
-        Follow::Accepted | Follow::Declined => true,
-        Follow::Duplicate => situation.duplicate_linked,
+        Follow::Accepted | Follow::Declined => unheld,
+        Follow::Duplicate => unheld && situation.duplicate_linked,
+        Follow::PullOpened => situation.person_holds() && before_work(&situation.role),
+        Follow::LastMerged => situation.person_holds() && known_open(&situation.role),
     };
-    (stands && situation.short_of_the_gate() && !situation.person_holds()).then_some(Step::Move {
+    stands.then_some(Step::Move {
         to: follows.to(),
         why: follows.why(),
     })
+}
+
+/// Returns whether a card in `role` stands before its work: short of the gate, or waiting to start. A role that the program does not know does not.
+const fn before_work(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(Role::Intake | Role::WaitingForYes | Role::WaitingToStart) => true,
+        Open::Known(
+            Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing
+            | Role::Done
+            | Role::Dropped,
+        )
+        | Open::Unknown(_) => false,
+    }
+}
+
+/// Returns whether `role` is one that the program knows to be open: any role but done and dropped.
+const fn known_open(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        ) => true,
+        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => false,
+    }
 }
 
 /// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.

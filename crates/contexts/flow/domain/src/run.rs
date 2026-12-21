@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's run: what the program keeps of the card's progress, folded from the card's log, so that folding it again, in its order, gives the run again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
-use wire::board::{ActorId, Role, Seq, Why};
+use wire::board::{ActorId, LinkId, Role, Seq, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
@@ -24,8 +24,10 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's move that the card's last yes, no or duplicate link calls for, until the card next moves, closes or opens again. Once every link of the kind `duplicate` is removed it may stay `Duplicate`, which is harmless: row 4 gives that move only while such a link stands on the card, and a link stands again only by a line (of the log) that calls for the move anew.
+    /// The platform's move that the card's last yes, no, duplicate link, opened pull or last merge calls for, until the card next moves, closes or opens again. Once every link of the kind `duplicate` is removed it may stay `Duplicate`, which is harmless: row 4 gives that move only while such a link stands on the card, and a link stands again only by a line (of the log) that calls for the move anew.
     pub follows: Option<Follow>,
+    /// The card's pulls that are open, each by the link that ties it to the card, as the pull lines (of the log) found them.
+    pub open_pulls: BTreeSet<LinkId>,
     /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
     /// Whether the card was handed on since its last turn ended.
@@ -43,6 +45,10 @@ pub enum Follow {
     Declined,
     /// `duplicate`, into dropped, after a link of the kind `duplicate`, while such a link stands on the card.
     Duplicate,
+    /// `pull_opened`, into working, after `pull.opened`, while a person holds the card and its work has not begun.
+    PullOpened,
+    /// `last_merged`, into done, after a `pull.merged` that leaves no pull of the card open, while a person holds the card and it is open.
+    LastMerged,
 }
 
 impl Follow {
@@ -52,6 +58,8 @@ impl Follow {
         match self {
             Self::Accepted => Role::WaitingToStart,
             Self::Declined | Self::Duplicate => Role::Dropped,
+            Self::PullOpened => Role::Working,
+            Self::LastMerged => Role::Done,
         }
     }
 
@@ -62,6 +70,8 @@ impl Follow {
             Self::Accepted => Why::Accepted,
             Self::Declined => Why::Declined,
             Self::Duplicate => Why::Duplicate,
+            Self::PullOpened => Why::PullOpened,
+            Self::LastMerged => Why::LastMerged,
         }
     }
 }
@@ -139,8 +149,39 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             handed_on: true,
             ..run
         },
+        Said::PullOpened(link) => {
+            let mut open_pulls = run.open_pulls;
+            open_pulls.insert(*link);
+            Run {
+                follows: Some(Follow::PullOpened),
+                open_pulls,
+                ..run
+            }
+        }
+        Said::PullMerged(link) => {
+            let open_pulls = without(run.open_pulls, link);
+            Run {
+                follows: if open_pulls.is_empty() {
+                    Some(Follow::LastMerged)
+                } else {
+                    run.follows
+                },
+                open_pulls,
+                ..run
+            }
+        }
+        Said::PullClosed(link) | Said::Unlinked(link) => Run {
+            open_pulls: without(run.open_pulls, link),
+            ..run
+        },
         Said::Nothing => run,
     }
+}
+
+/// Returns `open_pulls` without the pull that `link` ties to the card.
+fn without(mut open_pulls: BTreeSet<LinkId>, link: &LinkId) -> BTreeSet<LinkId> {
+    open_pulls.remove(link);
+    open_pulls
 }
 
 /// Returns what a card owes after a no: the telling of the decline, where a turn has acted on the card; else what it owed before, since a no that no turn acted on owes no telling, then or later.

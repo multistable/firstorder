@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's moves that a yes, a no or a duplicate link calls for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
+//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
 
 use firstorder_flow_domain::{Begin, Situation, Step, next_step};
+use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, declined, duplicate, ended, moved, person, platform, sample, session, situation,
+    Log, at, declined, duplicate, ended, moved, person, platform, pull, sample, session, situation,
     started, turn, unlinked,
 };
 
@@ -191,6 +192,184 @@ fn later_lines() -> [Case; 3] {
             moving(Role::Dropped, Why::Duplicate),
         ),
     ]
+}
+
+/// A card that a person holds moves into working, for `pull_opened`, once a pull of it opens before its work begins, and into done, for `last_merged`, once a merge leaves none of its pulls open; each follows its line (of the log) once.
+///
+/// Scenario: on a card that a person holds, the engine finds the pull of link 1 open; the card stands in intake, in waiting for a yes, in waiting to start and in working; in intake, the program holds it instead, or no one does; the platform moves it into working, and the person moves it back into waiting to start. The engine then finds that pull merged, on the card in working, in landing, in done, and in a role that the program does not know; with the pull of link 2 found open before the merge; found open and then closed, or its link removed, before it; and closed after it. A card whose pull is found merged with none found open before; one that the platform moved into done for the merge and a person opened again; and an investigated card that the program holds, in working, whose pull opened and merged. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - after the opening, the held card moves into working, for `pull_opened`, from intake, waiting for a yes and waiting to start; in working it waits for no time;
+/// - in intake, the card that the program holds begins its investigation's first turn, as turn 1 in session 1, and the one that no one holds waits: neither moves;
+/// - the card moved and moved back waits: the move followed its line (of the log) once;
+/// - after the merge, the held card moves into done, for `last_merged`, from working and from landing, and where the other pull closed or its link was removed before the merge, and where no pull was found open before; in done it is retired;
+/// - in the role that the program does not know, with the other pull open at the merge, and with the other pull closed only after the merge, the card waits: no merge left it with no pull open;
+/// - the card opened again waits, and the card that the program holds begins a build's first session, as turn 2 in session 2: neither moves.
+#[test]
+fn a_held_card_moves_with_its_pull_requests() {
+    let cases = openings().into_iter().chain(merges()).chain(second_pulls());
+    for (name, log, card, expected) in cases {
+        assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
+    }
+}
+
+/// Returns the log of a card on which the engine found the pull of link 1 open.
+fn opened() -> Log {
+    Log::default().program(pull("pull.opened", 1))
+}
+
+/// Returns the cases of a pull found open: on a card that a person holds, in intake, waiting for a yes, waiting to start and working; in intake, held by the program or by no one; and moved into working by the platform, then back by the person.
+fn openings() -> [Case; 7] {
+    let starts = moving(Role::Working, Why::PullOpened);
+    let waits = Step::Wait { until: None };
+    [
+        ("opened, in intake", opened(), taken(Role::Intake), starts),
+        (
+            "opened, waiting for a yes",
+            opened(),
+            taken(Role::WaitingForYes),
+            starts,
+        ),
+        (
+            "opened, waiting to start",
+            opened(),
+            taken(Role::WaitingToStart),
+            starts,
+        ),
+        ("opened, in working", opened(), taken(Role::Working), waits),
+        (
+            "opened, the program holding it",
+            opened(),
+            situation(Role::Intake),
+            Step::Begin(Begin {
+                turn: turn(1),
+                session: session(1),
+                kind: Kind::Investigate,
+                occasion: Occasion::First,
+            }),
+        ),
+        (
+            "opened, no one holding it",
+            opened(),
+            Situation {
+                holder: Open::Known(Holder::NoOne),
+                ..situation(Role::Intake)
+            },
+            waits,
+        ),
+        (
+            "opened, moved, and moved back",
+            opened()
+                .program(platform(Role::Intake, Role::Working, Why::PullOpened))
+                .person(0, moved(Role::Working, Role::WaitingToStart, Grounds::Own)),
+            taken(Role::WaitingToStart),
+            waits,
+        ),
+    ]
+}
+
+/// Returns the cases of the one pull of a card found merged: on a card that a person holds, in working, landing, done and a role that the program does not know; with no pull found open before; moved into done and opened again; and on an investigated card that the program holds.
+fn merges() -> [Case; 7] {
+    let merged = opened().program(pull("pull.merged", 1));
+    let ends = moving(Role::Done, Why::LastMerged);
+    let waits = Step::Wait { until: None };
+    [
+        (
+            "merged, in working",
+            merged.clone(),
+            taken(Role::Working),
+            ends,
+        ),
+        (
+            "merged, in landing",
+            merged.clone(),
+            taken(Role::Landing),
+            ends,
+        ),
+        (
+            "merged, in done",
+            merged.clone(),
+            taken(Role::Done),
+            Step::Retire,
+        ),
+        (
+            "merged, in a role that the program does not know",
+            merged.clone(),
+            Situation {
+                role: Open::Unknown(json!("newer")),
+                ..taken(Role::Working)
+            },
+            waits,
+        ),
+        (
+            "merged, none found open before",
+            Log::default().program(pull("pull.merged", 1)),
+            taken(Role::Working),
+            ends,
+        ),
+        (
+            "merged, moved into done, and opened again",
+            merged
+                .program(platform(Role::Working, Role::Done, Why::LastMerged))
+                .person(0, sample("card.reopened")),
+            taken(Role::Working),
+            waits,
+        ),
+        (
+            "merged, the program holding it",
+            investigated()
+                .program(pull("pull.opened", 1))
+                .program(pull("pull.merged", 1)),
+            situation(Role::Working),
+            second(2, Kind::Build, Occasion::First),
+        ),
+    ]
+}
+
+/// Returns the cases of a held card in working whose pull of link 1 is found merged, once the pull of link 2 was found open: that pull still open at the merge; closed, or its link removed, before it; or closed after it.
+fn second_pulls() -> [Case; 4] {
+    let two = opened().program(pull("pull.opened", 2));
+    let ends = moving(Role::Done, Why::LastMerged);
+    let waits = Step::Wait { until: None };
+    [
+        (
+            "merged, another open",
+            two.clone().program(pull("pull.merged", 1)),
+            taken(Role::Working),
+            waits,
+        ),
+        (
+            "merged, the other closed before",
+            two.clone()
+                .program(pull("pull.closed", 2))
+                .program(pull("pull.merged", 1)),
+            taken(Role::Working),
+            ends,
+        ),
+        (
+            "merged, the other's link removed before",
+            two.clone()
+                .person(0, unlinked(2))
+                .program(pull("pull.merged", 1)),
+            taken(Role::Working),
+            ends,
+        ),
+        (
+            "merged, the other closed after",
+            two.program(pull("pull.merged", 1))
+                .program(pull("pull.closed", 2)),
+            taken(Role::Working),
+            waits,
+        ),
+    ]
+}
+
+/// Returns the situation of a card in `role` that a person holds.
+fn taken(role: Role) -> Situation {
+    Situation {
+        holder: Open::Known(person()),
+        ..situation(role)
+    }
 }
 
 /// A turn that ended lost hands its card on to a person once, whoever holds the card, and the next turn's loss hands it on again.
