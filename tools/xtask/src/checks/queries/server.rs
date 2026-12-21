@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tests' server, as the check of the descriptions reaches it: its address, read in parts, and Postgres's own `psql`, inside the server's container or on the `PATH`.
+//! The tests' server, as the check of the descriptions reaches it: its address, read as sqlx reads it, and Postgres's own `psql`, inside the server's container or on the `PATH`.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+use percent_encoding::percent_decode_str;
+use url::Url;
 
 use crate::finding::Failure;
 use crate::tool::inside;
@@ -13,21 +17,26 @@ pub(crate) const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 /// The variable that names the server's container, where `verify` started the server.
 pub(crate) const CONTAINER: &str = "FIRSTORDER_TEST_POSTGRES_CONTAINER";
 
-/// A database of the tests' server, by the parts of its address, `<scheme>://[<user>[:<password>]@]<host>/<database>[?<options>]`, each as the address writes it, and the server's container, where `verify` started it.
+/// The options of an address that name its password and its database, which libpq and sqlx take beside the address's own parts.
+const PASSWORD: &str = "password";
+
+/// The option of an address that names its database.
+const DATABASE: &str = "dbname";
+
+/// The option of an address that names its user.
+const USER: &str = "user";
+
+/// A database of the tests' server: its address, and the user, the password and the database that it names, in its own parts or in its options, and the server's container, where `verify` started it.
 #[derive(Clone)]
 pub(super) struct Server {
-    /// The scheme, such as `postgresql`.
-    scheme: String,
+    /// The address, as it was given, password and all.
+    given: Url,
     /// The user, where the address names one.
     user: Option<String>,
-    /// The password, where the address holds one, which no line that this check prints holds.
+    /// The password, where the address holds one, which no argument of a program and no line that this check prints holds.
     word: Option<String>,
-    /// The host, and its port where the address names one.
-    host: String,
     /// The database.
     database: String,
-    /// What follows `?`, with it, or nothing.
-    options: String,
     /// The container of the server, where `verify` started it.
     container: Option<String>,
 }
@@ -43,8 +52,8 @@ impl Server {
             Failure::new("xtask", &what, &fix)
         };
         let named = |variable| std::env::var(variable).ok().filter(|set| !set.is_empty());
-        let url = named(VARIABLE).ok_or_else(unset)?;
-        Self::parsed(&url, named(CONTAINER)).ok_or_else(|| {
+        let address = named(VARIABLE).ok_or_else(unset)?;
+        Self::parsed(&address, named(CONTAINER)).ok_or_else(|| {
             let what = format!(
                 "`{VARIABLE}` holds no address of the form `postgresql://<user>:<password>@<host>:<port>/<database>`"
             );
@@ -52,29 +61,36 @@ impl Server {
         })
     }
 
-    /// Returns the server of `url`, whose container is `container`, or none where `url` is no address.
-    fn parsed(url: &str, container: Option<String>) -> Option<Self> {
-        let (scheme, rest) = url.split_once("://")?;
-        let (rest, options) = rest
-            .split_once('?')
-            .map_or((rest, String::new()), |(rest, options)| {
-                (rest, format!("?{options}"))
-            });
-        let (authority, database) = rest.split_once('/').unwrap_or((rest, ""));
-        let (user, host) = authority
-            .rsplit_once('@')
-            .map_or((None, authority), |(user, host)| (Some(user), host));
-        let (user, word) = user.map_or((None, None), |user| {
-            user.split_once(':')
-                .map_or((Some(user), None), |(user, word)| (Some(user), Some(word)))
-        });
+    /// Returns the server of `address`, whose container is `container`, or none where `address` is no address of Postgres. An option names the user, the password or the database in place of the address's own part, as it does for libpq and sqlx.
+    fn parsed(address: &str, container: Option<String>) -> Option<Self> {
+        let given = Url::parse(address).ok()?;
+        if !matches!(given.scheme(), "postgres" | "postgresql") || given.cannot_be_a_base() {
+            return None;
+        }
+        let read = |part: &str| {
+            percent_decode_str(part)
+                .decode_utf8()
+                .ok()
+                .map(Cow::into_owned)
+        };
+        let mut user = Some(given.username())
+            .filter(|user| !user.is_empty())
+            .and_then(read);
+        let mut word = given.password().and_then(read);
+        let mut database = read(given.path().trim_start_matches('/'))?;
+        for (key, value) in given.query_pairs() {
+            match key.as_ref() {
+                USER => user = Some(value.into_owned()),
+                PASSWORD => word = Some(value.into_owned()),
+                DATABASE => database = value.into_owned(),
+                _ => {}
+            }
+        }
         Some(Self {
-            scheme: scheme.to_owned(),
-            user: user.map(str::to_owned),
-            word: word.map(str::to_owned),
-            host: host.to_owned(),
-            database: database.to_owned(),
-            options,
+            given,
+            user,
+            word,
+            database,
             container,
         })
     }
@@ -89,18 +105,7 @@ impl Server {
 
     /// Returns the address of the server's database `database`, with its password: for a program that takes it in its variables alone.
     pub(super) fn address(&self, database: &str) -> String {
-        self.written(database, self.word.as_deref())
-    }
-
-    /// Returns the address of `database`, with the password `word` where it is given.
-    fn written(&self, database: &str, word: Option<&str>) -> String {
-        let user = match (&self.user, word) {
-            (Some(user), Some(word)) => format!("{user}:{word}@"),
-            (Some(user), None) => format!("{user}@"),
-            (None, _) => String::new(),
-        };
-        let (scheme, host, options) = (&self.scheme, &self.host, &self.options);
-        format!("{scheme}://{user}{host}/{database}{options}")
+        written(self.given.clone(), database, &[DATABASE]).into()
     }
 
     /// Runs `sql` in the database by `psql`, and returns, where it fails, the failure of `what`, the step that it was asked.
@@ -128,40 +133,44 @@ impl Server {
         Err(Failure::new("psql", &what, &fix))
     }
 
-    /// Returns `psql`, by the program that runs it, to be given its words: inside the server's container, where the socket signs the user in with no password; or on the `PATH`, by the database's address, with the password in its variables.
+    /// Returns `psql`, by the program that runs it, to be given its words: inside the server's container, where the socket signs the user in with no password; or on the `PATH`, by the database's address without the password, which it is given in its variables.
     fn psql(&self) -> (&'static str, Command) {
         let Some(container) = &self.container else {
+            let mut bare = self.given.clone();
+            // An address with no host has no password in its own parts, and cannot be given one.
+            let _ = bare.set_password(None);
+            let bare = written(bare, &self.database, &[DATABASE, PASSWORD]);
             let mut psql = Command::new("psql");
-            psql.args(["--dbname", &self.written(&self.database, None)]);
-            if let Some(word) = self.word.as_deref().and_then(decoded) {
+            psql.args(["--dbname", bare.as_str()]);
+            if let Some(word) = &self.word {
                 psql.env("PGPASSWORD", word);
             }
             return ("psql", psql);
         };
         let mut docker = Command::new("docker");
         docker.args(["exec", container, "psql"]);
-        if let Some(user) = self.user.as_deref().and_then(decoded) {
-            docker.args(["--username", &user]);
+        if let Some(user) = &self.user {
+            docker.args(["--username", user]);
         }
-        if let Some(database) = decoded(&self.database).filter(|name| !name.is_empty()) {
-            docker.args(["--dbname", &database]);
+        if !self.database.is_empty() {
+            docker.args(["--dbname", &self.database]);
         }
         ("docker", docker)
     }
 }
 
-/// Returns `text` with each `%` and the two hexadecimal digits after it read as the byte that they write, as an address writes a character that it may not hold; none where they do not write text.
-fn decoded(text: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.bytes();
-    while let Some(byte) = rest.next() {
-        if byte == b'%' {
-            let pair = [rest.next()?, rest.next()?];
-            let digits = std::str::from_utf8(&pair).ok()?;
-            bytes.push(u8::from_str_radix(digits, 16).ok()?);
-        } else {
-            bytes.push(byte);
-        }
+/// Returns `address` with `database` as its database, and without the options `left`.
+fn written(mut address: Url, database: &str, left: &[&str]) -> Url {
+    address.set_path(database);
+    let kept: Vec<(String, String)> = address
+        .query_pairs()
+        .filter(|(key, _)| !left.contains(&key.as_ref()))
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
+    if kept.is_empty() {
+        address.set_query(None);
+    } else {
+        address.query_pairs_mut().clear().extend_pairs(kept);
     }
-    String::from_utf8(bytes).ok()
+    address
 }

@@ -234,6 +234,96 @@ fn descriptions_written_alike_pass_and_a_given_server_is_reached_by_its_psql() {
     );
 }
 
+/// A password that the address gives as an option, beside a host or a socket, reaches `psql` in its variables alone, and an option's user and the address's other options reach it too.
+///
+/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option: one of a host, which gives `sslmode` before it, and one of a socket, which gives the socket's folder and the user as options too; then at the socket's address with a container.
+///
+/// Expected behavior:
+/// - each exits 0 and finds nothing;
+/// - no word that `psql` is given holds the password, as the address writes it or once read; `PGPASSWORD` holds it once read, at each of the five calls;
+/// - `psql` is given the address's other options, and each database by its address: the maintenance database to make and remove the run's own, and the run's own to run its migrations;
+/// - the macros are given the address of the run's database, with the password;
+/// - inside the container, `psql` is given the option's user and the run's database by its name.
+#[test]
+fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
+    let tree = stored("queries-options");
+    tree.write("crates/store/.sqlx/query-stale.json", "{\"a\": 2}\n");
+    tree.run("rm crates/store/.sqlx/query-left.json");
+    tree.write("crates/store/.sqlx/query-new.json", "{\"a\": 1}\n");
+    let socket = format!(
+        "postgresql:///postgres?host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&password={WORD}"
+    );
+    let at = [
+        format!("postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&password={WORD}"),
+        socket.clone(),
+    ];
+
+    let mut runs = Vec::new();
+    for address in &at {
+        let said = queries(&tree, &[("FIRSTORDER_TEST_POSTGRES_URL", address)]);
+        runs.push((said, logged(&tree, "psql.log"), logged(&tree, "cargo.log")));
+    }
+    let contained = queries(
+        &tree,
+        &[
+            ("FIRSTORDER_TEST_POSTGRES_URL", &socket),
+            ("FIRSTORDER_TEST_POSTGRES_CONTAINER", "pg"),
+        ],
+    );
+    let docker = logged(&tree, "docker.log");
+
+    for ((said, psql, cargo), option) in runs.iter().zip(["sslmode=disable", "user=firstorder"]) {
+        assert!(
+            said.exit == Some(0) && said.out.is_empty(),
+            "{}{}",
+            said.out,
+            said.err
+        );
+        let database = psql
+            .first()
+            .and_then(|first| first.split_once("CREATE DATABASE "))
+            .and_then(|(_, rest)| rest.split_once(' '))
+            .map_or_default(|(name, _)| name.to_owned());
+        let words: Vec<&str> = psql
+            .iter()
+            .filter_map(|line| line.strip_suffix(" PGPASSWORD=p@ss"))
+            .collect();
+        let named = |line: &str, name: &str| {
+            line.split(' ').nth(1).is_some_and(|address| {
+                address.contains(&format!("/{name}?")) && address.contains(option)
+            })
+        };
+        assert!(
+            words.len() == 5
+                && words
+                    .iter()
+                    .all(|line| !line.contains("p@ss") && !line.contains("p%40ss"))
+                && [words[0], words[4]]
+                    .iter()
+                    .all(|line| named(line, "postgres"))
+                && words[1..4].iter().all(|line| named(line, &database)),
+            "{psql:?}"
+        );
+        assert!(
+            cargo
+                .get(1)
+                .is_some_and(|built| built.contains(&format!("/{database}?"))
+                    && built.contains("password=p%40ss")),
+            "{cargo:?}"
+        );
+    }
+    assert_eq!(contained.exit, Some(0), "{}", contained.err);
+    let database = made(&docker);
+    assert!(
+        docker
+            .get(1)
+            .is_some_and(|migrated| migrated.starts_with(&format!(
+                "exec pg psql --username firstorder --dbname {database} "
+            ))),
+        "{docker:?}"
+    );
+}
+
 /// A build that fails against the migrated database is a failed tool, in cargo's words, and the database is removed all the same; a removal that fails is a failed tool too.
 ///
 /// Scenario: the check runs where the build fails, as a query that a migration no longer fits fails it; then where the build passes and the removal of the database fails.
