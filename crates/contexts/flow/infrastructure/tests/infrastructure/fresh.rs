@@ -2,6 +2,7 @@
 //! A fresh database of the flow's shape, and what the suite asks of a store's tests.
 
 use std::future::Future;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use firstorder_flow_infrastructure::{PostgresStore, migrate};
@@ -58,6 +59,14 @@ impl Fresh {
     /// Returns the database, for what only Postgres shows.
     pub(crate) const fn database(&self) -> &Database {
         self.test.database()
+    }
+
+    /// Returns another handle on the database, of one connection of its own: each of its units runs on one session, and none on a session of [`Fresh::database`]'s.
+    pub(crate) async fn alone(&self) -> Database {
+        self.test
+            .connected(NonZeroU32::MIN, TIMEOUTS)
+            .await
+            .unwrap()
     }
 }
 
