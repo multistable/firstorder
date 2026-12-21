@@ -280,7 +280,7 @@ mod tests {
     /// Expected behavior:
     /// - each start fails, and says that the call ran for its short limit and ended the start, or that the server did not answer within it;
     /// - where the server did not answer, Docker did: the fix says to run it again or to give a server of one's own, and not to install Docker;
-    /// - Docker is given no call after the one that it did not answer.
+    /// - Docker is given each call before the one that it did not answer, and none after it.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
         let ended: Vec<_> = std::thread::scope(|scope| {
@@ -310,7 +310,9 @@ mod tests {
                 )
             };
             assert!(failure.contains(&outlasted), "{hung}: {failure}");
-            assert_eq!(calls, CALLS[..=at], "{hung}");
+            // A machine at work can stop the stand-in before it writes down the call that it never answers.
+            let all = [&CALLS[..=at], &CALLS[..at]];
+            assert!(all.iter().any(|given| calls == *given), "{hung}: {calls:?}");
         }
     }
 
