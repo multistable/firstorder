@@ -364,6 +364,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-wire",
  "jiff",
+ "serde_json",
 ]
 
 [[package]]

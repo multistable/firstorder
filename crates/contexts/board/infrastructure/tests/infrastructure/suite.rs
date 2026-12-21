@@ -225,3 +225,134 @@ async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_word
     suite::the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words(&fresh).await;
     fresh.remove().await;
 }
+
+/// A receipt kept under a key is read by a later unit of that actor's key, and of no other; a unit dropped before it finishes keeps none.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none() {
+    let fresh = Fresh::create().await;
+    suite::a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A second unit that locks a key that a first unit holds waits for it: past the time that the store gives a wait it is `Busy`, and once the first ends it reads what the first kept.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt() {
+    let fresh = Fresh::create().await;
+    suite::a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt(&fresh)
+        .await;
+    fresh.remove().await;
+}
+
+/// A key's calls out of the unit's order are `Misused`, and the order that the port states, the key first and its receipt last, is not.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_keys_call_out_of_the_units_order_is_misused() {
+    let fresh = Fresh::create().await;
+    suite::a_keys_call_out_of_the_units_order_is_misused(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A unit reads every line of a card that it locked, in the card's order, its own among them, and reads none of a card that it did not lock or that holds a line that a newer program wrote.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them() {
+    let fresh = Fresh::create().await;
+    suite::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A refusal of a code that a newer program wrote is read from the key that holds it, and written back under another key with that code, its class and whether to retry as they were written.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it() {
+    let fresh = Fresh::create().await;
+    suite::a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A refusal of a code and a class that a newer program wrote is read, and written back with both as they were written.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it() {
+    let fresh = Fresh::create().await;
+    suite::a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A command of a name that a newer program wrote is read from the key that holds it as a command that this program does not know, with its receipt.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_kept_command_of_a_newer_name_reads_as_unknown() {
+    let fresh = Fresh::create().await;
+    suite::a_kept_command_of_a_newer_name_reads_as_unknown(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A command of a name that this program knows, which it does not read, is read from the key that holds it as a command that this program does not know, as it came.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_kept_command_of_a_known_name_that_does_not_read_is_unknown() {
+    let fresh = Fresh::create().await;
+    suite::a_kept_command_of_a_known_name_that_does_not_read_is_unknown(&fresh).await;
+    fresh.remove().await;
+}
+
+/// What a key holds that is not in the published form of a command and its receipt is `Corrupt`.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_a_key_holds_out_of_the_published_form_is_corrupt() {
+    let fresh = Fresh::create().await;
+    suite::what_a_key_holds_out_of_the_published_form_is_corrupt(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A key of 255 characters, the longest, is kept and read back whole.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_key_of_255_characters_is_kept_and_read_back() {
+    let fresh = Fresh::create().await;
+    suite::a_key_of_255_characters_is_kept_and_read_back(&fresh).await;
+    fresh.remove().await;
+}

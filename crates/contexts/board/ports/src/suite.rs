@@ -4,10 +4,13 @@
 mod facts;
 mod follow;
 mod given;
+mod kept;
+mod lines;
 mod numbers;
 mod order;
 mod policies;
 mod rebuild;
+mod receipts;
 mod stores;
 mod time;
 mod units;
@@ -22,6 +25,15 @@ pub use follow::{
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
 };
 pub use given::{board, card, created};
+pub use kept::{
+    a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
+    a_kept_command_of_a_newer_name_reads_as_unknown,
+    a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
+    a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
+    a_key_of_255_characters_is_kept_and_read_back,
+    what_a_key_holds_out_of_the_published_form_is_corrupt,
+};
+pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
 pub use numbers::{
     a_boards_next_number_moves_by_the_cards_that_a_unit_creates,
     a_number_past_its_bound_is_corrupt_and_writes_nothing,
@@ -30,6 +42,11 @@ pub use numbers::{
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
 pub use rebuild::the_log_holds_what_append_returned_and_rebuilds_each_card;
+pub use receipts::{
+    a_keys_call_out_of_the_units_order_is_misused,
+    a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none,
+    a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt,
+};
 pub use stores::{ByHand, Stores};
 pub use time::{
     a_store_whose_clock_is_fixed_gives_each_unit_that_time,

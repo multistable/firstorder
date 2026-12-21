@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands against `contracts/commands.json`.
 
-use firstorder_wire::Sample;
 use firstorder_wire::board::{AskDefault, Command};
+use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
@@ -339,4 +339,48 @@ fn a_link_to_a_form_that_the_program_does_not_know_is_refused() {
 
     assert!(admits(&definition(&root, "link"), &link["args"]));
     assert!(serde_json::from_value::<Command>(link).is_err());
+}
+
+/// A command that names itself and that this program does not read is kept as one that it does not know, and written back as it came, since a newer program may have written it.
+///
+/// Scenario: three commands are read as a kept command is read: one of a name that no program knows, a `move` to a role that no program knows, and a `note` whose text is under a field that no program knows.
+///
+/// Expected behavior:
+/// - each reads as a command that this program does not know, which holds what was written;
+/// - each is written back as it came.
+#[test]
+fn a_kept_command_that_the_program_does_not_read_is_kept_as_it_came() {
+    let newer_name = json!({ "command": "newer-command", "args": {} });
+    let newer_value = json!({ "command": "move", "args": { "to": "newer" } });
+    let other_arguments = json!({ "command": "note", "args": { "words": "Ran the tests." } });
+
+    for written in [newer_name, newer_value, other_arguments] {
+        let read: Open<Command> = serde_json::from_value(written.clone()).unwrap();
+
+        assert_eq!(read, Open::Unknown(written.clone()), "{written}");
+        assert_eq!(serde_json::to_value(&read).unwrap(), written);
+    }
+}
+
+/// What does not name itself as a command is no kept command, whoever wrote it.
+///
+/// Scenario: four values are read as a kept command is read: arguments with no name, a name that is a number, a text alone, and a list.
+///
+/// Expected behavior:
+/// - none reads.
+#[test]
+fn what_does_not_name_itself_is_no_kept_command() {
+    let unnamed = [
+        json!({ "args": { "text": "Ran the tests." } }),
+        json!({ "command": 7, "args": {} }),
+        json!("note"),
+        json!([]),
+    ];
+
+    for written in unnamed {
+        assert!(
+            serde_json::from_value::<Open<Command>>(written.clone()).is_err(),
+            "{written}"
+        );
+    }
 }

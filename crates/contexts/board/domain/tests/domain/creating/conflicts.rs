@@ -12,7 +12,7 @@ use wire::board::{ActorId, Command};
 use wire::policy::{Over, Runner};
 
 use super::{carrying, create_tagged, tag};
-use crate::fixtures::{ada, declared, engineer, given, grace, now};
+use crate::fixtures::{ada, code_of, declared, engineer, given, grace, now};
 
 /// Returns a declared tag that routes to `lead`, with `cap` cards a day where one is given.
 fn route(lead: ActorId, cap: Option<u32>) -> Declared {
@@ -36,7 +36,7 @@ fn of(group: &str) -> Declared {
 /// Returns the code and the sentence of the refusal that an engineer's `command` meets on `card`, or as a create where there is none, with the facts `given`.
 fn refusal(card: Option<&Card>, command: &Command, given: &Given) -> (Code, String) {
     let refused = decide(card, command, &engineer(), given, now()).unwrap_err();
-    (refused.code(), refused.to_string())
+    (code_of(&refused), refused.to_string())
 }
 
 /// A `tag_conflict` refusal names the first key that the two tags disagree over, at `create` and at `tag` alike: the group's sentence where they are of one group, whatever else they disagree over, and else the sentence of the one value.

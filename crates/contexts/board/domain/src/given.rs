@@ -21,7 +21,7 @@ pub struct Given {
     pub from_reporter: Option<ActorId>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
-    /// How many cards each capped tag has brought today.
+    /// How many cards each capped tag has brought to the card's board today.
     pub today: BTreeMap<TagName, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,

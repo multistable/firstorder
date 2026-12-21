@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the store: its history of migrations, and how a shape that is not whole, a value that does not read and a connection gone read as the store's failures.
+//! What only Postgres shows of the store: its history of migrations; how a shape that is not whole, a value that does not read and a connection gone read as the store's failures; and that each read of the whole log reads one snapshot.
 
+use std::future::Future;
 use std::num::NonZeroU16;
 
 use board_ports::suite::{Stores, board, card, created};
 use board_ports::{Failure, Replayed, Store};
 use firstorder_board_infrastructure::migrate;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 
 use crate::fresh::Fresh;
 
@@ -73,7 +74,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// Expected behavior:
 /// - a run waits for the lock, which the store's tests see;
 /// - both runs end well;
-/// - the history holds the first migration once.
+/// - the history holds each migration once, in order.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
     let fresh = Fresh::unshaped().await;
@@ -96,17 +97,17 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, Ok(()));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
 ///
-/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
+/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again. Each outcome is asserted as soon as it is read, so that a lock kept by the failed run fails the test at its count, and not at a later read that the lock left without its table.
 ///
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
 /// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
-/// - the second run ends well, and the history holds the first migration.
+/// - the second run ends well, and the history holds each migration, in order.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let fresh = Fresh::unshaped().await;
@@ -126,18 +127,19 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .await
     .unwrap();
     drop(reading);
-    fresh.kept("DROP TABLE boards").await;
-    let again = migrate(fresh.database()).await;
-    let versions = history(&fresh).await;
-    fresh.remove().await;
-
     assert_eq!(
         failed,
         Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
     );
     assert_eq!(held, 0);
+
+    fresh.kept("DROP TABLE boards").await;
+    let again = migrate(fresh.database()).await;
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1]);
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
+    assert_eq!(versions, [1, 2]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps; and a replay names such a card as drifted.
@@ -258,6 +260,82 @@ async fn a_unit_whose_connection_went_is_lost() {
 
     assert!(ended);
     assert_eq!(lost, Some(Failure::Lost));
+}
+
+/// A follower reads the head and the lines after its place in one snapshot, so that no line that it is given passes the head that it is told.
+///
+/// Scenario: the card 1 is created on `main`, in the log's one line. A second session locks the table of lines whole, and the log is followed from its start: the follower reads the head, then waits for the lines. Once it waits, the session keeps a second line of the card, as a unit would, with the card's revision and the head, and lets the table go.
+///
+/// Expected behavior:
+/// - the follower is given the one line and the head 1, as they stood when it began to read.
+#[tokio::test]
+async fn a_follower_reads_the_head_and_its_lines_in_one_snapshot() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    fresh
+        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .await;
+    appended(&store, card(1), 1).await.unwrap();
+
+    let followed = beside_a_kept_line(&fresh, store.follow(None, NonZeroU16::MAX))
+        .await
+        .unwrap();
+    fresh.remove().await;
+
+    assert_eq!((followed.lines.len(), followed.head), (1, Seq::new(1)));
+}
+
+/// A replay reads the cards as kept and their lines in one snapshot, so that a unit kept while it reads makes no card drift.
+///
+/// Scenario: the card 1 is created on `main`, in the log's one line. A second session locks the table of lines whole, and the log is replayed: the replay reads the cards, then waits for the lines. Once it waits, the session keeps a second line of the card, as a unit would, with the card's revision and the head, and lets the table go.
+///
+/// Expected behavior:
+/// - the replay folds the one card from its one line, as they stood when it began to read, and finds no drift.
+#[tokio::test]
+async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    fresh
+        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .await;
+    appended(&store, card(1), 1).await.unwrap();
+
+    let replayed = beside_a_kept_line(&fresh, store.replay()).await;
+    fresh.remove().await;
+
+    assert_eq!(
+        replayed,
+        Ok(Replayed {
+            cards: 1,
+            newer: 0,
+            lines: 1,
+            drifted: Vec::new()
+        })
+    );
+}
+
+/// Runs `read` while a second session holds the table of lines whole and, once `read` waits for it, keeps a second line of the card 1 as a unit would: a copy of its first line, the card's revision and the head.
+async fn beside_a_kept_line<F: Future>(fresh: &Fresh, read: F) -> F::Output {
+    let mut holding = fresh.database().begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE events IN ACCESS EXCLUSIVE MODE")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+    let keep = async move {
+        fresh.waiting().await;
+        sqlx::raw_sql(
+            "INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
+            SELECT 2, card, 2, at, actor, via, kind, v, body, policy, cause FROM events WHERE seq = 1;
+            UPDATE cards SET revision = 2;
+            UPDATE head SET seq = 2;",
+        )
+        .execute(holding.connection())
+        .await
+        .unwrap();
+        holding.finish().await.unwrap();
+    };
+    let (read, ()) = tokio::join!(read, keep);
+    read
 }
 
 /// Creates `card` on `main`, numbered `number`, in a unit of its own, and keeps it.

@@ -10,7 +10,7 @@ use wire::board::{Accept, Command, Move, PlatformCommand, Reopen, Role, Why};
 use wire::log::Event;
 
 use super::{cited_accept, cited_move, commented, turns_decline};
-use crate::fixtures::{apply, decided, engineer, given, now, platform_decided, turn};
+use crate::fixtures::{apply, code_of, decided, engineer, given, now, platform_decided, turn};
 
 /// A reopen unsets nothing: a card that comes back from dropped carries what was decided, by a reopen as by a drag, so after a no a person alone says yes, and a turn citing an engineer's words from before the no is refused on both paths.
 ///
@@ -118,7 +118,7 @@ fn each_refusal_that_tells_a_turn_how_to_accept_says_a_person_accepts_after_a_no
     });
     let turns = [accept, start].map(|command| {
         let refused = decide(Some(&declined), &command, &build, &given(), now()).unwrap_err();
-        (refused.code(), refused.to_string())
+        (code_of(&refused), refused.to_string())
     });
     let platforms = decide_platform(
         &declined,
@@ -146,7 +146,7 @@ fn each_refusal_that_tells_a_turn_how_to_accept_says_a_person_accepts_after_a_no
         ]
     );
     assert_eq!(
-        (platforms.code(), platforms.to_string()),
+        (code_of(&platforms), platforms.to_string()),
         (
             Code::BeforeAcceptance,
             "The card carries no yes for the platform to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it."

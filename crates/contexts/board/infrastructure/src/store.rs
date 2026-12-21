@@ -4,16 +4,18 @@
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Store, Wanted};
+use board_ports::{
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Store, Wanted,
+};
 use pg::{Database, Transaction};
 use wire::Time;
-use wire::board::{BoardId, CardId, PolicyNumber, Seq};
+use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
 
 use crate::failures::{of, read};
-use crate::lines::{fold, number, of_card, time, uuid};
+use crate::lines::{Readable, fold, number, of_card, readable, time, uuid};
 use crate::steps::{self, BOARD, CARD, TIME};
-use crate::{facts, log, policies, reads};
+use crate::{facts, keys, log, policies, reads};
 
 /// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
 pub struct PostgresStore {
@@ -38,6 +40,15 @@ impl Store for PostgresStore {
 
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
         unit.finish().await.map_err(read)
+    }
+
+    async fn receipt(
+        &self,
+        unit: Transaction,
+        actor: ActorId,
+        key: &CommandKey,
+    ) -> Result<(Transaction, Option<KeptReceipt>), Failure> {
+        keys::receipt(unit, actor, key).await
     }
 
     async fn lock_board(
@@ -95,6 +106,31 @@ impl Store for PostgresStore {
         Ok((unit, Some(folded)))
     }
 
+    async fn lines(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<(Transaction, Vec<Entry>), Failure> {
+        if !unit.taken(CARD, &steps::card(card)) {
+            return Err(Failure::Misused(
+                "`lines` came for a card that the unit has not locked.",
+            ));
+        }
+        let rows = of_card(&mut unit, uuid(&card)?).await?;
+        let mut entries = Vec::with_capacity(rows.len());
+        for row in rows {
+            match readable(row)? {
+                Readable::Entry(entry) => entries.push(*entry),
+                Readable::Newer { kind: _, v: _ } => {
+                    return Err(Failure::Misused(
+                        "`lines` came for a card that holds a line that a newer program wrote, which its lock read as newer.",
+                    ));
+                }
+            }
+        }
+        Ok((unit, entries))
+    }
+
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
         if !unit.taken(TIME, &[]) {
             unit.take(TIME, &[])
@@ -118,6 +154,18 @@ impl Store for PostgresStore {
         lines: &[Line],
     ) -> Result<(Transaction, Vec<Entry>), Failure> {
         log::append(unit, lines).await
+    }
+
+    async fn keep_receipt(
+        &self,
+        unit: Transaction,
+        actor: ActorId,
+        key: &CommandKey,
+        card: CardId,
+        command: &Command,
+        receipt: &Receipt,
+    ) -> Result<Transaction, Failure> {
+        keys::keep(unit, actor, key, card, command, receipt).await
     }
 
     async fn keep_policy(

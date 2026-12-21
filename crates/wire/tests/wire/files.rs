@@ -6,7 +6,9 @@ use firstorder_wire::log::Entry;
 use firstorder_wire::{Generated, Sample, generated};
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, admits, schema};
+use crate::contracts::{
+    COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, RECEIPT, admits, schema,
+};
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
 fn describe() -> Option<Generated> {
@@ -53,7 +55,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the five contracts, at their paths;
+/// - the crate generates the six contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -63,6 +65,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/events.json", EVENTS),
         ("contracts/commands.json", COMMANDS),
         ("contracts/policy-check.json", POLICY_CHECK),
+        ("contracts/receipt.json", RECEIPT),
     ];
     let files = generated();
 
@@ -123,14 +126,14 @@ fn past_exact(root: &Value) -> Vec<String> {
 /// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
-/// - in the events' and the commands' contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
+/// - in the events', the commands' and the receipt's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
 /// - in `describe`, `dev cases` and `policy check`, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
-    let contracts = [DESCRIBE, DEV_CASES, EVENTS, COMMANDS, POLICY_CHECK].map(schema);
+    let contracts = [DESCRIBE, DEV_CASES, EVENTS, COMMANDS, POLICY_CHECK, RECEIPT].map(schema);
     let mut planted = schema(COMMANDS);
     planted["$defs"]["accept"]["properties"]["brief_revision"]
         .as_object_mut()
@@ -154,12 +157,14 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             Vec::new(),
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            Vec::new(),
         ]
     );
     assert_eq!(
         contracts.iter().map(past_exact).collect::<Vec<_>>(),
         [
             Vec::<String>::new(),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
