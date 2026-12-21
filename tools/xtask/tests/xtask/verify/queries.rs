@@ -236,7 +236,7 @@ fn descriptions_written_alike_pass_and_a_given_server_is_reached_by_its_psql() {
 
 /// A password that the address gives as an option, beside a host or a socket, reaches `psql` in its variables alone, and an option's user and the address's other options reach it too.
 ///
-/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option: one of a host, which gives `sslmode` before it, and one of a socket, which gives the socket's folder and the user as options too; then at the socket's address with a container.
+/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option: one of a host, which gives `sslmode` before it, and one of a socket, which gives the database, the socket's folder and the user as options too; then at the socket's address with a container.
 ///
 /// Expected behavior:
 /// - each exits 0 and finds nothing;
@@ -251,7 +251,7 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
     tree.run("rm crates/store/.sqlx/query-left.json");
     tree.write("crates/store/.sqlx/query-new.json", "{\"a\": 1}\n");
     let socket = format!(
-        "postgresql:///postgres?host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&password={WORD}"
+        "postgresql:///?dbname=postgres&host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&password={WORD}"
     );
     let at = [
         format!("postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&password={WORD}"),
