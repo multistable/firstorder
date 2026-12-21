@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first token, where `serve` is asked for one: drawn at random and written to its new file first, then kept for the first owner by the board's use case where no owner holds a live one. The file is removed where nothing was kept, and left where it is not known whether the token was kept, so that a token is never kept that nobody was given.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt;
@@ -111,11 +111,19 @@ fn random<const N: usize>() -> Result<[u8; N], Box<Unserved>> {
     Ok(bytes)
 }
 
-/// Writes `credentials` to `file`, which it makes, readable and writable by its owner alone.
+/// Returns the folder that holds `file`: its parent, or the working folder where the path names none.
+fn folder(file: &Path) -> &Path {
+    match file.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        Some(_) | None => Path::new("."),
+    }
+}
+
+/// Writes `credentials` to `file`, which it makes, readable and writable by its owner alone, then syncs the file, its text and its mode, and then the folder that holds it, so that the file's entry is on the disk before the token's unit begins: a machine that stops after the unit was kept still holds the file.
 ///
 /// # Errors
 ///
-/// `usage` where `file` exists or cannot be made; `bug` where it was made and not written, and it is then removed.
+/// `usage` where `file` exists or cannot be made; `bug` where it was made and not written, or its folder was not synced, and it is then removed.
 fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> {
     let shown = file.display();
     let text = toml::to_string(credentials)
@@ -139,6 +147,7 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> 
         })?;
     made.write_all(text.as_bytes())
         .and_then(|()| made.sync_all())
+        .and_then(|()| File::open(folder(file))?.sync_all())
         .map_err(|error| {
             let _ = fs::remove_file(file);
             bug(&format!(
