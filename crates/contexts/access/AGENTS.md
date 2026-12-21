@@ -5,7 +5,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is access as it runs. Held by review.
-- **A token is kept by its hash alone, and no `Debug`, line or row holds its text:** only the file that `serve --first-token` writes does. Held by law 1's tests, and by `Token`, which has no `Display`.
+- **A token is kept by its hash alone, and no `Debug`, line or row holds its text:** only the file that `serve --first-token` writes does, and no value that the program's step returns holds it. Held by law 1's tests, by `a_tokens_debug_writes_its_kind_alone` and `wire`'s `the_debug_of_credentials_writes_the_address_alone`, and by `Token`, which has no `Display`.
 - **Whether a token has ended is the database's to say, by its clock:** the process reads none, and a caller compares no time. Held by law 2's tests, and by `clippy.toml`.
 - **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
 
