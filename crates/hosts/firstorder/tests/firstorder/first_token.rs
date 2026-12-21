@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Email, Found, Store, Token, TokenKind};
+use access_application::{Store, Token, TokenKind};
+use access_domain::Email;
+use access_ports::Found;
 use serde_json::json;
 use wire::Credentials;
 use wire::board::ActorId;

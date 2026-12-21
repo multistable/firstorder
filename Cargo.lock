@@ -377,10 +377,13 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "firstorder-access-application",
+ "firstorder-access-domain",
  "firstorder-access-infrastructure",
+ "firstorder-access-ports",
  "firstorder-board-application",
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
+ "firstorder-board-ports",
  "firstorder-cli",
  "firstorder-diffs",
  "firstorder-landing-domain",
@@ -442,6 +445,7 @@ dependencies = [
 name = "firstorder-board-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-access-application",
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",

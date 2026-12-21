@@ -156,6 +156,38 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
     test.remove().await.unwrap();
 }
 
+/// `serve` runs access's migrations before the board's, bottom-up, so that a table of the board may name one of access's.
+///
+/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
+///
+/// Expected behavior:
+/// - it was ready, and exits 0;
+/// - each history holds its migrations, and every migration of access's was installed before any of the board's.
+#[tokio::test]
+async fn serve_runs_accesss_migrations_before_the_boards() {
+    let test = fresh().await;
+    let policy = folder("served in order", "OPS", "grace@example.com");
+    let listen = free();
+    let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let mut child = command.spawn().unwrap();
+    let ready = asked(&mut child, listen, "/readyz");
+    let (exit, answer) = stopped(child, "TERM");
+    let access = test.installed("access_migrations").await.unwrap();
+    let board = test.installed("board_migrations").await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(ready, Some(200));
+    assert_eq!(exit, Some(0), "{answer}");
+    let (Some(access), Some(board)) = (access.iter().max(), board.iter().min()) else {
+        panic!("a history holds no migration: {access:?}, {board:?}");
+    };
+    assert!(
+        access < board,
+        "access's at {access}, the board's at {board}"
+    );
+}
+
 /// `serve` answers that it is not ready once its database is gone, though it runs.
 ///
 /// Scenario: the program serves a test database, which answers `/readyz`; the test database is then removed, and `/readyz` and `/healthz` are asked again.

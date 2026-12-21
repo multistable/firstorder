@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The first token, where `serve` is asked for one: drawn at random, kept for the first owner in a unit of the board's store where no owner holds a live one, and written to its new file before the unit is kept, so that a token is never kept that nobody was given.
+//! The first token, where `serve` is asked for one: drawn at random and written to its new file first, then kept for the first owner by the board's use case where no owner holds a live one. The file is removed where nothing was kept, and left where it is not known whether the token was kept, so that a token is never kept that nobody was given.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -9,35 +9,35 @@ use std::path::Path;
 use std::str::FromStr;
 
 use access_application::{First, Token, TokenKind};
-use board_infrastructure::PostgresStore;
+use board_application::{Store, Unkept};
 use cli::Unserved;
 use pg::Address;
-use wire::Credentials;
 use wire::board::ActorId;
 use wire::policy::People;
+use wire::{Code, Credentials, Refusal};
 
-use super::{bug, unkept, unstored, usage};
+use super::{bug, unstored, usage};
 
-/// The stores that the first token is kept in: the board's, whose unit it is, and access's.
-pub(super) struct Stores<'a> {
-    /// The board's store, which begins and finishes the unit.
-    pub(super) board: &'a PostgresStore,
-    /// Access's store, which keeps the token in it.
-    pub(super) access: &'a access_infrastructure::PostgresStore,
-}
+#[cfg(test)]
+mod tests;
 
-/// Keeps a first token for the first owner of `people` where no owner holds a live one, and writes it to `file`, a new file readable by its owner alone, with the server's address, `listened`; writes nothing where an owner holds one. The database is named by `address` in what it says.
+/// Writes a first token to `file`, a new file readable by its owner alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
-/// `usage` where the policy names no owner, or `file` exists or cannot be made; `away` where the database is not reached; `bug` where randomness is not given, or the store fails otherwise. Nothing is kept then, and no file is left.
-pub(super) async fn given(
-    stores: &Stores<'_>,
+/// `usage` where `file` exists or cannot be made, nothing then being kept, or where the policy names no owner; `away` where the database is not reached, or went as the unit was being kept; `bug` where randomness is not given, or the store fails otherwise. The file is removed where nothing was kept, and left where the database went as the unit was being kept, as the refusal says.
+pub(super) async fn given<S, A>(
+    board: &S,
+    access: &A,
     people: &People,
     listened: SocketAddr,
     file: &Path,
     address: &Address,
-) -> Result<(), Box<Unserved>> {
+) -> Result<(), Box<Unserved>>
+where
+    S: Store,
+    A: access_application::Store<Unit = S::Unit>,
+{
     let token = Token::made(TokenKind::Laptop, &random()?);
     let id = ActorId::from_str(
         &uuid::Builder::from_random_bytes(random()?)
@@ -45,34 +45,57 @@ pub(super) async fn given(
             .to_string(),
     )
     .map_err(|_| bug("A random id did not read as an actor's."))?;
-    let unit = board_application::begin(stores.board)
-        .await
-        .map_err(|failure| unstored(failure, address, "The first token's unit"))?;
-    let (unit, first) = access_application::first_token(stores.access, unit, people, id, &token)
-        .await
-        .map_err(|failure| unkept(failure, address, "The first token's keeping"))?;
-    match first {
-        First::Kept(_) => {}
-        First::Held => return Ok(()),
-        First::NoOwner => {
-            return Err(usage(
-                "The policy names no owner, whom the first token is for.",
-                "Name an owner in the policy's `people.toml`, or run `serve` without `--first-token`.",
-            ));
-        }
-    }
     let credentials = Credentials {
         url: format!("http://{listened}"),
         token: token.written().to_owned(),
     };
     written(file, &credentials)?;
-    if let Err(failure) = board_application::finish(stores.board, unit).await {
-        // Whether the unit was kept is not known where its connection went as it ended,
-        // and a token that the file holds and the store does not signs nobody in.
-        let _ = fs::remove_file(file);
-        return Err(unstored(failure, address, "The first token's keeping"));
+    match board_application::first_token(board, access, people, id, &token).await {
+        Ok(First::Kept(_)) => Ok(()),
+        Ok(First::Held) => removed(file),
+        Ok(First::NoOwner) => {
+            removed(file)?;
+            Err(usage(
+                "The policy names no owner, whom the first token is for.",
+                "Name an owner in the policy's `people.toml`, or run `serve` without `--first-token`.",
+            ))
+        }
+        Err(Unkept::Failed(failure)) => {
+            removed(file)?;
+            Err(unstored(failure, address, "The first token's keeping"))
+        }
+        Err(Unkept::Unknown) => Err(unknown(file, address)),
     }
-    Ok(())
+}
+
+/// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
+fn unknown(file: &Path, address: &Address) -> Box<Unserved> {
+    let shown = file.display();
+    Box::new(Unserved {
+        refusal: Refusal::new(
+            Code::Away,
+            &format!(
+                "The database at `{address}` went as the first token was being kept, so it is not known whether it was kept, and the file `{shown}` that holds it is left."
+            ),
+        ),
+        fix: format!(
+            "Use the token in `{shown}`: where it is refused, remove the file and run `serve --first-token` again."
+        ),
+    })
+}
+
+/// Removes `file`, whose token was not kept.
+///
+/// # Errors
+///
+/// `bug` where it is not removed.
+fn removed(file: &Path) -> Result<(), Box<Unserved>> {
+    fs::remove_file(file).map_err(|error| {
+        bug(&format!(
+            "The file `{}` holds a token that was not kept, and was not removed: {error}.",
+            file.display()
+        ))
+    })
 }
 
 /// Returns `N` bytes drawn at random by the system.

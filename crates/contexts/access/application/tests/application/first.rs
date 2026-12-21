@@ -4,8 +4,10 @@
 use std::slice;
 use std::str::FromStr;
 
+use access_domain::Email;
 use access_infrastructure::testing::Empty;
-use firstorder_access_application::{Email, First, Found, Store, Token, TokenKind, first_token};
+use access_ports::Found;
+use firstorder_access_application::{First, Store, Token, TokenKind, first_token};
 use wire::Sample;
 use wire::access::Role;
 use wire::board::ActorId;
