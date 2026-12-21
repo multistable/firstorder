@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The board's use cases: a command committed under its key, and what a context above does inside a unit of the board's store that it opened.
+//!
+//! [`commit`] takes a command, who sent it, its key and the revision of the card that its sender expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`now`], [`lines`] and [`follow`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`].
+//!
+//! [`Judging`] is the policy that judges a command, as its caller holds it until access gives the names. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`].
+
+mod act;
+mod commit;
+mod failed;
+mod judging;
+mod named;
+mod unit;
+
+pub use act::{Act, act};
+pub use board_domain::{Card, Decision, Declared, Engineer, Gate, Presence, in_effect};
+pub use board_ports::{Failure, Fed, Followed, Read, Store};
+pub use commit::commit;
+pub use judging::{Judging, gate};
+pub use unit::{begin, finish, follow, lines, lock, now};

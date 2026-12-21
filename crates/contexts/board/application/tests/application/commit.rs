@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A command committed under its key: once, and answered the same each time that the key is given again.
+
+use firstorder_board_application::{Read, Store, commit};
+use wire::Code;
+
+use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
+
+/// A command commits once, and its key given again with it answers what it committed and writes nothing.
+///
+/// Scenario: on a store that keeps a policy of the board `main`, a person creates the card 1 under the key `create-1`, and sends the same create under the same key again.
+///
+/// Expected behavior:
+/// - the first answers the card 1, at the revision that the store then holds, with a `seq` for each line that it wrote;
+/// - the second answers the same, and the log's head does not move.
+#[tokio::test]
+async fn a_command_commits_once_and_its_key_answers_it_again_writing_nothing() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+
+    let first = sent(&store, card(1), &create(1, None), "create-1").await;
+    let after_first = head(&store).await;
+    let again = sent(&store, card(1), &create(1, None), "create-1").await;
+    let after_again = head(&store).await;
+    let read = store.read_card(card(1)).await.unwrap();
+    empty.remove().await.unwrap();
+
+    let first = first.unwrap();
+    assert_eq!(first.card, card(1));
+    assert_eq!(first.seqs.last().copied(), after_first);
+    assert_eq!(Some(first.revision.get()), revision(read.as_ref()));
+    assert_eq!(again, Ok(first));
+    assert_eq!(after_again, after_first);
+}
+
+/// A key given again with another command, or with the same command to another card, is refused `key_reused`, writes nothing, and keeps the receipt that it held.
+///
+/// Scenario: the card 1 is created; a comment is committed on it under the key `words`; under `words` again, another comment is sent to the card 1, and the first comment to the card 2; last, the first comment is sent to the card 1 under `words` once more.
+///
+/// Expected behavior:
+/// - each of the two others is refused `key_reused`, and the log's head does not move;
+/// - the first comment sent again answers what it committed.
+#[tokio::test]
+async fn a_key_given_again_with_another_command_or_card_is_refused_key_reused() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let words = comment(1, "Go ahead.");
+    let committed = sent(&store, card(1), &words, "words").await.unwrap();
+    let before = head(&store).await;
+
+    let other_command = sent(&store, card(1), &comment(2, "Wait."), "words").await;
+    let other_card = sent(&store, card(2), &words, "words").await;
+    let after = head(&store).await;
+    let again = sent(&store, card(1), &words, "words").await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&other_command), Some(Code::KeyReused));
+    assert_eq!(code(&other_card), Some(Code::KeyReused));
+    assert_eq!(after, before);
+    assert_eq!(again, Ok(committed));
+}
+
+/// A command that the board refuses writes no line, and its refusal is its key's receipt: the key answers it again where the command would now pass.
+///
+/// Scenario: a comment is sent to the card 5, which the store does not hold, under the key `early`; the card 5 is created; the comment is sent to it under `early` again, then under `later`.
+///
+/// Expected behavior:
+/// - the comment is refused `no_card` under `early`, both times, with one refusal, and the second writes no line;
+/// - under `later`, it commits.
+#[tokio::test]
+async fn a_refused_command_writes_no_line_and_its_refusal_is_its_receipt() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let words = comment(1, "Go ahead.");
+
+    let refused = sent(&store, card(5), &words, "early").await;
+    sent(&store, card(5), &create(5, None), "create-5")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let again = sent(&store, card(5), &words, "early").await;
+    let after = head(&store).await;
+    let later = sent(&store, card(5), &words, "later").await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::NoCard));
+    assert_eq!(again, refused);
+    assert_eq!(after, before);
+    assert!(later.is_ok(), "{later:?}");
+}
+
+/// A create that names a board that the policy does not state is refused `bad_ref`, and its key keeps the refusal, as it keeps any that the board decides.
+///
+/// Scenario: under the policy of the board `main`, a person creates the card 3 on the board `side`, under the key `side`; under a policy that states `side` too, the same create is sent under `side` again.
+///
+/// Expected behavior:
+/// - the create is refused `bad_ref`, and the second answers the same refusal;
+/// - the log holds nothing.
+#[tokio::test]
+async fn a_create_on_a_board_that_the_policy_does_not_state_is_refused_and_its_key_keeps_it() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let on_side = create(3, Some("side"));
+    let sending = |boards: &'static [&'static str]| {
+        let (store, on_side) = (&store, &on_side);
+        async move {
+            commit(
+                store,
+                &judging(boards),
+                card(3),
+                on_side,
+                &caller(),
+                &key("side"),
+                None,
+            )
+            .await
+        }
+    };
+
+    let refused = sending(&["main"]).await;
+    let again = sending(&["main", "side"]).await;
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::BadRef));
+    assert_eq!(again, refused);
+    assert_eq!(after, None);
+}
+
+/// A command whose sender expects another revision of the card is refused `stale`, which its key keeps, and one that expects the card's revision commits.
+///
+/// Scenario: the card 1 is created, at its revision r; a first comment, expecting r, is committed under `first`; a second, expecting r too, is sent under `second`, twice; then under `third`, expecting the card's revision after the first comment.
+///
+/// Expected behavior:
+/// - the first comment commits, at r + 1;
+/// - the second is refused `stale` both times, with one refusal, and the log's head does not move;
+/// - under `third`, it commits, at r + 2.
+#[tokio::test]
+async fn a_command_that_expects_another_revision_is_refused_stale_and_one_that_expects_the_cards_commits()
+ {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let created = sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let expecting = |text: &'static str, words: u8, expect| {
+        let store = &store;
+        async move {
+            commit(
+                store,
+                &judging(&["main"]),
+                card(1),
+                &comment(words, "Go ahead."),
+                &caller(),
+                &key(text),
+                Some(expect),
+            )
+            .await
+        }
+    };
+
+    let first = expecting("first", 1, created.revision).await.unwrap();
+    let before = head(&store).await;
+    let stale = expecting("second", 2, created.revision).await;
+    let again = expecting("second", 2, created.revision).await;
+    let after = head(&store).await;
+    let third = expecting("third", 2, first.revision).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(first.revision.get(), created.revision.get() + 1);
+    assert_eq!(code(&stale), Some(Code::Stale));
+    assert_eq!(again, stale);
+    assert_eq!(after, before);
+    assert_eq!(third.revision.get(), created.revision.get() + 2);
+}
+
+/// A command that waits for a lock past the store's time is refused `busy`, which its key does not keep, and the same command sent again under its key commits.
+///
+/// Scenario: the card 1 is created; a unit of the store locks the card and holds it; a comment is sent to the card under the key `busy`; the unit is let go, and the comment is sent again under `busy`.
+///
+/// Expected behavior:
+/// - the first is refused `busy`, and the log's head does not move;
+/// - the second commits.
+#[tokio::test]
+async fn a_command_that_waits_past_the_stores_time_is_busy_and_its_key_commits_it_after() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let unit = store.begin().await.unwrap();
+    let (holding, _) = store.lock(unit, card(1)).await.unwrap();
+
+    let busy = sent(&store, card(1), &comment(1, "Go ahead."), "busy").await;
+    let after = head(&store).await;
+    drop(holding);
+    let again = sent(&store, card(1), &comment(1, "Go ahead."), "busy").await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&busy), Some(Code::Busy));
+    assert_eq!(after, before);
+    assert!(again.is_ok(), "{again:?}");
+}
+
+/// Returns the code of the refusal that `answer` holds, where it holds one.
+pub(crate) fn code<T>(answer: &Result<T, Box<wire::Refusal>>) -> Option<Code> {
+    answer.as_ref().err().map(|refusal| refusal.code())
+}
+
+/// Returns the revision of the card that `read` folded, none where it is no card.
+fn revision(read: Option<&Read>) -> Option<u32> {
+    match read {
+        Some(Read::Card(card)) => Some(card.revision.get()),
+        Some(Read::Newer { kind: _, v: _ }) | None => None,
+    }
+}

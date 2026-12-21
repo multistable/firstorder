@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The calls of the board's store that a context above makes in a unit that it opened, and the feed: each passes to the store's port, as the port says it.
+
+use std::num::NonZeroU16;
+
+use board_ports::{Failure, Followed, Read, Store};
+use wire::Time;
+use wire::board::{CardId, Seq};
+use wire::log::Entry;
+
+/// Begins a unit of the board's store, as [`Store::begin`] says: another context's store whose unit is the same type writes in it, so that what it keeps is kept or lost with the board's lines.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::begin`] says.
+pub async fn begin<S: Store>(store: &S) -> Result<S::Unit, Failure> {
+    store.begin().await
+}
+
+/// Keeps all that `unit` wrote, as [`Store::finish`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::finish`] says.
+pub async fn finish<S: Store>(store: &S, unit: S::Unit) -> Result<(), Failure> {
+    store.finish(unit).await
+}
+
+/// Locks `card`, and returns it folded from its lines, as [`Store::lock`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::lock`] says.
+pub async fn lock<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    card: CardId,
+) -> Result<(S::Unit, Option<Read>), Failure> {
+    store.lock(unit, card).await
+}
+
+/// Returns the unit's time, as [`Store::now`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::now`] says.
+pub async fn now<S: Store>(store: &S, unit: S::Unit) -> Result<(S::Unit, Time), Failure> {
+    store.now(unit).await
+}
+
+/// Returns every line of `card`, which the unit has locked, as [`Store::lines`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::lines`] says.
+pub async fn lines<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    card: CardId,
+) -> Result<(S::Unit, Vec<Entry>), Failure> {
+    store.lines(unit, card).await
+}
+
+/// Returns the lines after `after`, at most `limit` of them, with the head, outside any unit, as [`Store::follow`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::follow`] says.
+pub async fn follow<S: Store>(
+    store: &S,
+    after: Option<Seq>,
+    limit: NonZeroU16,
+) -> Result<Followed, Failure> {
+    store.follow(after, limit).await
+}

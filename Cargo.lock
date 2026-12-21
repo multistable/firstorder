@@ -334,6 +334,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-board-application"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-board-domain",
+ "firstorder-board-infrastructure",
+ "firstorder-board-ports",
+ "firstorder-wire",
+ "tokio",
+]
+
+[[package]]
 name = "firstorder-board-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
