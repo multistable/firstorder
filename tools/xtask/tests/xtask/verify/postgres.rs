@@ -12,7 +12,7 @@ use super::{IMAGE, container, given, needing, passwords};
 /// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory and a password by name, asks for its address, waits inside it until its server answers, and removes it at the end;
 /// - the second pulls nothing;
 /// - Docker's client is given the password in its variables, 32 hex digits, and a new one for each run;
-/// - both test checks of `crates` are given the address, as the superuser with the password and the maintenance database, and that of `other` is given none.
+/// - both test checks of `crates` are given the address, as the superuser with the password and the maintenance database, and the container's name, and that of `other` is given neither.
 #[test]
 fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     let tree = needing("postgres-started");
@@ -20,6 +20,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     let first = tree.xtask("verify");
     let first_given = given(&tree);
     let seen = ["test", "examples", "other"].map(|check| tree.read(&format!("{check}.seen")));
+    let named = ["test", "examples", "other"].map(|check| tree.read(&format!("{check}.container")));
     tree.write("held", "");
     let second = tree.xtask("verify");
     let second_given = given(&tree);
@@ -64,6 +65,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     let password = passwords.first().map_or("", String::as_str);
     let url = format!("postgresql://firstorder:{password}@127.0.0.1:49153/postgres");
     assert_eq!(seen, [url.as_str(), url.as_str(), ""]);
+    assert_eq!(named, [name.as_str(), name.as_str(), ""]);
 }
 
 /// No line that the door prints holds the server's password, nor any argument of a program that it runs, though a check prints its address; the check's own log keeps what it wrote.

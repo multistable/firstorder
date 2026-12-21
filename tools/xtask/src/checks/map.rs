@@ -247,6 +247,8 @@ impl Map {
         let named = (owed != *name).then(|| misnamed(&manifest, one, &owed));
         let imports = one.imports.iter().filter_map(|import| {
             let why = match self.place(&import.folder) {
+                // A crate's tests that import the crate itself, so that a feature of its own turns on for them, cross no place.
+                _ if import.folder == *folder => return None,
                 _ if !members.contains(import.folder.as_str()) => {
                     "it is no member of the workspace, so no check judges it".to_owned()
                 }

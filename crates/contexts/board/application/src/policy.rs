@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 use board_ports::{Failure, Store};
 use wire::board::PolicyNumber;
 
-/// Keeps `files`, each policy file's text under its file's name, as the next policy where they differ from the last kept, in a unit of its own, and returns the number of the policy in force: theirs, or the last kept where it holds the same texts. A unit that another unit beat to keeping a policy runs once more, and finds the other's.
+/// Keeps `files`, each policy file's text under its file's name, as the next policy where they differ from the last kept, in a unit of its own, and returns the number of the policy in force: theirs, or the last kept where it holds the same texts. A unit that another unit beat to keeping a policy runs once more: it compares the files with the policy that the other kept, answers the other's where they are the same, and else keeps them after it and answers their own.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; [`Failure::Raced`] where another unit kept a policy first a second time; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: taken again, they are kept once.
-pub async fn take<S: Store>(
+/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; [`Failure::Raced`] where another unit kept a policy first a second time; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: given again, they are kept once.
+pub async fn keep_policy_files<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,
 ) -> Result<PolicyNumber, Failure> {
@@ -22,7 +22,7 @@ pub async fn take<S: Store>(
     }
 }
 
-/// Runs [`take`] in one unit of `store`, once.
+/// Runs [`keep_policy_files`] in one unit of `store`, once.
 async fn once<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,

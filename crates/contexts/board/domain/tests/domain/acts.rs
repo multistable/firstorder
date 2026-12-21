@@ -15,8 +15,8 @@ use wire::log::{Entry, Event};
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, create_bug, decided, declared, engineer, given, id, in_role, now, person,
-    platform_decided, refused, reporter, turn,
+    ada, apply, bug, code_of, create_bug, decided, declared, engineer, given, id, in_role, now,
+    person, platform_decided, refused, reporter, turn,
 };
 
 /// Returns a move into `to`, citing nothing.
@@ -311,7 +311,7 @@ fn a_laptop_never_accepts_declines_or_withdraws() {
     let working = in_role(&in_intake, Role::Working);
     let refusal = |card: &Card, to_role, caller: &Caller| {
         let refused = decide(Some(card), &to(to_role), caller, &given(), now()).unwrap_err();
-        (refused.code(), refused.to_string())
+        (code_of(&refused), refused.to_string())
     };
     let sentence = |from, to, act| {
         (

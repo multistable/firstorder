@@ -4,10 +4,13 @@
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::str::FromStr;
+use std::time::Duration;
 
 use board_ports::suite::{Stores, board, card, created};
 use board_ports::{Failure, Replayed, Store};
 use firstorder_board_infrastructure::migrate;
+use firstorder_board_infrastructure::testing::TIMEOUTS;
+use pg::Timeouts;
 use serde_json::json;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Seq, Target};
@@ -71,9 +74,12 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
     assert_eq!(history, None);
 }
 
+/// How long a run of the migrations waits for the other's: 3 s, within the 4 s that a test may take.
+const TURN: Duration = Duration::from_secs(3);
+
 /// Two runs of the board's migrations at once take turns, and each migration runs once.
 ///
-/// Scenario: on an empty database, a session holds the lock that a run of the board's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
+/// Scenario: on an empty database whose units wait for a lock as long as the test's time allows, so that the run that waits for the other's migrations on a loaded machine still takes its turn, a session holds the lock that a run of the board's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
 ///
 /// Expected behavior:
 /// - a run waits for the lock, which the store's tests see;
@@ -81,7 +87,11 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// - the history holds each migration once, in order.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
-    let fresh = Fresh::unshaped().await;
+    let fresh = Fresh::unshaped_with(Timeouts {
+        lock: TURN,
+        idle: TIMEOUTS.idle,
+    })
+    .await;
     let mut holding = fresh.database().begin().await.unwrap();
     sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('board_migrations'))")
         .execute(holding.connection())

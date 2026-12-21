@@ -14,7 +14,7 @@ use wire::board::{
     Accept, ActorId, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen, Seq, Why,
 };
 use wire::log::{Entry, Event};
-use wire::{Code, Open, Time};
+use wire::{Code, Open, Refusal, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
 pub(crate) fn id<T: FromStr>(n: u128) -> T
@@ -216,6 +216,14 @@ pub(crate) fn in_role(card: &Card, role: wire::board::Role) -> Card {
     }
 }
 
+/// Returns the code of `refusal`, which the domain made, so that it is a code that this program knows.
+pub(crate) fn code_of(refusal: &Refusal) -> Code {
+    match refusal.code() {
+        Open::Known(code) => code,
+        Open::Unknown(written) => panic!("the domain made a refusal of an unknown code: {written}"),
+    }
+}
+
 /// Returns the code of the refusal that `command` by `caller` meets on the bug in `role`, with the facts `given`.
 pub(crate) fn refused(
     command: &Command,
@@ -226,7 +234,7 @@ pub(crate) fn refused(
     let card = in_role(&bug().0, role);
     let refusal = decide(Some(&card), command, caller, given, now()).unwrap_err();
     assert!(!refusal.to_string().is_empty(), "{command:?}");
-    refusal.code()
+    code_of(&refusal)
 }
 
 /// Returns a declared tag with no effect but those given.
@@ -254,7 +262,7 @@ pub(crate) fn decided(
         ..given()
     };
     let lines =
-        decide(Some(card), command, caller, &given, now()).map_err(|refusal| refusal.code())?;
+        decide(Some(card), command, caller, &given, now()).map_err(|refusal| code_of(&refusal))?;
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
     let folded = events
         .iter()
@@ -273,7 +281,7 @@ pub(crate) fn platform_decided(
 ) -> Result<(Vec<Event>, Card), Code> {
     let platform = Caller::Platform { actor: id(70) };
     let lines = decide_platform(card, &PlatformCommand::Move { to, why }, &given())
-        .map_err(|refusal| refusal.code())?;
+        .map_err(|refusal| code_of(&refusal))?;
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
     let folded = events
         .iter()

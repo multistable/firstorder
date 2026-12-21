@@ -22,8 +22,8 @@ use wire::policy::Runner;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, declared, engineer, entry, given, grace, id, in_role, now, person,
-    reporter, turn,
+    ada, apply, bug, card_id, code_of, declared, engineer, entry, given, grace, id, in_role, now,
+    person, reporter, turn,
 };
 
 /// Returns the pieces 101 and 102 of a split.
@@ -277,7 +277,7 @@ fn written(command: &Command, caller: &Caller, given: &Given) -> Result<String, 
                 .collect::<Vec<_>>()
                 .join(" ")
         })
-        .map_err(|refused| refused.code())
+        .map_err(|refused| code_of(&refused))
 }
 
 /// A create accepts the card only where one of its tags lets its creator accept and names them, and the creator is a person, from a page, the command line or a connector, or an extension: a turn's, a laptop's and the platform's create never accepts.
@@ -421,7 +421,7 @@ fn a_card_takes_one_route_type_acceptance_and_runner_at_create_and_at_tag() {
             (
                 effect,
                 written(&create_tagged(&["one", "two"]), &engineer(), &given),
-                tagged.unwrap_err().code(),
+                code_of(&tagged.unwrap_err()),
                 written(&create_tagged(&["one", "same"]), &engineer(), &given),
             )
         })
@@ -475,7 +475,7 @@ fn a_tags_value_meets_every_tags_and_silence_is_no_conflict() {
                     .map(|line| line.event.kind())
                     .collect::<Vec<_>>()
             })
-            .map_err(|refused| refused.code())
+            .map_err(|refused| code_of(&refused))
     };
 
     let quiet = written(&create_tagged(&["one", "aside"]), &engineer(), &given);

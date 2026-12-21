@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cited words, judged by who wrote them: the sort of actor that their door says.
+//! Cited words, judged by who wrote them: the sort of actor that their door says, for each door.
 
 use std::str::FromStr;
 
+use board_domain::Author;
 use firstorder_board_application::{Read, commit, read_card};
+use serde_json::Value;
 use wire::access::{Caller, Kind, Role as PersonRole, Turn};
-use wire::board::{ActorId, Command, Move, Role};
+use wire::board::{ActorId, Command, Move, Role, Via};
 use wire::{Code, Open};
 
 use crate::commit::code;
@@ -83,6 +85,43 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
         Some(Read::Newer { kind: _, v: _ }) | None => None,
     };
     assert_eq!(role, Some(Open::Known(Role::Dropped)));
+}
+
+/// Each door says the sort of the author of the words that came through it, and a person to whom the policy gives no role is a guest.
+///
+/// Scenario: the person of the tests, an engineer of the policy, and another person, whom the policy names nowhere, are judged as the authors of words through each door of the set, and through a door that this program does not know.
+///
+/// Expected behavior:
+/// - through the page, the command line, Linear and Slack, the person is a person in their role, an engineer, and the other a guest;
+/// - through a laptop, a turn and the door that this program does not know, an agent;
+/// - through an extension, an extension, and through the engine, the platform.
+#[test]
+fn each_door_says_the_sort_of_the_author_of_its_words() {
+    let judging = judging(&["main"]);
+    let stranger = ActorId::from_str("00000000-0000-0000-0000-00000000e002").unwrap();
+    let judged = |actor: ActorId, via: Open<Via>| judging.author(&actor, &via);
+
+    let people = [Via::Page, Via::Cli, Via::Linear, Via::Slack].map(|via| {
+        (
+            judged(person(), Open::Known(via)),
+            judged(stranger, Open::Known(via)),
+        )
+    });
+    let agents = [
+        Open::Known(Via::Laptop),
+        Open::Known(Via::Turn),
+        Open::Unknown(Value::from("fax")),
+    ]
+    .map(|via| judged(person(), via));
+    let others = [Via::Extension, Via::Engine].map(|via| judged(person(), Open::Known(via)));
+
+    let person_and_guest = (
+        Author::Person(PersonRole::Engineer),
+        Author::Person(PersonRole::Guest),
+    );
+    assert_eq!(people, [person_and_guest; 4]);
+    assert_eq!(agents, [Author::Agent; 3]);
+    assert_eq!(others, [Author::Extension, Author::Platform]);
 }
 
 /// Returns a move into dropped that cites the comment numbered `n`.

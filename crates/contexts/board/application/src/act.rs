@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use board_domain::{Card, Written, decide, decide_platform};
+use board_domain::{Card, Written, decide, decide_platform, evolve};
 use board_ports::{Facts, Failure, Line, Store, Wanted};
 use wire::access::Caller;
 use wire::board::{ActorId, Command, PlatformCommand, Seq};
@@ -17,18 +17,18 @@ use crate::named::{self, Makes};
 /// What a unit acts on a card.
 #[derive(Clone, Copy, Debug)]
 pub enum Act<'a> {
-    /// A command that `caller` sent, to `card` as the caller's lock read it, absent where the store holds no such card.
+    /// A command that `caller` sent, to `card` as the caller's lock read it, or as the unit's last act on it left it, absent where the store holds no such card.
     Sent {
-        /// The card, as the lock read it.
+        /// The card, as the lock read it or the last act left it.
         card: Option<&'a Card>,
         /// The command.
         command: &'a Command,
         /// Who sent it.
         caller: &'a Caller,
     },
-    /// One of the platform's own commands, to `card` as the caller's lock read it, made by the platform's actor.
+    /// One of the platform's own commands, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor.
     Platform {
-        /// The card, as the lock read it.
+        /// The card, as the lock read it or the last act left it.
         card: &'a Card,
         /// The command.
         command: PlatformCommand,
@@ -37,7 +37,16 @@ pub enum Act<'a> {
     },
 }
 
-/// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time and the given facts that the command wants, decides it, and appends its lines. A refused command writes nothing, and its unit goes on.
+/// What an act wrote: its lines, and its card as they left it, which a second act on the card in the same unit is given, since the unit locked the card once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Acted {
+    /// The lines, as the store kept them.
+    pub entries: Vec<Entry>,
+    /// The card that it acted on, with each of its lines folded in, in their order; absent where the store holds no such card.
+    pub card: Option<Card>,
+}
+
+/// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time and the given facts that the command wants, decides it, appends its lines, and hands back the card as they left it. A refused command writes nothing, and its unit goes on.
 ///
 /// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first.
 ///
@@ -49,8 +58,33 @@ pub async fn act<S: Store>(
     unit: S::Unit,
     judging: &Judging,
     act: Act<'_>,
-) -> Result<(S::Unit, Result<Vec<Entry>, Box<Refusal>>), Failure> {
-    body(store, unit, judging, act, None).await
+) -> Result<(S::Unit, Result<Acted, Box<Refusal>>), Failure> {
+    let (unit, answer) = body(store, unit, judging, act, None).await?;
+    let acted = answer.map(|entries| Acted {
+        card: left(act, &entries),
+        entries,
+    });
+    Ok((unit, acted))
+}
+
+/// Returns the card that `act` acted on as `entries`, the lines that it wrote, left it: each of its lines folded into it, in their order.
+fn left(act: Act<'_>, entries: &[Entry]) -> Option<Card> {
+    let card = match act {
+        Act::Sent {
+            card,
+            command: _,
+            caller: _,
+        } => card,
+        Act::Platform {
+            card,
+            command: _,
+            actor: _,
+        } => Some(card),
+    }?;
+    entries
+        .iter()
+        .filter(|entry| entry.spot.is_some_and(|spot| spot.card == card.id))
+        .fold(Some(card.clone()), evolve)
 }
 
 /// Decides `act` in `unit` and appends what it writes, as [`act`] says, with `number`, the number that the board's next card takes, where the unit has locked the board of a command that makes a card.
@@ -62,11 +96,12 @@ pub(crate) async fn body<S: Store>(
     number: Option<NonZeroU32>,
 ) -> Result<(S::Unit, Result<Vec<Entry>, Box<Refusal>>), Failure> {
     let (unit, now) = store.now(unit).await?;
+    // A command that makes a card, acted where no board was locked for it, is a misuse whatever it names.
+    let number = numbered(act, number)?;
     let board = match board(judging, act) {
         Ok(board) => board,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let number = numbered(act, number)?;
     let (unit, facts) = store.facts(unit, &wanted(judging, act, board)).await?;
     let cause = facts.cause;
     let written = match decided(judging, act, board, number, facts, now) {
@@ -171,7 +206,7 @@ fn lines(judging: &Judging, act: Act<'_>, written: Vec<Written>, cause: Option<S
 ///
 /// # Errors
 ///
-/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card's board is not the policy's, or the policy states no board.
+/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card is on a board that the policy that judges it does not state, or the policy states no board.
 fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusal>> {
     let card = match act {
         Act::Sent {
@@ -201,7 +236,7 @@ fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusa
         Box::new(Refusal::new(
             Code::Bug,
             &format!(
-                "The card is on the board `{}`, which the policy no longer states.",
+                "The card is on the board `{}`, which the policy that judges this command does not state.",
                 card.board
             ),
         ))

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The codes and the classes of a refusal against the brief's table of them, and a refusal read back.
+//! The codes and the classes of a refusal against the brief's table of them, and a refusal read back, a newer program's among them.
 
 #[cfg(test)]
 mod receipts;
 
-use firstorder_wire::{Class, Code, Refusal};
-use serde_json::Value;
+use firstorder_wire::{Class, Code, Open, Refusal};
+use serde_json::{Value, json};
 
 use crate::contracts::{DESCRIBE, schema};
 
@@ -215,4 +215,43 @@ fn a_refusal_reads_back_and_never_apart_from_its_code() {
     assert!(changed("class", Some(Value::from("transient"))).is_err());
     assert!(changed("retryable", Some(Value::from(true))).is_err());
     assert_eq!(changed("class", None).unwrap(), refusal);
+}
+
+/// A refusal of a code that a newer program wrote reads, keeping that code, its class, known or not, and whether to retry as they were written, and is written back as it came.
+///
+/// Scenario: three refusals of the code `overdrawn`, which this program does not know, are read and written again: one of the class `conflict`, one of the class `overdue`, which it does not know either, and one worth trying again that says no class.
+///
+/// Expected behavior:
+/// - each reads with a code that equals none that this program knows, and whether to retry as it was written;
+/// - the first exits as a conflict does, and the others 1, as for a bug;
+/// - each is written back as it came.
+#[test]
+fn a_refusal_of_a_newer_code_reads_and_is_written_back_as_it_came() {
+    let written = [
+        json!({"code": "overdrawn", "class": "conflict", "message": "m", "retryable": false}),
+        json!({"code": "overdrawn", "class": "overdue", "message": "m", "retryable": false}),
+        json!({"code": "overdrawn", "message": "m", "retryable": true}),
+    ];
+
+    let read: Vec<Refusal> = written
+        .iter()
+        .map(|written| serde_json::from_value(written.clone()).unwrap())
+        .collect();
+
+    assert_eq!(
+        read.iter()
+            .map(|refusal| (
+                refusal.code() == Open::Unknown(Value::from("overdrawn")),
+                refusal.exit(),
+                refusal.retryable()
+            ))
+            .collect::<Vec<_>>(),
+        [(true, 4, false), (true, 1, false), (true, 1, true)]
+    );
+    assert_eq!(
+        read.iter()
+            .map(|refusal| serde_json::to_value(refusal).unwrap())
+            .collect::<Vec<_>>(),
+        written
+    );
 }

@@ -14,7 +14,7 @@ use wire::board::{CheckState, Grounds, Holder, PlatformCommand, Role, Why};
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
-use crate::fixtures::{ada, at, bug, given, id, now, platform_decided, reporter};
+use crate::fixtures::{ada, at, bug, code_of, given, id, now, platform_decided, reporter};
 
 /// The agent's table as the page states it: each row's role left, role entered, and the gate that it is for, where it is for one.
 const ROWS: [(Role, Role, Option<Gate>); 11] = [
@@ -434,7 +434,7 @@ fn the_platforms_refused_move_names_the_code_that_its_table_has_no_row_for() {
     let refused = |why| {
         decide_platform(&card, &move_for(why), &given())
             .map(|_| ())
-            .map_err(|refused| (refused.code(), refused.to_string()))
+            .map_err(|refused| (code_of(&refused), refused.to_string()))
     };
     let begun = refused(Why::Begun);
     let signed_off = refused(Why::SignedOff);

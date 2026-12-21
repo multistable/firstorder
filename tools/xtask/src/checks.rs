@@ -6,6 +6,7 @@ pub(crate) mod generate;
 pub(crate) mod grown;
 pub(crate) mod guides;
 pub(crate) mod map;
+pub(crate) mod queries;
 pub(crate) mod secrets;
 pub(crate) mod shape;
 mod tree;
