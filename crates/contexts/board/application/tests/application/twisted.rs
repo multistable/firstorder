@@ -29,6 +29,14 @@ pub(crate) enum Twist {
     FinishedAfterTheRead(Mutex<Option<Unit>>),
     /// A key's lock reads this receipt under the key.
     Kept(Box<KeptReceipt>),
+    /// `finish` keeps the unit, and answers that the connection went.
+    KeptThenLost,
+    /// `finish` drops the unit, which keeps nothing, and answers that the connection went.
+    DroppedThenLost,
+    /// The read of the unit's time fails so.
+    FailedAtNow(Failure),
+    /// A card's lock reads a line that a newer program wrote on it.
+    Newer,
 }
 
 impl Twisted {
@@ -46,7 +54,20 @@ impl Store for Twisted {
     }
 
     async fn finish(&self, unit: Unit) -> Result<(), Failure> {
-        self.store.finish(unit).await
+        match &self.twist {
+            Twist::KeptThenLost => {
+                self.store.finish(unit).await?;
+                Err(Failure::Lost)
+            }
+            Twist::DroppedThenLost => {
+                drop(unit);
+                Err(Failure::Lost)
+            }
+            Twist::FinishedAfterTheRead(_)
+            | Twist::Kept(_)
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => self.store.finish(unit).await,
+        }
     }
 
     async fn receipt(
@@ -58,7 +79,11 @@ impl Store for Twisted {
         let (unit, found) = self.store.receipt(unit, actor, key).await?;
         match &self.twist {
             Twist::Kept(kept) => Ok((unit, Some(*kept.clone()))),
-            Twist::FinishedAfterTheRead(_) => Ok((unit, found)),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => Ok((unit, found)),
         }
     }
 
@@ -67,7 +92,21 @@ impl Store for Twisted {
     }
 
     async fn lock(&self, unit: Unit, card: CardId) -> Result<(Unit, Option<Read>), Failure> {
-        self.store.lock(unit, card).await
+        let (unit, read) = self.store.lock(unit, card).await?;
+        match &self.twist {
+            Twist::Newer => Ok((
+                unit,
+                Some(Read::Newer {
+                    kind: "card.weighed".to_owned(),
+                    v: NonZeroU16::MIN,
+                }),
+            )),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_) => Ok((unit, read)),
+        }
     }
 
     async fn lines(&self, unit: Unit, card: CardId) -> Result<(Unit, Vec<Entry>), Failure> {
@@ -75,7 +114,14 @@ impl Store for Twisted {
     }
 
     async fn now(&self, unit: Unit) -> Result<(Unit, Time), Failure> {
-        self.store.now(unit).await
+        match &self.twist {
+            Twist::FailedAtNow(failure) => Err(failure.clone()),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::Newer => self.store.now(unit).await,
+        }
     }
 
     async fn facts(&self, unit: Unit, wanted: &Wanted) -> Result<(Unit, Facts), Failure> {
@@ -116,7 +162,11 @@ impl Store for Twisted {
         let read = self.store.read_card(card).await?;
         let holding = match &self.twist {
             Twist::FinishedAfterTheRead(held) => held.lock().unwrap().take(),
-            Twist::Kept(_) => None,
+            Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => None,
         };
         if let Some(unit) = holding {
             self.store.finish(unit).await?;

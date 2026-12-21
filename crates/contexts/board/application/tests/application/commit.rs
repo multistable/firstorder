@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command committed under its key: once, and answered the same each time that the key is given again.
 
+use board_infrastructure::PostgresStore;
 use board_ports::KeptReceipt;
-use firstorder_board_application::{Read, Store, commit};
+use firstorder_board_application::{Act, Read, Store, act, commit};
 use serde_json::json;
 use wire::board::Receipt;
 use wire::{Code, Open};
 
+use crate::act::folded;
 use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
 use crate::twisted::{Twist, Twisted};
 
@@ -65,6 +67,157 @@ async fn a_key_given_again_with_another_command_or_card_is_refused_key_reused() 
     assert_eq!(code(&other_card), Some(Code::KeyReused));
     assert_eq!(after, before);
     assert_eq!(again, Ok(committed));
+}
+
+/// A command is decided on the card as its lock reads it: one that came to wait for another unit's lock of its card, and expects the card's revision from before that unit, is refused `stale` once that unit finishes.
+///
+/// Scenario: the card 1 is created, at its revision r; a unit locks the card, comments on it and holds before it finishes; meanwhile a comment that expects r is sent under the key `late`, and its unit comes to wait for the card; the first unit finishes.
+///
+/// Expected behavior:
+/// - the comment is refused `stale`, since its lock reads the card at r + 1.
+#[tokio::test]
+async fn a_command_is_decided_on_the_card_as_its_lock_reads_it() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let created = sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let judging = judging(&["main"]);
+    let unit = store.begin().await.unwrap();
+    let (unit, read) = store.lock(unit, card(1)).await.unwrap();
+    let locked = folded(read);
+    let first = comment(1, "First.");
+    let on_locked = Act::Sent {
+        card: Some(&locked),
+        command: &first,
+        caller: &caller(),
+    };
+    let (holding, wrote) = act(&store, unit, &judging, on_locked).await.unwrap();
+    let (late, person, late_key) = (comment(2, "Second."), caller(), key("late"));
+    let expecting = Some(created.revision);
+
+    let (answer, finished) = tokio::join!(
+        commit(
+            &store,
+            &judging,
+            card(1),
+            &late,
+            &person,
+            &late_key,
+            expecting
+        ),
+        async {
+            empty.waiter().await.unwrap();
+            store.finish(holding).await
+        }
+    );
+    empty.remove().await.unwrap();
+
+    assert!(wrote.is_ok(), "{wrote:?}");
+    finished.unwrap();
+    assert_eq!(code(&answer), Some(Code::Stale));
+}
+
+/// A create sent to another card than the one that it creates is refused `bad_ref` before its key is read, so that the key keeps nothing of it.
+///
+/// Scenario: a create of the card 1 is sent to the card 2 under the key `astray`; then a create of the card 2, to the card 2, under `astray`.
+///
+/// Expected behavior:
+/// - the first is refused `bad_ref`, and the log holds nothing after it;
+/// - the second commits.
+#[tokio::test]
+async fn a_create_sent_to_another_card_is_refused_before_its_key() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+
+    let astray = sent(&store, card(2), &create(1, None), "astray").await;
+    let after = head(&store).await;
+    let created = sent(&store, card(2), &create(2, None), "astray").await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&astray), Some(Code::BadRef));
+    assert_eq!(after, None);
+    assert!(created.is_ok(), "{created:?}");
+}
+
+/// A create that names no board, where the policy states more than one, is refused `bad_ref`, which its key keeps, and writes nothing.
+///
+/// Scenario: under the policy of the boards `main` and `side`, a create of the card 3 that names no board is sent under the key `unnamed`, twice.
+///
+/// Expected behavior:
+/// - it is refused `bad_ref` both times, with one refusal;
+/// - the log holds nothing.
+#[tokio::test]
+async fn a_create_that_names_no_board_of_several_is_refused_bad_ref() {
+    let empty = kept(&["main", "side"]).await;
+    let store = empty.store();
+    let (both, unnamed, person, unnamed_key) = (
+        judging(&["main", "side"]),
+        create(3, None),
+        caller(),
+        key("unnamed"),
+    );
+    let sending = || {
+        commit(
+            &store,
+            &both,
+            card(3),
+            &unnamed,
+            &person,
+            &unnamed_key,
+            None,
+        )
+    };
+
+    let refused = sending().await;
+    let again = sending().await;
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::BadRef));
+    assert_eq!(again, refused);
+    assert_eq!(after, None);
+}
+
+/// A card on a board that the policy that judges a command does not state is the program's bug, which the command's key never keeps: judged by a policy that states the board, the same command under the same key commits.
+///
+/// Scenario: on a store whose policy states the boards `main` and `side`, a person creates the card 4 on `side`; a comment is sent to the card 4 under the key `words`, judged by a policy that states `main` alone; then under `words` again, judged by the policy of both.
+///
+/// Expected behavior:
+/// - the first is refused `bug`, and the log's head does not move;
+/// - the second commits.
+#[tokio::test]
+async fn a_card_on_a_board_that_the_judging_policy_does_not_state_is_a_bug_that_its_key_never_keeps()
+ {
+    let empty = kept(&["main", "side"]).await;
+    let store = empty.store();
+    let (words, person, words_key) = (comment(1, "Go ahead."), caller(), key("words"));
+    let judged = |boards: &'static [&'static str]| {
+        let (store, words, person, words_key) = (&store, &words, &person, &words_key);
+        async move {
+            commit(
+                store,
+                &judging(boards),
+                card(4),
+                words,
+                person,
+                words_key,
+                None,
+            )
+            .await
+        }
+    };
+    judged_create(&store, 4, "side").await;
+    let before = head(&store).await;
+
+    let bug = judged(&["main"]).await;
+    let after = head(&store).await;
+    let committed = judged(&["main", "side"]).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&bug), Some(Code::Bug));
+    assert_eq!(after, before);
+    assert!(committed.is_ok(), "{committed:?}");
 }
 
 /// A key that holds a command that a newer program wrote, of a name that this program does not know, is refused `key_reused`, since the command sent is never that one, and writes nothing.
@@ -258,6 +411,21 @@ pub(crate) fn code<T>(answer: &Result<T, Box<wire::Refusal>>) -> Option<Code> {
             Open::Known(code) => Some(code),
             Open::Unknown(_) => None,
         })
+}
+
+/// Creates the card numbered `n` on the board `on`, under the policy of the boards `main` and `side`.
+async fn judged_create(store: &PostgresStore, n: u8, on: &str) {
+    commit(
+        store,
+        &judging(&["main", "side"]),
+        card(n),
+        &create(n, Some(on)),
+        &caller(),
+        &key(&format!("create-{n}")),
+        None,
+    )
+    .await
+    .unwrap();
 }
 
 /// Returns the revision of the card that `read` folded, none where it is no card.

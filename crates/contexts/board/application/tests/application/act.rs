@@ -4,7 +4,7 @@
 use std::str::FromStr;
 
 use firstorder_board_application::{Act, Card, Failure, Read, Store, act, begin, finish, lock};
-use wire::board::{ActorId, PlatformCommand, Role, Why};
+use wire::board::{ActorId, Command, Piece, PlatformCommand, Role, Split, Why};
 use wire::{Code, Open};
 
 use crate::commit::code;
@@ -104,17 +104,20 @@ async fn a_second_act_on_a_card_is_decided_on_the_card_as_the_first_left_it() {
     );
 }
 
-/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it, whatever board it names.
+/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it, whatever board it names: a create, and a split of a card that the store holds.
 ///
-/// Scenario: under the policy of the board `main`, a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would, and a create of the card 2 is acted in it; then another unit does the same with a create of the card 3 that names the board `side`, which the policy does not state.
+/// Scenario: under the policy of the board `main`, the card 1 is created; a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would, and a create of the card 2 is acted in it; then another unit does the same with a create of the card 3 that names the board `side`, which the policy does not state; last, a unit locks `main` and the card 1, and acts a split of the card 1 into the cards 5 and 6.
 ///
 /// Expected behavior:
-/// - each act fails as `Misused`, and the log holds nothing.
+/// - each act fails as `Misused`, and the log holds nothing past the card 1's create.
 #[tokio::test]
 async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
     let acted = |n: u8, on: Option<&'static str>| {
         let store = &store;
         async move {
@@ -131,12 +134,45 @@ async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
         }
     };
 
-    let met = [acted(2, None).await, acted(3, Some("side")).await];
+    let unit = begin(&store).await.unwrap();
+    let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
+    let (unit, read) = lock(&store, unit, card(1)).await.unwrap();
+    let (first, pieces) = (folded(read), split(&[5, 6]));
+    let splitting = Act::Sent {
+        card: Some(&first),
+        command: &pieces,
+        caller: &caller(),
+    };
+    let split_met = act(&store, unit, &judging(&["main"]), splitting)
+        .await
+        .err();
+
+    let met = [
+        acted(2, None).await,
+        acted(3, Some("side")).await,
+        split_met,
+    ];
     let after = head(&store).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(met.map(|failure| misused(failure.as_ref())), [true, true]);
-    assert_eq!(after, None);
+    assert_eq!(
+        met.map(|failure| misused(failure.as_ref())),
+        [true, true, true]
+    );
+    assert_eq!(after, before);
+}
+
+/// Returns a split into the cards numbered `pieces`.
+fn split(pieces: &[u8]) -> Command {
+    Command::Split(Split {
+        pieces: pieces
+            .iter()
+            .map(|n| Piece {
+                card: card(*n),
+                title: format!("The piece {n}"),
+            })
+            .collect(),
+    })
 }
 
 /// Returns whether `failure` is `Misused`.
@@ -157,7 +193,7 @@ fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
 }
 
 /// Returns the card that `read` folded.
-fn folded(read: Option<Read>) -> Card {
+pub(crate) fn folded(read: Option<Read>) -> Card {
     match read {
         Some(Read::Card(card)) => *card,
         Some(Read::Newer { kind: _, v: _ }) | None => panic!("the card is kept, and read"),
