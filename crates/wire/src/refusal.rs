@@ -93,13 +93,13 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, sent again under its key, may succeed, and is kept once at most.
+    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// What the program needs in order to answer cannot be reached now: for `serve`, its database, which it names by its host and its name and never by its whole address; for the command line, the server that it calls.
+    /// What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.
     Away,
     /// The program failed, and its trace says where.
     Bug,
-    /// The command line names no command, or gives one what it does not take.
+    /// The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that is not this machine's or that its database's server refuses.
     Usage,
 }
 
@@ -173,7 +173,7 @@ impl Code {
 pub enum Class {
     /// What was named does not exist.
     NotFound,
-    /// What was asked does not fit the card as it stands.
+    /// What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds.
     Conflict,
     /// The caller may not ask this.
     Forbidden,
@@ -185,7 +185,7 @@ pub enum Class {
     Transient,
     /// The program failed.
     Bug,
-    /// The command line is wrong. Only the command line says so, before it asks a server anything.
+    /// The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again.
     Usage,
 }
 
