@@ -135,7 +135,11 @@ fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
                     check: check.clone(),
                     before: *before,
                 }),
-                Requirement::Status { .. } => None,
+                Requirement::Status {
+                    status: _,
+                    repository: _,
+                    before: _,
+                } => None,
             })
             .collect(),
     }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force.
 
-use board_domain::{Card, Gate, Settled, Standing};
+use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
 use board_ports::{Failure, Read, Store};
-use wire::board::{self as published, CardId, CardKey, CardView};
+use wire::board::{self as published, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Refusal};
 
 use crate::failed::before_finish;
@@ -96,38 +96,10 @@ pub fn view(card: Card, judging: &Judging) -> Result<CardView, Box<Refusal>> {
         comments: card
             .comments
             .into_iter()
-            .map(|(id, comment)| published::CommentView {
-                comment: id,
-                author: comment.author,
-                via: comment.via,
-                at: comment.at,
-                reply_to: comment.reply_to,
-                body: comment.body,
-                revision: comment.revision,
-                standing: standing(comment.standing).into(),
-            })
+            .map(|(id, comment)| comment_view(id, comment))
             .collect(),
         files: card.files.into_values().collect(),
-        asks: card
-            .asks
-            .into_values()
-            .map(|ask| {
-                let (settled, option) = match ask.settled {
-                    None => (None, None),
-                    Some(Settled::Answered { option }) => {
-                        (Some(published::Settling::Answered.into()), option)
-                    }
-                    Some(Settled::Withdrawn) => (Some(published::Settling::Withdrawn.into()), None),
-                };
-                published::AskView {
-                    put: ask.put,
-                    asker: ask.asker,
-                    shown: ask.shown,
-                    settled,
-                    option,
-                }
-            })
-            .collect(),
+        asks: card.asks.into_values().map(ask_view).collect(),
         checks: card
             .checks
             .into_iter()
@@ -143,6 +115,36 @@ pub fn view(card: Card, judging: &Judging) -> Result<CardView, Box<Refusal>> {
         }),
         change_signoff: card.change_signoff.map(Into::into),
     })
+}
+
+/// Returns the view of the comment `id`, `comment`.
+fn comment_view(id: CommentId, comment: Comment) -> published::CommentView {
+    published::CommentView {
+        comment: id,
+        author: comment.author,
+        via: comment.via,
+        at: comment.at,
+        reply_to: comment.reply_to,
+        body: comment.body,
+        revision: comment.revision,
+        standing: standing(comment.standing).into(),
+    }
+}
+
+/// Returns the view of `ask`: as it was put, and how it was settled, with the option that answered it.
+fn ask_view(ask: Ask) -> published::AskView {
+    let (settled, option) = match ask.settled {
+        None => (None, None),
+        Some(Settled::Answered { option }) => (Some(published::Settling::Answered.into()), option),
+        Some(Settled::Withdrawn) => (Some(published::Settling::Withdrawn.into()), None),
+    };
+    published::AskView {
+        put: ask.put,
+        asker: ask.asker,
+        shown: ask.shown,
+        settled,
+        option,
+    }
 }
 
 /// Returns whether a comment stands, as the view writes it.

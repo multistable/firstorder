@@ -1,171 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote.
 
-use std::fs;
-use std::io::{Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::net::{Shutdown, TcpStream};
 
-use pg::TestDatabase;
-use serde_json::{Value, json};
-use wire::Credentials;
+use serde_json::json;
 use wire::endpoints::LIMIT;
 
+use crate::calls::{
+    CARD, CARD_VIEW, COMMITTED, OTHER, Served, admitted, answer, by, create, http, pairs, read,
+    request, served,
+};
 use crate::policy::folder;
-use crate::running::{Running, WAIT};
-use crate::serve::{VARIABLE, asked, free, fresh, on, serve, stopped};
-
-/// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
-const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
-
-/// The schema of what a command sent to an endpoint answers, as the repository holds it.
-const COMMITTED: &str = include_str!("../../../../../contracts/committed.json");
-
-/// A card's id, made by its caller.
-const CARD: &str = "00000000-0000-4000-8000-000000000001";
-
-/// Another card's id, made by its caller.
-const OTHER: &str = "00000000-0000-4000-8000-000000000002";
-
-/// A program that serves, with where it listens and the token that it wrote.
-struct Served {
-    /// The program.
-    running: Running,
-    /// Where it listens.
-    listen: SocketAddr,
-    /// The first token, as its file holds it, where it wrote one.
-    token: Option<String>,
-}
-
-/// Starts `serve` of `policy` on `test`, with `--first-token` where `first` is true and `environment` besides, and returns it once it is ready.
-fn served(
-    test: &TestDatabase,
-    policy: &Path,
-    name: &str,
-    first: bool,
-    environment: &[(&str, &str)],
-) -> Served {
-    let listen = free();
-    let mut command = serve(&on(policy, listen).each_ref().map(String::as_str));
-    let file = place(name).join("credentials.toml");
-    if first {
-        command.arg("--first-token").arg(&file);
-    }
-    command.envs(environment.iter().copied());
-    test.hand_to(&mut command, VARIABLE);
-    let mut running = Running::spawn(&mut command);
-    assert_eq!(asked(&mut running, listen, "/readyz"), Some(200));
-    let token = first.then(|| {
-        let credentials: Credentials = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-        credentials.token
-    });
-    Served {
-        running,
-        listen,
-        token,
-    }
-}
-
-/// Returns an empty folder of its own for the files of the test `name`.
-fn place(name: &str) -> PathBuf {
-    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join("firstorder-endpoints")
-        .join(name);
-    if place.exists() {
-        fs::remove_dir_all(&place).unwrap();
-    }
-    fs::create_dir_all(&place).unwrap();
-    place
-}
-
-/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers. Its write and its read are each bounded by [`WAIT`].
-fn http(
-    listen: SocketAddr,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: &str,
-) -> (u16, Value) {
-    let mut stream = TcpStream::connect(listen).unwrap();
-    stream.set_read_timeout(Some(WAIT)).unwrap();
-    stream.set_write_timeout(Some(WAIT)).unwrap();
-    write!(stream, "{}", request(method, path, headers, body)).unwrap();
-    answer(&mut stream)
-}
-
-/// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
-fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> String {
-    let headers: String = headers
-        .iter()
-        .map(|(name, value)| format!("{name}: {value}\r\n"))
-        .collect();
-    format!(
-        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
-        body.len()
-    )
-}
-
-/// Reads the whole answer on `stream`: its status and its JSON.
-fn answer(stream: &mut TcpStream) -> (u16, Value) {
-    let mut text = String::new();
-    stream.read_to_string(&mut text).unwrap();
-    let status = text.split(' ').nth(1).unwrap().parse().unwrap();
-    let (_, body) = text.split_once("\r\n\r\n").unwrap();
-    (status, serde_json::from_str(body).unwrap())
-}
-
-/// Returns the headers of a call by `token`, under the key `key` where there is one.
-fn by(token: &str, key: Option<&str>) -> Vec<(&'static str, String)> {
-    let mut headers = vec![("Authorization", format!("Bearer {token}"))];
-    if let Some(key) = key {
-        headers.push(("Idempotency-Key", key.to_owned()));
-    }
-    headers
-}
-
-/// Returns `headers` as the pairs that [`http`] takes.
-fn pairs<'a>(headers: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
-    headers
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect()
-}
-
-/// Creates the card `id` on the board `board`, titled `title`, by `token` under the key `key`, and returns what it answers.
-fn create(
-    listen: SocketAddr,
-    token: &str,
-    key: &str,
-    id: &str,
-    board: &str,
-    title: &str,
-) -> (u16, Value) {
-    let body = json!({ "id": id, "title": title, "board": board, "tags": [] }).to_string();
-    http(
-        listen,
-        "POST",
-        "/v1/cards",
-        &pairs(&by(token, Some(key))),
-        &body,
-    )
-}
-
-/// Reads the card that `card` names by `token`, and returns what it answers.
-fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
-    http(
-        listen,
-        "GET",
-        &format!("/v1/cards/{card}"),
-        &pairs(&by(token, None)),
-        "",
-    )
-}
-
-/// Returns whether the committed schema `schema` admits `answer`.
-fn admitted(schema: &str, answer: &Value) -> bool {
-    let schema: Value = serde_json::from_str(schema).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
-}
+use crate::running::WAIT;
+use crate::serve::{fresh, stopped};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///

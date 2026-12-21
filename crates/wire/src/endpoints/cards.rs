@@ -30,15 +30,6 @@ pub fn commands() -> Vec<&'static str> {
         .collect()
 }
 
-/// Returns the name of `command`, as the path of [`COMMAND`] writes it.
-#[must_use]
-pub fn name(command: &Command) -> String {
-    serde_json::to_value(command)
-        .ok()
-        .and_then(|written| written["command"].as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
 /// Returns the command named `name` with the arguments `args`, as the endpoint reads them: the command that the program knows by that name, with arguments that read as its own.
 ///
 /// # Errors
@@ -57,8 +48,11 @@ pub fn read(name: &str, args: &[u8]) -> Result<Command, String> {
 ///
 /// The words that say why they are not read, as [`read`] says.
 pub fn create(args: &[u8]) -> Result<Create, String> {
-    match read("create", args)? {
-        Command::Create(create) => Ok(create),
-        other => Err(format!("it reads as `{}`", name(&other))),
-    }
+    serde_json::from_slice(args).map_err(|error| {
+        if error.is_syntax() || error.is_eof() {
+            format!("it is no JSON: {error}")
+        } else {
+            error.to_string()
+        }
+    })
 }

@@ -2,6 +2,8 @@
 //! The built program, run as a caller runs it.
 
 #[cfg(test)]
+mod calls;
+#[cfg(test)]
 mod cases;
 #[cfg(test)]
 mod database;
