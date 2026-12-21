@@ -14,6 +14,8 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
+# A database's address, read as a URL for a password that an argument must not hold.
+url = { version = "2.5.9", default-features = false, features = ["std"] }
 wire.workspace = true
 
 # The example that answers which lines the program takes; its own tests run with the crate's.

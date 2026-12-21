@@ -4,7 +4,7 @@
 use firstorder_cli::run;
 use serde_json::{Value, json};
 
-use crate::stand_ins::{EchoRules, NoJudgements};
+use crate::stand_ins::{EchoRules, NoJudgements, NoServer};
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
@@ -15,6 +15,7 @@ fn answered(input: &str) -> (u8, Value) {
         "1.2.3",
         &EchoRules,
         &NoJudgements,
+        &NoServer { variable: None },
         input.as_bytes(),
         &mut output,
     )

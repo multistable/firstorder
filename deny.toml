@@ -21,7 +21,8 @@ ignore = [
 [licenses]
 # A licence is allowed when a dependency in fact carries it and it is permissive. An
 # expression is met when one of its choices is allowed.
-allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+# BSD-3-Clause: `matchit`, the router of `axum`, which carries it beside MIT.
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
 # A licence that no crate carries any longer is a finding.
 unused-allowed-license = "deny"
 # The crates that only tests use are not checked, as no artefact holds them.

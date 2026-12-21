@@ -24,7 +24,7 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, POLICY_CHECK];
+pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, POLICY_CHECK, SERVE];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -45,4 +45,11 @@ pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
     says: "Read the policy in the folder named after these words, and refuse it with each problem that keeps it from holding, or say the files that it read; it is given no card, so it lists none.",
     effect: Effect::Reads,
+};
+
+/// The API, served until a signal stops it.
+pub(crate) const SERVE: Command = Command {
+    words: "serve",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, serve the API on it under the policy in the folder of `--policy` until a signal stops it, and say the address that it listened on.",
+    effect: Effect::Writes,
 };

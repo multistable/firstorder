@@ -5,6 +5,8 @@
 mod cases;
 #[cfg(test)]
 mod policy;
+#[cfg(test)]
+mod serve;
 
 use std::process::{Command, Output};
 

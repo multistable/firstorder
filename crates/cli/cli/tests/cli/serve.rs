@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `serve` as the command line reads its words and its database's address, refused before anything connects. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk and reach a database.
+
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+
+use firstorder_cli::run;
+use serde_json::{Value, json};
+
+use crate::stand_ins::{NoJudgements, NoRules, NoServer};
+
+/// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE`, and returns the exit status and the one line printed.
+fn answered(line: &str, variable: Option<OsString>) -> (u8, String) {
+    let words: Vec<_> = line.split(' ').map(Into::into).collect();
+    let mut output = Vec::new();
+    let exit = run(
+        &words,
+        "1.2.3",
+        &NoRules,
+        &NoJudgements,
+        &NoServer { variable },
+        std::io::empty(),
+        &mut output,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert_eq!(text.lines().count(), 1, "{text}");
+    (exit, text)
+}
+
+/// An address given as an argument that holds a password is refused before anything connects, with the fix that names the variable, and no line holds the password.
+///
+/// Scenario: `serve` is given a policy's folder and an address whose user's part holds a password; then one whose parameter `password` holds one, `xxxx`, a placeholder that the scan for secrets passes over.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`;
+/// - its message says that the address holds a password, and its fix names `FIRSTORDER_DATABASE`;
+/// - the line printed holds neither the password nor the user, and its arguments are the folder and the address to listen on alone.
+#[test]
+fn an_address_in_an_argument_that_holds_a_password_is_refused() {
+    let lines = [
+        (
+            "serve --policy policy --database postgresql://keeper:s3cret@db.example/firstorder",
+            "s3cret",
+        ),
+        (
+            "serve --database postgres://keeper@db.example/firstorder?password=xxxx --policy policy",
+            "xxxx",
+        ),
+    ];
+
+    for (line, password) in lines {
+        let (exit, text) = answered(line, None);
+        let said: Value = serde_json::from_str(&text).unwrap();
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        let message = said["error"]["message"].as_str().unwrap();
+        assert!(message.contains("holds a password"), "{message}");
+        assert!(
+            said["fix"]
+                .as_str()
+                .unwrap()
+                .contains("`FIRSTORDER_DATABASE`")
+        );
+        assert_eq!(
+            said["args"],
+            json!({"policy": "policy", "listen": "127.0.0.1:7171"})
+        );
+        for secret in [password, "keeper"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+    }
+}
+
+/// A line that names no database is refused, and so is a variable that holds no text.
+///
+/// Scenario: `serve` is given a policy's folder and no `--database`, with `FIRSTORDER_DATABASE` not set, then set empty, then set to bytes that are no text.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, whose fix names `FIRSTORDER_DATABASE`;
+/// - the first two say that no database is named, and the third that the variable is no text.
+#[test]
+fn a_line_that_names_no_database_is_refused() {
+    let variables = [
+        None,
+        Some(OsString::new()),
+        Some(OsString::from_vec(vec![0xff])),
+    ];
+
+    let said = variables.map(|variable| {
+        let (exit, text) = answered("serve --policy policy", variable);
+        let said: Value = serde_json::from_str(&text).unwrap();
+        (
+            exit,
+            said["error"]["code"].clone(),
+            said["error"]["message"].clone(),
+            said["fix"].clone(),
+        )
+    });
+
+    for (exit, code, _, fix) in &said {
+        assert_eq!((*exit, code), (2, &json!("usage")));
+        assert!(
+            fix.as_str().unwrap().contains("`FIRSTORDER_DATABASE`"),
+            "{fix}"
+        );
+    }
+    let messages = said.map(|(_, _, message, _)| message.as_str().unwrap().to_owned());
+    assert!(
+        messages[0].starts_with("No database is named"),
+        "{}",
+        messages[0]
+    );
+    assert_eq!(messages[0], messages[1]);
+    assert!(messages[2].contains("no UTF-8 text"), "{}", messages[2]);
+}
+
+/// A line that gives `serve` words that it does not take is refused as a wrong command line.
+///
+/// Scenario: `serve` is given no `--policy`; `--policy` twice; a flag that it does not take; a flag with no value; and `--listen` with what is no address.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, naming `serve` as the command, with `describe` to run next.
+#[test]
+fn a_line_that_serve_does_not_take_is_refused() {
+    let lines = [
+        "serve --listen 127.0.0.1:0",
+        "serve --policy policy --policy other",
+        "serve --policy policy --role engine",
+        "serve --policy",
+        "serve --policy policy --listen nowhere",
+    ];
+
+    for line in lines {
+        let (exit, text) = answered(
+            line,
+            Some("postgresql://keeper@db.example/firstorder".into()),
+        );
+        let said: Value = serde_json::from_str(&text).unwrap();
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(said["command"], "firstorder serve", "{line}");
+        assert_eq!(
+            said["next_actions"][0]["command"], "firstorder describe",
+            "{line}"
+        );
+    }
+}

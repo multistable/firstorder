@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The server that `serve` runs: its runtime, its database and the database's migrations, its routes, and its stop on a signal.
+
+use std::ffi::OsString;
+use std::io::{self, ErrorKind};
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::get;
+use cli::{Serve, Serving, Unserved};
+use pg::{Address, Database, Failure, Timeouts};
+use tokio::net::TcpListener;
+use tokio::signal::unix::{Signal, SignalKind, signal};
+use wire::{Code, Refusal, Served};
+
+/// What every connection to the database is set to: a lock waited for 5 s at most, and a transaction left idle for 10 s at most, so that a server that froze in mid-transaction holds nobody up for long.
+const TIMEOUTS: Timeouts = Timeouts {
+    lock: Duration::from_secs(5),
+    idle: Duration::from_secs(10),
+};
+
+/// The server, with what the program's environment gave it.
+pub(crate) struct Server {
+    /// The value of `FIRSTORDER_DATABASE`, where it is set.
+    pub(crate) variable: Option<OsString>,
+}
+
+impl Serve for Server {
+    fn variable(&self) -> Option<OsString> {
+        self.variable.clone()
+    }
+
+    fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
+        runtime.block_on(served(serving))
+    }
+}
+
+/// Listens where `serving` says, opens its database and brings its tables to the program's, then serves until the program is told to stop, and answers where it listened.
+///
+/// It listens first, so that an address that it cannot take is refused before anything connects. The policy is read and judged before it is handed here; keeping it in the database comes with the board's first command over HTTP.
+async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
+    let Serving {
+        database,
+        policy: _,
+        listen,
+    } = serving;
+    let mut stops = stops()?;
+    let address = Address::read(&database).map_err(|unread| {
+        usage(
+            &format!("The database's address does not read. {unread}"),
+            &format!(
+                "Name the database in `{}` as `postgresql://<user>:<password>@<host>:<port>/<database>`.",
+                cli::DATABASE_VARIABLE
+            ),
+        )
+    })?;
+    let socket = TcpListener::bind(listen)
+        .await
+        .map_err(|error| unbound(&error, listen))?;
+    let listened = socket
+        .local_addr()
+        .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
+    let database = Database::open(&address, TIMEOUTS)
+        .await
+        .map_err(|failure| unopened(&failure, &address))?;
+    board_infrastructure::migrate(&database)
+        .await
+        .map_err(|failure| unmigrated(failure, &address))?;
+    let routes = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .with_state(database);
+    axum::serve(socket, routes)
+        .with_graceful_shutdown(async move {
+            let [interrupt, terminate] = &mut stops;
+            tokio::select! {
+                _ = interrupt.recv() => {},
+                _ = terminate.recv() => {},
+            }
+        })
+        .await
+        .map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+    Ok(Served {
+        listened: listened.to_string(),
+    })
+}
+
+/// Returns the two signals that stop the server once it serves, an interrupt and a request to end, each taken from now on, so that one that comes while it starts stops it as soon as it serves.
+fn stops() -> Result<[Signal; 2], Box<Unserved>> {
+    let taken =
+        |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
+    Ok([
+        taken(SignalKind::interrupt())?,
+        taken(SignalKind::terminate())?,
+    ])
+}
+
+/// Answers that the program runs: always 200.
+async fn healthz() -> StatusCode {
+    StatusCode::OK
+}
+
+/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503.
+async fn readyz(State(database): State<Database>) -> StatusCode {
+    let Ok(transaction) = database.begin().await else {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    };
+    match transaction.finish().await {
+        Ok(()) => StatusCode::OK,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+/// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
+fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
+    if error.kind() == ErrorKind::AddrInUse {
+        return Box::new(Unserved {
+            refusal: Refusal::new(
+                Code::AddressTaken,
+                &format!("The address to listen on, `{listen}`, is held by another program."),
+            ),
+            fix: "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.".to_owned(),
+        });
+    }
+    usage(
+        &format!("The address `{listen}` cannot be listened on: {error}."),
+        "Give `--listen` an address of this machine, and a port that its user may take.",
+    )
+}
+
+/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; anything else is a `bug`.
+fn unopened(failure: &Failure, address: &Address) -> Box<Unserved> {
+    match failure {
+        Failure::Busy | Failure::Lost => away(address),
+        Failure::Reported { code: _, words: _ } => usage(
+            &format!("The database at `{address}` refused the connection. {failure}"),
+            &format!(
+                "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
+                cli::DATABASE_VARIABLE
+            ),
+        ),
+        Failure::Unique { constraint: _ } | Failure::OutOfOrder => bug(&format!(
+            "The database at `{address}` was not opened: {failure}"
+        )),
+    }
+}
+
+/// Reads why the database's tables could not be brought to the program's: the database not reached, `away`; anything else, a history that does not fit the migrations among it, a `bug`, with what the store says of it.
+fn unmigrated(failure: board_ports::Failure, address: &Address) -> Box<Unserved> {
+    match failure {
+        board_ports::Failure::Busy | board_ports::Failure::Lost => away(address),
+        board_ports::Failure::Raced => bug(&format!(
+            "The board's migrations of the database at `{address}` raced another unit."
+        )),
+        board_ports::Failure::Misused(sentence) => bug(&format!(
+            "The board's migrations of the database at `{address}` did not run: {sentence}"
+        )),
+        board_ports::Failure::Corrupt(sentence) => bug(&format!(
+            "The board's migrations of the database at `{address}` did not run: {sentence}"
+        )),
+    }
+}
+
+/// The refusal `away`, of the database at `address`, which it names by its host and its name alone.
+fn away(address: &Address) -> Box<Unserved> {
+    Box::new(Unserved {
+        refusal: Refusal::new(
+            Code::Away,
+            &format!("The database at `{address}` cannot be reached."),
+        ),
+        fix: "Start the database, or name one that this machine reaches, and run `serve` again."
+            .to_owned(),
+    })
+}
+
+/// The refusal `usage`, with its `message` and its `fix`.
+fn usage(message: &str, fix: &str) -> Box<Unserved> {
+    Box::new(Unserved {
+        refusal: Refusal::new(Code::Usage, message),
+        fix: fix.to_owned(),
+    })
+}
+
+/// The refusal `bug`, with its `message`.
+fn bug(message: &str) -> Box<Unserved> {
+    Box::new(Unserved {
+        refusal: Refusal::new(Code::Bug, message),
+        fix: "Report the refusal, with the line that ran it.".to_owned(),
+    })
+}

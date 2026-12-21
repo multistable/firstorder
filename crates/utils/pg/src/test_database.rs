@@ -4,10 +4,11 @@
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
+use std::process::Command;
 use std::str::FromStr;
 
 use sqlx::postgres::PgConnectOptions;
-use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
 use crate::{Database, Failure, Timeouts};
@@ -100,6 +101,12 @@ impl TestDatabase {
         Database::connect(server()?.database(name), timeouts)
             .await
             .map_err(NotMade::Failed)
+    }
+
+    /// Gives `command` this database's whole address, its password among it, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
+    pub fn hand_to(&self, command: &mut Command, variable: &str) {
+        let whole = self.server.clone().database(&self.name).to_url_lossy();
+        command.env(variable, whole.as_str());
     }
 
     /// Drops it from the server, which ends every connection to it, one that a transaction of the test still holds among them, so that none is waited for; then lets its connections go.

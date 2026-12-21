@@ -59,7 +59,7 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 # Tests only: a property holds of every value that a strategy draws.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-# Tests only: the runtime that a test of a database runs on, and its `test` attribute.
+# The runtime that the server and a test of a database run on, and a test's attribute.
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt"] }
 
 # The lints, set once. A crate takes them with `[lints] workspace = true`. Each

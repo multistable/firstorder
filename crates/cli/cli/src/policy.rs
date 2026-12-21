@@ -21,7 +21,7 @@ pub trait Judgements {
 }
 
 /// What to do about a policy that does not hold.
-const MEND: &str = "Mend each problem in `details`, then check the policy again.";
+pub(crate) const MEND: &str = "Mend each problem in `details`, then check the policy again.";
 
 /// Returns the folder that `words`, those after the command's own, name: one word, of UTF-8 text.
 pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
@@ -59,13 +59,9 @@ pub(crate) fn answer(judgements: &impl Judgements, words: &[OsString]) -> Envelo
     }
 }
 
-/// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
+/// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems, as [`held`] does.
 fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
-    let texts = texts(folder)?;
-    let policy = Policy::read(&texts)?;
-    if let Some(refused) = refusal(&judgements.judge(&policy)) {
-        return Err(Box::new(refused));
-    }
+    let texts = held(judgements, folder)?;
     Ok(Checked {
         read: PolicyFile::ALL
             .into_iter()
@@ -73,6 +69,19 @@ fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Re
             .collect(),
         disagreeing: Vec::new(),
     })
+}
+
+/// Returns the text of each policy file in `folder`, under its name, where the policy that they hold holds; or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
+pub(crate) fn held(
+    judgements: &impl Judgements,
+    folder: &str,
+) -> Result<BTreeMap<String, String>, Box<Refusal>> {
+    let texts = texts(folder)?;
+    let policy = Policy::read(&texts)?;
+    if let Some(refused) = refusal(&judgements.judge(&policy)) {
+        return Err(Box::new(refused));
+    }
+    Ok(texts)
 }
 
 /// Returns the text of each policy file in `folder`, under its name, and each other name in it under no text, so that the policy's reading tells it none of the policy's files, whatever it holds; or the refusal that says each policy file that cannot be read as a file of UTF-8 text, in the order of the policy files. The reading would call such a file missing, so the policy is not read while one stands. Where the folder cannot be read, none of its files can be, and each policy file is said to be one that cannot be read, with why the folder could not be.
@@ -123,7 +132,7 @@ fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
 }
 
 /// Returns `word` as a shell reads it back as one word: as it is where it holds only letters, digits and `-_./:@%+,=`, and between single quotes otherwise.
-fn quoted(word: &str) -> String {
+pub(crate) fn quoted(word: &str) -> String {
     let plain = !word.is_empty()
         && word
             .chars()

@@ -5,15 +5,15 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 ## Rules
 
 - **A failure of Postgres is told apart only where a port names it, as the board's store's [`Failure`](../contexts/board/ports/src/failure.rs) does, and every other is `Reported`, with the server's code where it gave one,** so that no case stands without a caller to act on it. A case enters with its first caller and a test that holds it. Held by the tests of [`pg/tests/pg/failure.rs`](pg/tests/pg/failure.rs), and by review.
-- **`pg/` re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries in the transaction, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review, as that rule says: what a crate does with the connection's own methods, such as COPY, which need no name of the driver, and that only `infrastructure` crates import `pg/`, though the map lets the rows that import `utils` whole import it too.
-- **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, and by TEST-002, which keeps the variable out of the tests.
+- **`pg/` re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries in the transaction, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review, as that rule says: what a crate does with the connection's own methods, such as COPY, which need no name of the driver, and that only `infrastructure` crates and the host, which opens the database that it hands them, import `pg/`, though the map lets the rows that import `utils` whole import it too.
+- **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password; `TestDatabase::hand_to` gives a test database's address to a program's environment alone,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, and by TEST-002, which keeps the variable out of the tests.
 
 ## Map
 
 <!-- begin generated map -->
-- [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, and an empty database for each test.
+- [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, and an empty database for each test.
 <!-- end generated map -->
-- [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, what every connection is set to.
+- [`pg/src/address.rs`](pg/src/address.rs): `Address`, a database's address, read once. [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, what every connection is set to.
 - [`pg/src/transaction.rs`](pg/src/transaction.rs): `Transaction`. [`pg/src/failure.rs`](pg/src/failure.rs): `Failure`.
 - [`pg/src/test_database.rs`](pg/src/test_database.rs): `TestDatabase`, an empty database for each test, and the reading of the tests' server.
 
@@ -21,6 +21,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 
 Owns:
 
+- **address (of a database)**: the URL, of the scheme `postgres` or `postgresql`, that says which database to connect to, read once into `Address`, which is written as its host and its database's name alone; `NotAnAddress` says why a text is none.
 - **test database**: an empty database of its own for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, named `firstorder_test_` and 32 hexadecimal digits, and dropped by its `remove`; `NotMade` says why one was not made. That server, for the tests of `pg/` and of each store, is a Postgres 16 whose user may make databases: `cargo xtask verify` starts one in Docker where the variable is not set.
 - **failure (of Postgres)**: why Postgres did not do what it was asked, or why a transaction refused a step out of order, as one of the five cases that [`failure.rs`](pg/src/failure.rs) states: busy, lost, unique, out of order and reported. The board's store has failures of its own, whose busy and lost an adapter reads from these.
 - **step (of a transaction)**: a rank and a key that a caller takes in a transaction, as it takes a lock, each after the last, so that callers that lock in one order never wait on each other. The ranks are the caller's numbers; this crate knows none of them.

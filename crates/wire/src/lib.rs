@@ -42,6 +42,13 @@ pub mod landing {
     };
 }
 
+/// What `serve` answers. Its file stands in `src/serve/`, and it has no file of its own, as the log has none.
+mod serve {
+    mod served;
+
+    pub use served::Served;
+}
+
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
@@ -51,4 +58,5 @@ pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
+pub use serve::Served;
 pub use time::Time;

@@ -61,6 +61,8 @@ pub enum Code {
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
+    /// The address to listen on is held by another program.
+    AddressTaken,
     /// The card, or what was asked of it, is another's.
     NotYours,
     /// Only a person may ask this, never an agent.
@@ -93,6 +95,8 @@ pub enum Code {
     BadPolicy,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, sent again under its key, may succeed, and is kept once at most.
     Busy,
+    /// What the program needs in order to answer cannot be reached now: for `serve`, its database, which it names by its host and its name and never by its whole address; for the command line, the server that it calls.
+    Away,
     /// The program failed, and its trace says where.
     Bug,
     /// The command line names no command, or gives one what it does not take.
@@ -126,7 +130,8 @@ impl Code {
             | Self::BeforeAcceptance
             | Self::NoSuchMove
             | Self::Stale
-            | Self::KeyReused => Class::Conflict,
+            | Self::KeyReused
+            | Self::AddressTaken => Class::Conflict,
             Self::NotYours
             | Self::PersonOnly
             | Self::NeverWaivable
@@ -142,7 +147,7 @@ impl Code {
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy => Class::Invalid,
-            Self::Busy => Class::Transient,
+            Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
         }

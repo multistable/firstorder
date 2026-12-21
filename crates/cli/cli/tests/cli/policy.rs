@@ -4,7 +4,7 @@
 use firstorder_cli::run;
 use serde_json::Value;
 
-use crate::stand_ins::{NoJudgements, NoRules};
+use crate::stand_ins::{NoJudgements, NoRules, NoServer};
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
@@ -15,6 +15,7 @@ fn answered(line: &str) -> (u8, Value) {
         "1.2.3",
         &NoRules,
         &NoJudgements,
+        &NoServer { variable: None },
         std::io::empty(),
         &mut output,
     )

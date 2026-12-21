@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::contracts::{DESCRIBE, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
-const CODES: [(Code, &str, &str); 41] = [
+const CODES: [(Code, &str, &str); 43] = [
     (Code::NoCard, "no_card", "not_found"),
     (Code::NoComment, "no_comment", "not_found"),
     (Code::NoAsk, "no_ask", "not_found"),
@@ -34,6 +34,7 @@ const CODES: [(Code, &str, &str); 41] = [
     (Code::NoSuchMove, "no_such_move", "conflict"),
     (Code::Stale, "stale", "conflict"),
     (Code::KeyReused, "key_reused", "conflict"),
+    (Code::AddressTaken, "address_taken", "conflict"),
     (Code::NotYours, "not_yours", "forbidden"),
     (Code::PersonOnly, "person_only", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
@@ -50,6 +51,7 @@ const CODES: [(Code, &str, &str); 41] = [
     (Code::UnknownRule, "unknown_rule", "invalid"),
     (Code::BadPolicy, "bad_policy", "invalid"),
     (Code::Busy, "busy", "transient"),
+    (Code::Away, "away", "transient"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
 ];
