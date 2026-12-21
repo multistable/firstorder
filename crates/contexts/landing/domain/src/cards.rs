@@ -6,7 +6,7 @@ use wire::board::CardKey;
 /// What opens a card line, before the card's key.
 const OPENS: &str = "Card:";
 
-/// Returns the cards that a pull whose text is `text` is for: those that its card lines name, in the order written, each once. A card line holds `Card:`, then a card's key, and nothing else but white space, which is Unicode's; a line that holds anything else names no card, and a line ends at a line feed, with or without a carriage return before it.
+/// Returns the cards that a pull whose text is `text` is for: those that its card lines name, in the order written, each once. A card line holds `Card:`, then a card's key, and nothing else but white space, which is Unicode's; a line that holds anything else names no card, and a line ends at a line feed, with or without a carriage return before it, and at nothing else.
 #[must_use]
 pub fn cards(text: &str) -> Vec<CardKey> {
     let mut named: Vec<CardKey> = Vec::new();
