@@ -220,10 +220,19 @@ fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
     }
 }
 
-/// Reads why the board's store did not do what `doing` names, the migrations or the policy's keeping: the database not reached, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
+/// Reads why the board's store did not do what `doing` names, the migrations or the policy's keeping: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
 fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
     match failure {
-        Failure::Busy | Failure::Lost => away(address),
+        Failure::Busy => Box::new(Unserved {
+            refusal: Refusal::new(
+                Code::Busy,
+                &format!(
+                    "{doing} on the database at `{address}` waited past their bound for a lock, which another program holds, or for a connection."
+                ),
+            ),
+            fix: "Run `serve` again once the other program lets the lock go.".to_owned(),
+        }),
+        Failure::Lost => away(address),
         Failure::Raced => bug(&format!(
             "{doing} on the database at `{address}` lost to another program's twice."
         )),

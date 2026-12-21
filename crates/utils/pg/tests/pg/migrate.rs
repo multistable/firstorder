@@ -118,11 +118,7 @@ async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
         .await
         .unwrap();
     let database = test.database();
-    let mut holding = database.begin().await.unwrap();
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('tests_migrations'))")
-        .execute(holding.connection())
-        .await
-        .unwrap();
+    let holding = test.hold(HISTORY).await.unwrap();
 
     let (first, second, ended) = tokio::join!(
         migrate(database, HISTORY, migrations()),
@@ -138,6 +134,30 @@ async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
     assert_eq!(ended, (true, Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(ran, [1, 2]);
+}
+
+/// A run whose lock another session holds past the connection's wait is busy, and runs nothing.
+///
+/// Scenario: on an empty database whose connections wait 200 ms for a lock, a test holds the lock that a run takes first, named by the history's table; the migrations run.
+///
+/// Expected behavior:
+/// - the run fails as `Busy`;
+/// - once the lock is let go, the history holds no migration, and the run's tables are not made.
+#[tokio::test]
+async fn a_run_whose_lock_is_held_past_its_wait_is_busy() {
+    let test = fresh(Duration::from_millis(200), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let database = test.database();
+    let holding = test.hold(HISTORY).await.unwrap();
+
+    let run = migrate(database, HISTORY, migrations()).await;
+    holding.finish().await.unwrap();
+    let made = holds(database, "first").await;
+    test.remove().await.unwrap();
+
+    assert_eq!(run, Err(Unmigrated::Failed(Failure::Busy)));
+    assert!(!made);
 }
 
 /// A run that failed keeps no lock, so the next run is not kept waiting.

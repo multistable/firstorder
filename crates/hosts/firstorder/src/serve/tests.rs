@@ -14,6 +14,9 @@ use wire::Code;
 
 use super::{Settings, served, unopened};
 
+/// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
+const BOARDS_HISTORY: &str = "board_migrations";
+
 /// How long a test waits at most, for an answer or for the server to end: under the time that a test may run.
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -178,4 +181,43 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert_eq!(health, Some(200));
     let answer = ended.expect("the stop ends within its bound");
     assert_eq!(answer.ok().unwrap().listened, listen.to_string());
+}
+
+/// A lock of the board's migrations that another program holds past the wait is `busy`, which may pass once run again, and neither `away` nor a `bug`.
+///
+/// Scenario: a test holds the lock that a run of the board's migrations takes first, on a test database whose own connections wait 10 s; the server starts on it under settings whose connections wait 200 ms for a lock.
+///
+/// Expected behavior:
+/// - the server does not serve: the refusal is `busy`;
+/// - its message says that another program holds the lock, and its fix says to run `serve` again.
+#[tokio::test]
+async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
+    let wait = Duration::from_secs(10);
+    let test = TestDatabase::create(Timeouts {
+        lock: wait,
+        idle: wait,
+    })
+    .await
+    .unwrap();
+    let holding = test.hold(BOARDS_HISTORY).await.unwrap();
+    let settings = Settings {
+        timeouts: Timeouts {
+            lock: Duration::from_millis(200),
+            idle: wait,
+        },
+        stop: QUICK.stop,
+    };
+
+    let ended = served(serving(&test, free()), settings, || {
+        Ok(std::future::pending::<()>())
+    })
+    .await;
+    holding.finish().await.unwrap();
+    test.remove().await.unwrap();
+
+    let unserved = ended.err().unwrap();
+    let (code, message, fix) = refused(&unserved);
+    assert_eq!(code, Code::Busy, "{message}");
+    assert!(message.contains("another program holds"), "{message}");
+    assert!(fix.contains("Run `serve` again"), "{fix}");
 }
