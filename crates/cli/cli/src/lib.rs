@@ -9,7 +9,7 @@ mod commands;
 mod policy;
 mod serve;
 
-pub use answers::{run, takes};
+pub use answers::{Program, run, takes};
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, Effect};
 pub use policy::Judgements;

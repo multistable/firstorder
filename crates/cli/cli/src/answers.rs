@@ -14,9 +14,22 @@ use crate::serve::{self, Serve};
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
-/// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
+/// The parts of the program that the commands are answered with, which its host makes once.
+#[derive(Clone, Copy, Debug)]
+pub struct Program<'a, R, J, S> {
+    /// The program's version.
+    pub version: &'static str,
+    /// What answers the cases of `dev cases`.
+    pub rules: &'a R,
+    /// What judges the policy that `policy check` and `serve` read.
+    pub judgements: &'a J,
+    /// What serves.
+    pub serve: &'a S,
+}
+
+/// Answers the `words` that follow the program's name with the parts of `program`: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`; `judgements` judge the policy that `policy check` and `serve` read; and `serve` serves. A caller that closed the output has read all that it wants, so that is no error.
+/// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
@@ -51,33 +64,31 @@ const PROGRAM: &str = "firstorder";
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, &NoServe, std::io::empty(), &mut output)?;
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe };
+/// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
 /// ```
-pub fn run(
+pub fn run<R: Rules, J: Judgements, S: Serve>(
+    program: &Program<'_, R, J, S>,
     words: &[OsString],
-    version: &'static str,
-    rules: &impl Rules,
-    judgements: &impl Judgements,
-    serve: &impl Serve,
     input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
     if words == DEV_CASES.words.split(' ').collect::<Vec<_>>().as_slice() {
-        let answer = cases::answer(rules, input)?;
+        let answer = cases::answer(program.rules, input)?;
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&POLICY_CHECK, words) {
-        let answer = policy::answer(judgements, after);
+        let answer = policy::answer(program.judgements, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&SERVE, words) {
-        let answer = serve::answer(serve, judgements, after);
+        let answer = serve::answer(program.serve, program.judgements, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
-    let answer = answer(words, version);
+    let answer = answer(words, program.version);
     written(&serde_json::to_string(&answer)?, answer.exit(), output)
 }
 
