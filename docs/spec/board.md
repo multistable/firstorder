@@ -70,6 +70,8 @@ Owns:
 - **inbox**: what arrived from outside, stored as it came until the program has taken it.
 - **policy**: an install's rules as data: its boards, people, tags, kinds of session, repositories and limits.
 - **prefix (of a board)**: the capitals that open the keys of a board's cards.
+- **key (of a card)**: the text that names a card among the install's: its board's prefix, `-` and its number (of a card), as `FO-12`, with no zero before the number. `CardKey`.
+- **key (of an option)**: the text that names an option among its ask's. `OptionKey`.
 - **hidden (of a board)**: left out of the lists that show every board. A board is shown unless its policy says otherwise.
 - **policy file**: a file of the policy, by its name, from a set that may grow; never a card's **file**. `PolicyFile`.
 - **problem (of a policy)**: one thing wrong with a policy: its policy file, or a name beside them that is none, as `file`; what of the file it is said of, as `location`: `whole`, the file as a whole, `text`, a `line` and a `column` of the file as written, and never the **text** of a note or of an option, or `value`, a value in it, at its `pointer`; and a `message`. `bad_policy` lists them in its `details`, as `problems`.
