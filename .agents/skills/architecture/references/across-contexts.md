@@ -2,7 +2,7 @@
 
 How one context asks another, in which words, and what never crosses. Open this before you make one context call another, and before you use a word or a shape in two of them.
 
-[`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) states the order and the rule, in its section 3, and points at words that were taken in one part's sense for another's, in its section 4. This file says what to do about them.
+[`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) states the order and the rule, in its section 3, and points at words that two parts state in two senses, in its section 4. This file says what to do about them.
 
 ## Downward, and by one way
 

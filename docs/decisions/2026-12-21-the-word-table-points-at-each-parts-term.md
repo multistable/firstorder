@@ -18,7 +18,8 @@ The table is an aid to a reader, and it points.
 
 - A row names a word, a part, and the term as that part states it, with a link to where it is stated. It may say which word of another part the term is said in place of. It restates no meaning.
 - The table claims no completeness. A word with no row is read in its part's `## Language`, which stays the one place where a word's meaning is stated.
-- A word gains a row only once a reader has in fact taken one part's sense of it for another's, in a pull request of its own. That a word has two senses earns it none.
+- The 29 rows that the table held on the day of this record stay, each as a pointer. None is added to make the table whole.
+- From here on a word gains a row only once a reader has in fact taken one part's sense of it for another's, in a pull request of its own. That a word has two senses earns it none.
 
 The rule's home is [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings).
 

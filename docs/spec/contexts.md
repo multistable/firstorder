@@ -7,7 +7,7 @@ The page of the program's contexts: what a context is, which four there are, the
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
 3. No longer held: statement 1.4 says how a word that two contexts use is treated.
-4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 points at the words that a reader took in one part's sense for another's.
+4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 points at such words, without listing them all.
 
 ## 2. The four
 
@@ -30,7 +30,7 @@ A core context is what the program is for. A generic one answers a question that
 
 ## 4. Where a word changes meaning
 
-A word has a row here where two parts mean two things by it and a reader took one part's sense for the other's, and where one part says another word in place of another's. A row points: it names the part and the term as that part states it. What the term means is said there, and nowhere on this page.
+This table points at words that two parts state in two senses, and at the words that one part says in place of another's. A row names the part and the term as that part states it. What the term means is said there, and nowhere on this page.
 
 The table is an aid to a reader and claims no completeness. Each part states its own words in its `## Language`, and a word with no row is read there. A word gains a row only once a reader has in fact taken one sense of it for another, in a pull request of its own.
 
