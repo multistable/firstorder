@@ -35,25 +35,34 @@ pub(crate) struct Served {
     pub(crate) token: Option<String>,
 }
 
-/// Starts `serve` of `policy` on `test`, with `--first-token` where `first` is true and `environment` besides, and returns it once it is ready.
+/// Whether a program that a test starts writes the first token.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum First {
+    /// It writes it, with `--first-token`.
+    Token,
+    /// It writes none.
+    Nothing,
+}
+
+/// Starts `serve` of `policy` on `test`, with `--first-token` where `first` says so and `environment` besides, and returns it once it is ready.
 pub(crate) fn served(
     test: &TestDatabase,
     policy: &Path,
     name: &str,
-    first: bool,
+    first: First,
     environment: &[(&str, &str)],
 ) -> Served {
     let listen = free();
     let mut command = serve(&on(policy, listen).each_ref().map(String::as_str));
     let file = place(name).join("credentials.toml");
-    if first {
+    if first == First::Token {
         command.arg("--first-token").arg(&file);
     }
     command.envs(environment.iter().copied());
     test.hand_to(&mut command, VARIABLE);
     let mut running = Running::spawn(&mut command);
     assert_eq!(asked(&mut running, listen, "/readyz"), Some(200));
-    let token = first.then(|| {
+    let token = (first == First::Token).then(|| {
         let credentials: Credentials = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         credentials.token
     });
@@ -93,10 +102,11 @@ pub(crate) fn http(
 
 /// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
 pub(crate) fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> String {
-    let headers: String = headers
+    let headers = headers
         .iter()
-        .map(|(name, value)| format!("{name}: {value}\r\n"))
-        .collect();
+        .fold(String::new(), |written, (name, value)| {
+            written + name + ": " + value + "\r\n"
+        });
     format!(
         "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
         body.len()

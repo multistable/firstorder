@@ -8,8 +8,8 @@ use serde_json::json;
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, CARD_VIEW, COMMITTED, OTHER, Served, admitted, answer, by, create, http, pairs, read,
-    request, served,
+    CARD, CARD_VIEW, COMMITTED, First, OTHER, Served, admitted, answer, by, create, http, pairs,
+    read, request, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -26,7 +26,7 @@ use crate::serve::{fresh, stopped};
 async fn a_call_with_no_live_token_reads_and_writes_nothing() {
     let test = fresh().await;
     let policy = folder("endpoints no token", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "no token", true, &[]);
+    let server = served(&test, &policy, "no token", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let (listen, path) = (server.listen, format!("/v1/cards/{CARD}"));
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
@@ -77,7 +77,7 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
 async fn a_card_reads_alike_by_its_id_and_its_key() {
     let test = fresh().await;
     let policy = folder("endpoints alike", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "alike", true, &[]);
+    let server = served(&test, &policy, "alike", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let created = create(
         server.listen,
@@ -126,7 +126,7 @@ async fn a_card_reads_alike_by_its_id_and_its_key() {
 async fn a_command_sent_again_under_its_key_writes_once() {
     let test = fresh().await;
     let policy = folder("endpoints once", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "once", true, &[]);
+    let server = served(&test, &policy, "once", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let listen = server.listen;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
@@ -198,7 +198,13 @@ async fn a_command_sent_again_under_its_key_writes_once() {
 async fn the_server_prints_no_token_and_no_words() {
     let test = fresh().await;
     let policy = folder("endpoints quiet", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "quiet", true, &[("RUST_LOG", "trace")]);
+    let server = served(
+        &test,
+        &policy,
+        "quiet",
+        First::Token,
+        &[("RUST_LOG", "trace")],
+    );
     let token = server.token.clone().unwrap();
     let listen = server.listen;
     let made_up = "fo_laptop_madeupmadeupmadeupmadeupmadeupmadeupmad";
@@ -246,7 +252,7 @@ async fn the_server_prints_no_token_and_no_words() {
         assert!(!printed.contains(secret), "{printed}");
     }
     assert_eq!(
-        output.stdout.iter().filter(|byte| **byte == b'\n').count(),
+        String::from_utf8_lossy(&output.stdout).lines().count(),
         1,
         "{printed}"
     );
@@ -266,10 +272,10 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
     let test = fresh().await;
     let first_policy = folder("endpoints first policy", "OPS", "grace@example.com");
     let second_policy = folder("endpoints second policy", "OPX", "grace@example.com");
-    let first = served(&test, &first_policy, "first policy", true, &[]);
+    let first = served(&test, &first_policy, "first policy", First::Token, &[]);
     let token = first.token.clone().unwrap();
     let before = read(first.listen, &token, CARD);
-    let second = served(&test, &second_policy, "second policy", false, &[]);
+    let second = served(&test, &second_policy, "second policy", First::Nothing, &[]);
 
     let created = create(
         first.listen,
@@ -308,7 +314,7 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
 async fn each_refusal_answers_its_classs_status() {
     let test = fresh().await;
     let policy = folder("endpoints statuses", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "statuses", true, &[]);
+    let server = served(&test, &policy, "statuses", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let listen = server.listen;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
@@ -392,7 +398,7 @@ async fn each_refusal_answers_its_classs_status() {
 async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     let test = fresh().await;
     let policy = folder("endpoints limit", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "limit", true, &[]);
+    let server = served(&test, &policy, "limit", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let listen = server.listen;
 
@@ -450,7 +456,7 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
     let policy = folder("endpoints away", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "away", true, &[]);
+    let server = served(&test, &policy, "away", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let listen = server.listen;
     test.remove().await.unwrap();
