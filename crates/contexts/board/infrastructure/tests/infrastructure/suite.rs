@@ -318,6 +318,19 @@ async fn a_kept_command_of_a_newer_name_reads_as_unknown() {
     fresh.remove().await;
 }
 
+/// A command of a name that this program knows, which it does not read, is read from the key that holds it as a command that this program does not know, as it came.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_kept_command_of_a_known_name_that_does_not_read_is_unknown() {
+    let fresh = Fresh::create().await;
+    suite::a_kept_command_of_a_known_name_that_does_not_read_is_unknown(&fresh).await;
+    fresh.remove().await;
+}
+
 /// What a key holds that is not in the published form of a command and its receipt is `Corrupt`.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

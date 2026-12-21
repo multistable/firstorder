@@ -26,6 +26,7 @@ pub use follow::{
 };
 pub use given::{board, card, created};
 pub use kept::{
+    a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
     a_kept_command_of_a_newer_name_reads_as_unknown,
     a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
     a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
