@@ -49,7 +49,7 @@ Held by review.
 
 The same holds between a context and the map of the workspace.
 
-Section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) points at words that two parts state in two senses: a row names the word, the part, and the term as the part states it, and restates no meaning. The table lists no such word for the sake of being whole. A word gains a row there only once a reader has in fact taken one sense of it for another, and never because it has two senses: each sense is stated once, in its part's `## Language`.
+Section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) points at words that two parts state in two senses: a row names the word, the part, and the term as the part states it, and restates no meaning. The table lists no such word for the sake of being whole. A word gains a row there only once a reader has in fact taken one sense of it for another, in a pull request that says where, and never because it has two senses: each sense is stated once, in its part's `## Language`.
 
 That table, the contexts and their order change only in a pull request of their own: [`a-change.md`](a-change.md#the-contexts-their-order-and-the-word-table).
 

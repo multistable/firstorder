@@ -8,8 +8,8 @@ Section 4 of [`docs/spec/contexts.md`](../spec/contexts.md) is the table of the 
 
 Three facts. What they say of the tree shows in this repository; what they say of the sweep and of its reads shows in the pull request that carries this record, whose earlier commits hold the swept table:
 
-- **Nothing holds the table complete.** Section 6 of the page says that review holds it, and no rule reads it: WORD-002 and WORD-003 read a `## Language`, and the page has none. A sweep of the whole tree for words with two senses took the table from 29 rows to 89. Two whole reads of that table, made apart, then each found words that it still lacked, and neither's words were the other's. Plain words such as open, state, case and head have several senses across the parts, and no list says where they end.
-- **A row's meaning is a copy, and copies went stale.** Each part states its words in its own `## Language`, and section 5 of the page says that a context's words are stated on its page and restated nowhere. The table restated them. Of the 29 rows that `main` held at `a6c944b`, two were no longer true of their parts: access's kind said "kind alone means this one", where access's page states two kinds; and landing's status said "on a pull", where landing's page says on a pull or on a commit. Of the 60 rows that the sweep added, a read found four that said more than, or other than, the part that they named.
+- **Nothing holds the table complete.** Section 6 of the page says that review holds it, and no rule reads it: WORD-002 and WORD-003 read a `## Language`, and the page has none. A sweep of the whole tree for words with two senses took the table from 29 rows to 79. A whole read of that table found words that it lacked, and it grew to 89. A second whole read, made apart from the first, found others still. Plain words such as open, state, case and head have several senses across the parts, and no list says where they end.
+- **A row's meaning is a copy, and copies went stale.** Each part states its words in its own `## Language`, and section 5 of the page says that a context's words are stated on its page and restated nowhere. The table restated them. Of the 29 rows that `main` held at `a6c944b`, two were no longer true of their parts: access's kind said "kind alone means this one", where access's page states two kinds; and landing's status said "on a pull", where landing's page says on a pull or on a commit. Of the 60 rows that the pull request added, a read found three that said more than, or other than, the part that they named, and one that left out half of its part's sense.
 - **The cost comes back with every change.** A part that states a second sense of a word owed the table a row, and the page is a held path, so each such row owed the records of two readers, as [`REVIEW.md`](../../REVIEW.md) says of one.
 
 ## Decision
@@ -19,7 +19,7 @@ The table is an aid to a reader, and it points.
 - A row names a word, a part, and the term as that part states it, with a link to where it is stated. It may say which word of another part the term is said in place of. It restates no meaning.
 - The table claims no completeness. A word with no row is read in its part's `## Language`, which stays the one place where a word's meaning is stated.
 - The 29 rows that the table held on the day of this record stay, each as a pointer. None is added to make the table whole.
-- From here on a word gains a row only once a reader has in fact taken one part's sense of it for another's, in a pull request of its own. That a word has two senses earns it none.
+- From here on a word gains a row only once a reader has in fact taken one part's sense of it for another's, in a pull request of its own, which says where that happened, so that a reader of it can check. That a word has two senses earns it none.
 
 The rule's home is [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings).
 

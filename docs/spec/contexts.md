@@ -30,9 +30,9 @@ A core context is what the program is for. A generic one answers a question that
 
 ## 4. Where a word changes meaning
 
-This table points at words that two parts state in two senses, and at the words that one part says in place of another's. A row names the part and the term as that part states it. What the term means is said there, and nowhere on this page.
+This table points at words that two parts state in two senses, and at the words that one part says in place of another's. A row names the part and the term as that part states it. What the term means is said there.
 
-The table is an aid to a reader and claims no completeness. Each part states its own words in its `## Language`, and a word with no row is read there. A word gains a row only once a reader has in fact taken one sense of it for another, in a pull request of its own.
+The table is an aid to a reader and claims no completeness. Each part states its own words in its `## Language`, and a word with no row is read there. A word gains a row only once a reader has in fact taken one sense of it for another, in a pull request of its own that says where.
 
 | Word | Part | Stated there as |
 |---|---|---|
