@@ -7,15 +7,16 @@ use std::io::{BufRead, ErrorKind, Write};
 use wire::{Code, Description, Envelope, NextAction, Refusal};
 
 use crate::cases::{self, Rules};
-use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, POLICY_CHECK};
+use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, POLICY_CHECK, SERVE};
 use crate::policy::{self, Judgements};
+use crate::serve::{self, Serve};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
 /// Answers the `words` that follow the program's name: writes one line to `output`, and returns the status to exit with.
 ///
-/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`, and `judgements` judge the policy that `policy check` reads. A caller that closed the output has read all that it wants, so that is no error.
+/// `version` is the program's. `rules` answer the cases of `dev cases`, which reads them from `input`; `judgements` judge the policy that `policy check` and `serve` read; and `serve` serves. A caller that closed the output has read all that it wants, so that is no error.
 ///
 /// # Errors
 ///
@@ -37,7 +38,20 @@ const PROGRAM: &str = "firstorder";
 /// #         Vec::new()
 /// #     }
 /// # }
-/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, std::io::empty(), &mut output)?;
+/// # struct NoServe;
+/// # impl firstorder_cli::Serve for NoServe {
+/// #     fn variable(&self) -> Option<std::ffi::OsString> {
+/// #         None
+/// #     }
+/// #     fn read(&self, _: &str) -> firstorder_cli::Reading {
+/// #         firstorder_cli::Reading::Address
+/// #     }
+/// #     fn serve(&self, _: firstorder_cli::Serving) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
+/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
+/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
+/// #     }
+/// # }
+/// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, &NoServe, std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
@@ -47,6 +61,7 @@ pub fn run(
     version: &'static str,
     rules: &impl Rules,
     judgements: &impl Judgements,
+    serve: &impl Serve,
     input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
@@ -56,6 +71,10 @@ pub fn run(
     }
     if let Some(after) = after(&POLICY_CHECK, words) {
         let answer = policy::answer(judgements, after);
+        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
+    }
+    if let Some(after) = after(&SERVE, words) {
+        let answer = serve::answer(serve, judgements, after);
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     let answer = answer(words, version);
@@ -70,6 +89,8 @@ pub fn run(
 /// let words = |line: &str| line.split(' ').map(Into::into).collect::<Vec<_>>();
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
+/// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0 --policy policy")));
+/// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// ```
 #[must_use]
 pub fn takes(words: &[OsString]) -> bool {
@@ -77,6 +98,8 @@ pub fn takes(words: &[OsString]) -> bool {
         after(command, words).is_some_and(|rest| {
             if *command == POLICY_CHECK {
                 policy::folder(rest).is_some()
+            } else if *command == SERVE {
+                serve::words(rest).is_some()
             } else {
                 rest.is_empty()
             }
@@ -119,7 +142,7 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
         ),
-        "Give `describe` or `dev cases` and nothing after it, or `policy check` and one folder.",
+        "Give `describe` or `dev cases` and nothing after it, `policy check` and one folder, or `serve` and `--policy` with its folder.",
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }

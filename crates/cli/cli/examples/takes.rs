@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(taken, ["yes"; 3], "{said}");
         for (line, words) in refused.iter().zip(&asked[3..]) {
             let why = format!(
-                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `policy check`"
+                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `policy check`, `serve`"
             );
             assert_eq!(*line, why, "{said}");
         }

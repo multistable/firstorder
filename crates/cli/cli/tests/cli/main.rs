@@ -8,4 +8,6 @@ mod census;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod serve;
+#[cfg(test)]
 mod stand_ins;

@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 use landing::{AN_HOUR_IN, judged, open_pull, table};
 
+use crate::running::Running;
+
 /// The schema of `dev cases`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/dev-cases.json");
 
@@ -19,19 +21,14 @@ const DIFF: &str = "diff --git a/greet.txt b/greet.txt\nindex 1111111..2222222 1
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn cases(input: &str) -> (Option<i32>, Value) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_firstorder"))
-        .args(["dev", "cases"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
+    let mut running = Running::spawn(
+        Command::new(env!("CARGO_BIN_EXE_firstorder"))
+            .args(["dev", "cases"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped()),
+    );
+    running.input().write_all(input.as_bytes()).unwrap();
+    let output = running.output();
     let text = String::from_utf8(output.stdout).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (output.status.code(), serde_json::from_str(&text).unwrap())
