@@ -439,6 +439,71 @@ async fn a_database_that_its_server_refuses_is_usage() {
     assert!(database.ends_with(&format!("/{name}")), "{answer}");
 }
 
+/// Reads one message of Postgres's protocol from `stream`, its length first, and returns its body.
+fn message(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
+    let mut length = [0; 4];
+    stream.read_exact(&mut length)?;
+    let mut body = vec![0; usize::try_from(u32::from_be_bytes(length)).unwrap_or(4) - 4];
+    stream.read_exact(&mut body)?;
+    Ok(body)
+}
+
+/// Stands in for a Postgres server that asks for GSSAPI: takes one connection of `database`, answers a request for TLS, whose body is its code, 80877103, with `N`, answers the first message after it with the request for GSSAPI, and holds the connection until the client closes it or [`WAIT`] passes.
+fn asks_for_gssapi(database: &TcpListener) -> std::io::Result<()> {
+    let (mut stream, _) = database.accept()?;
+    stream.set_read_timeout(Some(WAIT))?;
+    if message(&mut stream)? == 80_877_103_u32.to_be_bytes() {
+        stream.write_all(b"N")?;
+        message(&mut stream)?;
+    }
+    stream.write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 7])?;
+    stream.read_to_end(&mut Vec::new())?;
+    Ok(())
+}
+
+/// A server that asks for a way to sign in that the driver lacks is refused `usage`, which says only what is known: the driver failed, and Postgres gave no code.
+///
+/// Scenario: a test's socket on the loopback stands in for a Postgres server that asks for GSSAPI: it answers a request for TLS with `N`, and the program's first message with the request for GSSAPI; the program serves a made-up policy on a database at that socket.
+///
+/// Expected behavior:
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the driver failed and Postgres gave no code, and not that Postgres had not answered;
+/// - its fix says first to see that the database asks for a password, and then to report the refusal;
+/// - its details give the database by its host and its name.
+#[test]
+fn a_server_that_asks_for_a_way_to_sign_in_that_the_driver_lacks_is_usage() {
+    let policy = folder("served by gssapi", "OPS", "grace@example.com");
+    let database = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = database.local_addr().unwrap().port();
+    thread::spawn(move || asks_for_gssapi(&database));
+    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    command.env(
+        VARIABLE,
+        format!("postgresql://keeper@127.0.0.1:{port}/served"),
+    );
+
+    let (exit, answer) = ended(&mut command);
+
+    assert_eq!(exit, Some(2), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("usage"), "{answer}");
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with("The driver failed, and Postgres gave no code."),
+        "{message}"
+    );
+    let fix = answer["fix"].as_str().unwrap();
+    assert!(
+        fix.starts_with("See that the database asks its clients for a password"),
+        "{fix}"
+    );
+    assert!(fix.contains("If it does, report the refusal"), "{fix}");
+    assert_eq!(
+        answer["error"]["details"]["database"],
+        json!("127.0.0.1/served"),
+        "{answer}"
+    );
+}
+
 /// An address to listen on that another program holds is refused `address_taken` before anything connects.
 ///
 /// Scenario: the test holds an address of the loopback, and the program is told to listen on it, its database named by an address that cannot be reached.

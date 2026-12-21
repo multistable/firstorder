@@ -117,13 +117,13 @@ fn refused(unserved: &Unserved) -> (Open<Code>, String, &str) {
     )
 }
 
-/// A failure of the driver's own, which Postgres never saw, is not said to be the database's refusal.
+/// A failure of the driver's, for which Postgres gave no code, says only what is known: that the driver failed and Postgres gave no code, not that Postgres never answered, nor that it refused.
 ///
 /// Scenario: the database at an address fails to open with a failure that the driver reported with no code of Postgres's.
 ///
 /// Expected behavior:
-/// - the refusal is `bug`, and says that the driver failed before Postgres answered;
-/// - neither its message nor its fix speaks of a refusal or a password.
+/// - the refusal is `usage`, and says that the driver failed and Postgres gave no code, and neither that Postgres had not answered nor that it refused;
+/// - its fix says, first, to see that the database asks for a password, plain or SCRAM, and then, if it does, to report the refusal.
 #[test]
 fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
@@ -135,15 +135,19 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let unserved = unopened(&failure, &address);
 
     let (code, message, fix) = refused(&unserved);
-    assert_eq!(code, Code::Bug);
+    assert_eq!(code, Code::Usage);
     assert!(
-        message.contains("the driver failed before Postgres answered"),
+        message.ends_with("The driver failed, and Postgres gave no code."),
         "{message}"
     );
-    for said in [message.as_str(), fix] {
-        assert!(!said.contains("refused"), "{said}");
-        assert!(!said.contains("password"), "{said}");
-    }
+    assert!(!message.contains("before"), "{message}");
+    assert!(!message.contains("refused"), "{message}");
+    let (first, then) = fix.split_once(". ").unwrap();
+    assert!(
+        first.starts_with("See that the database asks its clients for a password, plain or SCRAM"),
+        "{fix}"
+    );
+    assert!(then.starts_with("If it does, report the refusal"), "{fix}");
 }
 
 /// A stop ends within its bound, whatever a client holds open, and the program answers where it listened.

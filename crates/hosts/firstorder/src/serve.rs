@@ -200,7 +200,7 @@ fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
     told(*unbound, [("listen", listen.to_string())])
 }
 
-/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's own, which the server never saw, and anything else, a `bug`.
+/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
 fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
     let database = ("database", address.to_string());
     let unopened = match failure {
@@ -208,9 +208,10 @@ fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
         pg::Failure::Reported {
             code: None,
             words: _,
-        } => bug(&format!(
-            "The database at `{address}` was not opened: the driver failed before Postgres answered, and gave no code."
-        )),
+        } => usage(
+            &format!("The database at `{address}` was not opened. {failure}"),
+            "See that the database asks its clients for a password, plain or SCRAM, which is the way to sign in that this program speaks. If it does, report the refusal, with the line that ran it.",
+        ),
         pg::Failure::Reported {
             code: Some(code),
             words: _,
