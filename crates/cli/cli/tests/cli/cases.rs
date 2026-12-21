@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::run;
+use firstorder_cli::{Reading, run};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{EchoRules, NoJudgements};
+use crate::stand_ins::{EchoRules, NoJudgements, NoServer};
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
@@ -15,6 +15,10 @@ fn answered(input: &str) -> (u8, Value) {
         "1.2.3",
         &EchoRules,
         &NoJudgements,
+        &NoServer {
+            variable: None,
+            reading: Reading::Address,
+        },
         input.as_bytes(),
         &mut output,
     )

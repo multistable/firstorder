@@ -68,7 +68,10 @@ impl<'a> Said<'a> {
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
-            | Event::CheckWaived(_) => Self::Nothing,
+            | Event::CheckWaived(_)
+            | Event::PullOpened(_)
+            | Event::PullMerged(_)
+            | Event::PullClosed(_) => Self::Nothing,
         }
     }
 }

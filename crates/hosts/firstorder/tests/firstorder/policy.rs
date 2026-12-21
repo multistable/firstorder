@@ -66,7 +66,7 @@ accept = {{ by = "creator", actors = ["night"] }}
 }
 
 /// Returns a folder of the test's own, named `name`, holding a made-up policy whose second board has `prefix` and whose tag leads to `lead`.
-fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
+pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-policy-check")
         .join(name);

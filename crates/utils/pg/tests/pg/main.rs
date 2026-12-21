@@ -6,6 +6,8 @@ use std::time::Duration;
 use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
 #[cfg(test)]
+mod address;
+#[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod migrate;

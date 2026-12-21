@@ -29,7 +29,7 @@ pub mod log {
 
 /// Landing's shapes: a pull as the forge was read, and the names that it is written in.
 ///
-/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. No schema is written of them yet: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names. None is written of the rest yet: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
 pub mod landing {
     mod names;
     mod read;
@@ -42,6 +42,13 @@ pub mod landing {
     };
 }
 
+/// What `serve` answers. Its file stands in `src/serve/`, and it has no file of its own, as the log has none.
+mod serve {
+    mod served;
+
+    pub use served::Served;
+}
+
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
@@ -51,4 +58,5 @@ pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
+pub use serve::Served;
 pub use time::Time;

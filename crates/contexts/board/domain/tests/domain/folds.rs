@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the 31 kinds of entry folds into: one test for each of the board's 26 kinds, and one over the flow's five, each a card written by hand, one line, and the card that the fold must give, written by hand too.
+//! What each of the 34 kinds of entry folds into: one test for each of the board's 26 kinds, and one over the flow's eight, each a card written by hand, one line, and the card that the fold must give, written by hand too.
 
 #[cfg(test)]
 mod card;

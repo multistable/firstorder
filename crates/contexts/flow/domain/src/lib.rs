@@ -4,6 +4,7 @@
 //! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and what a turn did comes from its card's log.
 
 mod begin;
+mod lease;
 mod loss;
 mod news;
 mod run;
@@ -14,6 +15,7 @@ mod step;
 mod turn;
 
 pub use begin::Begin;
+pub use lease::{LEASE_SECONDS, Lease, LeaseNumber};
 pub use loss::{AfterLoss, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use run::{Follow, Owed, Run, fold};

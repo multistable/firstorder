@@ -3,7 +3,7 @@
 
 use sqlx::migrate::{MigrateError, Migrator};
 
-use crate::{Database, Failure};
+use crate::{Database, Failure, Transaction};
 
 /// Why a context's migrations did not run, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,16 +44,28 @@ pub async fn migrate(
     // it ran is still unfit.
     migrations.set_ignore_missing(true);
     let mut transaction = database.begin().await.map_err(Unmigrated::Failed)?;
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext($1))")
-        .bind(history)
-        .execute(transaction.connection())
+    lock(&mut transaction, history)
         .await
-        .map_err(|error| Unmigrated::Failed(Failure::of(&error)))?;
+        .map_err(Unmigrated::Failed)?;
     migrations
         .run(transaction.connection())
         .await
         .map_err(|error| unmigrated(&error))?;
     transaction.finish().await.map_err(Unmigrated::Failed)
+}
+
+/// Takes, in `transaction`, the lock that a run of the migrations of `history` takes first, and holds it until the transaction ends, waiting for it as long as the connection's wait for a lock.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] where the lock was not given in time, and the [`Failure`] of Postgres otherwise.
+pub(crate) async fn lock(transaction: &mut Transaction, history: &str) -> Result<(), Failure> {
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext($1))")
+        .bind(history)
+        .execute(transaction.connection())
+        .await
+        .map(|_| ())
+        .map_err(|error| Failure::of(&error))
 }
 
 /// Reads why the migrations did not run: a failure of Postgres, or a history that does not fit them.
