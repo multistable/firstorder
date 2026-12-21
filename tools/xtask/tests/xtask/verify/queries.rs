@@ -234,15 +234,27 @@ fn descriptions_written_alike_pass_and_a_given_server_is_reached_by_its_psql() {
     );
 }
 
-/// A password that the address gives as an option, beside a host or a socket, reaches `psql` in its variables alone, and an option's user and the address's other options reach it too.
+/// The option `options` as the addresses of the test write it, with a space as `%20` or as a form writes it, `+`, and as `psql` and the macros are given it, which libpq and sqlx read alike.
+const SEARCHED: &str = "options=-c%20search_path%3Dpublic";
+
+/// Runs the check in `tree` at `address`, inside the container `container` where one is named, and returns what it said, and the lines of the logs of `psql`, cargo and Docker, which it forgets.
+fn ran(tree: &Tree, address: &str, container: Option<&str>) -> (Said, [Vec<String>; 3]) {
+    let mut with = vec![("FIRSTORDER_TEST_POSTGRES_URL", address)];
+    with.extend(container.map(|name| ("FIRSTORDER_TEST_POSTGRES_CONTAINER", name)));
+    let said = queries(tree, &with);
+    let logs = ["psql.log", "cargo.log", "docker.log"].map(|log| logged(tree, log));
+    (said, logs)
+}
+
+/// A password that the address gives as an option, beside a host or a socket, reaches `psql` in its variables alone, and an option's user and the address's other options reach it too, each as sqlx reads it.
 ///
-/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option: one of a host, which gives `sslmode` before it, and one of a socket, which gives the database, the socket's folder and the user as options too; then at the socket's address with a container.
+/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option, after `options`, whose space one writes as `%20` and the other as `+`: one of a host, which gives `sslmode` too, and one of a socket, which gives the database, the socket's folder and the user as options too; then at the socket's address with a container.
 ///
 /// Expected behavior:
 /// - each exits 0 and finds nothing;
 /// - no word that `psql` is given holds the password, as the address writes it or once read; `PGPASSWORD` holds it once read, at each of the five calls;
-/// - `psql` is given the address's other options, and each database by its address: the maintenance database to make and remove the run's own, and the run's own to run its migrations;
-/// - the macros are given the address of the run's database, with the password;
+/// - `psql` is given the address's other options, `options` with its space as `%20`, and each database by its address: the maintenance database to make and remove the run's own, and the run's own to run its migrations;
+/// - the macros are given the address of the run's database, with the password, and `options` as `psql` is;
 /// - inside the container, `psql` is given the option's user and the run's database by its name.
 #[test]
 fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
@@ -250,29 +262,18 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
     tree.write("crates/store/.sqlx/query-stale.json", "{\"a\": 2}\n");
     tree.run("rm crates/store/.sqlx/query-left.json");
     tree.write("crates/store/.sqlx/query-new.json", "{\"a\": 1}\n");
+    let host = format!(
+        "postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&{SEARCHED}&password={WORD}"
+    );
     let socket = format!(
-        "postgresql:///?dbname=postgres&host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&password={WORD}"
+        "postgresql:///?dbname=postgres&host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&options=-c+search_path%3Dpublic&password={WORD}"
     );
-    let at = [
-        format!("postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&password={WORD}"),
-        socket.clone(),
-    ];
 
-    let mut runs = Vec::new();
-    for address in &at {
-        let said = queries(&tree, &[("FIRSTORDER_TEST_POSTGRES_URL", address)]);
-        runs.push((said, logged(&tree, "psql.log"), logged(&tree, "cargo.log")));
-    }
-    let contained = queries(
-        &tree,
-        &[
-            ("FIRSTORDER_TEST_POSTGRES_URL", &socket),
-            ("FIRSTORDER_TEST_POSTGRES_CONTAINER", "pg"),
-        ],
-    );
-    let docker = logged(&tree, "docker.log");
+    let runs = [(&host, "sslmode=disable"), (&socket, "user=firstorder")]
+        .map(|(address, option)| (ran(&tree, address, None), option));
+    let (contained, [_, _, docker]) = ran(&tree, &socket, Some("pg"));
 
-    for ((said, psql, cargo), option) in runs.iter().zip(["sslmode=disable", "user=firstorder"]) {
+    for ((said, [psql, cargo, _]), option) in &runs {
         assert!(
             said.exit == Some(0) && said.out.is_empty(),
             "{}{}",
@@ -289,9 +290,13 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
             .filter_map(|line| line.strip_suffix(" PGPASSWORD=p@ss"))
             .collect();
         let named = |line: &str, name: &str| {
-            line.split(' ').nth(1).is_some_and(|address| {
-                address.contains(&format!("/{name}?")) && address.contains(option)
-            })
+            let parts = [
+                format!("/{name}?"),
+                (*option).to_owned(),
+                SEARCHED.to_owned(),
+            ];
+            let address = line.split(' ').nth(1).unwrap_or_default();
+            parts.iter().all(|part| address.contains(part))
         };
         assert!(
             words.len() == 5
@@ -304,11 +309,15 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
                 && words[1..4].iter().all(|line| named(line, &database)),
             "{psql:?}"
         );
+        let given = [
+            format!("/{database}?"),
+            "password=p%40ss".to_owned(),
+            SEARCHED.to_owned(),
+        ];
         assert!(
             cargo
                 .get(1)
-                .is_some_and(|built| built.contains(&format!("/{database}?"))
-                    && built.contains("password=p%40ss")),
+                .is_some_and(|built| given.iter().all(|part| built.contains(part))),
             "{cargo:?}"
         );
     }

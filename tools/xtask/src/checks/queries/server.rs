@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use percent_encoding::percent_decode_str;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use url::Url;
 
 use crate::finding::Failure;
@@ -25,6 +25,13 @@ const DATABASE: &str = "dbname";
 
 /// The option of an address that names its user.
 const USER: &str = "user";
+
+/// What an option's name or value holds as itself where the address writes it again: letters, digits, `-`, `.`, `_` and `~`, which no reader decodes otherwise; every other character is percent-encoded.
+const WRITTEN: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 /// A database of the tests' server: its address, and the user, the password and the database that it names, in its own parts or in its options, and the server's container, where `verify` started it.
 #[derive(Clone)]
@@ -159,18 +166,18 @@ impl Server {
     }
 }
 
-/// Returns `address` with `database` as its database, and without the options `left`.
+/// Returns `address` with `database` as its database, and without the options `left`. Each option that it keeps is written again from the value that sqlx reads, which reads the address's options as a form does, a `+` as a space; percent-encoded, so that libpq, which reads a `+` as itself, reads that value too.
 fn written(mut address: Url, database: &str, left: &[&str]) -> Url {
     address.set_path(database);
-    let kept: Vec<(String, String)> = address
+    let kept: Vec<String> = address
         .query_pairs()
         .filter(|(key, _)| !left.contains(&key.as_ref()))
-        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .map(|(key, value)| {
+            let [key, value] = [&key, &value].map(|text| utf8_percent_encode(text, WRITTEN));
+            format!("{key}={value}")
+        })
         .collect();
-    if kept.is_empty() {
-        address.set_query(None);
-    } else {
-        address.query_pairs_mut().clear().extend_pairs(kept);
-    }
+    let query = kept.join("&");
+    address.set_query((!query.is_empty()).then_some(query.as_str()));
     address
 }
