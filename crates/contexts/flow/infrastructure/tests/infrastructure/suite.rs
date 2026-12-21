@@ -5,42 +5,55 @@ use flow_ports::suite;
 
 use crate::fresh::Fresh;
 
-/// A lease is taken only once the last has run out, numbered one past it, until 45 seconds after the unit's time; it is renewed in the same way only by the engine that holds it, and only before it runs out.
+/// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the unit's time; it is renewed in the same way only by its engine, and only before it runs out.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_lease_is_taken_only_once_the_last_has_run_out_and_renewed_only_before() {
+async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before() {
     let fresh = Fresh::create().await;
-    suite::a_lease_is_taken_only_once_the_last_has_run_out_and_renewed_only_before(&fresh).await;
+    suite::a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before(&fresh).await;
     fresh.remove().await;
 }
 
-/// Of two units that take a lease that ran out at once, the second waits for the first's lock, and then finds the lease taken.
+/// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn of_two_takes_at_once_the_second_waits_and_finds_the_lease_taken() {
+async fn a_leases_number_is_never_given_twice() {
     let fresh = Fresh::create().await;
-    suite::of_two_takes_at_once_the_second_waits_and_finds_the_lease_taken(&fresh).await;
+    suite::a_leases_number_is_never_given_twice(&fresh).await;
     fresh.remove().await;
 }
 
-/// A unit holds the lease where it is the last taken, whether or not it ran out since; a unit of an engine whose lease another took, or that holds none, is `Superseded`, and keeps nothing.
+/// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_unit_of_an_engine_whose_lease_another_took_keeps_nothing() {
+async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
     let fresh = Fresh::create().await;
-    suite::a_unit_of_an_engine_whose_lease_another_took_keeps_nothing(&fresh).await;
+    suite::of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A unit is fenced for the lease that a kept unit claimed last, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
+    let fresh = Fresh::create().await;
+    suite::a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing(&fresh).await;
     fresh.remove().await;
 }
 
@@ -83,16 +96,16 @@ async fn a_call_out_of_the_units_order_is_misused() {
     fresh.remove().await;
 }
 
-/// A unit that holds the lease while another holds it waits until the other ends, then reads what the other kept.
+/// A unit fenced while another is fenced waits until the other ends, then reads what the other kept.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_second_hold_waits_for_the_first_and_reads_what_it_kept() {
+async fn a_second_fence_waits_for_the_first_and_reads_what_it_kept() {
     let fresh = Fresh::create().await;
-    suite::a_second_hold_waits_for_the_first_and_reads_what_it_kept(&fresh).await;
+    suite::a_second_fence_waits_for_the_first_and_reads_what_it_kept(&fresh).await;
     fresh.remove().await;
 }
 

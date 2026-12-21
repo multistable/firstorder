@@ -56,7 +56,7 @@ pub(crate) fn seq_column(seq: Seq) -> i64 {
     i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
 }
 
-/// Returns the lease's number that the fleet's row holds as the last taken.
+/// Returns the number of the lease that a claim drew, as the fleet's row keeps it.
 ///
 /// # Errors
 ///
@@ -68,12 +68,12 @@ pub(crate) fn lease_number(engine: i64) -> Result<LeaseNumber, Failure> {
         .map(LeaseNumber::new)
         .ok_or_else(|| {
             Failure::Corrupt(format!(
-                "The fleet's row holds {engine} as the last lease's number, which numbers no lease."
+                "The lease claimed was numbered {engine}, which numbers no lease."
             ))
         })
 }
 
-/// Returns `number` as the fleet's row holds it: none where it is past what the column holds, which no lease taken reaches.
+/// Returns `number` as the fleet's row keeps it: none where it is past what the column holds, which the sequence never draws.
 pub(crate) fn lease_column(number: LeaseNumber) -> Option<i64> {
     i64::try_from(number.get().get()).ok()
 }

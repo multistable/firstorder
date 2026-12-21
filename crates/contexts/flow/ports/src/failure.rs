@@ -10,9 +10,9 @@ pub enum Failure {
     Busy,
     /// The connection was lost, and with it the unit, which wrote nothing. The caller may try again, in a new unit.
     Lost,
-    /// The lease is another engine's: one took it after this engine's ran out. The caller drops the unit, which wrote nothing, and acts no more until it takes a lease again.
+    /// The lease is another engine's: one claimed a lease after this engine's ran out. The caller drops the unit, which wrote nothing, and acts no more until it claims a lease again.
     Superseded,
-    /// The caller broke the port's order, as the sentence says: a call that needs the lease's hold in a unit that did not hold it, a lock out of order, or the engine's place moved back. The caller refuses with `bug`.
+    /// The caller broke the port's order, as the sentence says: a call that needs the fence in a unit that was not fenced, a lock out of order, or the engine's place moved back. The caller refuses with `bug`.
     Misused(&'static str),
     /// What the store holds breaks a bound of its shape, as the sentence says: a number or a time past its bound, or a part of the store's shape that is missing; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),

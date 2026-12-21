@@ -12,7 +12,9 @@ use crate::Failure;
 
 /// The flow's store: what keeps the engine's lease, its place in the feed and when each card is next due.
 ///
-/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A unit takes its locks in the order that the board's store states, and the fleet's lock comes after the cards' and before the time: [`Store::take`], [`Store::renew`] and [`Store::hold`] each take it. Every other call of a unit comes after `hold`, in the same unit, which checks that the lease is the caller's; `take` and `renew` read the unit's time after the fleet's lock, so neither follows `hold`. A call out of that order fails with [`Failure::Misused`].
+/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it.
+///
+/// A unit takes its locks in the order that the board's store states, and the fleet's lock comes after the cards' and before the board's time and its head: [`Store::claim`], [`Store::renew`] and [`Store::fence`] each take it, and may follow one another in a unit until `fence`, after which none of the three does. Every other call of a unit comes after `fence`, which checks that the lease is the caller's. `claim` and `renew` read the unit's one time after the fleet's lock, so that a unit that waited for the lock reads the time after its wait; the board's step of the time, which would read it otherwise, comes after the fleet's. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
@@ -21,33 +23,35 @@ pub trait Store: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
 
-    /// Takes the lease where the last ran out, by the unit's time: numbered one past the last, and holding until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still holds. The fleet's lock comes first, and the unit's time after it.
+    /// Claims the lease where the last ran out, by the unit's time: its number is greater than every number that a claim was given before, kept or not, and is never given again, even where the unit is not kept; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands. The fleet's lock comes first, and the unit's time after it.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lease's hold or the time; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn take(
+    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn claim(
         &self,
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Lease>), Failure>> + Send;
 
-    /// Renews the lease numbered `number` where it is still the one that holds, by the unit's time: it then holds until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where a later lease was taken. The fleet's lock comes first, and the unit's time after it.
+    /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the unit's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where it is not the last claimed. The fleet's lock comes first, and the unit's time after it.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lease's hold or the time; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn renew(
         &self,
         unit: Self::Unit,
         number: LeaseNumber,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Locks the fleet, and holds it until the unit ends, where the lease numbered `number` is the last taken, whether or not it ran out since: no later lease is taken while the unit holds it, so every write of the unit is the lease's.
+    /// Fences the unit for the lease numbered `number`, where that lease is the last that a kept unit claimed, whether or not it ran out since: it locks the fleet until the unit ends, so that no lease is claimed meanwhile, and every write of the unit, before the fence or after it, is kept only while the lease is the caller's.
+    ///
+    /// It fences only a unit that calls it: the engine's own lines in the board's store are fenced only where the engine's unit calls it before it finishes, which is the caller's part.
     ///
     /// # Errors
     ///
-    /// [`Failure::Superseded`] where a later lease was taken, or none numbered `number` was; [`Failure::Misused`] for a second hold, after the time or after the board's head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn hold(
+    /// [`Failure::Superseded`] where a later lease was claimed, or none numbered `number` was; [`Failure::Misused`] for a second fence, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn fence(
         &self,
         unit: Self::Unit,
         number: LeaseNumber,
@@ -57,7 +61,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the lease's hold; [`Failure::Corrupt`] where the place is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] where the place is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn place(
         &self,
         unit: Self::Unit,
@@ -67,7 +71,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the lease's hold, or where `through` is not past the engine's place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`, or where `through` is not past the engine's place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn mark_due(
         &self,
         unit: Self::Unit,
@@ -80,7 +84,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the lease's hold; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn due_at(
         &self,
         unit: Self::Unit,
@@ -91,7 +95,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the lease's hold; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_due(
         &self,
         unit: Self::Unit,

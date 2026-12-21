@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's lease: the right to act for the install, which one engine holds at a time, until a time.
+//! The engine's lease: the right to act as the engine, which one engine of the fleet has at a time, until a time.
 
 use std::num::NonZeroU64;
 
 use wire::Time;
 
-/// How many seconds a lease holds after the time of the unit that took it or last renewed it.
+/// How many seconds a lease lasts after the time of the unit that claimed it or last renewed it.
 pub const LEASE_SECONDS: u32 = 45;
 
-/// The number of a lease, from 1, counted for the install: a lease taken later has a greater number, and the number names the engine that holds it.
+/// The number of a lease, from 1: a lease claimed later has a greater number, and no number is given twice, so that a number names one engine's lease.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LeaseNumber(NonZeroU64);
 
@@ -29,7 +29,7 @@ impl LeaseNumber {
     }
 }
 
-/// A lease, as the engine that took it holds it.
+/// A lease, as the engine that claimed it knows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lease {
     /// Its number.

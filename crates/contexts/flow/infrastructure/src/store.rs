@@ -28,8 +28,8 @@ impl PostgresStore {
 impl Store for PostgresStore {
     type Unit = Transaction;
 
-    async fn take(&self, unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
-        fleet::take(unit).await
+    async fn claim(&self, unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
+        fleet::claim(unit).await
     }
 
     async fn renew(
@@ -40,8 +40,8 @@ impl Store for PostgresStore {
         fleet::renew(unit, number).await
     }
 
-    async fn hold(&self, unit: Transaction, number: LeaseNumber) -> Result<Transaction, Failure> {
-        fleet::hold(unit, number).await
+    async fn fence(&self, unit: Transaction, number: LeaseNumber) -> Result<Transaction, Failure> {
+        fleet::fence(unit, number).await
     }
 
     async fn place(&self, unit: Transaction) -> Result<(Transaction, Option<Seq>), Failure> {

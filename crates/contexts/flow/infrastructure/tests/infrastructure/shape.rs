@@ -138,9 +138,9 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(versions, [1]);
 }
 
-/// The fleet's row missing is `Corrupt`, for a take, a renewal and a hold alike.
+/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
 ///
-/// Scenario: the fleet's row is deleted by hand; units at 0 s take the lease, renew the lease 1, and hold it.
+/// Scenario: the fleet's row is deleted by hand; units at 0 s claim the lease, renew the lease 1, and are fenced for it.
 ///
 /// Expected behavior:
 /// - each of the three is `Corrupt`, saying that the fleet's row is missing.
@@ -151,31 +151,32 @@ async fn the_fleets_row_missing_is_corrupt() {
     fresh.kept("DELETE FROM fleet").await;
 
     let unit = fresh.begin(at(0, 0)).await;
-    let take = store.take(unit).await.err();
+    let claim = store.claim(unit).await.err();
     let unit = fresh.begin(at(0, 0)).await;
     let renew = store.renew(unit, lease(1)).await.err();
     let unit = fresh.begin(at(0, 0)).await;
-    let hold = store.hold(unit, lease(1)).await.err();
+    let fence = store.fence(unit, lease(1)).await.err();
     fresh.remove().await;
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
-    assert_eq!((&take, &renew, &hold), (&missing, &missing, &missing));
+    assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
 }
 
 /// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
 ///
-/// Scenario: the lease 1 is taken at 0 s. The engine's place is set by hand to −1, and a unit of the lease reads it. The card 1's due time is set by hand to the year 20000, and a unit of the lease reads it. Then the last lease's number is set by hand to −1, and a unit at 100 s takes the lease, which makes it 0.
+/// Scenario: a lease is claimed at 0 s. The engine's place is set by hand to −1, and a unit of the lease reads it. The card 1's due time is set by hand to the year 20000, and a unit of the lease reads it. Then the sequence of the leases is set by hand to give −1 next, and a unit at 100 s claims the lease.
 ///
 /// Expected behavior:
 /// - the place is `Corrupt`, saying that −1 is no line's number;
 /// - the due time, as `due_at` reads it, is `Corrupt`, saying that it is past what a time holds;
-/// - the take is `Corrupt`, saying that 0 numbers no lease.
+/// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let fresh = Fresh::create().await;
     let store = fresh.store();
     let unit = fresh.begin(at(0, 0)).await;
-    let (unit, _) = store.take(unit).await.unwrap();
+    let (unit, claimed) = store.claim(unit).await.unwrap();
+    let number = claimed.unwrap().number;
     fresh.finish(unit).await;
     fresh.kept("UPDATE fleet SET followed = -1").await;
     fresh
@@ -183,14 +184,16 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         .await;
 
     let unit = fresh.begin(at(1, 0)).await;
-    let unit = store.hold(unit, lease(1)).await.unwrap();
+    let unit = store.fence(unit, number).await.unwrap();
     let place = store.place(unit).await.err();
     let unit = fresh.begin(at(1, 0)).await;
-    let unit = store.hold(unit, lease(1)).await.unwrap();
+    let unit = store.fence(unit, number).await.unwrap();
     let due = store.due_at(unit, card(1)).await.err();
-    fresh.kept("UPDATE fleet SET engine = -1").await;
+    fresh
+        .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
+        .await;
     let unit = fresh.begin(at(100, 0)).await;
-    let take = store.take(unit).await.err();
+    let claim = store.claim(unit).await.err();
     fresh.remove().await;
 
     assert_eq!(
@@ -206,20 +209,19 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         ))
     );
     assert_eq!(
-        take,
+        claim,
         Some(Failure::Corrupt(
-            "The fleet's row holds 0 as the last lease's number, which numbers no lease."
-                .to_owned()
+            "The lease claimed was numbered -1, which numbers no lease.".to_owned()
         ))
     );
 }
 
 /// A unit whose connection the server ended is `Lost`.
 ///
-/// Scenario: a unit begins; another session of the database ends the unit's connection; the unit takes the lease.
+/// Scenario: a unit begins; another session of the database ends the unit's connection; the unit claims the lease.
 ///
 /// Expected behavior:
-/// - the take is `Lost`.
+/// - the claim is `Lost`.
 #[tokio::test]
 async fn a_unit_whose_connection_went_is_lost() {
     let fresh = Fresh::create().await;
@@ -237,7 +239,7 @@ async fn a_unit_whose_connection_went_is_lost() {
         .unwrap();
     ending.finish().await.unwrap();
 
-    let lost = store.take(unit).await.err();
+    let lost = store.claim(unit).await.err();
     fresh.remove().await;
 
     assert!(ended);

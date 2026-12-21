@@ -12,23 +12,20 @@ use wire::board::{CardId, Seq};
 use crate::columns::{card_id, micros, time, uuid};
 use crate::failures::{of, read};
 use crate::fleet::follow_to;
-use crate::steps::held;
+use crate::steps::fenced;
 
 /// Makes each of `cards` due at `at`, where it is due at no earlier time, and moves the engine's place on to `through`, as the port's `mark_due` says.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the lease's hold, or where `through` is not past the place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence, or where `through` is not past the place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn mark(
     mut unit: Transaction,
     cards: &[CardId],
     at: Time,
     through: Seq,
 ) -> Result<Transaction, Failure> {
-    held(
-        &unit,
-        "`mark_due` came in a unit that did not hold the lease.",
-    )?;
+    fenced(&unit, "`mark_due` came in a unit that was not fenced.")?;
     let ids = cards
         .iter()
         .map(|card| uuid(*card))
@@ -55,15 +52,12 @@ pub(crate) async fn mark(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the lease's hold; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn due_at(
     mut unit: Transaction,
     card: CardId,
 ) -> Result<(Transaction, Option<Time>), Failure> {
-    held(
-        &unit,
-        "`due_at` came in a unit that did not hold the lease.",
-    )?;
+    fenced(&unit, "`due_at` came in a unit that was not fenced.")?;
     let due = sqlx::query_scalar!(
         "SELECT (extract(epoch FROM due_at) * 1000000)::bigint FROM runs WHERE card = $1",
         uuid(card)?
@@ -81,16 +75,13 @@ pub(crate) async fn due_at(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the lease's hold; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
     card: CardId,
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
-    held(
-        &unit,
-        "`keep_due` came in a unit that did not hold the lease.",
-    )?;
+    fenced(&unit, "`keep_due` came in a unit that was not fenced.")?;
     sqlx::query!(
         "INSERT INTO runs (card, due_at)
         VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')

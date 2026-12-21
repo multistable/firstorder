@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: ids, numbers and instants, and the units that take, renew and read.
+//! What the clauses are given: ids, numbers and instants, and the units that claim, renew, fence and read.
 
 use std::fmt::Debug;
 use std::num::NonZeroU64;
@@ -66,51 +66,53 @@ pub fn lease(n: u64) -> LeaseNumber {
     LeaseNumber::new(sure(NonZeroU64::new(n).ok_or("zero"), "a lease's number"))
 }
 
-/// Returns the lease numbered `n` until `until`.
-pub(super) fn leased(n: u64, until: Time) -> Lease {
-    Lease {
-        number: lease(n),
-        until,
-    }
+/// Returns the number one past `number`, which no claim has given where `number` is the last given.
+pub(super) fn past(number: LeaseNumber) -> LeaseNumber {
+    lease(number.get().get().saturating_add(1))
 }
 
-/// Takes the lease in a unit whose time is `at`, keeps the unit, and returns what `take` answered.
-pub(super) async fn taken<S: Stores>(stores: &S, at: Time) -> Option<Lease> {
+/// Claims the lease in a unit whose time is `at`, keeps the unit, and returns what `claim` answered.
+pub(super) async fn claimed<S: Stores>(stores: &S, at: Time) -> Option<Lease> {
     let store = stores.store();
     let unit = stores.begin(at).await;
-    let (unit, lease) = sure(store.take(unit).await, "take");
+    let (unit, lease) = sure(store.claim(unit).await, "claim");
     stores.finish(unit).await;
     lease
 }
 
+/// Claims the lease in a unit whose time is `at`, keeps the unit, and returns the lease's number; it fails the clause where `claim` gives none.
+pub(super) async fn engine<S: Stores>(stores: &S, at: Time) -> LeaseNumber {
+    sure(claimed(stores, at).await.ok_or("no lease"), "claim").number
+}
+
 /// Renews the lease numbered `number` in a unit whose time is `at`, keeps the unit, and returns what `renew` answered.
-pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: u64) -> Option<Time> {
+pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: LeaseNumber) -> Option<Time> {
     let store = stores.store();
     let unit = stores.begin(at).await;
-    let (unit, until) = sure(store.renew(unit, lease(number)).await, "renew");
+    let (unit, until) = sure(store.renew(unit, number).await, "renew");
     stores.finish(unit).await;
     until
 }
 
-/// Begins a unit whose time is `at`, and holds the lease numbered `number` in it.
-pub(super) async fn held<S: Stores>(
+/// Begins a unit whose time is `at`, and fences it for the lease numbered `number`.
+pub(super) async fn fenced<S: Stores>(
     stores: &S,
     at: Time,
-    number: u64,
+    number: LeaseNumber,
 ) -> <S::Store as Store>::Unit {
     let unit = stores.begin(at).await;
-    sure(stores.store().hold(unit, lease(number)).await, "hold")
+    sure(stores.store().fence(unit, number).await, "fence")
 }
 
-/// Returns the engine's place and when each of `cards` is due, as a unit of the lease numbered `number`, at `at`, reads them; the unit writes nothing.
+/// Returns the engine's place and when each of `cards` is due, as a unit fenced for the lease numbered `number`, at `at`, reads them; the unit writes nothing.
 pub(super) async fn kept<S: Stores>(
     stores: &S,
     at: Time,
-    number: u64,
+    number: LeaseNumber,
     cards: &[CardId],
 ) -> (Option<Seq>, Vec<Option<Time>>) {
     let store = stores.store();
-    let unit = held(stores, at, number).await;
+    let unit = fenced(stores, at, number).await;
     let (mut unit, place) = sure(store.place(unit).await, "place");
     let mut due = Vec::new();
     for each in cards {

@@ -5,11 +5,11 @@ use std::num::NonZeroU16;
 
 use crate::Store;
 use crate::suite::Stores;
-use crate::suite::given::{at, card, held, kept, seq, sure, taken};
+use crate::suite::given::{at, card, engine, fenced, kept, seq, sure};
 
 /// A card made due keeps its earliest due time, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
 ///
-/// Scenario: the lease 1 is taken at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the card 3 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the card 3 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
 ///
 /// Expected behavior:
 /// - the place is none before the first unit makes any card due, and the line 3 after, in the same unit, where each of the two cards is due at 1 s;
@@ -24,8 +24,8 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
 ) {
     let store = stores.store();
     let cards = [card(1), card(2), card(3), card(4)];
-    taken(stores, at(0, 0)).await;
-    let unit = held(stores, at(1, 0), 1).await;
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced(stores, at(1, 0), number).await;
     let (unit, before) = sure(store.place(unit).await, "place");
     let marked = [card(2), card(1), card(2)];
     let unit = sure(
@@ -37,7 +37,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
     let (unit, second) = sure(store.due_at(unit, card(2)).await, "due_at");
     stores.finish(unit).await;
 
-    let unit = held(stores, at(2, 0), 1).await;
+    let unit = fenced(stores, at(2, 0), number).await;
     let marked = [card(1), card(3)];
     let unit = sure(
         store.mark_due(unit, &marked, at(2, 0), seq(5)).await,
@@ -53,20 +53,20 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
         "keep_due",
     );
     stores.finish(unit).await;
-    let unit = held(stores, at(3, 0), 1).await;
+    let unit = fenced(stores, at(3, 0), number).await;
     let unit = sure(
         store.mark_due(unit, &[card(3)], at(3, 0), seq(6)).await,
         "mark_due",
     );
     stores.finish(unit).await;
-    let unit = held(stores, at(4, 0), 1).await;
+    let unit = fenced(stores, at(4, 0), number).await;
     let unit = sure(
         store.mark_due(unit, &[card(2)], at(4, 0), seq(9)).await,
         "mark_due",
     );
     drop(sure(store.keep_due(unit, card(1), None).await, "keep_due"));
 
-    let end = kept(stores, at(5, 0), 1, &cards).await;
+    let end = kept(stores, at(5, 0), number, &cards).await;
     assert_eq!(before, None);
     assert_eq!(after, Some(seq(3)));
     assert_eq!((first, second), (Some(at(1, 0)), Some(at(1, 0))));
@@ -86,7 +86,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
 
 /// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
 ///
-/// Scenario: the lease 1 is taken at 0 s. One unit makes the card 1 due at 1 s through the line 1, the cards 6 and 5 due at 20 s through the line 2, and keeps the card 3 due at 10 s, the card 4 due at 10.000001 s, the card 2 due at 15 s and the card 7 due at no time. The cards due are read by 9.999999 s, by 10 s, by 20 s with a limit of 2, and by 20 s with a limit of 10.
+/// Scenario: a lease is claimed at 0 s. One unit makes the card 1 due at 1 s through the line 1, the cards 6 and 5 due at 20 s through the line 2, and keeps the card 3 due at 10 s, the card 4 due at 10.000001 s, the card 2 due at 15 s and the card 7 due at no time. The cards due are read by 9.999999 s, by 10 s, by 20 s with a limit of 2, and by 20 s with a limit of 10.
 ///
 /// Expected behavior:
 /// - by 9.999999 s: the card 1;
@@ -101,8 +101,8 @@ pub async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit<S:
     stores: &S,
 ) {
     let store = stores.store();
-    taken(stores, at(0, 0)).await;
-    let unit = held(stores, at(1, 0), 1).await;
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced(stores, at(1, 0), number).await;
     let unit = sure(
         store.mark_due(unit, &[card(1)], at(1, 0), seq(1)).await,
         "mark_due",

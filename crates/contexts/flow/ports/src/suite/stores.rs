@@ -7,7 +7,7 @@ use wire::Time;
 
 use crate::Store;
 
-/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was taken, and units of the board's store over it.
+/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, and units of the board's store over it.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store: Store;

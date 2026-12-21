@@ -14,13 +14,14 @@ pub use due::{
 };
 pub use given::{at, card, lease};
 pub use lease::{
-    a_lease_is_taken_only_once_the_last_has_run_out_and_renewed_only_before,
-    a_unit_of_an_engine_whose_lease_another_took_keeps_nothing,
-    of_two_takes_at_once_the_second_waits_and_finds_the_lease_taken,
+    a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
+    a_leases_number_is_never_given_twice,
+    a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing,
+    of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use stores::Stores;
 pub use waits::{
-    a_second_hold_waits_for_the_first_and_reads_what_it_kept,
+    a_second_fence_waits_for_the_first_and_reads_what_it_kept,
     a_wait_for_the_fleet_past_its_time_is_busy,
 };
