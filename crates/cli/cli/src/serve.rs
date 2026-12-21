@@ -56,7 +56,7 @@ pub trait Serve {
     /// Reads `text` as a database's address, as the program reads the one that it serves on, and answers what it finds.
     fn read(&self, text: &str) -> Reading;
 
-    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on.
+    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took.
     ///
     /// # Errors
     ///
@@ -96,7 +96,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
     })
 }
 
-/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on; or the refusal that says why it did not serve. A line whose words, address or folder are wrong is refused before anything connects.
+/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. A line whose words, address or folder are wrong is refused before anything connects.
 pub(crate) fn answer(
     serve: &impl Serve,
     judgements: &impl Judgements,

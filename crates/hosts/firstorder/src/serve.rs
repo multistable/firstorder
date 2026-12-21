@@ -162,7 +162,7 @@ fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Unserved>>
     })
 }
 
-/// Answers that the program runs: always 200.
+/// Answers that the program runs: always 200, once it serves. The socket is bound before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails.
 async fn healthz() -> StatusCode {
     StatusCode::OK
 }
