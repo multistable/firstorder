@@ -101,13 +101,36 @@ fn a_text_whose_user_and_password_slipped_out_of_place_is_not_read() {
     assert_eq!(read, [Some(Unread::NotAnAddress); 10]);
 }
 
-/// Whatever text it is given, the reader refuses it with one of its sentences, or writes a host or a socket's folder of plain characters alone, then a database's name with no `@` or `:`.
+/// A database's name is one of plain characters, as the driver reads it, so that a user and a password encoded twice in its place are not written encoded once.
 ///
-/// Scenario: texts of any characters are read; then texts of `postgresql://` and pieces of an address put together in any order: users, passwords, `@` and `:` as they are and percent-encoded, hosts, folders, the parameters `host`, `user` and `dbname`, `?`, `#`, `&`, `/` and `%`.
+/// Scenario: addresses whose database's name holds a user's part encoded twice, in the path and as the parameter `dbname`, a `%` encoded once, and a space, are read; then one whose name is of letters, digits, `.`, `-` and `_`. The encoded ones hold the placeholder `xxxx` as their password, which the scan for secrets passes over.
+///
+/// Expected behavior:
+/// - the first four are `Unread::NotAnAddress`;
+/// - the last is read, and written with its name as it is.
+#[test]
+fn a_database_name_of_more_than_plain_characters_is_not_read() {
+    let texts = [
+        "postgresql://db.example/served%253Axxxx%2540db.example",
+        "postgresql://db.example/?dbname=served%253Axxxx%2540db.example",
+        "postgresql://db.example/served%25",
+        "postgresql://db.example/served%20again",
+    ];
+
+    let read = texts.map(|text| Address::read(text).err());
+    let plain = Address::read("postgresql://db.example/served_2-test.db").unwrap();
+
+    assert_eq!(read, [Some(Unread::NotAnAddress); 4]);
+    assert_eq!(plain.to_string(), "db.example/served_2-test.db");
+}
+
+/// Whatever text it is given, the reader refuses it with one of its sentences, or writes a host or a socket's folder of plain characters alone, then a database's name of plain characters.
+///
+/// Scenario: texts of any characters are read; then texts of `postgresql://` and pieces of an address put together in any order: users, passwords, `@` and `:` as they are, percent-encoded and encoded twice, hosts, folders, the parameters `host`, `user` and `dbname`, `?`, `#`, `&`, `/`, `%` and `%` encoded.
 ///
 /// Expected behavior:
 /// - a text that is not read is refused with the sentence of a case of `Unread`, which holds nothing of it;
-/// - an address that is read is written as letters, digits, `.`, `-`, `_` and `/`, or an IPv6 address in its brackets, then, after its last `/`, a name with no `@` or `:`.
+/// - an address that is read is written as letters, digits, `.`, `-`, `_` and `/`, or an IPv6 address in its brackets, then, after its last `/`, a name of letters, digits, `.`, `-` and `_`.
 #[test]
 fn whatever_text_is_read_what_is_written_of_it_is_plain() {
     let sentences = [
@@ -124,6 +147,9 @@ fn whatever_text_is_read_what_is_written_of_it_is_plain() {
         Just("%3A"),
         Just("@"),
         Just("%40"),
+        Just("%253A"),
+        Just("%2540"),
+        Just("%25"),
         Just("/"),
         Just("%2F"),
         Just("?"),
@@ -157,14 +183,14 @@ fn whatever_text_is_read_what_is_written_of_it_is_plain() {
                     .strip_prefix('[')
                     .and_then(|inner| inner.strip_suffix(']'))
                     .is_some_and(|inner| inner.parse::<Ipv6Addr>().is_ok());
-                let plain = place.chars().all(|character| {
-                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '/')
-                });
-                prop_assert!(bracketed || plain, "{text:?} is written {written:?}");
-                prop_assert!(
-                    !name.contains(['@', ':']),
-                    "{text:?} is written {written:?}"
-                );
+                let plain = |character: char| {
+                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+                };
+                let folder = place
+                    .chars()
+                    .all(|character| character == '/' || plain(character));
+                prop_assert!(bracketed || folder, "{text:?} is written {written:?}");
+                prop_assert!(name.chars().all(plain), "{text:?} is written {written:?}");
             }
         }
         Ok(())
