@@ -12,6 +12,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# An empty database of the board's shape, and the means to end a process of the tests
+# inside a unit, for the tests of the contexts above. Only tests turn it on.
+testing = []
+
 [dependencies]
 board-domain.workspace = true
 board-ports.workspace = true
