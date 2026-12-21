@@ -72,6 +72,49 @@ fn a_text_that_is_no_postgres_address_is_not_read() {
     assert!(!said.contains("s3cret"), "{said}");
 }
 
+/// A text whose user and password slipped out of their place is not read, so that no line writes them as a host or a database's name.
+///
+/// Scenario: addresses of a user `keeper` and a password `s3cret` are read with no `//` after the scheme, with one `/`, with `///`, and with a `/` in place of the `:` between the user and the password; then addresses whose database's name holds `:` or `/` alone.
+///
+/// Expected behavior:
+/// - each is `NotAnAddress`.
+#[test]
+fn a_text_whose_user_and_password_slipped_out_of_place_is_not_read() {
+    let texts = [
+        "postgresql:keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:/keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:///keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql://keeper/s3cret@db.example/served",
+        "postgresql://db.example/served:again",
+        "postgresql://db.example/served/again",
+    ];
+
+    let read = texts.map(|text| Address::read(text).err());
+
+    assert_eq!(read, [Some(NotAnAddress); 6]);
+}
+
+/// An address that names no database is written as its host alone, never with the user's name that Postgres takes in its place.
+///
+/// Scenario: an address of a user `keeper` on a host and a port, naming no database, is read and written; then one through a socket's folder, naming its user by the parameter `user`.
+///
+/// Expected behavior:
+/// - they are written `127.0.0.1` and `/var/run/postgresql`, neither with `keeper`.
+#[test]
+fn an_address_that_names_no_database_is_written_as_its_host_alone() {
+    let texts = [
+        "postgresql://keeper@127.0.0.1:5433",
+        "postgres://?host=/var/run/postgresql&user=keeper",
+    ];
+
+    let written = texts.map(|text| Address::read(text).unwrap().to_string());
+
+    assert_eq!(
+        written,
+        ["127.0.0.1".to_owned(), "/var/run/postgresql".to_owned()]
+    );
+}
+
 /// A database whose socket is not found is lost at once, and not waited for.
 ///
 /// Scenario: a database is opened at an address whose socket's folder does not exist.
