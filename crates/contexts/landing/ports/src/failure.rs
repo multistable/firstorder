@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why the forge left a pull unread.
+//! Why the forge did not find a pull.
 
 use wire::Time;
 
-/// Why the forge left one pull unread, from a closed set: each case says whether asking again may answer.
+/// Why the forge did not find one pull, from a closed set: each case says whether asking again may answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change.
