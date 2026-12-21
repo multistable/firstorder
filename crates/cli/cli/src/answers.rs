@@ -43,6 +43,9 @@ const PROGRAM: &str = "firstorder";
 /// #     fn variable(&self) -> Option<std::ffi::OsString> {
 /// #         None
 /// #     }
+/// #     fn read(&self, _: &str) -> firstorder_cli::Reading {
+/// #         firstorder_cli::Reading::Address
+/// #     }
 /// #     fn serve(&self, _: firstorder_cli::Serving) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
 /// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
