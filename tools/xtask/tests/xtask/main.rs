@@ -278,7 +278,7 @@ fn a_tool_that_is_told_to_end_ends_its_checks() {
         );
         tree.write(
             "tells.sh",
-            "\"$1\" verify &\nuntil [ -e waits.pid ]; do sleep 0.02; done\nkill -$2 $!\nwait $!\n",
+            "\"$1\" verify &\nuntil [ -e waits.pid ] || ! kill -0 $! 2>/dev/null; do sleep 0.02; done\nkill -$2 $!\nwait $!\n",
         );
 
         let said = tree.run(&format!(
