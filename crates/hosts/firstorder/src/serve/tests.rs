@@ -7,12 +7,13 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::Command;
 use std::time::Duration;
 
+use board_application::Failure;
 use cli::{Serving, Unserved};
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
 use wire::Code;
 
-use super::{Settings, served, unopened};
+use super::{SETTINGS, Settings, served, unopened, unstored};
 
 /// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
 const BOARDS_HISTORY: &str = "board_migrations";
@@ -225,4 +226,69 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     let details = serde_json::to_value(&unserved.refusal).unwrap()["details"].clone();
     let database = details["database"].as_str().unwrap();
     assert!(database.ends_with(&format!("/{name}")), "{details}");
+}
+
+/// The program's own settings are those that `serve`'s description says, so that a change to one is a change to a test too.
+///
+/// Scenario: the settings that the composition gives `serve` are read.
+///
+/// Expected behavior:
+/// - a connection waits 5 s for a lock and leaves a transaction idle 10 s at most, and a stop waits 10 s at most;
+/// - none is zero, which Postgres and a stop would each read as no bound at all.
+#[test]
+fn the_programs_settings_are_its_own_numbers() {
+    let seconds = Duration::from_secs;
+
+    assert_eq!(
+        SETTINGS,
+        Settings {
+            timeouts: Timeouts {
+                lock: seconds(5),
+                idle: seconds(10),
+            },
+            stop: seconds(10),
+        }
+    );
+}
+
+/// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are brought or the policy kept is `busy`; neither is `usage` nor a `bug`.
+///
+/// Scenario: the database at an address fails to open as `Busy`, then as `Lost`; the board's store fails the migrations and the policy's keeping as `Busy`, then as `Lost`.
+///
+/// Expected behavior:
+/// - each failure to open is `away`;
+/// - each `Busy` of the store is `busy`, and each `Lost` is `away`.
+#[test]
+fn a_failure_of_the_database_reads_as_its_case() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let doings = ["The board's migrations", "The policy's keeping"];
+
+    let opened = [pg::Failure::Busy, pg::Failure::Lost]
+        .map(|failure| unopened(&failure, &address).refusal.code());
+    let stored = doings.map(|doing| {
+        [Failure::Busy, Failure::Lost]
+            .map(|failure| unstored(failure, &address, doing).refusal.code())
+    });
+
+    assert_eq!(opened, [Code::Away, Code::Away]);
+    assert_eq!(stored, [[Code::Busy, Code::Away], [Code::Busy, Code::Away]]);
+}
+
+/// A server told to listen on port 0 answers the port that the system chose, not the one that it was given.
+///
+/// Scenario: the server serves a test database on `127.0.0.1:0`, and is told to stop as soon as it serves.
+///
+/// Expected behavior:
+/// - it answers that it listened on `127.0.0.1`, on a port that is not 0.
+#[tokio::test]
+async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
+    let test = fresh().await;
+    let listen: SocketAddr = "127.0.0.1:0".parse().unwrap();
+
+    let ended = served(serving(&test, listen), QUICK, || Ok(async {})).await;
+    test.remove().await.unwrap();
+
+    let listened: SocketAddr = ended.ok().unwrap().listened.parse().unwrap();
+    assert_eq!(listened.ip(), listen.ip());
+    assert_ne!(listened.port(), 0);
 }
