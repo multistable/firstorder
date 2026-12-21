@@ -104,41 +104,47 @@ async fn a_second_act_on_a_card_is_decided_on_the_card_as_the_first_left_it() {
     );
 }
 
-/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it.
+/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it, whatever board it names.
 ///
-/// Scenario: a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would; a create of the card 2 is acted in it.
+/// Scenario: under the policy of the board `main`, a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would, and a create of the card 2 is acted in it; then another unit does the same with a create of the card 3 that names the board `side`, which the policy does not state.
 ///
 /// Expected behavior:
-/// - the act fails as `Misused`, and the log holds nothing.
+/// - each act fails as `Misused`, and the log holds nothing.
 #[tokio::test]
 async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
 
-    let unit = begin(&store).await.unwrap();
-    let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
-    let (unit, _) = lock(&store, unit, card(2)).await.unwrap();
-    let met = act(
-        &store,
-        unit,
-        &judging(&["main"]),
-        Act::Sent {
-            card: None,
-            command: &create(2, None),
-            caller: &caller(),
-        },
-    )
-    .await
-    .err();
+    let acted = |n: u8, on: Option<&'static str>| {
+        let store = &store;
+        async move {
+            let unit = begin(store).await.unwrap();
+            let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
+            let (unit, _) = lock(store, unit, card(n)).await.unwrap();
+            let creating = create(n, on);
+            let made = Act::Sent {
+                card: None,
+                command: &creating,
+                caller: &caller(),
+            };
+            act(store, unit, &judging(&["main"]), made).await.err()
+        }
+    };
+
+    let met = [acted(2, None).await, acted(3, Some("side")).await];
     let after = head(&store).await;
     empty.remove().await.unwrap();
 
-    let misused = match met {
+    assert_eq!(met.map(|failure| misused(failure.as_ref())), [true, true]);
+    assert_eq!(after, None);
+}
+
+/// Returns whether `failure` is `Misused`.
+const fn misused(failure: Option<&Failure>) -> bool {
+    match failure {
         Some(Failure::Misused(_)) => true,
         Some(Failure::Busy | Failure::Lost | Failure::Raced | Failure::Corrupt(_)) | None => false,
-    };
-    assert!(misused);
-    assert_eq!(after, None);
+    }
 }
 
 /// Returns the platform's move of `card` into `to`, for `why`.

@@ -96,11 +96,12 @@ pub(crate) async fn body<S: Store>(
     number: Option<NonZeroU32>,
 ) -> Result<(S::Unit, Result<Vec<Entry>, Box<Refusal>>), Failure> {
     let (unit, now) = store.now(unit).await?;
+    // A command that makes a card, acted where no board was locked for it, is a misuse whatever it names.
+    let number = numbered(act, number)?;
     let board = match board(judging, act) {
         Ok(board) => board,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let number = numbered(act, number)?;
     let (unit, facts) = store.facts(unit, &wanted(judging, act, board)).await?;
     let cause = facts.cause;
     let written = match decided(judging, act, board, number, facts, now) {
