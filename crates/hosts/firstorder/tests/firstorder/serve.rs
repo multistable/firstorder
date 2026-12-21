@@ -5,8 +5,11 @@ use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use board_application::Store;
@@ -16,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::line;
 use crate::policy::folder;
+use crate::running::{Running, WAIT};
 
 /// The schema of `serve`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -52,6 +56,7 @@ pub(crate) fn serve(words: &[&str]) -> Command {
         .arg("serve")
         .args(words)
         .env_remove(VARIABLE)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
@@ -67,17 +72,19 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `child` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where `child` ends before it accepts one. It waits on no clock: each refused connection is the event that it tries again on.
-pub(crate) fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. It waits on no clock for the connection: each refused one is the event that it tries again on; its write and its read are each bounded by [`WAIT`].
+pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
         }
-        if child.try_wait().unwrap().is_some() {
+        if running.ended() {
             return None;
         }
         std::thread::yield_now();
     };
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    stream.set_write_timeout(Some(WAIT)).unwrap();
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
@@ -88,20 +95,20 @@ pub(crate) fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option
     answer.split(' ').nth(1)?.parse().ok()
 }
 
-/// Sends `signal` to `child`, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-pub(crate) fn stopped(child: Child, signal: &str) -> (Option<i32>, Value) {
+/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
+pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
-        .args([format!("-{signal}"), child.id().to_string()])
+        .args([format!("-{signal}"), running.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
-    let output = child.wait_with_output().unwrap();
+    let output = running.output();
     (output.status.code(), line(&output).unwrap())
 }
 
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
 pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
-    let output = command.output().unwrap();
+    let output = Running::spawn(command).output();
     (output.status.code(), line(&output).unwrap())
 }
 
@@ -128,12 +135,12 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
         let listen = free();
         let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
         test.hand_to(&mut command, VARIABLE);
-        let mut child = command.spawn().unwrap();
-        let health = asked(&mut child, listen, "/healthz");
-        let ready = asked(&mut child, listen, "/readyz");
+        let mut running = Running::spawn(&mut command);
+        let health = asked(&mut running, listen, "/healthz");
+        let ready = asked(&mut running, listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
         let kept = kept.map(|kept| kept.number.get().get());
-        let (exit, answer) = stopped(child, signal);
+        let (exit, answer) = stopped(running, signal);
 
         assert_eq!(
             (health, ready, kept),
@@ -170,9 +177,9 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
     let listen = free();
     let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let mut child = command.spawn().unwrap();
-    let ready = asked(&mut child, listen, "/readyz");
-    let (exit, answer) = stopped(child, "TERM");
+    let mut running = Running::spawn(&mut command);
+    let ready = asked(&mut running, listen, "/readyz");
+    let (exit, answer) = stopped(running, "TERM");
     let access = test.installed("access_migrations").await.unwrap();
     let board = test.installed("board_migrations").await.unwrap();
     test.remove().await.unwrap();
@@ -186,6 +193,40 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
         access < board,
         "access's at {access}, the board's at {board}"
     );
+}
+
+/// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.
+///
+/// Scenario: a test database's address is handed to a command that runs `serve`.
+///
+/// Expected behavior:
+/// - the command's environment sets one variable, `FIRSTORDER_DATABASE`, to an address of the test database's name;
+/// - its arguments are `serve` alone.
+#[tokio::test]
+async fn a_test_databases_address_reaches_the_environment_alone() {
+    let test = fresh().await;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+    command.arg("serve");
+
+    test.hand_to(&mut command, VARIABLE);
+    let name = test.name().to_owned();
+    test.remove().await.unwrap();
+
+    let set: Vec<_> = command.get_envs().collect();
+    let [(variable, Some(address))] = set.as_slice() else {
+        panic!("one variable is set: {set:?}");
+    };
+    assert_eq!(*variable, VARIABLE);
+    let address = address.to_str().unwrap();
+    assert!(
+        address.starts_with("postgres"),
+        "the address of a Postgres database"
+    );
+    assert!(
+        address.contains(&format!("/{name}")),
+        "the test database's address"
+    );
+    assert_eq!(command.get_args().collect::<Vec<_>>(), ["serve"]);
 }
 
 /// `serve` answers that it is not ready once its database is gone, though it runs.
@@ -202,13 +243,13 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     let listen = free();
     let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let mut child = command.spawn().unwrap();
+    let mut running = Running::spawn(&mut command);
 
-    let before = asked(&mut child, listen, "/readyz");
+    let before = asked(&mut running, listen, "/readyz");
     test.remove().await.unwrap();
-    let after = asked(&mut child, listen, "/readyz");
-    let health = asked(&mut child, listen, "/healthz");
-    let (exit, answer) = stopped(child, "TERM");
+    let after = asked(&mut running, listen, "/readyz");
+    let health = asked(&mut running, listen, "/healthz");
+    let (exit, answer) = stopped(running, "TERM");
 
     assert_eq!((before, after, health), (Some(200), Some(503), Some(200)));
     assert_eq!(exit, Some(0), "{answer}");
@@ -220,7 +261,8 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 ///
 /// Expected behavior:
 /// - it exits 7 with one line, which the committed schema admits: the refusal `away`, to be tried again;
-/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and the line holds no user.
+/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and so do its details, under `database`; the line holds no user;
+/// - it offers `serve` again first, as it ran, with the database as a placeholder, `<database>`, that it says.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
     let policy = folder("served away", "OPS", "grace@example.com");
@@ -242,7 +284,134 @@ fn a_database_that_cannot_be_reached_is_away() {
         answer["error"]["message"],
         json!("The database at `/firstorder-no-such-folder/firstorder` cannot be reached.")
     );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "database": "/firstorder-no-such-folder/firstorder" })
+    );
+    let again = &answer["next_actions"][0];
+    assert_eq!(
+        again["command"],
+        json!(format!(
+            "firstorder serve --policy '{}' --listen {} --database <database>",
+            words[1], words[3]
+        ))
+    );
+    assert!(
+        again["params"]["database"]["description"].is_string(),
+        "{again}"
+    );
     assert!(!answer.to_string().contains("nobody"), "{answer}");
+}
+
+/// An address whose user and password slipped out of place is refused `usage` before anything connects, given as an argument or held by the variable, and no line holds the password or the user; nor does one whose parameter `password` is named in percent-encoding.
+///
+/// Scenario: the program serves a made-up policy on each of four addresses of a user `keeper` and a password `s3cret` whose `//` or `:` slipped, given as `--database`, then held by `FIRSTORDER_DATABASE`; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`;
+/// - the first eight say that the address does not read, and the last that it holds a password;
+/// - no line holds `s3cret`, `xxxx` or `keeper`.
+#[test]
+fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
+    let policy = folder("served out of place", "OPS", "grace@example.com");
+    let slipped = [
+        "postgresql:keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:/keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:///keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql://keeper/s3cret@db.example/served",
+    ];
+    let mut runs = Vec::new();
+    for address in slipped {
+        let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        given.args(["--database", address]);
+        let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        held.env(VARIABLE, address);
+        runs.push((ended(&mut given), "does not read"));
+        runs.push((ended(&mut held), "does not read"));
+    }
+    let mut encoded = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    encoded.args([
+        "--database",
+        "postgresql://keeper@db.example/served?pass%77ord=xxxx",
+    ]);
+    runs.push((ended(&mut encoded), "holds a password"));
+
+    for ((exit, answer), said) in runs {
+        assert_eq!(exit, Some(2), "{answer}");
+        assert!(admitted(&answer), "{answer}");
+        assert_eq!(answer["error"]["code"], json!("usage"));
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.contains(said), "{message}");
+        for secret in ["s3cret", "xxxx", "keeper"] {
+            assert!(!answer.to_string().contains(secret), "{answer}");
+        }
+    }
+}
+
+/// An address that asks for TLS is refused `usage` as it is read, before anything connects, since this build speaks no TLS to its database.
+///
+/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full`.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the address asks for TLS, which this build does not speak.
+#[test]
+fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
+    let policy = folder("served over tls", "OPS", "grace@example.com");
+    let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    given.args([
+        "--database",
+        "postgresql://keeper@127.0.0.1:5433/served?sslmode=require",
+    ]);
+    let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    held.env(
+        VARIABLE,
+        "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
+    );
+
+    for (exit, answer) in [ended(&mut given), ended(&mut held)] {
+        assert_eq!(exit, Some(2), "{answer}");
+        assert!(admitted(&answer), "{answer}");
+        assert_eq!(answer["error"]["code"], json!("usage"));
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.contains("speaks no TLS"), "{message}");
+    }
+}
+
+/// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.
+///
+/// Scenario: the program serves a made-up policy on a database at a port of the loopback where a test's socket accepts a connection and never answers; once the program has connected, it is sent `TERM`.
+///
+/// Expected behavior:
+/// - it ends within the test's wait, by the signal, with no status of its own;
+/// - it prints nothing.
+#[test]
+fn a_signal_while_serve_starts_ends_it() {
+    let policy = folder("stopped while starting", "OPS", "grace@example.com");
+    let database = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = database.local_addr().unwrap().port();
+    let (accepted, connected) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = accepted.send(database.accept());
+    });
+    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    command.env(
+        VARIABLE,
+        format!("postgresql://keeper@127.0.0.1:{port}/served"),
+    );
+    let running = Running::spawn(&mut command);
+
+    let held = connected.recv_timeout(WAIT).expect("the program connects");
+    let sent = Command::new("kill")
+        .args(["-TERM", &running.id().to_string()])
+        .status()
+        .unwrap();
+    let output = running.output();
+    drop(held);
+
+    assert!(sent.success());
+    assert_eq!(output.status.code(), None, "{output:?}");
+    assert_eq!(output.status.signal(), Some(15), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
 }
 
 /// A database that its server refuses to open is refused `usage`, since the address is what is wrong, and named by its host and its name alone.
@@ -250,13 +419,15 @@ fn a_database_that_cannot_be_reached_is_away() {
 /// Scenario: a test database is made and its address handed to the program, then the test database is removed before the program serves it.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, the refusal `usage`, whose message says that the database refused the connection with Postgres's code for a database that does not exist, `3D000`.
+/// - it exits 2 with one line, the refusal `usage`, whose message says that the database refused the connection;
+/// - its details give Postgres's code for a database that does not exist, `3D000`, under `postgres_code`, and the database by its host and its name, under `database`.
 #[tokio::test]
 async fn a_database_that_its_server_refuses_is_usage() {
     let test = fresh().await;
     let policy = folder("served refused", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
+    let name = test.name().to_owned();
     test.remove().await.unwrap();
 
     let (exit, answer) = ended(&mut command);
@@ -265,10 +436,10 @@ async fn a_database_that_its_server_refuses_is_usage() {
     assert!(admitted(&answer), "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("refused the connection"), "{message}");
-    assert!(
-        message.ends_with("Postgres failed with `3D000`."),
-        "{message}"
-    );
+    let details = &answer["error"]["details"];
+    assert_eq!(details["postgres_code"], json!("3D000"), "{answer}");
+    let database = details["database"].as_str().unwrap();
+    assert!(database.ends_with(&format!("/{name}")), "{answer}");
 }
 
 /// An address to listen on that another program holds is refused `address_taken` before anything connects.
@@ -276,16 +447,14 @@ async fn a_database_that_its_server_refuses_is_usage() {
 /// Scenario: the test holds an address of the loopback, and the program is told to listen on it, its database named by an address that cannot be reached.
 ///
 /// Expected behavior:
-/// - it exits 4 with one line, which the committed schema admits: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects.
+/// - it exits 4 with one line, which the committed schema admits: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
+/// - its details give the address, under `listen`.
 #[test]
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listen = held.local_addr().unwrap();
     let policy = folder("served taken", "OPS", "grace@example.com");
-    let mut command = serve(
-        &on(&policy, held.local_addr().unwrap())
-            .each_ref()
-            .map(String::as_str),
-    );
+    let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -296,6 +465,10 @@ fn an_address_that_another_program_holds_is_taken() {
         (&answer["error"]["code"], &answer["error"]["retryable"]),
         (&json!("address_taken"), &json!(false))
     );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "listen": listen.to_string() })
+    );
 }
 
 /// An address to listen on that is not this machine's is refused `usage`, with the system's own words.
@@ -303,7 +476,8 @@ fn an_address_that_another_program_holds_is_taken() {
 /// Scenario: the program is told to listen on an address of a network kept for documentation, `192.0.2.1`, its database named by an address that cannot be reached.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, the refusal `usage`, whose message names the address and gives the system's words after it.
+/// - it exits 2 with one line, the refusal `usage`, whose message names the address and gives the system's words after it;
+/// - its details give the address, under `listen`.
 #[test]
 fn an_address_that_is_not_this_machines_is_usage() {
     let policy = folder("served elsewhere", "OPS", "grace@example.com");
@@ -318,6 +492,10 @@ fn an_address_that_is_not_this_machines_is_usage() {
     assert!(
         message.starts_with("The address `192.0.2.1:7171` cannot be listened on: "),
         "{message}"
+    );
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "listen": "192.0.2.1:7171" })
     );
 }
 

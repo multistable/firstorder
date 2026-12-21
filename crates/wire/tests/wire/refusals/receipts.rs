@@ -2,7 +2,7 @@
 //! A receipt, which keeps what a command was answered, against `contracts/receipt.json`: what it was committed as, or a refusal that it meets again.
 
 use firstorder_wire::board::Receipt;
-use firstorder_wire::{Code, Refusal, Sample};
+use firstorder_wire::{Code, Open, Refusal, Sample};
 use serde_json::json;
 
 use crate::contracts::{RECEIPT, admits, schema};
@@ -39,7 +39,7 @@ fn a_receipt_reads_back_and_answers_what_it_holds() {
             .clone()
             .answer()
             .map_err(|refusal| refusal.code()),
-        Err(Code::Stale)
+        Err(Open::Known(Code::Stale))
     );
 }
 

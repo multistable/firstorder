@@ -3,14 +3,14 @@
 
 use sqlx::migrate::{MigrateError, Migrator};
 
-use crate::{Database, Failure};
+use crate::{Database, Failure, Transaction};
 
 /// Why a context's migrations did not run, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unmigrated {
     /// Postgres failed, as [`Failure`] tells its cases apart: a migration's statement, the lock that a run takes first, or the connection.
     Failed(Failure),
-    /// The history that the database keeps does not fit the migrations, as one that ran and has since changed, or one that the database ran and the migrations no longer hold, in the driver's words.
+    /// The history that the database keeps does not fit the migrations: one of them ran and has since changed, in the driver's words. A history that holds later migrations than these, which a newer release ran, fits them.
     Unfit(String),
 }
 
@@ -18,11 +18,13 @@ pub enum Unmigrated {
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///
+/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
+///
 /// `history` is the context's own, and it names it from its first migration on. Called with another name for a history that a database keeps already, a run reads no history, and runs each migration again.
 ///
 /// # Errors
 ///
-/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where the history that the database keeps does not fit `migrations`.
+/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where the history that the database keeps does not fit `migrations`: one of them ran and has since changed.
 pub async fn migrate(
     database: &Database,
     history: &'static str,
@@ -37,17 +39,33 @@ pub async fn migrate(
     // each migration again. After a run that failed, it is never let go, and the
     // connection back in the pool keeps it. The transaction's lock below ends with it.
     migrations.set_locking(false);
+    // A history that holds a later migration than these, which a newer release ran, is left
+    // as it is: a release rolled back meets one. A migration of these that has changed since
+    // it ran is still unfit.
+    migrations.set_ignore_missing(true);
     let mut transaction = database.begin().await.map_err(Unmigrated::Failed)?;
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext($1))")
-        .bind(history)
-        .execute(transaction.connection())
+    lock(&mut transaction, history)
         .await
-        .map_err(|error| Unmigrated::Failed(Failure::of(&error)))?;
+        .map_err(Unmigrated::Failed)?;
     migrations
         .run(transaction.connection())
         .await
         .map_err(|error| unmigrated(&error))?;
     transaction.finish().await.map_err(Unmigrated::Failed)
+}
+
+/// Takes, in `transaction`, the lock that a run of the migrations of `history` takes first, and holds it until the transaction ends, waiting for it as long as the connection's wait for a lock.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] where the lock was not given in time, and the [`Failure`] of Postgres otherwise.
+pub(crate) async fn lock(transaction: &mut Transaction, history: &str) -> Result<(), Failure> {
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext($1))")
+        .bind(history)
+        .execute(transaction.connection())
+        .await
+        .map(|_| ())
+        .map_err(|error| Failure::of(&error))
 }
 
 /// Reads why the migrations did not run: a failure of Postgres, or a history that does not fit them.

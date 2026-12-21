@@ -4,13 +4,13 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::run;
+use firstorder_cli::{Reading, run};
 use serde_json::{Value, json};
 
 use crate::stand_ins::{NoJudgements, NoRules, NoServer};
 
-/// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE`, and returns the exit status and the one line printed.
-fn answered(line: &str, variable: Option<OsString>) -> (u8, String) {
+/// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE` and a reader that finds `reading` in every text, and returns the exit status and the one line printed.
+fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, String) {
     let words: Vec<_> = line.split(' ').map(Into::into).collect();
     let mut output = Vec::new();
     let exit = run(
@@ -18,7 +18,7 @@ fn answered(line: &str, variable: Option<OsString>) -> (u8, String) {
         "1.2.3",
         &NoRules,
         &NoJudgements,
-        &NoServer { variable },
+        &NoServer { variable, reading },
         std::io::empty(),
         &mut output,
     )
@@ -28,9 +28,9 @@ fn answered(line: &str, variable: Option<OsString>) -> (u8, String) {
     (exit, text)
 }
 
-/// An address given as an argument that holds a password is refused before anything connects, with the fix that names the variable, and no line holds the password.
+/// An address given as an argument in which the program's reader finds a password is refused before anything connects, with the fix that names the variable, and no line holds the password.
 ///
-/// Scenario: `serve` is given a policy's folder and an address whose user's part holds a password; then one whose parameter `password` holds one, `xxxx`, a placeholder that the scan for secrets passes over.
+/// Scenario: `serve` is given a policy's folder and an address whose user's part holds a password; then one whose parameter `password` holds one, `xxxx`, a placeholder that the scan for secrets passes over; the reader finds a password in each.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`;
@@ -50,7 +50,7 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     ];
 
     for (line, password) in lines {
-        let (exit, text) = answered(line, None);
+        let (exit, text) = answered(line, None, Reading::Password);
         let said: Value = serde_json::from_str(&text).unwrap();
 
         assert_eq!(
@@ -76,6 +76,47 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     }
 }
 
+/// An address that the program's reader does not read is refused, given as an argument or held by the variable, with the reader's sentence and nothing of the text.
+///
+/// Scenario: `serve` is given a policy's folder and an address as `--database`; then none, with `FIRSTORDER_DATABASE` holding one; the reader reads neither, and says so in a sentence of its own.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, whose message names where the address came from and ends with the reader's sentence;
+/// - the line printed holds nothing of the address.
+#[test]
+fn an_address_that_the_reader_does_not_read_is_refused() {
+    let unread = || Reading::Unread("The reader's sentence.".to_owned());
+    let address = "postgresql:keeper:s3cret@db.example/firstorder";
+
+    let given = answered(
+        &format!("serve --policy policy --database {address}"),
+        None,
+        unread(),
+    );
+    let held = answered("serve --policy policy", Some(address.into()), unread());
+
+    for ((exit, text), place) in [
+        (given, "`--database` gives"),
+        (held, "`FIRSTORDER_DATABASE` holds"),
+    ] {
+        let said: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{text}"
+        );
+        assert_eq!(
+            said["error"]["message"],
+            json!(format!(
+                "The address that {place} does not read. The reader's sentence."
+            ))
+        );
+        for secret in ["s3cret", "keeper"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+    }
+}
+
 /// A line that names no database is refused, and so is a variable that holds no text.
 ///
 /// Scenario: `serve` is given a policy's folder and no `--database`, with `FIRSTORDER_DATABASE` not set, then set empty, then set to bytes that are no text.
@@ -92,7 +133,7 @@ fn a_line_that_names_no_database_is_refused() {
     ];
 
     let said = variables.map(|variable| {
-        let (exit, text) = answered("serve --policy policy", variable);
+        let (exit, text) = answered("serve --policy policy", variable, Reading::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
         (
             exit,
@@ -139,6 +180,7 @@ fn a_line_that_serve_does_not_take_is_refused() {
         let (exit, text) = answered(
             line,
             Some("postgresql://keeper@db.example/firstorder".into()),
+            Reading::Address,
         );
         let said: Value = serde_json::from_str(&text).unwrap();
 

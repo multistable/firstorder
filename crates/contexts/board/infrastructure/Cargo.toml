@@ -14,7 +14,8 @@ workspace = true
 
 [features]
 # An empty database of the board's shape, and the means to end a process of the tests
-# inside a unit, for the tests of the contexts above. Only tests turn it on.
+# inside a unit, for the store's own tests and those of the contexts above. Only
+# tests turn it on.
 testing = []
 
 [dependencies]
@@ -31,5 +32,8 @@ uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
+# The store itself, with the feature `testing` for its own tests, under its own
+# name: cargo links a crate's dependency on itself by that name alone.
+firstorder-board-infrastructure = { path = ".", features = ["testing"] }
 board-ports = { workspace = true, features = ["suite"] }
 tokio.workspace = true

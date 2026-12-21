@@ -34,7 +34,7 @@ enum Answer {
     /// The command was committed, and wrote this.
     Committed(Committed),
     /// The command was refused, and is refused again unchanged.
-    Refused(Refusal),
+    Refused(Box<Refusal>),
 }
 
 impl Receipt {
@@ -47,7 +47,7 @@ impl Receipt {
     /// Returns the receipt of a refused command, or none where `refusal` is worth trying again.
     #[must_use]
     pub fn refused(refusal: Refusal) -> Option<Self> {
-        (!refusal.code().retryable()).then_some(Self(Answer::Refused(refusal)))
+        (!refusal.retryable()).then_some(Self(Answer::Refused(Box::new(refusal))))
     }
 
     /// Returns what the command was answered: what it wrote, or its refusal.
@@ -58,7 +58,7 @@ impl Receipt {
     pub fn answer(self) -> Result<Committed, Box<Refusal>> {
         match self.0 {
             Answer::Committed(committed) => Ok(committed),
-            Answer::Refused(refusal) => Err(Box::new(refusal)),
+            Answer::Refused(refusal) => Err(refusal),
         }
     }
 }
@@ -76,9 +76,8 @@ impl TryFrom<Answer> for Receipt {
     fn try_from(answer: Answer) -> Result<Self, &'static str> {
         match answer {
             Answer::Committed(committed) => Ok(Self::committed(committed)),
-            Answer::Refused(refusal) => {
-                Self::refused(refusal).ok_or("a receipt holds a refusal that is worth trying again")
-            }
+            Answer::Refused(refusal) => Self::refused(*refusal)
+                .ok_or("a receipt holds a refusal that is worth trying again"),
         }
     }
 }
@@ -95,6 +94,9 @@ impl Sample for Receipt {
             Code::Stale,
             "The card is at revision 3, and the command expected 2.",
         );
-        vec![Self::committed(committed), Self(Answer::Refused(refused))]
+        vec![
+            Self::committed(committed),
+            Self(Answer::Refused(Box::new(refused))),
+        ]
     }
 }

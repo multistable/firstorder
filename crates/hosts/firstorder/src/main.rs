@@ -15,6 +15,7 @@ fn main() -> std::io::Result<ExitCode> {
     let words: Vec<_> = std::env::args_os().skip(1).collect();
     let server = serve::Server {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
+        settings: serve::SETTINGS,
     };
     let exit = cli::run(
         &words,

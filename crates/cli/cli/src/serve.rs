@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: the API served on a database, under a policy, until a signal stops it.
 //!
-//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Serve`] that it is handed reads the database's address and serves.
+//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Serve`] that it is handed reads the database's address, the one reader that decides what an address is, and serves.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -9,8 +9,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
-use url::Url;
-use wire::{Code, Envelope, NextAction, Refusal, Served};
+use wire::{Code, Envelope, NextAction, Param, Refusal, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
 use crate::policy::{self, Judgements, MEND, quoted};
@@ -41,12 +40,26 @@ pub struct Unserved {
     pub fix: String,
 }
 
+/// What the program's reader of a database's address finds in a text, as [`Serve::read`] answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// An address that holds no password.
+    Address,
+    /// An address that holds a password, as the driver reads one.
+    Password,
+    /// No address of the forms that the reader takes, with its sentence, which holds nothing of the text.
+    Unread(String),
+}
+
 /// How the program serves, which the host fills and hands to [`run`](crate::run), as it hands its judgements.
 pub trait Serve {
     /// Returns the value of `FIRSTORDER_DATABASE` in the program's environment; none where it is not set.
     fn variable(&self) -> Option<OsString>;
 
-    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on.
+    /// Reads `text` as a database's address, as the program reads the one that it serves on, and answers what it finds.
+    fn read(&self, text: &str) -> Reading;
+
+    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took.
     ///
     /// # Errors
     ///
@@ -89,7 +102,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
     })
 }
 
-/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on; or the refusal that says why it did not serve. A line whose words, address or folder are wrong is refused before anything connects.
+/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. A line whose words, address or folder are wrong is refused before anything connects.
 pub(crate) fn answer(
     serve: &impl Serve,
     judgements: &impl Judgements,
@@ -122,7 +135,7 @@ pub(crate) fn answer(
         args.insert("first_token".to_owned(), Value::from(file));
     }
     let read = listen(given.listen).and_then(|listen| {
-        let database = database(given.database, serve.variable())?;
+        let database = database(given.database, serve)?;
         Ok((listen, database))
     });
     let (listen, database) = match read {
@@ -149,8 +162,41 @@ pub(crate) fn answer(
     match serve.serve(serving) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
         Err(unserved) => {
-            Envelope::refused(&command, unserved.refusal, &unserved.fix, describe).with_args(args)
+            let next = if unserved.refusal.retryable() {
+                [vec![again(&given)], describe].concat()
+            } else {
+                describe
+            };
+            Envelope::refused(&command, unserved.refusal, &unserved.fix, next).with_args(args)
         }
+    }
+}
+
+/// Returns `serve` as `given` ran it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
+fn again(given: &Words<'_>) -> NextAction {
+    let mut line = format!(
+        "firstorder {} --policy {}",
+        SERVE.words,
+        quoted(given.policy)
+    );
+    if let Some(listen) = given.listen {
+        line = format!("{line} --listen {}", quoted(listen));
+    }
+    if given.database.is_none() {
+        return NextAction::literal(&line, SERVE.says);
+    }
+    let database = Param {
+        value: None,
+        default: None,
+        choices: None,
+        description: Some(
+            "The database's address that `--database` was given, which no line of the program holds."
+                .to_owned(),
+        ),
+    };
+    NextAction {
+        params: Some(BTreeMap::from([("database".to_owned(), database)])),
+        ..NextAction::literal(&format!("{line} --database <database>"), SERVE.says)
     }
 }
 
@@ -167,8 +213,8 @@ fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Unserved>> {
     })
 }
 
-/// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, `variable`; an argument that holds a password is refused, since every user of the machine sees a program's arguments.
-fn database(given: Option<&str>, variable: Option<OsString>) -> Result<String, Box<Unserved>> {
+/// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as `serve` gives it, each once the program's reader, which `serve` asks, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
+fn database(given: Option<&str>, serve: &impl Serve) -> Result<String, Box<Unserved>> {
     let usage = |message: &str, fix: &str| {
         Box::new(Unserved {
             refusal: Refusal::new(Code::Usage, message),
@@ -179,17 +225,21 @@ fn database(given: Option<&str>, variable: Option<OsString>) -> Result<String, B
         "Name the database in `{DATABASE_VARIABLE}`, as `postgresql://<user>:<password>@<host>:<port>/<database>`, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
     );
     if let Some(given) = given {
-        if holds_password(given) {
-            return Err(usage(
+        return match serve.read(given) {
+            Reading::Address => Ok(given.to_owned()),
+            Reading::Password => Err(usage(
                 "The address that `--database` gives holds a password, which an argument shows to every user of the machine.",
                 &format!(
                     "Name the database in `{DATABASE_VARIABLE}` in its place, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
                 ),
-            ));
-        }
-        return Ok(given.to_owned());
+            )),
+            Reading::Unread(why) => Err(usage(
+                &format!("The address that `--database` gives does not read. {why}"),
+                "Give `--database` the database's address, as `postgresql://<user>@<host>:<port>/<database>`.",
+            )),
+        };
     }
-    let Some(variable) = variable.filter(|variable| !variable.is_empty()) else {
+    let Some(variable) = serve.variable().filter(|variable| !variable.is_empty()) else {
         return Err(usage(
             &format!(
                 "No database is named: `--database` gives none, and `{DATABASE_VARIABLE}` is not set."
@@ -197,17 +247,17 @@ fn database(given: Option<&str>, variable: Option<OsString>) -> Result<String, B
             &named,
         ));
     };
-    variable.into_string().map_err(|_| {
+    let text = variable.into_string().map_err(|_| {
         usage(
             &format!("`{DATABASE_VARIABLE}` is no UTF-8 text, and an address of a database is."),
             &named,
         )
-    })
-}
-
-/// Returns whether `text`, read as a URL, holds a password: in its user's part, or as its parameter `password`, which Postgres's driver reads as one. A text that is no URL holds none that the driver reads, since the driver reads a URL alone.
-fn holds_password(text: &str) -> bool {
-    Url::parse(text).is_ok_and(|url| {
-        url.password().is_some() || url.query_pairs().any(|(key, _)| key == "password")
-    })
+    })?;
+    match serve.read(&text) {
+        Reading::Address | Reading::Password => Ok(text),
+        Reading::Unread(why) => Err(usage(
+            &format!("The address that `{DATABASE_VARIABLE}` holds does not read. {why}"),
+            &named,
+        )),
+    }
 }

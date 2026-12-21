@@ -11,7 +11,7 @@ use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Database, Failure, Timeouts};
+use crate::{Database, Failure, Timeouts, Transaction, migrations};
 
 /// The variable that names the tests' server: its maintenance database, as a user who may make databases.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -84,6 +84,17 @@ impl TestDatabase {
     #[must_use]
     pub const fn database(&self) -> &Database {
         &self.database
+    }
+
+    /// Begins a transaction that takes the lock that a run of the migrations of `history` takes first, as [`migrate`](crate::migrate) says, and holds it until the transaction ends, so that a test sees a run wait for it.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, [`Failure::Busy`] among them where another session holds the lock past the connection's wait.
+    pub async fn hold(&self, history: &str) -> Result<Transaction, Failure> {
+        let mut transaction = self.database.begin().await?;
+        migrations::lock(&mut transaction, history).await?;
+        Ok(transaction)
     }
 
     /// Returns its name, by which another process of the tests opens it with [`TestDatabase::open`].

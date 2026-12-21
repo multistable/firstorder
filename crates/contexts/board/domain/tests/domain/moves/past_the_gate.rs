@@ -9,7 +9,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use crate::fixtures::{ada, bug, engineer, given, id, now, short_of_the_gate, turn};
+use crate::fixtures::{ada, bug, code_of, engineer, given, id, now, short_of_the_gate, turn};
 
 /// Returns what `command` by `caller` writes on `card`, or the code and the sentence of its refusal.
 fn decided(
@@ -19,7 +19,7 @@ fn decided(
 ) -> Result<Vec<Event>, (Code, String)> {
     decide(Some(card), command, caller, &given(), now())
         .map(|lines| lines.into_iter().map(|line| line.event).collect())
-        .map_err(|refused| (refused.code(), refused.to_string()))
+        .map_err(|refused| (code_of(&refused), refused.to_string()))
 }
 
 /// Returns an agent's move into `role`, citing nothing.

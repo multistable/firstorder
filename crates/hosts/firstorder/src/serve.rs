@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its routes, and its stop on a signal.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its routes, and its stop on a signal, which waits for the requests that it is answering within a bound.
 
 mod first_token;
 
 use std::ffi::OsString;
+use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -14,23 +15,39 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
-use cli::{Serve, Serving, Unserved};
+use cli::{Reading, Serve, Serving, Unserved};
 use pg::{Address, Database, Timeouts};
+use serde_json::{Map, Value};
 use tokio::net::TcpListener;
-use tokio::signal::unix::{Signal, SignalKind, signal};
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
 use wire::policy::Policy;
 use wire::{Code, Refusal, Served};
 
-/// What every connection to the database is set to: a lock waited for 5 s at most, and a transaction left idle for 10 s at most, so that a server that froze in mid-transaction holds nobody up for long.
-const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(5),
-    idle: Duration::from_secs(10),
+/// What the program sets of `serve`, which its composition gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Settings {
+    /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most, so that a server that froze in mid-transaction holds nobody up for long.
+    pub(crate) timeouts: Timeouts,
+    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; it then ends them, and the program answers.
+    pub(crate) stop: Duration,
+}
+
+/// The program's own settings: a lock waited for 5 s, a transaction left idle for 10 s, and a stop that waits 10 s, each at most.
+pub(crate) const SETTINGS: Settings = Settings {
+    timeouts: Timeouts {
+        lock: Duration::from_secs(5),
+        idle: Duration::from_secs(10),
+    },
+    stop: Duration::from_secs(10),
 };
 
-/// The server, with what the program's environment gave it.
+/// The server, with what the program's environment and its composition gave it.
 pub(crate) struct Server {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub(crate) variable: Option<OsString>,
+    /// What the program sets of `serve`.
+    pub(crate) settings: Settings,
 }
 
 impl Serve for Server {
@@ -38,26 +55,41 @@ impl Serve for Server {
         self.variable.clone()
     }
 
+    fn read(&self, text: &str) -> Reading {
+        match Address::read(text) {
+            Ok(address) if address.holds_password() => Reading::Password,
+            Ok(_) => Reading::Address,
+            Err(unread) => Reading::Unread(unread.to_string()),
+        }
+    }
+
     fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving))
+        runtime.block_on(served(serving, self.settings, signals))
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then serves until the program is told to stop, and answers where it listened and the number of the policy in force.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
-async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
+/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. The policy was read and judged before it is handed here.
+async fn served<S, F>(
+    serving: Serving,
+    settings: Settings,
+    stops: S,
+) -> Result<Served, Box<Unserved>>
+where
+    S: FnOnce() -> Result<F, Box<Unserved>>,
+    F: Future<Output = ()> + Send + 'static,
+{
     let Serving {
         database,
         policy: files,
         listen,
         first_token,
     } = serving;
-    let mut stops = stops()?;
     let address = Address::read(&database).map_err(|unread| {
         usage(
             &format!("The database's address does not read. {unread}"),
@@ -73,12 +105,12 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
     let listened = socket
         .local_addr()
         .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
-    let database = Database::open(&address, TIMEOUTS)
+    let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address))?;
     migrated(&database, &address).await?;
     let store = PostgresStore::new(database.clone());
-    let policy = board_application::take(&store, &files)
+    let policy = board_application::keep_policy_files(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
     if let Some(file) = first_token {
@@ -92,16 +124,18 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .with_state(database);
-    axum::serve(socket, routes)
-        .with_graceful_shutdown(async move {
-            let [interrupt, terminate] = &mut stops;
-            tokio::select! {
-                _ = interrupt.recv() => {},
-                _ = terminate.recv() => {},
-            }
-        })
-        .await
-        .map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+    let stop = stops()?;
+    let (stopping, begun) = oneshot::channel();
+    let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
+        stop.await;
+        let _ = stopping.send(());
+    });
+    tokio::select! {
+        ended = server.into_future() => {
+            ended.map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+        }
+        () = cut(begun, settings.stop) => {}
+    }
     Ok(Served {
         listened: listened.to_string(),
         policy,
@@ -122,17 +156,36 @@ async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unse
         .map_err(|failure| unstored(failure, address, "The board's migrations"))
 }
 
-/// Returns the two signals that stop the server once it serves, an interrupt and a request to end, each taken from now on, so that one that comes while it starts stops it as soon as it serves.
-fn stops() -> Result<[Signal; 2], Box<Unserved>> {
-    let taken =
-        |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
-    Ok([
-        taken(SignalKind::interrupt())?,
-        taken(SignalKind::terminate())?,
-    ])
+/// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
+async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
+    if begun.await.is_ok() {
+        tokio::time::sleep(bound).await;
+    } else {
+        std::future::pending::<()>().await;
+    }
 }
 
-/// Answers that the program runs: always 200.
+/// Takes the two signals that stop the server, an interrupt and a request to end, from now on, and returns what ends once either comes.
+///
+/// # Errors
+///
+/// `bug` where a signal cannot be taken.
+fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Unserved>> {
+    let taken =
+        |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
+    let (mut interrupt, mut terminate) = (
+        taken(SignalKind::interrupt())?,
+        taken(SignalKind::terminate())?,
+    );
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {},
+            _ = terminate.recv() => {},
+        }
+    })
+}
+
+/// Answers that the program runs: always 200, once it serves. The socket is bound before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails.
 async fn healthz() -> StatusCode {
     StatusCode::OK
 }
@@ -150,42 +203,67 @@ async fn readyz(State(database): State<Database>) -> StatusCode {
 
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
 fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
-    if error.kind() == ErrorKind::AddrInUse {
-        return Box::new(Unserved {
+    let unbound = if error.kind() == ErrorKind::AddrInUse {
+        Box::new(Unserved {
             refusal: Refusal::new(
                 Code::AddressTaken,
                 &format!("The address to listen on, `{listen}`, is held by another program."),
             ),
             fix: "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.".to_owned(),
-        });
-    }
-    usage(
-        &format!("The address `{listen}` cannot be listened on: {error}."),
-        "Give `--listen` an address of this machine, and a port that its user may take.",
-    )
+        })
+    } else {
+        usage(
+            &format!("The address `{listen}` cannot be listened on: {error}."),
+            "Give `--listen` an address of this machine, and a port that its user may take.",
+        )
+    };
+    told(*unbound, [("listen", listen.to_string())])
 }
 
-/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; anything else is a `bug`.
+/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's own, which the server never saw, and anything else, a `bug`.
 fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
-    match failure {
+    let database = ("database", address.to_string());
+    let unopened = match failure {
         pg::Failure::Busy | pg::Failure::Lost => away(address),
-        pg::Failure::Reported { code: _, words: _ } => usage(
-            &format!("The database at `{address}` refused the connection. {failure}"),
-            &format!(
-                "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
-                cli::DATABASE_VARIABLE
-            ),
-        ),
+        pg::Failure::Reported {
+            code: None,
+            words: _,
+        } => bug(&format!(
+            "The database at `{address}` was not opened: the driver failed before Postgres answered, and gave no code."
+        )),
+        pg::Failure::Reported {
+            code: Some(code),
+            words: _,
+        } => {
+            let refused = usage(
+                &format!("The database at `{address}` refused the connection. {failure}"),
+                &format!(
+                    "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
+                    cli::DATABASE_VARIABLE
+                ),
+            );
+            return told(*refused, [database, ("postgres_code", code.clone())]);
+        }
         pg::Failure::Unique { constraint: _ } | pg::Failure::OutOfOrder => bug(&format!(
             "The database at `{address}` was not opened: {failure}"
         )),
-    }
+    };
+    told(*unopened, [database])
 }
 
-/// Reads why the board's store did not do what `doing` names, its migrations, the policy's keeping or the first token's: the database not reached, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
+/// Reads why the board's store did not do what `doing` names, its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
 fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
-    match failure {
-        Failure::Busy | Failure::Lost => away(address),
+    let unstored = match failure {
+        Failure::Busy => Box::new(Unserved {
+            refusal: Refusal::new(
+                Code::Busy,
+                &format!(
+                    "{doing} on the database at `{address}` waited past their bound for a lock, which another program holds, or for a connection."
+                ),
+            ),
+            fix: "Run `serve` again once the other program lets the lock go.".to_owned(),
+        }),
+        Failure::Lost => away(address),
         Failure::Raced => bug(&format!(
             "{doing} on the database at `{address}` lost to another program's twice."
         )),
@@ -195,7 +273,21 @@ fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
         Failure::Corrupt(sentence) => bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
-    }
+    };
+    told(*unstored, [("database", address.to_string())])
+}
+
+/// Returns `unserved` with `facts` as its refusal's details, each under its key, so that a caller reads them there and not out of its message: the database, by its host and its name alone; Postgres's code; the address to listen on.
+fn told<const N: usize>(unserved: Unserved, facts: [(&str, String); N]) -> Box<Unserved> {
+    let Unserved { refusal, fix } = unserved;
+    let details: Map<String, Value> = facts
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), Value::from(value)))
+        .collect();
+    Box::new(Unserved {
+        refusal: refusal.with_details(details),
+        fix,
+    })
 }
 
 /// Reads why access's store did not do what `doing` names, its migrations: the database not reached, `away`; anything else, a `bug`, with what the store says of it.
@@ -238,3 +330,6 @@ fn bug(message: &str) -> Box<Unserved> {
         fix: "Report the refusal, with the line that ran it.".to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;

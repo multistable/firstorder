@@ -10,6 +10,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::open::{Grows, Open};
+
 /// What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
@@ -57,7 +59,7 @@ pub enum Code {
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
-    /// The card is not at the revision that the command expected: a line was written on it since its sender read it. Read the card again, and send what is still wanted under a new key.
+    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key.
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
@@ -93,13 +95,13 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, sent again under its key, may succeed, and is kept once at most.
+    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// What the program needs in order to answer cannot be reached now: for `serve`, its database, which it names by its host and its name and never by its whole address; for the command line, the server that it calls.
+    /// What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.
     Away,
     /// The program failed, and its trace says where.
     Bug,
-    /// The command line names no command, or gives one what it does not take.
+    /// The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that is not this machine's or that its database's server refuses.
     Usage,
 }
 
@@ -173,7 +175,7 @@ impl Code {
 pub enum Class {
     /// What was named does not exist.
     NotFound,
-    /// What was asked does not fit the card as it stands.
+    /// What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds.
     Conflict,
     /// The caller may not ask this.
     Forbidden,
@@ -185,8 +187,22 @@ pub enum Class {
     Transient,
     /// The program failed.
     Bug,
-    /// The command line is wrong. Only the command line says so, before it asks a server anything.
+    /// The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again.
     Usage,
+}
+
+impl Grows for Code {}
+
+impl Grows for Class {}
+
+/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
+impl PartialEq<Code> for Open<Code> {
+    fn eq(&self, code: &Code) -> bool {
+        match self {
+            Self::Known(known) => known == code,
+            Self::Unknown(_) => false,
+        }
+    }
 }
 
 impl Class {
@@ -238,10 +254,11 @@ impl Class {
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Refusal {
-    code: Code,
+    code: Open<Code>,
     /// The class of the code. Absent from the refusal of an older program.
-    #[serde(skip_serializing_if = "unsaid")]
-    class: Class,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Class")]
+    class: Option<Open<Class>>,
     /// What went wrong, in a sentence.
     message: String,
     /// Whether the same command, run again unchanged, may succeed.
@@ -261,8 +278,8 @@ impl Refusal {
     #[must_use]
     pub fn new(code: Code, message: &str) -> Self {
         Self {
-            code,
-            class: code.class(),
+            code: Open::Known(code),
+            class: Some(Open::Known(code.class())),
             message: message.to_owned(),
             retryable: code.retryable(),
             reason: None,
@@ -279,43 +296,66 @@ impl Refusal {
         }
     }
 
-    /// Returns what kind of failure it was.
+    /// Returns what kind of failure it was: a code that this program knows, which a caller branches on, or one that a newer program wrote, which equals no code that this program knows, so that its caller acts on the refusal's class.
     #[must_use]
-    pub const fn code(&self) -> Code {
-        self.code
+    pub fn code(&self) -> Open<Code> {
+        self.code.clone()
+    }
+
+    /// Returns whether the same command, run again unchanged, may succeed: as its code says, or as a newer program wrote it.
+    #[must_use]
+    pub const fn retryable(&self) -> bool {
+        self.retryable
+    }
+
+    /// Returns the status that the program exits with: its class's, or 1, as for a bug, for a class that this program does not know or a refusal of a newer code that says none.
+    #[must_use]
+    pub const fn exit(&self) -> u8 {
+        match &self.class {
+            Some(Open::Known(class)) => class.exit(),
+            Some(Open::Unknown(_)) | None => 1,
+        }
     }
 }
 
-/// Reads a refusal as this program writes it: its class and whether to retry are read again from its code, and a refusal that says either apart from its code is refused. A refusal of an older program, which says no class, reads.
+/// Reads a refusal as this program writes it: its class and whether to retry are read again from a code that it knows, and a refusal that says either apart from that code is refused. A refusal of an older program, which says no class, reads. A refusal of a code that a newer program wrote keeps that code, and its class and whether to retry as they were written: a class that this program does not know, or none.
 impl<'de> Deserialize<'de> for Refusal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let written = Written::deserialize(deserializer)?;
-        let code = written.code;
-        if written.class.is_some_and(|class| class != code.class())
-            || written.retryable != code.retryable()
-        {
-            return Err(D::Error::custom(
-                "a refusal says a class or whether to retry apart from its code",
-            ));
-        }
+        let (class, retryable) = match &written.code {
+            Open::Known(code) => {
+                if written
+                    .class
+                    .as_ref()
+                    .is_some_and(|class| *class != Open::Known(code.class()))
+                    || written.retryable != code.retryable()
+                {
+                    return Err(D::Error::custom(
+                        "a refusal says a class or whether to retry apart from its code",
+                    ));
+                }
+                (Some(Open::Known(code.class())), code.retryable())
+            }
+            Open::Unknown(_) => (written.class, written.retryable),
+        };
         Ok(Self {
-            code,
-            class: code.class(),
+            code: written.code,
+            class,
             message: written.message,
-            retryable: code.retryable(),
+            retryable,
             reason: written.reason,
             details: written.details,
         })
     }
 }
 
-/// A refusal as it is written, before its class and whether to retry are held to its code.
+/// A refusal as it is written, before its class and whether to retry are held to a code that this program knows.
 #[derive(Deserialize)]
 struct Written {
     /// What kind of failure it was.
-    code: Code,
+    code: Open<Code>,
     /// The class of the code, absent from the refusal of an older program.
-    class: Option<Class>,
+    class: Option<Open<Class>>,
     /// What went wrong, in a sentence.
     message: String,
     /// Whether the same command, run again unchanged, may succeed.
@@ -331,13 +371,4 @@ impl Display for Refusal {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
     }
-}
-
-/// Returns false, since this program writes every refusal's class. Serde asks it, so that the schema leaves `class` out of what a refusal requires: an older program's refusal has none.
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde hands a field to its predicate by reference"
-)]
-const fn unsaid(_: &Class) -> bool {
-    false
 }
