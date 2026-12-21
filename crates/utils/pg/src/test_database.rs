@@ -4,10 +4,11 @@
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::process::Command;
 use std::str::FromStr;
 
-use sqlx::postgres::PgConnectOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
@@ -61,7 +62,12 @@ impl TestDatabase {
             .execute(&mut maintenance)
             .await;
         made.map_err(failed)?;
-        let connected = Database::connect(server.clone().database(&name), timeouts).await;
+        let connected = Database::connect(
+            server.clone().database(&name),
+            timeouts,
+            PgPoolOptions::new(),
+        )
+        .await;
         let database = match connected {
             Ok(database) => database,
             Err(failure) => {
@@ -109,9 +115,23 @@ impl TestDatabase {
     ///
     /// [`NotMade::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`NotMade::Unreadable`] where it holds no Postgres address, and [`NotMade::Failed`] where the server fails, as where it holds no database of that name.
     pub async fn open(name: &str, timeouts: Timeouts) -> Result<Database, NotMade> {
-        Database::connect(server()?.database(name), timeouts)
+        Database::connect(server()?.database(name), timeouts, PgPoolOptions::new())
             .await
             .map_err(NotMade::Failed)
+    }
+
+    /// Connects to it again, through a handle whose connections are its own, none of [`TestDatabase::database`]'s, and at most `connections`, each set as `timeouts` says: a test that must know which session a transaction runs on states how many there may be, and leaves no bound to the driver's default.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where it could not connect.
+    pub async fn connected(
+        &self,
+        connections: NonZeroU32,
+        timeouts: Timeouts,
+    ) -> Result<Database, Failure> {
+        let pool = PgPoolOptions::new().max_connections(connections.get());
+        Database::connect(self.server.clone().database(&self.name), timeouts, pool).await
     }
 
     /// Returns when each migration that the history `history` holds was installed, in microseconds since the Unix epoch, by its version: a run's migrations share the time that its transaction began, so that a test sees in what order a program ran its contexts' migrations.

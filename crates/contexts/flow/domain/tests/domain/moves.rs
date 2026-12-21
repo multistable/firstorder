@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's moves that a yes, a no or a duplicate link calls for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
+//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
 
-use firstorder_flow_domain::{Begin, Situation, Step, next_step};
+mod pulls;
+
+use firstorder_flow_domain::{Begin, Follows, Situation, Step, next_step};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, declined, duplicate, ended, moved, person, platform, sample, session, situation,
+    Log, at, declined, duplicate, ended, moved, person, platform, pull, sample, session, situation,
     started, turn, unlinked,
 };
 
@@ -36,7 +38,7 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
 
 /// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it, and a later such line takes its place; the duplicate's move, while a link of that kind stands on the card.
 ///
-/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. A card in intake that no turn worked is linked as a duplicate by link 1; by links 1 and 2, of which link 1 is then removed, or link 2, or both; and by link 3 once both are removed, while a link of the kind `duplicate` stands on it wherever one was not removed. An investigated card in waiting for a yes is accepted and then declined while a person holds it, and handed back; linked as a duplicate and then accepted; accepted and then linked as a duplicate. Each is asked its step a minute after noon. Last, the run of a card accepted and then closed is read.
+/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. A card in intake that no turn worked is linked as a duplicate by link 1; by links 1 and 2, of which link 1 is then removed, or link 2, or both; and by link 3 once both are removed, while a link of the kind `duplicate` stands on it wherever one was not removed. An investigated card in waiting for a yes is accepted and then declined while a person holds it, and handed back; linked as a duplicate and then accepted; accepted and then linked as a duplicate. Each is asked its step a minute after noon. Last, the run of a card accepted, whose pull of link 1 is then found open, and which then closes, is read.
 ///
 /// Expected behavior:
 /// - the accepted card moves into waiting to start, for `accepted`; the declined one into dropped, for `declined`;
@@ -44,7 +46,7 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
 /// - the card accepted, declined and handed back moves for `declined`; the card linked and then accepted moves for `accepted`; the card accepted and then linked moves for `duplicate`: the later line takes the place of the earlier;
 /// - the card that a person holds waits for no time; the one that no one holds moves for `accepted`;
 /// - the card moved back begins the investigation's second turn, for the news of its move; once opened again, the card begins its reopen's turn; the card in working begins a build's first session: none moves for the yes;
-/// - an accepted card that then closed owes no move.
+/// - that card owes no move, under either holder.
 #[test]
 fn the_platforms_move_follows_its_line_of_the_log_once() {
     let held = |holder| Situation {
@@ -108,8 +110,12 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
         assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
     }
     assert_eq!(
-        accepted.person(0, sample("card.closed")).run().follows,
-        None
+        accepted
+            .program(pull("pull.opened", 1))
+            .person(0, sample("card.closed"))
+            .run()
+            .follows,
+        Follows::default()
     );
 }
 

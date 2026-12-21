@@ -27,13 +27,14 @@ enum Clock {
 }
 
 impl Database {
-    /// Connects to the database that `address` names, each connection set as `timeouts` says, and answers once one connection is open.
+    /// Connects to the database that `address` names, through connections that `pool` bounds, each set as `timeouts` says, and answers once one connection is open.
     pub(crate) async fn connect(
         address: PgConnectOptions,
         timeouts: Timeouts,
+        pool: PgPoolOptions,
     ) -> Result<Self, Failure> {
         let address = address.options(timeouts.settings());
-        let pool = PgPoolOptions::new()
+        let pool = pool
             .connect_with(address)
             .await
             .map_err(|error| Failure::of(&error))?;
@@ -49,7 +50,7 @@ impl Database {
     ///
     /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
     pub async fn open(address: &Address, timeouts: Timeouts) -> Result<Self, Failure> {
-        Self::connect(address.options().clone(), timeouts).await
+        Self::connect(address.options().clone(), timeouts, PgPoolOptions::new()).await
     }
 
     /// Returns another handle on the same connections, whose transactions each answer `micros`, in microseconds since the Unix epoch, as their one time, and never read the server's clock: the clock of a test, which fixes the time that it writes.
