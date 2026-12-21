@@ -269,11 +269,15 @@ impl Drop for Scratch {
     }
 }
 
-/// Runs git at `at` with `words`, and returns what it printed, or what it said where it failed.
+/// Runs git at `at` with `words`, in the C locale, as the tool runs git everywhere, and returns what it printed, or what it said where it failed.
 pub(crate) fn git(at: &Path, words: &[&str]) -> Result<Vec<u8>, String> {
     let mut git = Command::new("git");
     inside(&mut git, at);
-    let said = git.args(words).current_dir(at).output();
+    let said = git
+        .env("LC_ALL", "C")
+        .args(words)
+        .current_dir(at)
+        .output();
     let said = said.map_err(|error| error.to_string())?;
     let why = || String::from_utf8_lossy(&said.stderr).trim().to_owned();
     if said.status.success() {
