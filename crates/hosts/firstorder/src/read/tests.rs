@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forge that the program composes for `dev read`, asked as the program asks it, at a stand-in's address: a test reaches the client through the host here, and never the real forge, whatever it gets wrong.
 
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -129,4 +130,40 @@ fn the_composed_forge_answers_a_caller_with_no_runtime_of_its_own() {
         stand_in.asked(),
         [HELD, "/repos/multistable/firstorder/pulls/2"]
     );
+}
+
+/// Returns the code and the message of the refusal with which the composed forge, at a fresh stand-in's address, refuses to ask for a pull as the account whose token is `token`, and the questions that the stand-in was asked.
+fn refused(token: OsString) -> (String, String, Vec<String>) {
+    let stand_in = StandIn::start();
+    let forge = OnGitHub {
+        address: &stand_in.address,
+        token: Some(token),
+    };
+
+    let unasked = forge.read(&[pull("multistable/firstorder#1")]).unwrap_err();
+
+    let refusal = serde_json::to_value(&unasked.refusal).unwrap();
+    (
+        refusal["code"].as_str().unwrap().to_owned(),
+        refusal["message"].as_str().unwrap().to_owned(),
+        stand_in.asked(),
+    )
+}
+
+/// A token that is no UTF-8 text is refused `usage`, and the forge is not asked.
+///
+/// Scenario: the composed forge, at the stand-in's address, is given the token of the one byte `0xff`, and asked for a pull.
+///
+/// Expected behavior:
+/// - it is refused `usage`, with a message that names `FIRSTORDER_FORGE_TOKEN`;
+/// - the stand-in was asked nothing.
+#[test]
+fn a_token_that_is_no_text_is_refused_before_the_forge_is_asked() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let (code, message, asked) = refused(OsString::from_vec(vec![0xff]));
+
+    assert_eq!(code, "usage");
+    assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
+    assert_eq!(asked, Vec::<String>::new());
 }
