@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The fleet's place in the order of a unit's locks, beside the board's steps, and the time that a claim and a renewal read after its lock: what the suite cannot show, since its units take no step of the board's and their times are fixed when they begin.
+
+use firstorder_flow_infrastructure::PostgresStore;
+use flow_domain::{LEASE_SECONDS, LeaseNumber};
+use flow_ports::suite::{Stores, at};
+use flow_ports::{Failure, Store};
+use jiff::Timestamp;
+use pg::Transaction;
+use wire::Time;
+
+use crate::fresh::Fresh;
+
+/// The rank of a card's lock in the board's store.
+const CARD: u16 = 200;
+/// The rank of the board's time in its store.
+const TIME: u16 = 900;
+/// The rank of the log's head in the board's store.
+const HEAD: u16 = 1000;
+
+/// The fleet's lock comes after a card's lock and before the board's time and its head: a claim, a renewal and a fence are given after a card's step, and each is `Misused` after the time's or the head's.
+///
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s takes a card's step, then claims the lease, renews it and is fenced for it. Fresh units at 1 s each take the board's step of the time, or of the head, and then claim the lease, renew it, or are fenced for it.
+///
+/// Expected behavior:
+/// - after the card's step, the claim gives none, the lease standing, and the renewal and the fence are given;
+/// - after the time's step and after the head's, the claim, the renewal and the fence are each `Misused`.
+#[tokio::test]
+async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let number = claimed(&store, fresh.begin(at(0, 0)).await).await;
+    let unit = after(&fresh, CARD).await;
+    let (unit, none) = store.claim(unit).await.unwrap();
+    let (unit, until) = store.renew(unit, number).await.unwrap();
+    let fenced = store.fence(unit, number).await.map(drop);
+
+    let mut met = Vec::new();
+    for rank in [TIME, HEAD] {
+        let unit = after(&fresh, rank).await;
+        met.push(store.claim(unit).await.err());
+        let unit = after(&fresh, rank).await;
+        met.push(store.renew(unit, number).await.err());
+        let unit = after(&fresh, rank).await;
+        met.push(store.fence(unit, number).await.err());
+    }
+    fresh.remove().await;
+
+    assert_eq!((none, until, fenced), (None, Some(at(46, 0)), Ok(())));
+    for each in met {
+        assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
+    }
+}
+
+/// A claim and a renewal read the unit's time after the fleet's lock: a unit that waited for the lock has a lease that lasts from after its wait.
+///
+/// Scenario: a lease is claimed at 0 s, and has run out long before the database's clock. A unit at 50 s is fenced for it, and keeps the fleet's lock; a unit on the database's clock claims the lease, and waits; while it waits, the database's clock is read, and the fenced unit is then kept. The same again with a renewal: a unit at 50 s is fenced for the lease that the waiting unit claimed, and a unit on the database's clock renews that lease, and waits.
+///
+/// Expected behavior:
+/// - the claim gives a lease that lasts until 45 s or more after the clock read during its wait;
+/// - the renewal makes it last until 45 s or more after the clock read during its own wait.
+#[tokio::test]
+async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
+    let fresh = Fresh::create().await;
+    let (store, other) = (fresh.store(), fresh.store());
+    let first = claimed(&store, fresh.begin(at(0, 0)).await).await;
+
+    let fencing = store
+        .fence(fresh.begin(at(50, 0)).await, first)
+        .await
+        .unwrap();
+    let waiting = fresh.database().begin().await.unwrap();
+    let (claim, claim_read) = tokio::join!(other.claim(waiting), meanwhile(&fresh, fencing));
+    let (unit, lease) = claim.unwrap();
+    fresh.finish(unit).await;
+    let lease = lease.unwrap();
+
+    let fencing = store
+        .fence(fresh.begin(at(50, 0)).await, lease.number)
+        .await
+        .unwrap();
+    let waiting = fresh.database().begin().await.unwrap();
+    let (renewal, renewal_read) = tokio::join!(
+        other.renew(waiting, lease.number),
+        meanwhile(&fresh, fencing)
+    );
+    let (unit, renewed) = renewal.unwrap();
+    fresh.finish(unit).await;
+    fresh.remove().await;
+
+    let lasts = i64::from(LEASE_SECONDS) * 1_000_000;
+    assert!(
+        micros(lease.until) >= claim_read + lasts,
+        "{lease:?} after {claim_read}"
+    );
+    let renewed = renewed.unwrap();
+    assert!(
+        micros(renewed) >= renewal_read + lasts,
+        "{renewed:?} after {renewal_read}"
+    );
+}
+
+/// Claims the lease in `unit`, keeps it, and returns the lease's number.
+async fn claimed(store: &PostgresStore, unit: Transaction) -> LeaseNumber {
+    let (unit, lease) = store.claim(unit).await.unwrap();
+    unit.finish().await.unwrap();
+    lease.unwrap().number
+}
+
+/// Begins a unit at 1 s, and takes the board's step of `rank` in it.
+async fn after(fresh: &Fresh, rank: u16) -> Transaction {
+    let mut unit = fresh.begin(at(1, 0)).await;
+    unit.take(rank, b"a").unwrap();
+    unit
+}
+
+/// Waits until a unit waits for a lock, reads the database's clock, keeps `fencing`, and returns what the clock read, in microseconds since the Unix epoch.
+async fn meanwhile(fresh: &Fresh, fencing: Transaction) -> i64 {
+    fresh.waiting().await;
+    let mut clock = fresh.database().begin().await.unwrap();
+    let read = clock.time().await.unwrap();
+    drop(clock);
+    fresh.finish(fencing).await;
+    read
+}
+
+/// Returns `time` in microseconds since the Unix epoch.
+fn micros(time: Time) -> i64 {
+    Timestamp::from(time).as_microsecond()
+}

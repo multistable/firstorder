@@ -461,6 +461,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-flow-infrastructure"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-flow-domain",
+ "firstorder-flow-ports",
+ "firstorder-pg",
+ "firstorder-wire",
+ "jiff",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "firstorder-flow-ports"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-flow-domain",
+ "firstorder-wire",
+ "jiff",
+]
+
+[[package]]
 name = "firstorder-landing-domain"
 version = "0.1.0-alpha.1"
 dependencies = [

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
+
+mod due;
+mod given;
+mod lease;
+mod order;
+mod stores;
+mod waits;
+
+pub use due::{
+    a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
+    a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
+    the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
+};
+pub use given::{at, card, lease};
+pub use lease::{
+    a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
+    a_leases_number_is_never_given_twice,
+    a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing,
+    of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
+};
+pub use order::a_call_out_of_the_units_order_is_misused;
+pub use stores::Stores;
+pub use waits::{
+    a_second_fence_waits_for_the_first_and_reads_what_it_kept,
+    a_wait_for_the_fleet_past_its_time_is_busy,
+};

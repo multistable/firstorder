@@ -12,6 +12,8 @@ members = [
     "crates/contexts/board/infrastructure",
     "crates/contexts/board/ports",
     "crates/contexts/flow/domain",
+    "crates/contexts/flow/infrastructure",
+    "crates/contexts/flow/ports",
     "crates/contexts/landing/domain",
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
@@ -46,6 +48,8 @@ board-infrastructure = { package = "firstorder-board-infrastructure", path = "cr
 board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
+flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow/domain" }
+flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 pg = { package = "firstorder-pg", path = "crates/utils/pg" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
