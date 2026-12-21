@@ -51,7 +51,7 @@ pub struct Refused {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Map<String, Value>")]
     args: Option<Map<String, Value>>,
-    error: Refusal,
+    error: Box<Refusal>,
     /// What to do about it. It never says the message again.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
@@ -85,7 +85,7 @@ impl<R> Envelope<R> {
             ok: false,
             command: command.to_owned(),
             args: None,
-            error,
+            error: Box::new(error),
             fix: Some(fix.to_owned()),
             next_actions,
         })
@@ -101,12 +101,12 @@ impl<R> Envelope<R> {
         }
     }
 
-    /// Returns the status that the program exits with: 0 for a result, and what its code says for an error.
+    /// Returns the status that the program exits with: 0 for a result, and what its class says for an error.
     #[must_use]
     pub const fn exit(&self) -> u8 {
         match self {
             Self::Answered(_) => 0,
-            Self::Refused(refused) => refused.error.code().exit(),
+            Self::Refused(refused) => refused.error.exit(),
         }
     }
 }

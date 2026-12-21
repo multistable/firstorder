@@ -5,12 +5,14 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
     Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, Split, Tag, Take, Unlink, Untag,
     Waive, Why, WithdrawAsk, WithdrawComment,
 };
+use crate::open::Grows;
 use crate::sample::Sample;
 
 /// What a caller asks of a card, with its arguments.
@@ -81,6 +83,48 @@ pub enum PlatformCommand {
         /// Why.
         why: Why,
     },
+}
+
+impl Command {
+    /// The name of each command, as it is written, in the order of the commands.
+    pub const NAMES: [&'static str; 26] = [
+        "create",
+        "edit",
+        "move",
+        "accept",
+        "decline",
+        "close",
+        "reopen",
+        "split",
+        "take",
+        "hand-back",
+        "assign",
+        "comment",
+        "edit-comment",
+        "withdraw-comment",
+        "note",
+        "tag",
+        "untag",
+        "link",
+        "unlink",
+        "attach",
+        "ask",
+        "answer",
+        "withdraw-ask",
+        "confirm-shown",
+        "check",
+        "waive",
+    ];
+}
+
+/// A command that a newer program wrote is one whose name this program does not know. One of a name that it knows, which does not read, is malformed.
+impl Grows for Command {
+    fn another(value: &Value) -> bool {
+        value
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(|name| !Self::NAMES.contains(&name))
+    }
 }
 
 impl Sample for Command {

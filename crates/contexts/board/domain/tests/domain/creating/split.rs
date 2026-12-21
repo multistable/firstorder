@@ -6,7 +6,7 @@ use wire::Code;
 use wire::board::{Command, Role, Split};
 
 use super::pieces;
-use crate::fixtures::{engineer, given, now, short_of_the_gate};
+use crate::fixtures::{code_of, engineer, given, now, short_of_the_gate};
 
 /// A card in a role that waits for a yes is not split, whatever was decided of it, and the refusal names its role: only a card past the gate is split.
 ///
@@ -27,7 +27,7 @@ fn a_card_in_a_role_that_waits_for_a_yes_is_not_split_whatever_was_decided() {
             (
                 card.known_role(),
                 card.decision,
-                refused.code(),
+                code_of(&refused),
                 refused.to_string(),
             )
         })

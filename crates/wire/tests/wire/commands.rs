@@ -104,10 +104,10 @@ fn each_sample_command_is_admitted_and_reads_back() {
 
 /// The commands are the brief's, each with a definition, and no union of them is published.
 ///
-/// Scenario: the names of the sample commands are compared with the brief's list, and the committed file is read for a definition of each and for a top that says more.
+/// Scenario: the names of the sample commands, and the names by which a reader tells a command that it knows, are compared with the brief's list, and the committed file is read for a definition of each and for a top that says more.
 ///
 /// Expected behavior:
-/// - the samples hold the brief's commands, in its order;
+/// - the samples hold the brief's commands, in its order, and so do the names that a reader knows;
 /// - each has a definition named for it;
 /// - the file's top holds no union and no field.
 #[test]
@@ -120,6 +120,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
     names.dedup();
 
     assert_eq!(names, NAMES);
+    assert_eq!(Command::NAMES, NAMES);
     for name in NAMES {
         assert!(root["$defs"].get(name).is_some(), "{name}");
     }

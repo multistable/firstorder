@@ -4,6 +4,7 @@
 mod facts;
 mod follow;
 mod given;
+mod kept;
 mod lines;
 mod numbers;
 mod order;
@@ -24,6 +25,12 @@ pub use follow::{
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
 };
 pub use given::{board, card, created};
+pub use kept::{
+    a_kept_command_of_a_newer_name_reads_as_unknown,
+    a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
+    a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
+    what_a_key_holds_out_of_the_published_form_is_corrupt,
+};
 pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
 pub use numbers::{
     a_boards_next_number_moves_by_the_cards_that_a_unit_creates,

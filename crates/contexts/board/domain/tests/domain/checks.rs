@@ -8,7 +8,7 @@ use wire::board::{Check, CheckSet, CheckState, CheckWaived, Command, Comment, Su
 use wire::log::Event;
 use wire::{Code, Open};
 
-use crate::fixtures::{ada, apply, bug, engineer, given, id, now, person, reporter, turn};
+use crate::fixtures::{ada, apply, bug, code_of, engineer, given, id, now, person, reporter, turn};
 
 /// Returns a `check` of `name` in `state`, said of the card.
 fn check(name: &str, state: CheckState) -> Command {
@@ -248,7 +248,7 @@ fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
     let refusal = decide(card.as_ref(), &waiver, &build, &given, now()).unwrap_err();
 
     assert_eq!(
-        (refusal.code(), refusal.to_string()),
+        (code_of(&refusal), refusal.to_string()),
         (
             Code::NotAnEngineer,
             "The cited words are not an engineer's, and only an engineer's words waive a check."
