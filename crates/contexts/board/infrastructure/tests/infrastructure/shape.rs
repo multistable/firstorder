@@ -456,7 +456,10 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
         kept,
         [
             (r#""a\u0000b""#.to_owned(), 10),
-            (r#""https://e"#.to_owned(), i32::try_from(long.len() + 2).unwrap())
+            (
+                r#""https://e"#.to_owned(),
+                i32::try_from(long.len() + 2).unwrap()
+            )
         ]
     );
     assert_eq!(found, Ok(vec![card(1)]));

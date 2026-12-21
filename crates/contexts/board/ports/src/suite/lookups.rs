@@ -204,12 +204,12 @@ pub async fn a_replay_finds_a_card_whose_kept_links_are_all_gone<S: Stores>(stor
     let cards = [card(1), card(2)];
     let made = [created(card(1), &main, 1), created(card(2), &main, 2)];
     let mut entries = written(&store, Some(&main), &cards, &made).await;
-    let links = [
+    let linking = [
         linked_to(card(1), 1, Target::Address("a".to_owned())),
         linked_to(card(1), 2, Target::Address("b".to_owned())),
         linked_to(card(2), 3, Target::Address("a".to_owned())),
     ];
-    entries.extend(written(&store, None, &cards, &links).await);
+    entries.extend(written(&store, None, &cards, &linking).await);
 
     let replayed = sure(store.replay().await, "replay");
     stores.write_by_hand(ByHand::Unlinked(card(1))).await;
