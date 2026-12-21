@@ -157,6 +157,17 @@ pub trait Store: Send + Sync {
     fn read_card(&self, card: CardId)
     -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
+    /// Returns the card numbered `number` on `board`, folded from its lines, outside any unit, as [`Store::read_card`] reads it. None where the store holds no such card, or keeps no such board. It reads only what a unit kept: a caller that acts on the card locks it, and the lock's read is the truth.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::read_card`].
+    fn read_numbered(
+        &self,
+        board: &BoardId,
+        number: NonZeroU32,
+    ) -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
+
     /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A follower keeps its own place, and asks again for more.
     ///
     /// # Errors

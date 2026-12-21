@@ -187,6 +187,14 @@ impl Store for PostgresStore {
         reads::card(&self.database, card).await
     }
 
+    async fn read_numbered(
+        &self,
+        board: &BoardId,
+        number: NonZeroU32,
+    ) -> Result<Option<Read>, Failure> {
+        reads::numbered(&self.database, board, number).await
+    }
+
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         reads::follow(&self.database, after, limit).await
     }

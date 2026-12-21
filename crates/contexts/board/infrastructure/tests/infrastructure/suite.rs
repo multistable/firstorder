@@ -278,3 +278,16 @@ async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them() {
     suite::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them(&fresh).await;
     fresh.remove().await;
 }
+
+/// A card is read by its board and its number, as `read_card` reads it, and none is read where the store holds no card of that number on that board.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_is_read_by_its_board_and_its_number() {
+    let fresh = Fresh::create().await;
+    suite::a_card_is_read_by_its_board_and_its_number(&fresh).await;
+    fresh.remove().await;
+}

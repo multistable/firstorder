@@ -5,6 +5,7 @@ mod facts;
 mod follow;
 mod given;
 mod lines;
+mod lookups;
 mod numbers;
 mod order;
 mod policies;
@@ -25,6 +26,7 @@ pub use follow::{
 };
 pub use given::{board, card, created};
 pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
+pub use lookups::a_card_is_read_by_its_board_and_its_number;
 pub use numbers::{
     a_boards_next_number_moves_by_the_cards_that_a_unit_creates,
     a_number_past_its_bound_is_corrupt_and_writes_nothing,

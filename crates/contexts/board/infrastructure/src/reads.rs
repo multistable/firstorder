@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own: a card, the feed and a replay of the whole log. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own: a card, by its id or by its board and number, the feed and a replay of the whole log. Each folds a card's lines as a unit's lock does, by one function.
 
 use std::collections::BTreeMap;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{Failure, Fed, Followed, Read, Replayed};
 use pg::{Database, Transaction};
 use uuid::Uuid;
-use wire::board::{CardId, Seq};
+use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
 use crate::lines::{
@@ -46,6 +46,34 @@ pub(crate) async fn card(database: &Database, card: CardId) -> Result<Option<Rea
     };
     reading.finish().await.map_err(read)?;
     rows.map(|rows| fold(id, rows)).transpose()
+}
+
+/// Returns the card numbered `number` on `board`, folded from its lines, as the port's `read_numbered` says.
+///
+/// # Errors
+///
+/// As [`card`].
+pub(crate) async fn numbered(
+    database: &Database,
+    board: &BoardId,
+    number: NonZeroU32,
+) -> Result<Option<Read>, Failure> {
+    let mut reading = database.begin().await.map_err(read)?;
+    let kept = sqlx::query_scalar!(
+        "SELECT id FROM cards WHERE board = $1 AND number = $2",
+        board.as_str(),
+        i64::from(number.get())
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    // As for `card`: the row and the card's first line are kept by one unit.
+    let rows = match kept {
+        Some(id) => Some((id, of_card(&mut reading, id).await?)),
+        None => None,
+    };
+    reading.finish().await.map_err(read)?;
+    rows.map(|(id, rows)| fold(id, rows)).transpose()
 }
 
 /// Returns the lines after `after`, at most `limit` of them, and the head, as the port's `follow` says. Both are read in one snapshot, which holds every line of each unit kept before it and none of the others: a unit numbers its lines under the head's lock, which it holds until it is kept, so the lines kept are always those from 1 to the head.
