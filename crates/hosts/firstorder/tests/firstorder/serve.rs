@@ -5,8 +5,11 @@ use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use board_application::Store;
@@ -289,6 +292,43 @@ fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains("speaks no TLS"), "{message}");
     }
+}
+
+/// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.
+///
+/// Scenario: the program serves a made-up policy on a database at a port of the loopback where a test's socket accepts a connection and never answers; once the program has connected, it is sent `TERM`.
+///
+/// Expected behavior:
+/// - it ends within the test's wait, by the signal, with no status of its own;
+/// - it prints nothing.
+#[test]
+fn a_signal_while_serve_starts_ends_it() {
+    let policy = folder("stopped while starting", "OPS", "grace@example.com");
+    let database = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = database.local_addr().unwrap().port();
+    let (accepted, connected) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = accepted.send(database.accept());
+    });
+    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    command.env(
+        VARIABLE,
+        format!("postgresql://keeper@127.0.0.1:{port}/served"),
+    );
+    let running = Running::spawn(&mut command);
+
+    let held = connected.recv_timeout(WAIT).expect("the program connects");
+    let sent = Command::new("kill")
+        .args(["-TERM", &running.id().to_string()])
+        .status()
+        .unwrap();
+    let output = running.output();
+    drop(held);
+
+    assert!(sent.success());
+    assert_eq!(output.status.code(), None, "{output:?}");
+    assert_eq!(output.status.signal(), Some(15), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
 }
 
 /// A database that its server refuses to open is refused `usage`, since the address is what is wrong, and named by its host and its name alone.

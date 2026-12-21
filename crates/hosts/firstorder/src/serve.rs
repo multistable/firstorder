@@ -70,7 +70,7 @@ impl Serve for Server {
 
 /// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
+/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. The policy was read and judged before it is handed here.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
@@ -85,7 +85,6 @@ where
         policy,
         listen,
     } = serving;
-    let stop = stops()?;
     let address = Address::read(&database).map_err(|unread| {
         usage(
             &format!("The database's address does not read. {unread}"),
@@ -115,6 +114,7 @@ where
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .with_state(database);
+    let stop = stops()?;
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
         stop.await;
