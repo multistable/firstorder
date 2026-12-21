@@ -46,6 +46,17 @@ pub fn at(seconds: i64, micros: i64) -> Time {
     Time::from(sure(Timestamp::from_microsecond(micros), "an instant"))
 }
 
+/// Returns the instant that `text` writes in RFC 3339.
+pub(super) fn instant(text: &str) -> Time {
+    Time::from(sure(text.parse::<Timestamp>(), "an instant"))
+}
+
+/// Returns the instant `nanoseconds` after `time`.
+pub(super) fn nanoseconds_after(time: Time, nanoseconds: i128) -> Time {
+    let nanoseconds = Timestamp::from(time).as_nanosecond() + nanoseconds;
+    Time::from(sure(Timestamp::from_nanosecond(nanoseconds), "an instant"))
+}
+
 /// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
 #[must_use]
 pub fn card(n: u8) -> CardId {

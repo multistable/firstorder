@@ -9,7 +9,7 @@ use uuid::Uuid;
 use wire::Time;
 use wire::board::{CardId, Seq};
 
-use crate::columns::{card_id, micros, time, uuid};
+use crate::columns::{card_id, time, uuid, written};
 use crate::failures::{of, read};
 use crate::fleet::follow_to;
 use crate::steps::fenced;
@@ -18,7 +18,7 @@ use crate::steps::fenced;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the fence, or where `through` is not past the place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence, where `through` is not past the place, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn mark(
     mut unit: Transaction,
     cards: &[CardId],
@@ -30,17 +30,19 @@ pub(crate) async fn mark(
         .iter()
         .map(|card| uuid(*card))
         .collect::<Result<Vec<Uuid>, Failure>>()?;
+    let at = written(at)?;
     follow_to(&mut unit, through).await?;
     // A card named twice is inserted once: Postgres refuses an insert that updates one
     // row twice.
     sqlx::query!(
         "INSERT INTO runs (card, due_at)
-        SELECT card, timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
+        SELECT card, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
         FROM (SELECT DISTINCT unnest($1::uuid[]) AS card) AS marked
         ORDER BY card
         ON CONFLICT (card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at)",
         &ids,
-        micros(at)
+        at.seconds,
+        at.micros
     )
     .execute(unit.connection())
     .await
@@ -75,19 +77,21 @@ pub(crate) async fn due_at(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence, or where `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
     card: CardId,
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`keep_due` came in a unit that was not fenced.")?;
+    let due = due.map(written).transpose()?;
     sqlx::query!(
         "INSERT INTO runs (card, due_at)
-        VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')
+        VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond')
         ON CONFLICT (card) DO UPDATE SET due_at = EXCLUDED.due_at",
         uuid(card)?,
-        due.map(micros)
+        due.map(|due| due.seconds),
+        due.map(|due| due.micros)
     )
     .execute(unit.connection())
     .await
@@ -99,18 +103,20 @@ pub(crate) async fn keep(
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn due(
     database: &Database,
     at: Time,
     limit: NonZeroU16,
 ) -> Result<Vec<CardId>, Failure> {
+    let at = written(at)?;
     let mut reading = database.begin().await.map_err(|failure| read(&failure))?;
     let ids = sqlx::query_scalar!(
         "SELECT card FROM runs
-        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 microsecond'
-        ORDER BY due_at, card LIMIT $2",
-        micros(at),
+        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
+        ORDER BY due_at, card LIMIT $3",
+        at.seconds,
+        at.micros,
         i64::from(limit.get())
     )
     .fetch_all(reading.connection())

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, and the cards due by a time are read in their order.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond.
 
 use std::num::NonZeroU16;
 
+use jiff::Timestamp;
+use wire::Time;
+
 use crate::Store;
 use crate::suite::Stores;
-use crate::suite::given::{at, card, engine, fenced, kept, seq, sure};
+use crate::suite::given::{at, card, engine, fenced, instant, kept, nanoseconds_after, seq, sure};
 
-/// A card made due keeps its earliest due time, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
+/// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
 ///
-/// Scenario: a lease is claimed at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the card 3 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the cards 3 and 4 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
 ///
 /// Expected behavior:
 /// - the place is none before the first unit makes any card due, and the line 3 after, in the same unit, where each of the two cards is due at 1 s;
-/// - at the end, the place is the line 6; the card 1 is due at 1 s, its earlier due time; the card 2 at 900 s, as kept; the card 3 at 3 s, made due again after it was due at no time; and the card 4 at 10 s;
+/// - at the end, the place is the line 6; the card 1 is due at 1 s, its earlier due time; the card 2 at 900 s, as kept; the card 3 at 3 s, made due again after it was due at no time; and the card 4 at 3 s, made due earlier than the 10 s at which it was kept due;
 /// - the dropped unit changed nothing of these.
 ///
 /// # Panics
@@ -54,8 +57,9 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
     );
     stores.finish(unit).await;
     let unit = fenced(stores, at(3, 0), number).await;
+    let marked = [card(3), card(4)];
     let unit = sure(
-        store.mark_due(unit, &[card(3)], at(3, 0), seq(6)).await,
+        store.mark_due(unit, &marked, at(3, 0), seq(6)).await,
         "mark_due",
     );
     stores.finish(unit).await;
@@ -78,7 +82,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
                 Some(at(1, 0)),
                 Some(at(900, 0)),
                 Some(at(3, 0)),
-                Some(at(10, 0))
+                Some(at(3, 0))
             ]
         )
     );
@@ -137,6 +141,55 @@ pub async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit<S:
     assert_eq!(by_then, [card(1), card(3)]);
     assert_eq!(within, [card(1), card(3)]);
     assert_eq!(all, [card(1), card(3), card(4), card(2), card(5), card(6)]);
+}
+
+/// A due time is kept to the microsecond, what is finer dropped, up to the greatest time that a time holds, and the cards due by a time are read by it to the microsecond.
+///
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s keeps the card 1 due at 5 June 2255, 23:47:34.740993 UTC, past 2^53 microseconds since 1970; makes the card 2 due one microsecond later, through the line 1; keeps the card 3 due at the greatest time that a time holds, 30 December 9999, 22:00:00.999999999 UTC; and keeps the card 4 due 999 nanoseconds after 10.000001 s. A unit at 2 s reads their due times; then the cards due are read by the card 1's due time, and by the greatest time.
+///
+/// Expected behavior:
+/// - the cards 1 and 2 are due at the times given, to the microsecond;
+/// - the card 3 is due at 30 December 9999, 22:00:00.999999 UTC, and the card 4 at 10.000001 s: what is finer than a microsecond is dropped;
+/// - by the card 1's due time, the cards 4 and 1 are due; by the greatest time, the cards 4, 1, 2 and 3.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let past_2255 = instant("2255-06-05T23:47:34.740993Z");
+    let after_it = instant("2255-06-05T23:47:34.740994Z");
+    let greatest = Time::from(Timestamp::MAX);
+    let finer = nanoseconds_after(at(10, 1), 999);
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced(stores, at(1, 0), number).await;
+    let unit = sure(
+        store.keep_due(unit, card(1), Some(past_2255)).await,
+        "keep_due",
+    );
+    let unit = sure(
+        store.mark_due(unit, &[card(2)], after_it, seq(1)).await,
+        "mark_due",
+    );
+    let unit = sure(
+        store.keep_due(unit, card(3), Some(greatest)).await,
+        "keep_due",
+    );
+    let unit = sure(store.keep_due(unit, card(4), Some(finer)).await, "keep_due");
+    stores.finish(unit).await;
+    let cards = [card(1), card(2), card(3), card(4)];
+
+    let (_, due) = kept(stores, at(2, 0), number, &cards).await;
+    let by_then = sure(store.due(past_2255, limit(10)).await, "due");
+    let all = sure(store.due(greatest, limit(10)).await, "due");
+
+    let last = instant("9999-12-30T22:00:00.999999Z");
+    assert_eq!(
+        due,
+        [Some(past_2255), Some(after_it), Some(last), Some(at(10, 1))]
+    );
+    assert_eq!(by_then, [card(4), card(1)]);
+    assert_eq!(all, [card(4), card(1), card(2), card(3)]);
 }
 
 /// Returns the limit `n`, which is not 0.

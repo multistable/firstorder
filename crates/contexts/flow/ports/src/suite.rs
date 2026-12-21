@@ -10,6 +10,7 @@ mod waits;
 
 pub use due::{
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
+    a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
     the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
 };
 pub use given::{at, card, lease};

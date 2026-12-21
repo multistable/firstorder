@@ -18,6 +18,8 @@ use crate::Failure;
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
+/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that, or whose unit's time is before it, fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back.
+///
 /// [`Store::due`], which needs no unit, takes a connection of its own.
 pub trait Store: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
@@ -71,7 +73,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before `fence`, or where `through` is not past the engine's place; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`, where `through` is not past the engine's place, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn mark_due(
         &self,
         unit: Self::Unit,
@@ -80,7 +82,7 @@ pub trait Store: Send + Sync {
         through: Seq,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns when `card` is next due. None where it is due at no time.
+    /// Returns when `card` is next due, to the microsecond. None where it is due at no time.
     ///
     /// # Errors
     ///
@@ -91,11 +93,11 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `due` as when `card` is next due, whatever it was before: none where it is due at no time.
+    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before `fence`, or where `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_due(
         &self,
         unit: Self::Unit,
@@ -107,7 +109,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] for a time past what the store holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn due(
         &self,
         at: Time,

@@ -7,7 +7,7 @@ use pg::Transaction;
 use wire::Time;
 use wire::board::Seq;
 
-use crate::columns::{lease_column, lease_number, micros, place, seq_column, time};
+use crate::columns::{lease_column, lease_number, place, seq_column, time, written};
 use crate::failures::{of, read};
 use crate::steps::{FENCED, FLEET, fenced};
 
@@ -15,7 +15,7 @@ use crate::steps::{FENCED, FLEET, fenced};
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] after the fence, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] after the fence, after the board's time or head, or where the unit's time is before the least that the store keeps; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn claim(mut unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
     lock(
         &mut unit,
@@ -23,13 +23,16 @@ pub(crate) async fn claim(mut unit: Transaction) -> Result<(Transaction, Option<
     )
     .await?;
     let (now, until) = lasts(&mut unit).await?;
+    let (from, to) = (written(now)?, written(until)?);
     let claimed = sqlx::query_scalar!(
         "UPDATE fleet SET engine = nextval('leases'),
-            until = timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
-        WHERE until <= timestamptz 'epoch' + $1::bigint * interval '1 microsecond'
+            until = timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond'
+        WHERE until <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
         RETURNING engine",
-        now,
-        micros(until)
+        from.seconds,
+        from.micros,
+        to.seconds,
+        to.micros
     )
     .fetch_optional(unit.connection())
     .await
@@ -45,7 +48,7 @@ pub(crate) async fn claim(mut unit: Transaction) -> Result<(Transaction, Option<
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] after the fence, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] after the fence, after the board's time or head, or where the unit's time is before the least that the store keeps; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn renew(
     mut unit: Transaction,
     number: LeaseNumber,
@@ -56,16 +59,19 @@ pub(crate) async fn renew(
     )
     .await?;
     let (now, until) = lasts(&mut unit).await?;
+    let (from, to) = (written(now)?, written(until)?);
     let Some(engine) = lease_column(number) else {
         return Ok((unit, None));
     };
     let renewed = sqlx::query_scalar!(
-        "UPDATE fleet SET until = timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
-        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
+        "UPDATE fleet SET until = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'
+        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
         RETURNING engine",
         engine,
-        now,
-        micros(until)
+        from.seconds,
+        from.micros,
+        to.seconds,
+        to.micros
     )
     .fetch_optional(unit.connection())
     .await
@@ -144,14 +150,14 @@ async fn lock(unit: &mut Transaction, misused: &'static str) -> Result<i64, Fail
         .ok_or_else(missing)
 }
 
-/// Returns the unit's time, read after the fleet's lock, in microseconds since the Unix epoch, and the time until which a lease claimed or renewed then lasts.
+/// Returns the unit's time, read after the fleet's lock, and the time until which a lease claimed or renewed then lasts.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-async fn lasts(unit: &mut Transaction) -> Result<(i64, Time), Failure> {
-    let now = unit.time().await.map_err(|failure| read(&failure))?;
-    Ok((now, time(now)?.plus_seconds(LEASE_SECONDS)))
+async fn lasts(unit: &mut Transaction) -> Result<(Time, Time), Failure> {
+    let now = time(unit.time().await.map_err(|failure| read(&failure))?)?;
+    Ok((now, now.plus_seconds(LEASE_SECONDS)))
 }
 
 /// Says that the fleet's row is missing.

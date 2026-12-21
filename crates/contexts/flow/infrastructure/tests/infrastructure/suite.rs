@@ -57,7 +57,7 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
     fresh.remove().await;
 }
 
-/// A card made due keeps its earliest due time, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
+/// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
@@ -67,6 +67,19 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
 async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it() {
     let fresh = Fresh::create().await;
     suite::a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A due time is kept to the microsecond, what is finer dropped, up to the greatest time that a time holds, and the cards due by a time are read by it to the microsecond.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time() {
+    let fresh = Fresh::create().await;
+    suite::a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time(&fresh).await;
     fresh.remove().await;
 }
 

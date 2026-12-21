@@ -11,9 +11,37 @@ use uuid::Uuid;
 use wire::Time;
 use wire::board::{CardId, Seq};
 
-/// Returns `at` in microseconds since the Unix epoch, as a column of the store is written from it.
-pub(crate) fn micros(at: Time) -> i64 {
-    Timestamp::from(at).as_microsecond()
+/// The least time that the store keeps, 24 November 4714 BC, 00:00:00 UTC, Postgres's least, in microseconds since the Unix epoch. The greatest that it keeps is past every time that a time holds.
+const LEAST: i64 = -210_866_803_200_000_000;
+
+/// What a caller is told of a time before [`LEAST`].
+const BEFORE_THE_LEAST: &str =
+    "A time before 24 November 4714 BC, 00:00:00 UTC, which the store cannot keep.";
+
+/// A time as the store writes it, to the microsecond: the whole seconds since the Unix epoch, and the microseconds past them. The database multiplies an interval by a float, and each of the two numbers, and each product, is exact there, so that every time that the store keeps is kept exactly, which one number of microseconds past 2^53 would not be.
+#[derive(Clone, Copy)]
+pub(crate) struct Written {
+    /// The whole seconds since the Unix epoch.
+    pub(crate) seconds: i64,
+    /// The microseconds past them, from 0 to 999 999.
+    pub(crate) micros: i64,
+}
+
+/// Returns `at` as the store writes it, what is finer than a microsecond dropped.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `at` is before the least time that the store keeps.
+pub(crate) fn written(at: Time) -> Result<Written, Failure> {
+    let micros = i64::try_from(Timestamp::from(at).as_nanosecond().div_euclid(1_000))
+        .map_err(|_| Failure::Misused(BEFORE_THE_LEAST))?;
+    if micros < LEAST {
+        return Err(Failure::Misused(BEFORE_THE_LEAST));
+    }
+    Ok(Written {
+        seconds: micros.div_euclid(1_000_000),
+        micros: micros.rem_euclid(1_000_000),
+    })
 }
 
 /// Returns the time that a column holds, read in microseconds since the Unix epoch.
