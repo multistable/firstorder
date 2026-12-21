@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{Reading, run};
+use firstorder_cli::{COMMANDS, Effect, Reading, run};
 use serde_json::{Value, json};
 
 use crate::stand_ins::{NoJudgements, NoRules, NoServer};
@@ -206,4 +206,17 @@ fn a_line_that_serve_does_not_take_is_refused() {
             "{line}"
         );
     }
+}
+
+/// `serve` declares that it writes: it brings its database's tables to the program's shape and keeps the policy that it takes.
+///
+/// Scenario: the command whose words are `serve` is found among every command.
+///
+/// Expected behavior:
+/// - its effect is `Writes`.
+#[test]
+fn serve_declares_that_it_writes() {
+    let serve = COMMANDS.iter().find(|command| command.words == "serve");
+
+    assert_eq!(serve.map(|command| command.effect), Some(Effect::Writes));
 }
