@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, as a pull as read writes them, asks landing's rule, and writes its answer in the same words.
 //!
-//! A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
+//! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
 use cli::Ruled;
 use landing_domain::{
@@ -15,6 +15,14 @@ use wire::policy::{Repositories, Repository, Requirement};
 use wire::{Outcome, Time};
 
 use super::args;
+
+/// The arguments of `landing.cards`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Text {
+    /// The pull's text.
+    text: String,
+}
 
 /// The arguments of `landing.statuses`.
 #[derive(Deserialize)]
@@ -60,6 +68,14 @@ struct Judged {
     began: Time,
     /// The time now.
     now: Time,
+}
+
+/// The cards that a pull is for, of its text.
+pub(super) fn cards(case: &Value) -> Ruled {
+    match args::<Text>(case) {
+        Ok(args) => Ruled::Outcome(Outcome::Ok(json!(landing_domain::cards(&args.text)))),
+        Err(why) => Ruled::Unreadable(why),
+    }
 }
 
 /// What keeps an open pull from merging, of what the forge reports of it.
