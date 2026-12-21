@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's address as access keeps it, and the owners to whom the first token goes.
+//! A person's address as access keeps it, the owners to whom the first token goes, and each actor's role.
 
-use firstorder_access_domain::{Email, owners};
+use std::collections::BTreeMap;
+
+use firstorder_access_domain::{Email, owners, role, roles};
 use wire::Sample;
 use wire::access::Role;
+use wire::board::ActorId;
 use wire::policy::{self, People, Person};
 
 /// Returns the policy's address `text`.
@@ -59,4 +62,47 @@ fn the_owners_are_those_that_people_toml_lists_in_its_order() {
 
     assert_eq!(listed, ["grace@example.com", "hopper@example.com"]);
     assert_eq!(owners(&people), []);
+}
+
+/// A person whom the policy does not list is a guest, and an actor's role is the one that the policy gives their address, in any case.
+///
+/// Scenario: the policy lists `Grace@Example.com` as an owner and `ada@example.com` as an engineer; actors are kept for `grace@example.com`, for `ada@example.com` and for `turing@example.com`, whom the policy does not list; `hopper@example.com`, listed as a reporter, has no actor.
+///
+/// Expected behavior:
+/// - the roles are grace's, an owner's, and ada's, an engineer's, and no other;
+/// - turing's actor is a guest, as is an actor that the store does not keep, and grace's an owner.
+#[test]
+fn a_person_the_policy_does_not_list_is_a_guest() {
+    let mut people = People::samples().remove(0);
+    people.person = vec![
+        person("Grace@Example.com", Role::Owner),
+        person("ada@example.com", Role::Engineer),
+        person("hopper@example.com", Role::Reporter),
+    ];
+    let actor = |n: u128| -> ActorId { uuid(n).parse().unwrap() };
+    let actors = BTreeMap::from([
+        (Email::read(&address("grace@example.com")), actor(1)),
+        (Email::read(&address("ada@example.com")), actor(2)),
+        (Email::read(&address("turing@example.com")), actor(3)),
+    ]);
+
+    let given = roles(&people, &actors);
+
+    assert_eq!(
+        given,
+        BTreeMap::from([(actor(1), Role::Owner), (actor(2), Role::Engineer)])
+    );
+    assert_eq!(
+        [
+            role(&given, actor(3)),
+            role(&given, actor(4)),
+            role(&given, actor(1))
+        ],
+        [Role::Guest, Role::Guest, Role::Owner]
+    );
+}
+
+/// Returns the UUID whose number is `n`, as text.
+fn uuid(n: u128) -> String {
+    format!("00000000-0000-0000-0000-{n:012x}")
 }
