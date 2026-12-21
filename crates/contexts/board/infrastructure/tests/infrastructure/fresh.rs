@@ -119,6 +119,9 @@ impl Stores for Fresh {
                     .bind(locator)
                     .execute(connection)
             }
+            ByHand::Unlinked(card) => sqlx::query("DELETE FROM links WHERE card = $1::uuid")
+                .bind(card.to_string())
+                .execute(connection),
             ByHand::Kept {
                 actor,
                 key,

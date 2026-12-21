@@ -185,6 +185,49 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
     assert_eq!(found, [card(1)]);
 }
 
+/// A replay names a card whose lines hold links and whose kept links are all gone, as a program that keeps no table of links leaves it.
+///
+/// Scenario: a policy keeps the board `main`, and the cards 1 and 2 are created on it. The card 1 is linked to the addresses `a` and `b`, and the card 2 to `a`. The log is replayed; then, by hand, every link that the store keeps of the card 1 is dropped, the log is replayed again, and the cards linked to `a` are found.
+///
+/// Expected behavior:
+/// - the first replay folds both cards and finds no drift;
+/// - the second finds the card 1 drifted, and the card 2 not;
+/// - `a` then finds the card 2 alone: the lookup reads what the store keeps, which the replay reports and does not mend.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_replay_finds_a_card_whose_kept_links_are_all_gone<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main"])).await;
+    let cards = [card(1), card(2)];
+    let made = [created(card(1), &main, 1), created(card(2), &main, 2)];
+    let mut entries = written(&store, Some(&main), &cards, &made).await;
+    let links = [
+        linked_to(card(1), 1, Target::Address("a".to_owned())),
+        linked_to(card(1), 2, Target::Address("b".to_owned())),
+        linked_to(card(2), 3, Target::Address("a".to_owned())),
+    ];
+    entries.extend(written(&store, None, &cards, &links).await);
+
+    let replayed = sure(store.replay().await, "replay");
+    stores.write_by_hand(ByHand::Unlinked(card(1))).await;
+    let gone = sure(store.replay().await, "replay");
+    let found = linked(&store, "a").await;
+
+    let lines = u64::try_from(entries.len()).unwrap_or(u64::MAX);
+    let replay = |drifted| Replayed {
+        cards: 2,
+        newer: 0,
+        lines,
+        drifted,
+    };
+    assert_eq!(replayed, replay(Vec::new()));
+    assert_eq!(gone, replay(vec![card(1)]));
+    assert_eq!(found, [card(2)]);
+}
+
 /// An address is kept whatever its length and its characters: one that holds a null character, and one of several thousand characters that do not compress, are each found by `linked` and by no other address, and a replay finds no drift.
 ///
 /// Scenario: a policy keeps the board `main`, and the cards 1 and 2 are created on it. In one unit, the card 1 is linked to the address `a`, a null character and `b`, and the card 2 to an address of 6,400 characters that do not compress. Each of the two addresses is looked up; then `ab`, the long address less its last character, a null character alone, and `a` and a null character, which no link names; then the log is replayed.

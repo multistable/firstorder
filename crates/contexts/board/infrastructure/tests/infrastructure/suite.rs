@@ -318,6 +318,19 @@ async fn a_replay_finds_a_link_kept_off_its_cards_lines() {
     fresh.remove().await;
 }
 
+/// A replay names a card whose lines hold links and whose kept links are all gone, as a program that keeps no table of links leaves it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_replay_finds_a_card_whose_kept_links_are_all_gone() {
+    let fresh = Fresh::create().await;
+    suite::a_replay_finds_a_card_whose_kept_links_are_all_gone(&fresh).await;
+    fresh.remove().await;
+}
+
 /// An address is kept whatever its length and its characters: one that holds a null character, and one of several thousand characters that do not compress, are each found by `linked` and by no other address, and a replay finds no drift.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
