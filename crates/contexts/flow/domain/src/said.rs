@@ -2,7 +2,7 @@
 //! What a line (of the log) says to a card's run, besides whether it is news. Every kind of the log is named here, so that a kind added to it stops the build until the run says what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, Grounds, LinkKind, Role};
+use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
 use wire::log::Event;
 
 use crate::situation::short_of_the_gate;
@@ -29,6 +29,14 @@ pub(crate) enum Said<'a> {
     Reopened,
     /// The program handed the card on.
     HandedOn,
+    /// The engine found open the pull that this link ties to the card: the platform's `pull_opened` follows.
+    PullOpened(&'a LinkId),
+    /// The engine found merged the pull that this link ties to the card: the platform's `last_merged` follows where no other pull of the card is open.
+    PullMerged(&'a LinkId),
+    /// The engine found closed without merging the pull that this link ties to the card.
+    PullClosed(&'a LinkId),
+    /// This link was taken away, and with it any pull that it tied to the card.
+    Unlinked(&'a LinkId),
     /// Nothing of the run.
     Nothing,
 }
@@ -49,6 +57,10 @@ impl<'a> Said<'a> {
             Event::CardClosed(_) => Self::Closed,
             Event::CardReopened(_) => Self::Reopened,
             Event::CardHandedOn(_) => Self::HandedOn,
+            Event::PullOpened(opened) => Self::PullOpened(&opened.link),
+            Event::PullMerged(merged) => Self::PullMerged(&merged.link),
+            Event::PullClosed(closed) => Self::PullClosed(&closed.link),
+            Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
             Event::CardEdited(_)
             | Event::CardSplit(_)
             | Event::CardTaken(_)
@@ -61,22 +73,18 @@ impl<'a> Said<'a> {
             | Event::TagAdded(_)
             | Event::TagRemoved(_)
             | Event::LinkAdded(_)
-            | Event::LinkRemoved(_)
             | Event::FileAttached(_)
             | Event::AskPut(_)
             | Event::AskShown(_)
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
-            | Event::CheckWaived(_)
-            | Event::PullOpened(_)
-            | Event::PullMerged(_)
-            | Event::PullClosed(_) => Self::Nothing,
+            | Event::CheckWaived(_) => Self::Nothing,
         }
     }
 }
 
-/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move of another's card into dropped, out of a role short of the gate, by the mover's own right, where the other is the card's `reporter`. The reporter's move into dropped, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter the run does not know says none. This reading is the one rule of board's that flow restates.
+/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move of another's card into dropped, out of a role short of the gate, by the mover's own right, where the other is the card's `reporter`. The reporter's move into dropped, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter the run does not know says none. Flow restates this reading from the board's table.
 pub(crate) fn declines(moved: &CardMoved, actor: &ActorId, reporter: Option<&ActorId>) -> bool {
     let short = short_of_the_gate(&moved.from);
     let dropped = match &moved.to {
