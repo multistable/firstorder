@@ -110,17 +110,20 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open.
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open. The move owed while the program or no one holds the card is weighed first, though no holder lets both stand: the one stands only where no person holds the card, the other only where a person does.
 fn follow(run: &Run, situation: &Situation) -> Option<Step> {
-    let follows = run.follows?;
     let unheld = situation.short_of_the_gate() && !situation.person_holds();
-    let stands = match follows {
+    let stands = |follow: &Follow| match follow {
         Follow::Accepted | Follow::Declined => unheld,
         Follow::Duplicate => unheld && situation.duplicate_linked,
         Follow::PullOpened => situation.person_holds() && before_work(&situation.role),
         Follow::LastMerged => situation.person_holds() && known_open(&situation.role),
     };
-    stands.then_some(Step::Move {
+    let follows = [run.follows.unheld(), run.follows.held()]
+        .into_iter()
+        .flatten()
+        .find(stands)?;
+    Some(Step::Move {
         to: follows.to(),
         why: follows.why(),
     })
