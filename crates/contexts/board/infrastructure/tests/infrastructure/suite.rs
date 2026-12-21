@@ -330,3 +330,16 @@ async fn what_a_key_holds_out_of_the_published_form_is_corrupt() {
     suite::what_a_key_holds_out_of_the_published_form_is_corrupt(&fresh).await;
     fresh.remove().await;
 }
+
+/// A key of 255 characters, the longest, is kept and read back whole.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_key_of_255_characters_is_kept_and_read_back() {
+    let fresh = Fresh::create().await;
+    suite::a_key_of_255_characters_is_kept_and_read_back(&fresh).await;
+    fresh.remove().await;
+}

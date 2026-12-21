@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what a key holds that this program did not write: a newer program's refusal or command, which reads as it came, and what is not in the published form, which is `Corrupt`.
+//! The clauses of what a key holds that this program did not write: a newer program's refusal or command, which reads as it came, and what is not in the published form, which is `Corrupt`; and the longest key.
 
 use serde_json::Value;
 use wire::board::{CardId, Command, Note, Receipt};
@@ -155,6 +155,39 @@ pub async fn what_a_key_holds_out_of_the_published_form_is_corrupt<S: Stores>(st
     assert_eq!(
         found,
         rows.map(|(text, _, _)| (text, Some("Corrupt"))).to_vec()
+    );
+}
+
+/// A key of 255 characters, the longest, is kept and read back whole.
+///
+/// Scenario: a unit keeps a committed command's receipt under a key of the actor 1 of 255 characters, a run of every visible ASCII character in turn; a later unit reads the key.
+///
+/// Expected behavior:
+/// - the key reads the card, the command and the receipt that were kept.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_key_of_255_characters_is_kept_and_read_back<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let longest: String = (b'!'..=b'~').cycle().take(255).map(char::from).collect();
+    let [(command, committed), _] = sent();
+    kept(
+        &store,
+        actor(1),
+        &key(&longest),
+        card(1),
+        &command,
+        &committed,
+    )
+    .await;
+
+    let read = under(&store, actor(1), &longest).await;
+
+    assert_eq!(longest.len(), 255);
+    assert_eq!(
+        read.map(|kept| (kept.card, kept.command, kept.receipt)),
+        Some((card(1), Open::Known(command), committed))
     );
 }
 

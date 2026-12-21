@@ -29,6 +29,7 @@ pub use kept::{
     a_kept_command_of_a_newer_name_reads_as_unknown,
     a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
     a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
+    a_key_of_255_characters_is_kept_and_read_back,
     what_a_key_holds_out_of_the_published_form_is_corrupt,
 };
 pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
