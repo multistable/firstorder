@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `verify` starts beside the checks: a throwaway Postgres for the tests that need one, on which the check of the descriptions of queries runs too. A stand-in `docker` answers, and writes down each command that it is given.
+//! What `verify` starts beside the checks: a throwaway Postgres for the tests that need one, on which the check of the descriptions of queries runs too; and the programs that the tests start, each run once before them. A stand-in `docker` answers, and writes down each command that it is given.
 
 mod postgres;
+mod programs;
 mod queries;
 mod runs;
 mod unhad;

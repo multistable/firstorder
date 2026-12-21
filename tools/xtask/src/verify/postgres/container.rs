@@ -14,7 +14,7 @@ use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
 
-/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its kind's limit of `limits`. Returns the image, the address that the tests take, and the password, which the address holds.
+/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its limit of `limits`. Returns the image, the address that the tests take, and the password, which the address holds.
 pub(super) fn up(
     place: (&Path, &OsStr),
     name: &str,
@@ -30,7 +30,7 @@ pub(super) fn up(
     let password = password()?;
     // A container of a run that was killed holds the name: what is not there, Docker does not remove, and says so.
     let left = ["docker", "rm", "--force", name];
-    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, limits.call) {
+    if let Err(Unanswered::Stopped(limit)) = asked(place, "postgres-left", &left, limits.left) {
         return Err(outlasted(&left, limit));
     }
     tool::contained(name);
@@ -55,10 +55,10 @@ pub(super) fn up(
     ];
     // Docker's client takes the password from its own variables, so no program's arguments hold it.
     let secret = [("POSTGRES_PASSWORD", password.as_str())];
-    let ran = asked_with(place, "postgres-run", (&run, &secret), limits.call);
+    let ran = asked_with(place, "postgres-run", (&run, &secret), limits.run);
     said(ran, &run)?;
     let port = ["docker", "port", name, PORT];
-    let published = said(asked(place, "postgres-port", &port, limits.call), &port)?;
+    let published = said(asked(place, "postgres-port", &port, limits.port), &port)?;
     let mut lines = published.lines().map(str::trim);
     let Some(address) = lines.find_map(|line| line.strip_prefix("127.0.0.1:")) else {
         let what = format!(
@@ -76,7 +76,7 @@ pub(super) fn up(
 /// Pulls `image` where Docker does not hold it: up to [`PULLS`] tries, [`PAUSE`] seconds apart, but one where Docker's words say that no try can succeed. Pinned by its digest, an image that Docker holds cannot have changed.
 fn pulled(place: (&Path, &OsStr), image: &str, limits: Limits) -> Result<(), Failure> {
     let held = ["docker", "image", "inspect", "--format", "{{.Id}}", image];
-    match asked(place, "postgres-image", &held, limits.call) {
+    match asked(place, "postgres-image", &held, limits.image) {
         Ok(_) => return Ok(()),
         Err(Unanswered::Absent) => return Err(absent()),
         Err(Unanswered::Stopped(limit)) => return Err(outlasted(&held, limit)),
@@ -190,13 +190,14 @@ fn absent() -> Failure {
 
 #[cfg(test)]
 mod tests {
-    //! The limits of the start's calls, handed short to it, beside a stand-in for Docker that never answers the call that a file names.
+    //! The limits of the start's calls, a short one handed to it for the call that a stand-in for Docker never answers, as a file names it.
 
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
+    use std::time::{Duration, Instant};
 
-    use super::super::{FIX, Limits, SLOW};
+    use super::super::{FIX, LIMITS, Limits, SLOW};
     use super::up;
     use crate::finding::Form;
     use crate::tool::Scratch;
@@ -210,12 +211,8 @@ mod tests {
     /// The image, by its digest.
     const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-    /// Short limits, of which a pull's is the longest: long enough that a machine at work runs the stand-in within them.
-    const SHORT: Limits = Limits {
-        call: 3,
-        pull: 10,
-        ready: 3,
-    };
+    /// The short limit of the call that the stand-in never answers. Every call that it answers keeps the program's limit, so that no machine at work makes one outlast it.
+    const SHORT: u64 = 3;
 
     /// The first word of each call of a start that goes well, in their order.
     const CALLS: [&str; 6] = ["image", "pull", "rm", "run", "port", "exec"];
@@ -230,8 +227,31 @@ mod tests {
         );
     }
 
-    /// Starts the server with [`SHORT`] limits in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`; but first holds that the stand-in may run. The folder holds no program: only what the stand-in reads. Returns the image or the failure, and the calls that Docker was given.
-    fn started(kind: &str, (hang, slow): (&str, bool)) -> (Result<String, String>, Vec<String>) {
+    /// Returns the program's limits, but [`SHORT`] for the call whose first word is `hung`.
+    fn short(hung: &str) -> Limits {
+        let mut limits = LIMITS;
+        let limit = match hung {
+            "image" => &mut limits.image,
+            "pull" => &mut limits.pull,
+            "rm" => &mut limits.left,
+            "run" => &mut limits.run,
+            "port" => &mut limits.port,
+            _ => &mut limits.ready,
+        };
+        *limit = SHORT;
+        limits
+    }
+
+    /// Starts the server with `limits` in a folder `kind` of its own, where the stand-in never answers the call `hang`, and its pull takes 4 s where it is `slow`; but first holds that the stand-in may run. The folder holds no program: only what the stand-in reads. Returns the image or the failure, the calls that Docker was given, and how long the start lasted.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a lower bound of how long a start lasts, which a machine at work only lengthens"
+    )]
+    fn started(
+        kind: &str,
+        (hang, slow): (&str, bool),
+        limits: Limits,
+    ) -> (Result<String, String>, Vec<String>, Duration) {
         runnable();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let scratch = Scratch::new(&root, kind).unwrap();
@@ -246,31 +266,40 @@ mod tests {
             fs::write(at.join("slow"), "").unwrap();
         }
         let path = format!("{STAND_IN}:/bin:/usr/bin");
+        let start = Instant::now();
         let ended = up(
             (at, path.as_ref()),
             "firstorder-verify-postgres-limits",
-            SHORT,
+            limits,
         );
+        let took = start.elapsed();
         let calls = fs::read_to_string(at.join("docker.log")).unwrap_or_default();
         let ended = ended
             .map(|(image, _, _)| image)
             .map_err(|failure| failure.print(Form::Text));
-        (ended, calls.lines().map(str::to_owned).collect())
+        (ended, calls.lines().map(str::to_owned).collect(), took)
     }
 
-    /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over.
+    /// A call that outlasts its limit ends the start, at each place where the start calls Docker: none is tried again, and none is passed over; and each call is timed by a limit of its own.
     ///
-    /// Scenario: with short limits, at once in six folders, the stand-in never answers the image's inspection, the pull, the removal of what an earlier run left, the start, its address, or the wait until the server answers.
+    /// Scenario: at once in six folders, the stand-in never answers the image's inspection, the pull, the removal of what an earlier run left, the start, its address, or the wait until the server answers; the call that it never answers has a short limit, and every other call the program's.
     ///
     /// Expected behavior:
-    /// - each start fails, and says that the call ran for its kind's limit and ended the start, or that the server did not answer within it;
+    /// - each start fails, and says that the call ran for its short limit and ended the start, or that the server did not answer within it;
     /// - where the server did not answer, Docker did: the fix says to run it again or to give a server of one's own, and not to install Docker;
-    /// - Docker is given no call after the one that it did not answer.
+    /// - Docker is given each call before the one that it did not answer, and none after it;
+    /// - each start lasted at least the short limit, as one that the call ran for does.
     #[test]
     fn a_call_that_outlasts_its_limit_ends_the_start_at_each_place() {
         let ended: Vec<_> = std::thread::scope(|scope| {
             let starts = CALLS.map(|hung| {
-                scope.spawn(move || started(&format!("postgres-limits-{hung}"), (hung, false)))
+                scope.spawn(move || {
+                    started(
+                        &format!("postgres-limits-{hung}"),
+                        (hung, false),
+                        short(hung),
+                    )
+                })
             });
             starts
                 .into_iter()
@@ -278,34 +307,50 @@ mod tests {
                 .collect()
         });
 
-        for (at, ((ended, calls), hung)) in ended.into_iter().zip(CALLS).enumerate() {
-            let limit = if hung == "pull" { 10 } else { 3 };
+        for (at, ((ended, calls, took), hung)) in ended.into_iter().zip(CALLS).enumerate() {
             let failure = ended.unwrap_err();
             let outlasted = if hung == "exec" {
                 assert!(!failure.contains(FIX), "{failure}");
-                format!("did not answer within its limit of 3 s. — fix: {SLOW}.")
+                format!("did not answer within its limit of {SHORT} s. — fix: {SLOW}.")
             } else {
                 format!(
-                    "ran for its limit of {limit} s, and was stopped; a call that outlasts its limit ends the start."
+                    "ran for its limit of {SHORT} s, and was stopped; a call that outlasts its limit ends the start."
                 )
             };
             assert!(failure.contains(&outlasted), "{hung}: {failure}");
-            assert_eq!(calls, CALLS[..=at], "{hung}");
+            // A machine at work can stop the stand-in before it writes down the call that it never answers.
+            let all = [&CALLS[..=at], &CALLS[..at]];
+            assert!(all.iter().any(|given| calls == *given), "{hung}: {calls:?}");
+            // So the call that the failure blames was given to Docker, and ran for its limit: a machine at work only lengthens a start.
+            assert!(took >= Duration::from_secs(SHORT), "{hung}: {took:?}");
         }
     }
 
-    /// A pull has a limit of its own, longer than the other calls'.
+    /// A pull has a limit of its own, longer than the other calls', within which a slow pull passes.
     ///
-    /// Scenario: with short limits, the pull takes 4 s, longer than a call's limit of 3 s and shorter than a pull's of 10 s.
+    /// Scenario: with the program's limits, the pull takes 4 s, longer than the short limit that the other test gives a call that hangs.
     ///
     /// Expected behavior:
     /// - the start succeeds, with the pinned image;
-    /// - Docker is given each call once.
+    /// - Docker is given each call once;
+    /// - the program's limit of a pull is longer than that of each other call.
     #[test]
     fn a_pull_has_a_limit_of_its_own() {
-        let (ended, calls) = started("postgres-limits-slow", ("", true));
+        let (ended, calls, _) = started("postgres-limits-slow", ("", true), LIMITS);
 
         assert_eq!(ended, Ok(IMAGE.to_owned()));
         assert_eq!(calls, CALLS);
+        let others = [
+            LIMITS.image,
+            LIMITS.left,
+            LIMITS.run,
+            LIMITS.port,
+            LIMITS.ready,
+            LIMITS.call,
+        ];
+        assert!(
+            others.iter().all(|other| LIMITS.pull > *other),
+            "{others:?}"
+        );
     }
 }
