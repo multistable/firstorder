@@ -195,7 +195,8 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 ///
 /// Expected behavior:
 /// - it exits 7 with one line, which the committed schema admits: the refusal `away`, to be tried again;
-/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and so do its details, under `database`; the line holds no user.
+/// - its message names the database as `/firstorder-no-such-folder/firstorder`, and so do its details, under `database`; the line holds no user;
+/// - it offers `serve` again first, as it ran, with the database as a placeholder, `<database>`, that it says.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
     let policy = folder("served away", "OPS", "grace@example.com");
@@ -220,6 +221,18 @@ fn a_database_that_cannot_be_reached_is_away() {
     assert_eq!(
         answer["error"]["details"],
         json!({ "database": "/firstorder-no-such-folder/firstorder" })
+    );
+    let again = &answer["next_actions"][0];
+    assert_eq!(
+        again["command"],
+        json!(format!(
+            "firstorder serve --policy '{}' --listen {} --database <database>",
+            words[1], words[3]
+        ))
+    );
+    assert!(
+        again["params"]["database"]["description"].is_string(),
+        "{again}"
     );
     assert!(!answer.to_string().contains("nobody"), "{answer}");
 }

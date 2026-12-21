@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::net::SocketAddr;
 
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Refusal, Served};
+use wire::{Code, Envelope, NextAction, Param, Refusal, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
 use crate::policy::{self, Judgements, MEND, quoted};
@@ -152,8 +152,41 @@ pub(crate) fn answer(
     match serve.serve(serving) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
         Err(unserved) => {
-            Envelope::refused(&command, unserved.refusal, &unserved.fix, describe).with_args(args)
+            let next = if unserved.refusal.code().retryable() {
+                [vec![again(&given)], describe].concat()
+            } else {
+                describe
+            };
+            Envelope::refused(&command, unserved.refusal, &unserved.fix, next).with_args(args)
         }
+    }
+}
+
+/// Returns `serve` as `given` ran it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
+fn again(given: &Words<'_>) -> NextAction {
+    let mut line = format!(
+        "firstorder {} --policy {}",
+        SERVE.words,
+        quoted(given.policy)
+    );
+    if let Some(listen) = given.listen {
+        line = format!("{line} --listen {}", quoted(listen));
+    }
+    if given.database.is_none() {
+        return NextAction::literal(&line, SERVE.says);
+    }
+    let database = Param {
+        value: None,
+        default: None,
+        choices: None,
+        description: Some(
+            "The database's address that `--database` was given, which no line of the program holds."
+                .to_owned(),
+        ),
+    };
+    NextAction {
+        params: Some(BTreeMap::from([("database".to_owned(), database)])),
+        ..NextAction::literal(&format!("{line} --database <database>"), SERVE.says)
     }
 }
 
