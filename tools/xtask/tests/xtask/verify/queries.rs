@@ -248,14 +248,14 @@ fn ran(tree: &Tree, address: &str, container: Option<&str>) -> (Said, [Vec<Strin
 
 /// A password that the address gives as an option, beside a host or a socket, reaches `psql` in its variables alone, and an option's user and the address's other options reach it too, each as sqlx reads it.
 ///
-/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option, after `options`, whose space one writes as `%20` and the other as `+`: one of a host, which gives `sslmode` too, and one of a socket, which gives the database, the socket's folder and the user as options too; then at the socket's address with a container.
+/// Scenario: the store's descriptions are made what the macros write, and the check runs with no container at two addresses that give the password as an option, after `options`, whose space one writes as `%20` and the other as `+`: one of a host, which gives `sslmode` too, and one of a socket, which gives the database, the socket's folder and the user as options too; then with a container, at the socket's address and at a host's whose own part names a user with a character written as `%40`.
 ///
 /// Expected behavior:
 /// - each exits 0 and finds nothing;
-/// - no word that `psql` is given holds the password, as the address writes it or once read; `PGPASSWORD` holds it once read, at each of the five calls;
+/// - no word that `psql` is given holds the password, as the address writes it or once read, nor the option `dbname`; `PGPASSWORD` holds the password once read, at each of the five calls;
 /// - `psql` is given the address's other options, `options` with its space as `%20`, and each database by its address: the maintenance database to make and remove the run's own, and the run's own to run its migrations;
-/// - the macros are given the address of the run's database, with the password, and `options` as `psql` is;
-/// - inside the container, `psql` is given the option's user and the run's database by its name.
+/// - the macros are given the address of the run's database, with the password, `options` as `psql` is, and no `dbname`;
+/// - inside the container, `psql` is given the user, the option's or the address's own once read, and the run's database by its name.
 #[test]
 fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
     let tree = stored("queries-options");
@@ -271,7 +271,9 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
 
     let runs = [(&host, "sslmode=disable"), (&socket, "user=firstorder")]
         .map(|(address, option)| (ran(&tree, address, None), option));
-    let (contained, [_, _, docker]) = ran(&tree, &socket, Some("pg"));
+    let encoded = format!("postgresql://fir%40st:{WORD}@127.0.0.1:49153/postgres");
+    let contained = [(&socket, "firstorder"), (&encoded, "fir@st")]
+        .map(|(address, user)| (ran(&tree, address, Some("pg")), user));
 
     for ((said, [psql, cargo, _]), option) in &runs {
         assert!(
@@ -300,9 +302,9 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
         };
         assert!(
             words.len() == 5
-                && words
+                && words.iter().all(|line| !["p@ss", "p%40ss", "dbname="]
                     .iter()
-                    .all(|line| !line.contains("p@ss") && !line.contains("p%40ss"))
+                    .any(|part| line.contains(part)))
                 && [words[0], words[4]]
                     .iter()
                     .all(|line| named(line, "postgres"))
@@ -317,20 +319,21 @@ fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
         assert!(
             cargo
                 .get(1)
-                .is_some_and(|built| given.iter().all(|part| built.contains(part))),
+                .is_some_and(|built| given.iter().all(|part| built.contains(part))
+                    && !built.contains("dbname=")),
             "{cargo:?}"
         );
     }
-    assert_eq!(contained.exit, Some(0), "{}", contained.err);
-    let database = made(&docker);
-    assert!(
-        docker
-            .get(1)
-            .is_some_and(|migrated| migrated.starts_with(&format!(
-                "exec pg psql --username firstorder --dbname {database} "
-            ))),
-        "{docker:?}"
-    );
+    for ((said, [_, _, docker]), user) in &contained {
+        assert_eq!(said.exit, Some(0), "{}", said.err);
+        let migrated = format!("exec pg psql --username {user} --dbname {} ", made(docker));
+        assert!(
+            docker
+                .get(1)
+                .is_some_and(|line| line.starts_with(&migrated)),
+            "{docker:?}"
+        );
+    }
 }
 
 /// A build that fails against the migrated database is a failed tool, in cargo's words, and the database is removed all the same; a removal that fails is a failed tool too.
