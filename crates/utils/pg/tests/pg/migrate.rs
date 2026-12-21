@@ -151,9 +151,12 @@ async fn a_migration_that_postgres_fails_is_failed_with_its_code_and_keeps_nothi
     assert_eq!(left, (false, false));
 }
 
+/// How long a run waits for the other's: 3 s, within the 4 s that a test may take, so that the run that waits for the other's migrations on a loaded machine still takes its turn.
+const TURN: Duration = Duration::from_secs(3);
+
 /// Two runs at once take turns, and each migration runs once.
 ///
-/// Scenario: on an empty database, a session holds the lock that a run takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
+/// Scenario: on an empty database whose units wait for a lock as [`TURN`] says, a session holds the lock that a run takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
 ///
 /// Expected behavior:
 /// - a run waits for the lock, which the server shows;
@@ -161,9 +164,7 @@ async fn a_migration_that_postgres_fails_is_failed_with_its_code_and_keeps_nothi
 /// - the history holds each migration once, in order.
 #[tokio::test]
 async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
-    let test = fresh(Duration::from_secs(3), Duration::from_secs(10))
-        .await
-        .unwrap();
+    let test = fresh(TURN, Duration::from_secs(10)).await.unwrap();
     let database = test.database();
     let mut holding = database.begin().await.unwrap();
     sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('tests_migrations'))")
