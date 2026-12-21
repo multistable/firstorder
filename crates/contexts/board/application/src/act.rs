@@ -206,7 +206,7 @@ fn lines(judging: &Judging, act: Act<'_>, written: Vec<Written>, cause: Option<S
 ///
 /// # Errors
 ///
-/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card's board is not the policy's, or the policy states no board.
+/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card is on a board that the policy that judges it does not state, or the policy states no board.
 fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusal>> {
     let card = match act {
         Act::Sent {
@@ -236,7 +236,7 @@ fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusa
         Box::new(Refusal::new(
             Code::Bug,
             &format!(
-                "The card is on the board `{}`, which the policy no longer states.",
+                "The card is on the board `{}`, which the policy that judges this command does not state.",
                 card.board
             ),
         ))
