@@ -22,7 +22,7 @@ const KEY: &str = "killed";
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_create_killed_while_it_waits_for_its_key_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_create_killed_while_it_waits_for_its_key_keeps_nothing",
         Lock::Key(person(), key(KEY)),
         card(2),
@@ -41,7 +41,7 @@ async fn a_create_killed_while_it_waits_for_its_key_keeps_nothing() {
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_create_killed_while_it_waits_for_its_board_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_create_killed_while_it_waits_for_its_board_keeps_nothing",
         Lock::Board(board("main")),
         card(2),
@@ -60,7 +60,7 @@ async fn a_create_killed_while_it_waits_for_its_board_keeps_nothing() {
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_comment_killed_while_it_waits_for_its_card_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_comment_killed_while_it_waits_for_its_card_keeps_nothing",
         Lock::Card(card(1)),
         card(1),
@@ -79,7 +79,7 @@ async fn a_comment_killed_while_it_waits_for_its_card_keeps_nothing() {
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_create_killed_while_it_waits_for_the_head_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_create_killed_while_it_waits_for_the_head_keeps_nothing",
         Lock::Head,
         card(2),
@@ -98,7 +98,7 @@ async fn a_create_killed_while_it_waits_for_the_head_keeps_nothing() {
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_create_killed_while_it_waits_to_write_its_lines_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_create_killed_while_it_waits_to_write_its_lines_keeps_nothing",
         Lock::Lines,
         card(2),
@@ -117,7 +117,7 @@ async fn a_create_killed_while_it_waits_to_write_its_lines_keeps_nothing() {
 /// - a replay finds no card apart from its lines.
 #[tokio::test]
 async fn a_create_killed_while_it_waits_to_keep_its_receipt_keeps_nothing() {
-    killed(
+    check_killed(
         "kills::a_create_killed_while_it_waits_to_keep_its_receipt_keeps_nothing",
         Lock::Receipts,
         card(2),
@@ -127,7 +127,7 @@ async fn a_create_killed_while_it_waits_to_keep_its_receipt_keeps_nothing() {
 }
 
 /// Runs a test of a kill: in the child, sends `command` to `card` under [`KEY`] until it is killed; in the parent, on a store that keeps the board `main` and the card 1, holds `lock`, starts the child as `test`, kills it once it waits, and asserts what the test's doc says.
-async fn killed(test: &str, lock: Lock, card: CardId, command: Command) {
+async fn check_killed(test: &str, lock: Lock, card: CardId, command: Command) {
     match run().await {
         Run::Child(store) => {
             // The parent kills the child before this answers: what it answers is no one's.
