@@ -14,6 +14,8 @@ use url::Url;
 pub struct Address {
     /// What to connect to.
     options: PgConnectOptions,
+    /// Whether its text holds a password, as the driver reads one.
+    password: bool,
 }
 
 impl Address {
@@ -34,7 +36,15 @@ impl Address {
         {
             return Err(NotAnAddress);
         }
-        Ok(Self { options })
+        let password =
+            url.password().is_some() || url.query_pairs().any(|(key, _)| key == "password");
+        Ok(Self { options, password })
+    }
+
+    /// Returns whether its text holds a password, as the driver reads one: in its user's part, or as its parameter `password`, whose name is read decoded, as `pass%77ord`, since the driver reads it so.
+    #[must_use]
+    pub const fn holds_password(&self) -> bool {
+        self.password
     }
 
     /// Returns what to connect to.

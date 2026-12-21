@@ -115,6 +115,26 @@ fn an_address_that_names_no_database_is_written_as_its_host_alone() {
     );
 }
 
+/// An address holds a password where the driver reads one: in its user's part, or as its parameter `password`, whose name is read decoded.
+///
+/// Scenario: addresses are read whose user's part holds a password; whose parameter `password` holds one; whose parameter's name is written `pass%77ord`; and that hold none. The placeholder `xxxx` is one that the scan for secrets passes over.
+///
+/// Expected behavior:
+/// - the first three hold a password, and the last does not.
+#[test]
+fn an_address_holds_a_password_where_the_driver_reads_one() {
+    let texts = [
+        "postgresql://keeper:s3cret@db.example/firstorder",
+        "postgresql://keeper@db.example/firstorder?password=xxxx",
+        "postgresql://keeper@db.example/firstorder?pass%77ord=xxxx",
+        "postgresql://keeper@db.example/firstorder?sslmode=disable",
+    ];
+
+    let held = texts.map(|text| Address::read(text).unwrap().holds_password());
+
+    assert_eq!(held, [true, true, true, false]);
+}
+
 /// A database whose socket is not found is lost at once, and not waited for.
 ///
 /// Scenario: a database is opened at an address whose socket's folder does not exist.

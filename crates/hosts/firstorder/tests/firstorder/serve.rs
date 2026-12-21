@@ -213,6 +213,51 @@ fn a_database_that_cannot_be_reached_is_away() {
     assert!(!answer.to_string().contains("nobody"), "{answer}");
 }
 
+/// An address whose user and password slipped out of place is refused `usage` before anything connects, given as an argument or held by the variable, and no line holds the password or the user; nor does one whose parameter `password` is named in percent-encoding.
+///
+/// Scenario: the program serves a made-up policy on each of four addresses of a user `keeper` and a password `s3cret` whose `//` or `:` slipped, given as `--database`, then held by `FIRSTORDER_DATABASE`; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`;
+/// - the first eight say that the address does not read, and the last that it holds a password;
+/// - no line holds `s3cret`, `xxxx` or `keeper`.
+#[test]
+fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
+    let policy = folder("served out of place", "OPS", "grace@example.com");
+    let slipped = [
+        "postgresql:keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:/keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql:///keeper:s3cret@127.0.0.1:5433/served",
+        "postgresql://keeper/s3cret@db.example/served",
+    ];
+    let mut runs = Vec::new();
+    for address in slipped {
+        let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        given.args(["--database", address]);
+        let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        held.env(VARIABLE, address);
+        runs.push((ended(&mut given), "does not read"));
+        runs.push((ended(&mut held), "does not read"));
+    }
+    let mut encoded = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    encoded.args([
+        "--database",
+        "postgresql://keeper@db.example/served?pass%77ord=xxxx",
+    ]);
+    runs.push((ended(&mut encoded), "holds a password"));
+
+    for ((exit, answer), said) in runs {
+        assert_eq!(exit, Some(2), "{answer}");
+        assert!(admitted(&answer), "{answer}");
+        assert_eq!(answer["error"]["code"], json!("usage"));
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.contains(said), "{message}");
+        for secret in ["s3cret", "xxxx", "keeper"] {
+            assert!(!answer.to_string().contains(secret), "{answer}");
+        }
+    }
+}
+
 /// A database that its server refuses to open is refused `usage`, since the address is what is wrong, and named by its host and its name alone.
 ///
 /// Scenario: a test database is made and its address handed to the program, then the test database is removed before the program serves it.

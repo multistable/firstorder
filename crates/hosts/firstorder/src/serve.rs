@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
-use cli::{Serve, Serving, Unserved};
+use cli::{Reading, Serve, Serving, Unserved};
 use pg::{Address, Database, Timeouts};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -33,6 +33,14 @@ pub(crate) struct Server {
 impl Serve for Server {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
+    }
+
+    fn read(&self, text: &str) -> Reading {
+        match Address::read(text) {
+            Ok(address) if address.holds_password() => Reading::Password,
+            Ok(_) => Reading::Address,
+            Err(unread) => Reading::Unread(unread.to_string()),
+        }
     }
 
     fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>> {

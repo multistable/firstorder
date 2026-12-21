@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use firstorder_cli::{Judgements, Ruled, Rules, Serve, Serving, Unserved};
+use firstorder_cli::{Judgements, Reading, Ruled, Rules, Serve, Serving, Unserved};
 use serde_json::Value;
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Served};
@@ -45,15 +45,21 @@ impl Judgements for NoJudgements {
     }
 }
 
-/// A server that serves nothing, with the value of `FIRSTORDER_DATABASE` that it is given. No test of the command line reaches its `serve`: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
+/// A server that serves nothing, with the value of `FIRSTORDER_DATABASE` that it is given, and whose reader finds in every text what `reading` says. No test of the command line reaches its `serve`: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
 pub(crate) struct NoServer {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub(crate) variable: Option<OsString>,
+    /// What its reader finds in every text.
+    pub(crate) reading: Reading,
 }
 
 impl Serve for NoServer {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
+    }
+
+    fn read(&self, _: &str) -> Reading {
+        self.reading.clone()
     }
 
     fn serve(&self, _: Serving) -> Result<Served, Box<Unserved>> {
