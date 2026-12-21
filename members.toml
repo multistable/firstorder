@@ -21,7 +21,8 @@
 #
 # - `run` is the command. Its words are parted by spaces, and no shell reads them.
 #   The program `xtask` is the tool that reads this file, as it runs.
-# - `kind = "test"` marks a check that runs tests, which `--fast` leaves out.
+# - `kind = "test"` marks a check that runs tests, or builds against their server, which
+#   `--fast` leaves out.
 # - `limit` is the seconds that a check may run for. Past it, the check and all that
 #   it started are stopped, and the finding shows the last lines that it printed. Each
 #   check of `kind = "test"` has one. A check with no limit runs as long as it takes.
@@ -91,6 +92,14 @@ fix = "Take another crate, or change the policy of `deny.toml`, with the reason 
 run = "zizmor --offline --strict-collection --config zizmor.yml --format json .github"
 report = "zizmor"
 fix = "Change the workflow as `cargo xtask explain {code}` says."
+
+# Each crate's descriptions of its queries, written again against the tests' server.
+[member.crates.check.queries]
+run = "xtask queries --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
 [member.crates.check.test]
 run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"

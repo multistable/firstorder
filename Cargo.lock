@@ -2077,11 +2077,13 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "nix",
+ "percent-encoding",
  "pulldown-cmark",
  "serde",
  "serde_json",
  "signal-hook",
  "toml",
+ "url",
 ]
 
 [[package]]

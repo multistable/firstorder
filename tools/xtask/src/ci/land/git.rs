@@ -285,9 +285,13 @@ fn own(root: &Path, attributes: Option<&str>, words: &[&str]) -> Result<Said, Fa
     ran(git, root, words)
 }
 
-/// Runs `git` with `words` at `root`, and returns what it said.
+/// Runs `git` with `words` at `root`, in the C locale, and returns what it said. Git's lines on a conflict are known by their first word, which a translation of git would change.
 fn ran(mut git: Command, root: &Path, words: &[&str]) -> Result<Said, Failure> {
-    let said = git.args(words).current_dir(root).output();
+    let said = git
+        .env("LC_ALL", "C")
+        .args(words)
+        .current_dir(root)
+        .output();
     let said = said.map_err(|error| {
         Failure::new(
             "git",
