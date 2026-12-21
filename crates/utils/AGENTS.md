@@ -28,7 +28,7 @@ Owns:
 - **history (of migrations)**: the table in which a database keeps which of one context's migrations it has run, one for each context and named by it from its first migration on, so that each context numbers its migrations from 1. Two runs of one history take turns, by a lock of the transaction's that the history names. A history may hold later migrations than a program's, which a newer release ran: the program's run leaves them, so that a release rolled back still starts, and each migration leaves the schema readable by the release before it. A table kept beside the log asks more, since a program that does not keep it writes lines and no rows: the release before keeps it already, or the release that adds it fills it from the log.
 - **time (of a transaction)**: its one time, read from the server's clock at the first ask and the same at every later one, in microseconds since the Unix epoch; or the time that a test fixed on its database's handle, by `Database::fixed`.
 
-Reads from Postgres: database, connection, transaction, lock, timeout (the wait for a lock, and the time that a transaction may sit idle, both of which `Timeouts` sets), and a failure's code, in Postgres's own sense; this row needs no owner for them.
+Reads from Postgres: database, connection, transaction, lock, timeout (the wait for a lock, and the time that a transaction may sit idle, both of which `Timeouts` sets), and a failure's code, in Postgres's own sense; this row needs no owner for them. Reads from the driver, sqlx: migration, one of a context's files of SQL, numbered, that a history runs once, in the driver's own sense.
 
 Never says: lane; ledger.
 
