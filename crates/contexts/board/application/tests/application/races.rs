@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already; and as many splits at once as the store has connections.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already; a split whose card is kept between its read and its lock; and as many splits at once as the store has connections.
 
 use std::num::NonZeroU32;
+use std::sync::Mutex;
 
 use tokio::task::JoinSet;
 
@@ -13,6 +14,7 @@ use wire::{Code, Sample};
 
 use crate::commit::code;
 use crate::given::{board, caller, card, create, head, judging, kept, key, person, sent};
+use crate::twisted::{Twist, Twisted};
 
 /// A create that another unit beat to a card of the same id, on another board, runs once more, and is refused `duplicate`, which its key keeps.
 ///
@@ -31,7 +33,7 @@ async fn a_create_that_another_unit_beat_to_its_card_runs_once_more_and_is_refus
     let (unit, _) = store.lock(unit, card(9)).await.unwrap();
     let (unit, _) = store.now(unit).await.unwrap();
     let (holding, _) = store
-        .append(unit, &[created_on_side(number)])
+        .append(unit, &[created(9, "side", number)])
         .await
         .unwrap();
     let (on_main, person, race) = (create(9, Some("main")), caller(), key("race"));
@@ -100,6 +102,54 @@ async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
     assert_eq!(number, Some(4));
 }
 
+/// A split whose card another unit keeps after the split read it, and before its lock, is decided on the card as its lock reads it, and never answered as the program's bug.
+///
+/// Scenario: a unit locks the board `main` and the card 7, makes the card 7 there, in intake, and holds before it finishes; a person splits the card 7 under the key `late` through a store that lets that unit finish once the split has read the card and found none; then the split is sent again under `late`.
+///
+/// Expected behavior:
+/// - the split is refused `before_acceptance`, as the board decides it of a card in intake, and the same refusal answers it again;
+/// - the card 7 is the one card that the log made.
+#[tokio::test]
+async fn a_split_whose_card_is_kept_between_its_read_and_its_lock_is_decided_on_the_card() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let unit = store.begin().await.unwrap();
+    let (unit, number) = store.lock_board(unit, &board("main")).await.unwrap();
+    let (unit, _) = store.lock(unit, card(7)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (holding, _) = store
+        .append(unit, &[created(7, "main", number)])
+        .await
+        .unwrap();
+    let late = Twisted::new(
+        empty.store(),
+        Twist::FinishedAfterTheRead(Mutex::new(Some(holding))),
+    );
+    let pieces = split(&[8, 9]);
+    let main = judging(&["main"]);
+
+    let refused = commit(
+        &late,
+        &main,
+        card(7),
+        &pieces,
+        &caller(),
+        &key("late"),
+        None,
+    )
+    .await;
+    let again = sent(&store, card(7), &pieces, "late").await;
+    let pieces_kept = [
+        store.read_card(card(8)).await,
+        store.read_card(card(9)).await,
+    ];
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::BeforeAcceptance), "{refused:?}");
+    assert_eq!(again, refused);
+    assert_eq!(pieces_kept, [Ok(None), Ok(None)]);
+}
+
 /// As many splits as the store has connections, sent at once, each commit: no unit of theirs asks the store for a second connection while it holds its first, which would leave every unit waiting for one.
 ///
 /// Scenario: on the tests' database, whose store has [`SPLITS`] connections, the cards 1 to [`SPLITS`] are created and moved into working; then each is split into two pieces of its own, all at once, each under a key of its own.
@@ -154,15 +204,15 @@ fn split(pieces: &[u8]) -> Command {
     })
 }
 
-/// Returns a line that creates the card 9 on `side`, numbered `number`, by the person through the page.
-fn created_on_side(number: NonZeroU32) -> Line {
+/// Returns a line that creates the card numbered `n` on `on`, numbered `number` there, in intake, by the person through the page.
+fn created(n: u8, on: &str, number: NonZeroU32) -> Line {
     let mut made = CardCreated::samples().into_iter().next().unwrap();
-    made.id = card(9);
-    made.board = board("side");
+    made.id = card(n);
+    made.board = board(on);
     made.number = number;
     made.from = None;
     Line {
-        card: card(9),
+        card: card(n),
         event: Event::CardCreated(made),
         actor: person(),
         via: Via::Page,

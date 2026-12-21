@@ -19,7 +19,7 @@ use crate::named::{self, Makes};
 enum Stop {
     /// It is answered so: a refusal, as the key's receipt holds it or as nothing kept it.
     Answer(Box<Refusal>),
-    /// Another unit kept a card of the same id first, on another board, and the command runs once more.
+    /// Another unit kept a card of the same id first, on another board, or kept the card that a split splits after the split read it and before its lock, and the command runs once more.
     Raced,
 }
 
@@ -37,7 +37,7 @@ impl From<Failure> for Stop {
 
 /// Commits `command`, which `caller` sent to `card` under `key`, the caller's own, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more.
+/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
 ///
 /// `judging` is the policy that judges it. A create is sent to the card that it creates.
 ///
@@ -146,6 +146,10 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
         }
     }
     let card = folded(read)?;
+    if made_since_read(sent.command, number, card.as_deref()) {
+        // The unit wrote nothing, and is dropped.
+        return Err(Stop::Raced);
+    }
     let (unit, _) = store.now(unit).await?;
     let (unit, answer) = match refused_first(sent, card.as_deref(), taken) {
         Some(refusal) => (unit, Err(refusal)),
@@ -213,6 +217,14 @@ async fn first<S: Store>(store: &S, sent: &Sent<'_>) -> Result<First, Stop> {
             let read = store.read_card(sent.card).await?;
             Ok(folded(read)?.map_or(First::Cards, |card| First::Board(card.board)))
         }
+    }
+}
+
+/// Returns whether `command` is a split whose card its lock found, `card`, where its read before the unit found none, so that it locked no board and took no `number`: another unit kept the card in between, and the split runs once more, to lock its board.
+fn made_since_read(command: &Command, number: Option<NonZeroU32>, card: Option<&Card>) -> bool {
+    match named::makes(command) {
+        Makes::Pieces(_) => number.is_none() && card.is_some(),
+        Makes::Card(_) | Makes::Nothing => false,
     }
 }
 
