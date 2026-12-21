@@ -7,19 +7,29 @@ use flow_ports::{Failure, Store};
 
 use crate::fresh::Fresh;
 
-/// The flow's migrations run once on a database, in a history of their own, and a history that does not fit them is `Corrupt`.
+/// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
-/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then the checksum that its history keeps of the first migration is changed by hand, and they are run once more.
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 2 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
 /// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the first migration once;
-/// - the third is `Corrupt`, saying that the migration 1 has changed since it ran.
+/// - the run after the migration 2 succeeds, and the history holds the migrations 1 and 2, each once;
+/// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
-async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt() {
+async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
     let fresh = Fresh::create().await;
 
     let again = migrate(fresh.database()).await;
     let versions = history(&fresh).await;
+    fresh
+        .kept(
+            "CREATE TABLE later (one boolean);
+            INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
+            VALUES (2, 'later', true, '\\x02', 1)",
+        )
+        .await;
+    let beside = migrate(fresh.database()).await;
+    let with_later = history(&fresh).await;
     fresh
         .kept("UPDATE flow_migrations SET checksum = '\\x00' WHERE version = 1")
         .await;
@@ -28,6 +38,8 @@ async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt
 
     assert_eq!(again, Ok(()));
     assert_eq!(versions, [1]);
+    assert_eq!(beside, Ok(()));
+    assert_eq!(with_later, [1, 2]);
     assert_eq!(
         changed,
         Err(Failure::Corrupt(

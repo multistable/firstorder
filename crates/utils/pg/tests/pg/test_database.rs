@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
 
 use crate::{fresh, kept};
 
@@ -120,4 +120,56 @@ async fn a_test_database_opened_by_its_name_is_its_makers_and_outlives_the_opene
         Some(NotMade::Unset | NotMade::Unreadable) | None => false,
     };
     assert!(failed, "{none:?}");
+}
+
+/// How many pauses of 5 ms the maker's transaction sleeps on the server before the new handle's first transaction ends: time for a second connection to open, where the handle were not bound to one.
+const PAUSES: u32 = 40;
+
+/// A test database connected again through one connection runs each of that handle's transactions on that one session, and none on the maker's: a transaction begun while another holds the connection waits for it.
+///
+/// Scenario: a test database is made, and connected again through a handle of one connection. A transaction of the maker's handle is held, and one of the new handle's. A second transaction of the new handle is begun; meanwhile the maker's transaction sleeps [`PAUSES`] times 5 ms on the server, and then the new handle's first transaction ends.
+///
+/// Expected behavior:
+/// - the second transaction of the new handle runs on the first's session;
+/// - the maker's transaction runs on another.
+#[tokio::test]
+async fn a_test_database_connected_through_one_connection_runs_on_one_session() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let timeouts = Timeouts {
+        lock: wait,
+        idle: wait,
+    };
+    let alone = test.connected(1, timeouts).await.unwrap();
+
+    let mut maker = test.database().begin().await.unwrap();
+    let maker_session = session(&mut maker).await;
+    let mut first = alone.begin().await.unwrap();
+    let first_session = session(&mut first).await;
+    let (second_session, ()) = tokio::join!(
+        async { session(&mut alone.begin().await.unwrap()).await },
+        async {
+            for _ in 0..PAUSES {
+                sqlx::query("SELECT pg_sleep(0.005)")
+                    .execute(maker.connection())
+                    .await
+                    .unwrap();
+            }
+            drop(first);
+        },
+    );
+    drop(maker);
+    drop(alone);
+    test.remove().await.unwrap();
+
+    assert_eq!(second_session, first_session);
+    assert_ne!(first_session, maker_session);
+}
+
+/// Returns the server's session that `transaction` runs on.
+async fn session(transaction: &mut Transaction) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(transaction.connection())
+        .await
+        .unwrap()
 }

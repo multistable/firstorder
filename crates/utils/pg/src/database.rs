@@ -27,13 +27,14 @@ enum Clock {
 }
 
 impl Database {
-    /// Connects to the database that `address` names, each connection set as `timeouts` says, and answers once one connection is open.
+    /// Connects to the database that `address` names, through connections that `pool` bounds, each set as `timeouts` says, and answers once one connection is open.
     pub(crate) async fn connect(
         address: PgConnectOptions,
         timeouts: Timeouts,
+        pool: PgPoolOptions,
     ) -> Result<Self, Failure> {
         let address = address.options(timeouts.settings());
-        let pool = PgPoolOptions::new()
+        let pool = pool
             .connect_with(address)
             .await
             .map_err(|error| Failure::of(&error))?;
