@@ -80,6 +80,7 @@ fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
             ("tags.toml".to_owned(), "[tag]\n".to_owned()),
         ]),
         listen,
+        first_token: None,
     }
 }
 

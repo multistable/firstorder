@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-application"
-description = "The board's use cases: a command committed under its key, and what a context above does inside a unit of the board's store."
+description = "The board's use cases: a command committed under its key, the first token kept in a unit of its own, and what a context above does inside a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+access-application.workspace = true
 board-domain.workspace = true
 board-ports.workspace = true
 wire.workspace = true

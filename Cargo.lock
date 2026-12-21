@@ -565,9 +565,14 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "firstorder-access-application",
+ "firstorder-access-domain",
+ "firstorder-access-infrastructure",
+ "firstorder-access-ports",
  "firstorder-board-application",
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
+ "firstorder-board-ports",
  "firstorder-cli",
  "firstorder-diffs",
  "firstorder-landing-domain",
@@ -575,16 +580,63 @@ dependencies = [
  "firstorder-landing-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "getrandom 0.4.3",
  "jsonschema",
  "serde",
  "serde_json",
  "tokio",
+ "toml",
+ "uuid",
+]
+
+[[package]]
+name = "firstorder-access-application"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-access-domain",
+ "firstorder-access-infrastructure",
+ "firstorder-access-ports",
+ "firstorder-wire",
+ "tokio",
+]
+
+[[package]]
+name = "firstorder-access-domain"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "firstorder-wire",
+ "sha2",
+]
+
+[[package]]
+name = "firstorder-access-infrastructure"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-access-domain",
+ "firstorder-access-ports",
+ "firstorder-pg",
+ "firstorder-wire",
+ "jiff",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "firstorder-access-ports"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-access-domain",
+ "firstorder-wire",
+ "jiff",
 ]
 
 [[package]]
 name = "firstorder-board-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-access-application",
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",

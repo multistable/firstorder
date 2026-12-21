@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Why a store did not do what it was asked.
+
+/// Why a store did not do what it was asked, from a closed set: each case says what its caller does next. A unit that met one writes nothing of access's, whatever the board's store makes of the unit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// A lock or a connection was not given in time. The caller may try again, in a new unit, where it may pass.
+    Busy,
+    /// The connection was lost, and with it the unit.
+    Lost,
+    /// The caller broke the port's order, as the sentence says: a token kept in a unit that has not locked the tokens by [`Store::live`](crate::Store::live). The caller refuses with `bug`.
+    Misused(&'static str),
+    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, or a token kept twice; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
+    Corrupt(String),
+}
