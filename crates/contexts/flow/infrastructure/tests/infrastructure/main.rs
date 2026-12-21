@@ -6,6 +6,8 @@ mod fresh;
 #[cfg(test)]
 mod locks;
 #[cfg(test)]
+mod numbers;
+#[cfg(test)]
 mod shape;
 #[cfg(test)]
 mod suite;
