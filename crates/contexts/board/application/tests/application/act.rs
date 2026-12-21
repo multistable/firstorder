@@ -8,7 +8,7 @@ use wire::board::{ActorId, PlatformCommand, Role, Why};
 use wire::{Code, Open};
 
 use crate::commit::code;
-use crate::given::{caller, card, create, head, judging, kept, sent};
+use crate::given::{board, caller, card, create, head, judging, kept, sent};
 
 /// A platform's command acts in a unit that its caller opened: what it writes is kept when the caller finishes the unit, and a refused one writes nothing and leaves the unit going on.
 ///
@@ -61,9 +61,9 @@ async fn a_platforms_command_acts_in_a_unit_that_its_caller_opened() {
     );
 }
 
-/// A command that makes a card is not acted in a unit that its caller opened, since only `commit` locks the card's board first.
+/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card's board, since only `commit` takes the board's next number for it.
 ///
-/// Scenario: a unit is begun, and a create of the card 2 is acted in it.
+/// Scenario: a unit is begun and locks the board `main` itself, through the store, and a create of the card 2 is acted in it.
 ///
 /// Expected behavior:
 /// - the act fails as `Misused`, and the log holds nothing.
@@ -73,6 +73,7 @@ async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
     let store = empty.store();
 
     let unit = begin(&store).await.unwrap();
+    let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
     let met = act(
         &store,
         unit,

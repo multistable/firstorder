@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds until access gives the names: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids.
+//! What a command is judged by that its caller holds: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
