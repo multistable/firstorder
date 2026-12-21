@@ -6,20 +6,28 @@ mod cases;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod running;
+#[cfg(test)]
 mod serve;
 
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
+
+use crate::running::Running;
 
 /// The schema of `describe`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");
 
-/// Runs the program with `words`.
-fn run(words: &[&str]) -> std::io::Result<Output> {
-    Command::new(env!("CARGO_BIN_EXE_firstorder"))
+/// Runs the program with `words` to its end, within the wait of [`running`].
+fn run(words: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+    command
         .args(words)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    Running::spawn(&mut command).output()
 }
 
 /// Returns the JSON that `output` holds, or none where it is not one line, or where standard error holds anything.
@@ -55,7 +63,7 @@ fn with(answer: &Value, place: &str, field: &str, value: &Value) -> Option<Value
 /// - the line names the program, its version, the top row, the top context and the top layer.
 #[test]
 fn describe_says_what_the_program_is() {
-    let output = run(&["describe"]).unwrap();
+    let output = run(&["describe"]);
     let answer = line(&output).unwrap();
 
     assert_eq!(output.status.code(), Some(0));
@@ -82,7 +90,7 @@ fn describe_says_what_the_program_is() {
 #[test]
 fn another_line_is_refused_with_what_to_run() {
     for words in [&[][..], &["descibe"], &["describe", "more"]] {
-        let output = run(words).unwrap();
+        let output = run(words);
         let answer = line(&output).unwrap();
 
         assert_eq!(output.status.code(), Some(2), "{words:?}");
@@ -90,7 +98,7 @@ fn another_line_is_refused_with_what_to_run() {
         assert_eq!(answer["error"]["code"], json!("usage"));
         let next = answer["next_actions"][0]["command"].as_str().unwrap();
         let next: Vec<_> = next.split(' ').skip(1).collect();
-        assert_eq!(run(&next).unwrap().status.code(), Some(0), "{words:?}");
+        assert_eq!(run(&next).status.code(), Some(0), "{words:?}");
     }
 }
 
@@ -102,8 +110,8 @@ fn another_line_is_refused_with_what_to_run() {
 /// - the schema admits none of them.
 #[test]
 fn the_schema_refuses_a_planted_answer() {
-    let answer = line(&run(&["describe"]).unwrap()).unwrap();
-    let refusal = line(&run(&[]).unwrap()).unwrap();
+    let answer = line(&run(&["describe"])).unwrap();
+    let refusal = line(&run(&[])).unwrap();
     let mut emptied = answer.clone();
     emptied.as_object_mut().unwrap().remove("result");
     let mut errorless = refusal.clone();
@@ -130,8 +138,8 @@ fn the_schema_refuses_a_planted_answer() {
 /// - it refuses the `null`.
 #[test]
 fn the_schema_refuses_a_null() {
-    let answer = line(&run(&["describe"]).unwrap()).unwrap();
-    let refusal = line(&run(&[]).unwrap()).unwrap();
+    let answer = line(&run(&["describe"])).unwrap();
+    let refusal = line(&run(&[])).unwrap();
     let next = "/next_actions/0";
     let template = with(&refusal, next, "params", &json!({"n": {}})).unwrap();
     let param = "/next_actions/0/params/n";
@@ -164,8 +172,8 @@ fn the_schema_refuses_a_null() {
 /// - the schema admits each.
 #[test]
 fn the_schema_admits_what_a_newer_program_may_say() {
-    let answer = line(&run(&["describe"]).unwrap()).unwrap();
-    let refusal = line(&run(&[]).unwrap()).unwrap();
+    let answer = line(&run(&["describe"])).unwrap();
+    let refusal = line(&run(&[])).unwrap();
 
     for newer in [
         with(&refusal, "/error", "code", &json!("not_thought_of_yet")).unwrap(),

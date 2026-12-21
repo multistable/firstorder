@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use board_application::Store;
@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::line;
 use crate::policy::folder;
+use crate::running::{Running, WAIT};
 
 /// The schema of `serve`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -52,6 +53,7 @@ fn serve(words: &[&str]) -> Command {
         .arg("serve")
         .args(words)
         .env_remove(VARIABLE)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
@@ -67,17 +69,19 @@ fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `child` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where `child` ends before it accepts one. It waits on no clock: each refused connection is the event that it tries again on.
-fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. It waits on no clock for the connection: each refused one is the event that it tries again on; its write and its read are each bounded by [`WAIT`].
+fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
         }
-        if child.try_wait().unwrap().is_some() {
+        if running.ended() {
             return None;
         }
         std::thread::yield_now();
     };
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    stream.set_write_timeout(Some(WAIT)).unwrap();
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
@@ -88,20 +92,20 @@ fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
     answer.split(' ').nth(1)?.parse().ok()
 }
 
-/// Sends `signal` to `child`, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-fn stopped(child: Child, signal: &str) -> (Option<i32>, Value) {
+/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
+fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
-        .args([format!("-{signal}"), child.id().to_string()])
+        .args([format!("-{signal}"), running.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
-    let output = child.wait_with_output().unwrap();
+    let output = running.output();
     (output.status.code(), line(&output).unwrap())
 }
 
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
 fn ended(command: &mut Command) -> (Option<i32>, Value) {
-    let output = command.output().unwrap();
+    let output = Running::spawn(command).output();
     (output.status.code(), line(&output).unwrap())
 }
 
@@ -128,12 +132,12 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
         let listen = free();
         let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
         test.hand_to(&mut command, VARIABLE);
-        let mut child = command.spawn().unwrap();
-        let health = asked(&mut child, listen, "/healthz");
-        let ready = asked(&mut child, listen, "/readyz");
+        let mut running = Running::spawn(&mut command);
+        let health = asked(&mut running, listen, "/healthz");
+        let ready = asked(&mut running, listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
         let kept = kept.map(|kept| kept.number.get().get());
-        let (exit, answer) = stopped(child, signal);
+        let (exit, answer) = stopped(running, signal);
 
         assert_eq!(
             (health, ready, kept),
@@ -170,13 +174,13 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     let listen = free();
     let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let mut child = command.spawn().unwrap();
+    let mut running = Running::spawn(&mut command);
 
-    let before = asked(&mut child, listen, "/readyz");
+    let before = asked(&mut running, listen, "/readyz");
     test.remove().await.unwrap();
-    let after = asked(&mut child, listen, "/readyz");
-    let health = asked(&mut child, listen, "/healthz");
-    let (exit, answer) = stopped(child, "TERM");
+    let after = asked(&mut running, listen, "/readyz");
+    let health = asked(&mut running, listen, "/healthz");
+    let (exit, answer) = stopped(running, "TERM");
 
     assert_eq!((before, after, health), (Some(200), Some(503), Some(200)));
     assert_eq!(exit, Some(0), "{answer}");
