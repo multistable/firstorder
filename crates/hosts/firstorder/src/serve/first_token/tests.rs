@@ -194,3 +194,26 @@ async fn a_policy_that_names_no_owner_leaves_no_file() {
     assert!(asked.file.is_none());
     assert!(!asked.live);
 }
+
+/// Two first tokens drawn differ, since each is drawn from the system's randomness: a token of the same text for every program would sign in whoever read the code.
+///
+/// Scenario: the first token is asked for twice, each on an empty database of its own, where the board's store keeps the unit and then answers that the connection went, so that each file is left.
+///
+/// Expected behavior:
+/// - both files are left, each with a token of the kind `laptop`;
+/// - the two tokens differ.
+#[tokio::test]
+async fn two_first_tokens_drawn_differ() {
+    let people = people();
+    let (first, second) = tokio::join!(
+        asked(&people, Ends::KeptThenLost),
+        asked(&people, Ends::KeptThenLost)
+    );
+
+    let tokens = [first, second].map(|asked| asked.file.unwrap().token);
+    for token in &tokens {
+        assert!(token.starts_with("fo_laptop_"), "a laptop's token");
+    }
+    let [first, second] = tokens;
+    assert_ne!(first, second, "two tokens drawn are the same");
+}
