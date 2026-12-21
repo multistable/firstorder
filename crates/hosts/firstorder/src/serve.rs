@@ -108,7 +108,7 @@ where
         .await
         .map_err(|failure| unstored(failure, &address, "The board's migrations"))?;
     let store = PostgresStore::new(database.clone());
-    let policy = board_application::take(&store, &policy)
+    let policy = board_application::keep_policy_files(&store, &policy)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
     let routes = Router::new()

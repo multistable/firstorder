@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the contexts above take of the board's store, under the feature `testing`: an empty database of the board's shape, and the means to end a process of the tests in the middle of a unit.
+//! What the tests of the board's store and of the contexts above take of it, under the feature `testing`: an empty database of the board's shape, or of none, and the means to end a process of the tests in the middle of a unit.
 //!
 //! A test that ends a process inside a unit runs twice: once as the test runner starts it, the parent, and once as the parent starts it again, its child, the same test binary running the same test alone with the database's name in its environment. The test asks [`run`] first. In the child it answers the store on the parent's database, and the test commits there until it is ended. The parent holds one of the store's locks ([`Lock`]), starts the child ([`Empty::spawn`]), waits until a session waits for that lock ([`Empty::waiter`]), ends the child by a signal that it cannot catch ([`Child::kill`]), lets the lock go, and waits until the server has ended the child's session ([`Empty::ended`]), which ends the child's unit with nothing kept. The instant between a unit's last statement and the server's answer to its `COMMIT` is not reached so, and a killed server is not held here.
 //!
@@ -18,8 +18,8 @@ use crate::{PostgresStore, migrate, steps};
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
 
-/// How long a parent's unit waits for a lock, and how long it may sit idle: as the store's own tests have them.
-const TIMEOUTS: Timeouts = Timeouts {
+/// How long a unit of an empty database waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
+pub const TIMEOUTS: Timeouts = Timeouts {
     lock: Duration::from_secs(1),
     idle: Duration::from_secs(10),
 };
@@ -33,7 +33,7 @@ const CHILD_TIMEOUTS: Timeouts = Timeouts {
 /// How often [`Empty::waiter`] and [`Empty::ended`] ask the server, at most, a pause of 5 ms between two asks.
 const ASKS: u32 = 400;
 
-/// An empty database of its own on the tests' server, brought to the board's shape, with the store on it.
+/// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it.
 pub struct Empty {
     /// The database.
     test: TestDatabase,
@@ -94,11 +94,25 @@ impl Empty {
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create() -> Result<Self, Unmade> {
-        let test = TestDatabase::create(TIMEOUTS)
-            .await
-            .map_err(Unmade::Server)?;
-        migrate(test.database()).await.map_err(Unmade::Shape)?;
+        let empty = Self::unshaped(TIMEOUTS).await.map_err(Unmade::Server)?;
+        migrate(empty.database()).await.map_err(Unmade::Shape)?;
+        Ok(empty)
+    }
+
+    /// Makes an empty database on the tests' server, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it.
+    ///
+    /// # Errors
+    ///
+    /// Where the tests' server is not named or fails, as the sentence of `firstorder-pg` says.
+    pub async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
+        let test = TestDatabase::create(timeouts).await?;
         Ok(Self { test })
+    }
+
+    /// Returns the database, for what only Postgres shows.
+    #[must_use]
+    pub const fn database(&self) -> &pg::Database {
+        self.test.database()
     }
 
     /// Returns the store on the database, whose units read the server's clock.

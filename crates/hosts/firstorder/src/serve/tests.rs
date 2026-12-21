@@ -11,7 +11,7 @@ use board_application::Failure;
 use cli::{Serving, Unserved};
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
-use wire::Code;
+use wire::{Code, Open};
 
 use super::{SETTINGS, Settings, served, unopened, unstored};
 
@@ -109,7 +109,7 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
 }
 
 /// Returns the refusal of `unserved`, its code, its message and its fix.
-fn refused(unserved: &Unserved) -> (Code, String, &str) {
+fn refused(unserved: &Unserved) -> (Open<Code>, String, &str) {
     (
         unserved.refusal.code(),
         unserved.refusal.to_string(),

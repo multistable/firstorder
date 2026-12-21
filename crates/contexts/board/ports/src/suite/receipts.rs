@@ -3,8 +3,8 @@
 
 use std::str::FromStr;
 
-use wire::Sample;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, Receipt};
+use wire::{Open, Sample};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -58,7 +58,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
         under(&store, actor(1), "first").await,
         Some(KeptReceipt {
             card: card(1),
-            command: sent,
+            command: Open::Known(sent),
             receipt: committed,
             at
         })
@@ -67,7 +67,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
         under(&store, actor(1), "second").await,
         Some(KeptReceipt {
             card: card(2),
-            command: refused_sent,
+            command: Open::Known(refused_sent),
             receipt: refused,
             at
         })
@@ -121,7 +121,7 @@ pub async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units
         sure(read, "receipt")
             .1
             .map(|kept| (kept.card, kept.command, kept.receipt)),
-        Some((card(1), command, receipt))
+        Some((card(1), Open::Known(command), receipt))
     );
 }
 
@@ -245,7 +245,7 @@ async fn receipts_out_of_order<S: Store>(store: &S, command: &Command, receipt: 
 }
 
 /// Keeps `receipt` under `actor`'s `key`, with `command` sent to `card`, in a unit of its own that locks the key, finds nothing under it and reads the time.
-async fn kept<S: Store>(
+pub(super) async fn kept<S: Store>(
     store: &S,
     actor: ActorId,
     key: &CommandKey,
@@ -267,13 +267,13 @@ async fn kept<S: Store>(
 }
 
 /// Returns what `actor`'s key `text` holds, read in a unit that is then dropped.
-async fn under<S: Store>(store: &S, actor: ActorId, text: &str) -> Option<KeptReceipt> {
+pub(super) async fn under<S: Store>(store: &S, actor: ActorId, text: &str) -> Option<KeptReceipt> {
     let unit = sure(store.begin().await, "begin");
     sure(store.receipt(unit, actor, &key(text)).await, "receipt").1
 }
 
 /// Returns two commands as they were sent, each with a receipt: the first committed, the second refused.
-fn sent() -> [(Command, Receipt); 2] {
+pub(super) fn sent() -> [(Command, Receipt); 2] {
     let pairs: Vec<(Command, Receipt)> = Command::samples()
         .into_iter()
         .zip(Receipt::samples())
@@ -285,12 +285,12 @@ fn sent() -> [(Command, Receipt); 2] {
 }
 
 /// Returns the command's key `text`.
-fn key(text: &str) -> CommandKey {
+pub(super) fn key(text: &str) -> CommandKey {
     sure(CommandKey::from_str(text), "a command's key")
 }
 
 /// Returns the actor's id numbered `n`.
-fn actor(n: u8) -> ActorId {
+pub(super) fn actor(n: u8) -> ActorId {
     sure(
         ActorId::from_str(&format!("00000000-0000-0000-0000-00000000b{n:03}")),
         "an actor's id",

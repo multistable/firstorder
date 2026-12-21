@@ -5,12 +5,14 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
     Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, Split, Tag, Take, Unlink, Untag,
     Waive, Why, WithdrawAsk, WithdrawComment,
 };
+use crate::open::Grows;
 use crate::sample::Sample;
 
 /// What a caller asks of a card, with its arguments.
@@ -81,6 +83,13 @@ pub enum PlatformCommand {
         /// Why.
         why: Why,
     },
+}
+
+/// A command that a newer program wrote is one that names itself, in text, and that this program does not read: by a name that it does not know, or under a name that it knows, since a command's values come from sets that may grow. What does not name itself is malformed.
+impl Grows for Command {
+    fn another(value: &Value) -> bool {
+        value.get("command").is_some_and(Value::is_string)
+    }
 }
 
 impl Sample for Command {

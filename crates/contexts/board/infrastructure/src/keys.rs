@@ -4,6 +4,7 @@
 use board_ports::{Failure, KeptReceipt};
 use pg::Transaction;
 use uuid::Uuid;
+use wire::Open;
 use wire::board::{ActorId, CardId, Command, CommandKey, Receipt};
 
 use crate::failures::{of, read};
@@ -55,7 +56,7 @@ pub(crate) async fn receipt(
             "What the key `{key}` of the actor `{actor}` holds does not read as a command and its receipt."
         ))
     };
-    let command: Command = serde_json::from_str(&kept.command).map_err(|_| unreadable())?;
+    let command: Open<Command> = serde_json::from_str(&kept.command).map_err(|_| unreadable())?;
     let receipt: Receipt = serde_json::from_str(&kept.receipt).map_err(|_| unreadable())?;
     let at = time(kept.at)?;
     Ok((

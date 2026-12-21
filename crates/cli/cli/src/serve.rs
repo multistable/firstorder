@@ -152,7 +152,7 @@ pub(crate) fn answer(
     match serve.serve(serving) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
         Err(unserved) => {
-            let next = if unserved.refusal.code().retryable() {
+            let next = if unserved.refusal.retryable() {
                 [vec![again(&given)], describe].concat()
             } else {
                 describe

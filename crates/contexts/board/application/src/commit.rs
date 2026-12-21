@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command committed under its key: what its sender asked, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says.
+//! A command committed under its key: what its caller asked, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says.
 
 use std::num::NonZeroU32;
 
@@ -8,7 +8,7 @@ use board_ports::{Failure, Read, Store};
 use wire::access::Caller;
 use wire::board::{BoardId, CardId, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
-use wire::{Code, Refusal};
+use wire::{Code, Open, Refusal};
 
 use crate::act::{Act, body};
 use crate::failed::{at_finish, before_finish};
@@ -19,7 +19,7 @@ use crate::named::{self, Makes};
 enum Stop {
     /// It is answered so: a refusal, as the key's receipt holds it or as nothing kept it.
     Answer(Box<Refusal>),
-    /// Another unit kept a card of the same id first, on another board, and the command runs once more.
+    /// Another unit kept a card of the same id first, on another board, or kept the card that a split splits after the split read it and before its lock, and the command runs once more.
     Raced,
 }
 
@@ -37,13 +37,13 @@ impl From<Failure> for Stop {
 
 /// Commits `command`, which `caller` sent to `card` under `key`, the caller's own, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more.
+/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
 ///
 /// `judging` is the policy that judges it. A create is sent to the card that it creates.
 ///
 /// # Errors
 ///
-/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
+/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
 pub async fn commit<S: Store>(
     store: &S,
     judging: &Judging,
@@ -79,7 +79,7 @@ pub async fn commit<S: Store>(
     })
 }
 
-/// A command as its sender sent it, with what it is judged by.
+/// A command as its caller sent it, with what it is judged by.
 struct Sent<'a> {
     /// The policy that judges it.
     judging: &'a Judging,
@@ -91,7 +91,7 @@ struct Sent<'a> {
     caller: &'a Caller,
     /// Its key.
     key: &'a CommandKey,
-    /// The card's revision that its sender expects.
+    /// The card's revision that its caller expects.
     expect: Option<NonZeroU32>,
 }
 
@@ -106,13 +106,14 @@ impl<'a> Sent<'a> {
     }
 }
 
-/// Runs `sent` in one unit of `store`, as [`commit`] says, once.
+/// Runs `sent` in one unit of `store`, as [`commit`] says, once. What it locks before its cards is read before the unit begins, so that the unit never asks the store for a second connection while it holds its first.
 async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop> {
+    let first = first(store, sent).await?;
     let unit = store.begin().await?;
     let (unit, earlier) = store.receipt(unit, *sent.caller.actor(), sent.key).await?;
     if let Some(kept) = earlier {
         // The unit wrote nothing, and is dropped.
-        return if kept.card == sent.card && &kept.command == sent.command {
+        return if kept.card == sent.card && kept.command == Open::Known(sent.command.clone()) {
             kept.receipt.answer().map_err(Stop::Answer)
         } else {
             Err(Stop::Answer(Box::new(Refusal::new(
@@ -121,7 +122,7 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
             ))))
         };
     }
-    let (mut unit, number) = match first(store, sent).await? {
+    let (mut unit, number) = match first {
         First::Board(board) => {
             let (unit, number) = store.lock_board(unit, &board).await?;
             (unit, Some(number))
@@ -145,6 +146,10 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
         }
     }
     let card = folded(read)?;
+    if made_since_read(sent.command, number, card.as_deref()) {
+        // The unit wrote nothing, and is dropped.
+        return Err(Stop::Raced);
+    }
     let (unit, _) = store.now(unit).await?;
     let (unit, answer) = match refused_first(sent, card.as_deref(), taken) {
         Some(refusal) => (unit, Err(refusal)),
@@ -196,7 +201,7 @@ enum First {
     Refused(Box<Refusal>),
 }
 
-/// Returns what `sent` locks before its cards: the board of a create, and of the card that a split splits, read outside the unit, since a card never leaves its board.
+/// Returns what `sent` locks before its cards: the board of a create, and of the card that a split splits, read before its unit begins, since a card never leaves its board.
 ///
 /// # Errors
 ///
@@ -212,6 +217,14 @@ async fn first<S: Store>(store: &S, sent: &Sent<'_>) -> Result<First, Stop> {
             let read = store.read_card(sent.card).await?;
             Ok(folded(read)?.map_or(First::Cards, |card| First::Board(card.board)))
         }
+    }
+}
+
+/// Returns whether `command` is a split whose card its lock found, `card`, where its read before the unit found none, so that it locked no board and took no `number`: another unit kept the card in between, and the split runs once more, to lock its board.
+fn made_since_read(command: &Command, number: Option<NonZeroU32>, card: Option<&Card>) -> bool {
+    match named::makes(command) {
+        Makes::Pieces(_) => number.is_none() && card.is_some(),
+        Makes::Card(_) | Makes::Nothing => false,
     }
 }
 
@@ -233,7 +246,7 @@ fn folded(read: Option<Read>) -> Result<Option<Box<Card>>, Stop> {
     }
 }
 
-/// Returns the refusal that `sent` meets before it is decided, where it meets one: `stale` where its sender expects another revision of the card than the card's, and `duplicate` where a split names a piece whose id a card has, `taken`.
+/// Returns the refusal that `sent` meets before it is decided, where it meets one: `stale` where its caller expects another revision of the card than the card's, and `duplicate` where a split names a piece whose id a card has, `taken`.
 fn refused_first(
     sent: &Sent<'_>,
     card: Option<&Card>,

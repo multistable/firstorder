@@ -53,7 +53,7 @@ fn a_name_is_any_text_but_the_empty_one() {
 
 /// A command's key is 1 to 255 characters of visible ASCII, and nothing else.
 ///
-/// Scenario: a key is read from one character, from 255 of them, from the visible ASCII's first and last, and then from the empty text, from 256 characters, and from texts with a space, a tab or a letter past ASCII.
+/// Scenario: a key is read from one character, from 255 of them, from the visible ASCII's first and last, and then from the empty text, from 256 characters, from texts with a space, a tab or a letter past ASCII, and from a key that ends in a line feed.
 ///
 /// Expected behavior:
 /// - each of the first four is read, and written as it was;
@@ -63,7 +63,7 @@ fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
     let longest = "k".repeat(255);
     let taken = ["k", longest.as_str(), "!", "~"];
     let longer = "k".repeat(256);
-    let refused = ["", longer.as_str(), "a b", "a\tb", "café"];
+    let refused = ["", longer.as_str(), "a b", "a\tb", "café", "key\n"];
 
     for text in taken {
         let key = text.parse::<CommandKey>().unwrap();
