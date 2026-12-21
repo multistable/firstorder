@@ -108,10 +108,26 @@ impl GitHub {
 }
 
 impl Forge for GitHub {
+    /// Asks for each pull in turn, until GitHub says that it is limited: each pull after that is answered limited until the same time, and not asked, since GitHub may refuse for good a program that asks on through its limit.
     async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
         let mut found = Vec::with_capacity(pulls.len());
+        let mut limit: Option<ForgeFailure> = None;
         for pull in pulls {
-            found.push(self.one(pull).await);
+            let answer = match &limit {
+                Some(limited) => Err(limited.clone()),
+                None => self.one(pull).await,
+            };
+            limit = match &answer {
+                Err(limited @ ForgeFailure::Limited { .. }) => Some(limited.clone()),
+                Ok(_)
+                | Err(
+                    ForgeFailure::Missing
+                    | ForgeFailure::Refused
+                    | ForgeFailure::Unreachable
+                    | ForgeFailure::Unreadable,
+                ) => limit,
+            };
+            found.push(answer);
         }
         found
     }

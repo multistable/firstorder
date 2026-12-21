@@ -23,7 +23,7 @@ fn at(second: i64) -> Time {
 
 /// GitHub's statuses that hold no pull are read as the failure (of the forge) that says why, and a limit as the time when GitHub takes questions again.
 ///
-/// Scenario: the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 403 with a date and the message of GitHub's secondary limit, and with that of its primary limit; 403 with a date and another message; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
+/// Scenario: each pull is asked in a call of its own, since a limit ends a call's asking; the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 403 with a date and the message of GitHub's secondary limit, and with that of its primary limit; 403 with a date and another message; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
 ///
 /// Expected behavior:
 /// - 401 is refused;
@@ -71,10 +71,12 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
             .collect(),
     )
     .await;
-    let pulls: Vec<_> = numbers.iter().map(|n| pull(*n)).collect();
     let date = 1_797_865_782;
 
-    let answers = read(&server, &pulls).await;
+    let mut answers = Vec::new();
+    for n in &numbers {
+        answers.extend(read(&server, &[pull(*n)]).await);
+    }
 
     let limited = |second: i64| Err(ForgeFailure::Limited { until: at(second) });
     assert_eq!(
@@ -155,4 +157,34 @@ async fn an_answer_cut_short_or_a_limit_with_no_time_is_unreachable() {
 
     assert_eq!(raw(cut).await, [Err(ForgeFailure::Unreachable)]);
     assert_eq!(raw(timeless).await, [Err(ForgeFailure::Unreachable)]);
+}
+
+/// Once GitHub says that it is limited, the call asks no further: each pull after it is answered limited until the same time, with no question.
+///
+/// Scenario: the stand-in answers the first of three pulls 429 with `retry-after: 30` and a date, and would give the other two; the three are asked in one call.
+///
+/// Expected behavior:
+/// - the three are limited until 30 s after the date;
+/// - the stand-in was asked one question.
+#[tokio::test]
+async fn a_limit_ends_the_asking_of_its_call() {
+    let server = answering(vec![
+        (
+            path_of(1),
+            answer(429, &json!({"message": "planted"}))
+                .insert_header("date", DATE)
+                .insert_header("retry-after", "30"),
+        ),
+        (path_of(2), answer(404, &json!({"message": "planted"}))),
+        (path_of(3), answer(404, &json!({"message": "planted"}))),
+    ])
+    .await;
+    let limited = Err(ForgeFailure::Limited {
+        until: at(1_797_865_782 + 30),
+    });
+
+    let answers = read(&server, &[pull(1), pull(2), pull(3)]).await;
+
+    assert_eq!(answers, [limited.clone(), limited.clone(), limited]);
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }

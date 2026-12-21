@@ -3,7 +3,7 @@
 
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
-/// The forge, as landing reads it. An adapter answers each call with one asking, which puts a question to the forge for each pull of the call, and after a failure (of the forge) puts no question a second time by itself, so that whoever calls it decides when to ask again. What one question takes is no second one: a redirect that the forge sends, or a credential that the adapter renews before it asks.
+/// The forge, as landing reads it. An adapter answers each call with one asking, which puts a question to the forge for each pull of the call, and after a failure (of the forge) puts no question a second time by itself, so that whoever calls it decides when to ask again. Once the forge says that it is limited, the asking puts no further question: each pull after it in the call is answered limited until the same time. What one question takes is no second one: a redirect that the forge sends, or a credential that the adapter renews before it asks.
 pub trait Forge: Send + Sync {
     /// Returns what the forge holds now of each of `pulls`, in the order asked: the pull as found, or the failure (of the forge) that says why it was not found, so that one pull not found leaves the others found.
     fn read(
