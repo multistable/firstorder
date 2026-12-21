@@ -359,6 +359,7 @@ name = "firstorder-board-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-board-domain",
+ "firstorder-board-infrastructure",
  "firstorder-board-ports",
  "firstorder-pg",
  "firstorder-wire",
