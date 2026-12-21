@@ -4,7 +4,7 @@
 use std::fmt;
 
 use sqlx::ConnectOptions;
-use sqlx::postgres::PgConnectOptions;
+use sqlx::postgres::{PgConnectOptions, PgSslMode};
 use url::Url;
 
 /// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to.
@@ -23,18 +23,24 @@ impl Address {
     ///
     /// # Errors
     ///
-    /// [`NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, as a user and a password that slipped out of place do, or is one that the driver does not read; it keeps nothing of the text.
-    pub fn read(text: &str) -> Result<Self, NotAnAddress> {
-        let url = Url::parse(text).map_err(|_| NotAnAddress)?;
+    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, as a user and a password that slipped out of place do, or is one that the driver does not read; [`Unread::Tls`] where it asks for TLS, by `sslmode` of `require` or stronger, which this build does not speak to its database. Either keeps nothing of the text.
+    pub fn read(text: &str) -> Result<Self, Unread> {
+        let url = Url::parse(text).map_err(|_| Unread::NotAnAddress)?;
         if !matches!(url.scheme(), "postgres" | "postgresql") || !url.has_authority() {
-            return Err(NotAnAddress);
+            return Err(Unread::NotAnAddress);
         }
-        let options = PgConnectOptions::from_url(&url).map_err(|_| NotAnAddress)?;
+        let options = PgConnectOptions::from_url(&url).map_err(|_| Unread::NotAnAddress)?;
         if options
             .get_database()
             .is_some_and(|database| database.contains(['@', ':', '/']))
         {
-            return Err(NotAnAddress);
+            return Err(Unread::NotAnAddress);
+        }
+        match options.get_ssl_mode() {
+            PgSslMode::Require | PgSslMode::VerifyCa | PgSslMode::VerifyFull => {
+                return Err(Unread::Tls);
+            }
+            PgSslMode::Disable | PgSslMode::Allow | PgSslMode::Prefer => {}
         }
         let password =
             url.password().is_some() || url.query_pairs().any(|(key, _)| key == "password");
@@ -75,16 +81,26 @@ impl fmt::Debug for Address {
     }
 }
 
-/// Why a text is not read as a database's address: it is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, or is one that the driver does not read. It keeps nothing of the text, which may hold a password.
+/// Why a text is not read as a database's address, from a closed set. Neither keeps anything of the text, which may hold a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NotAnAddress;
+pub enum Unread {
+    /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, names a database whose name holds `@`, `:` or `/`, or is one that the driver does not read.
+    NotAnAddress,
+    /// It asks for TLS, by `sslmode` of `require`, `verify-ca` or `verify-full`, and this build speaks no TLS to its database.
+    Tls,
+}
 
-impl fmt::Display for NotAnAddress {
+impl fmt::Display for Unread {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(
-            "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose database's name holds no `@`, `:` or `/`.",
-        )
+        formatter.write_str(match self {
+            Self::NotAnAddress => {
+                "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose database's name holds no `@`, `:` or `/`."
+            }
+            Self::Tls => {
+                "The address asks for TLS, by its `sslmode`, and this build of the program speaks no TLS to its database."
+            }
+        })
     }
 }
 
-impl std::error::Error for NotAnAddress {}
+impl std::error::Error for Unread {}

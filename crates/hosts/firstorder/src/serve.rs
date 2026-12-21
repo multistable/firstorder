@@ -150,11 +150,20 @@ fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
     )
 }
 
-/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; anything else is a `bug`.
+/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's own, which the server never saw, and anything else, a `bug`.
 fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
     match failure {
         pg::Failure::Busy | pg::Failure::Lost => away(address),
-        pg::Failure::Reported { code: _, words: _ } => usage(
+        pg::Failure::Reported {
+            code: None,
+            words: _,
+        } => bug(&format!(
+            "The database at `{address}` was not opened: the driver failed before Postgres answered, and gave no code."
+        )),
+        pg::Failure::Reported {
+            code: Some(_),
+            words: _,
+        } => usage(
             &format!("The database at `{address}` refused the connection. {failure}"),
             &format!(
                 "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
@@ -210,3 +219,6 @@ fn bug(message: &str) -> Box<Unserved> {
         fix: "Report the refusal, with the line that ran it.".to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;

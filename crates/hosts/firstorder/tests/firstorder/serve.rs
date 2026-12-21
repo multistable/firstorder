@@ -258,6 +258,35 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     }
 }
 
+/// An address that asks for TLS is refused `usage` as it is read, before anything connects, since this build speaks no TLS to its database.
+///
+/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full`.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the address asks for TLS, which this build does not speak.
+#[test]
+fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
+    let policy = folder("served over tls", "OPS", "grace@example.com");
+    let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    given.args([
+        "--database",
+        "postgresql://keeper@127.0.0.1:5433/served?sslmode=require",
+    ]);
+    let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    held.env(
+        VARIABLE,
+        "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
+    );
+
+    for (exit, answer) in [ended(&mut given), ended(&mut held)] {
+        assert_eq!(exit, Some(2), "{answer}");
+        assert!(admitted(&answer), "{answer}");
+        assert_eq!(answer["error"]["code"], json!("usage"));
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.contains("speaks no TLS"), "{message}");
+    }
+}
+
 /// A database that its server refuses to open is refused `usage`, since the address is what is wrong, and named by its host and its name alone.
 ///
 /// Scenario: a test database is made and its address handed to the program, then the test database is removed before the program serves it.
