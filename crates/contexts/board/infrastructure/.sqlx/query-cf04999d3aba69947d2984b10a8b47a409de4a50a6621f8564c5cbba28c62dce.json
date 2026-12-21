@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO keys (actor, key, command, receipt, at)\n        VALUES ($1, $2, $3, $4, timestamptz 'epoch' + $5::bigint * interval '1 microsecond')\n        ON CONFLICT (actor, key) DO NOTHING\n        RETURNING true AS \"kept!\"",
+  "query": "INSERT INTO keys (actor, key, card, command, receipt, at)\n        VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 microsecond')\n        ON CONFLICT (actor, key) DO NOTHING\n        RETURNING true AS \"kept!\"",
   "describe": {
     "columns": [
       {
@@ -14,6 +14,7 @@
       "Left": [
         "Uuid",
         "Text",
+        "Uuid",
         "Text",
         "Text",
         "Int8"
@@ -23,5 +24,5 @@
       null
     ]
   },
-  "hash": "1019db2d01bf1aa08cceb02a737ca845096c0a5914d37f3b2597649cee357f1a"
+  "hash": "cf04999d3aba69947d2984b10a8b47a409de4a50a6621f8564c5cbba28c62dce"
 }

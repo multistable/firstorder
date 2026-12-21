@@ -4,7 +4,7 @@
 use std::str::FromStr;
 
 use wire::Sample;
-use wire::board::{ActorId, BoardId, Command, CommandKey, Receipt};
+use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, Receipt};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -14,10 +14,10 @@ use crate::{Failure, KeptReceipt, Store};
 
 /// A receipt kept under a key is read by a later unit of that actor's key, and of no other; a unit dropped before it finishes keeps none.
 ///
-/// Scenario: on a store whose clock is fixed, a first unit locks an actor's key `first`, finds nothing under it, reads the time and keeps a committed command's receipt under it; a second does the same under `second` with a refused command's receipt; a third under `dropped`, and is dropped. Later units read each of the three keys, the key `first` of another actor, and a key that no unit kept.
+/// Scenario: on a store whose clock is fixed, a first unit locks an actor's key `first`, finds nothing under it, reads the time and keeps a committed command's receipt under it, sent to the card 1; a second does the same under `second` with a refused command's receipt, sent to the card 2; a third under `dropped`, and is dropped. Later units read each of the three keys, the key `first` of another actor, and a key that no unit kept.
 ///
 /// Expected behavior:
-/// - under `first` and `second`, a later unit reads the command and the receipt that were kept there, and the fixed time;
+/// - under `first` and `second`, a later unit reads the card, the command and the receipt that were kept there, and the fixed time;
 /// - under `dropped`, under the other actor's `first` and under the key that no unit kept, it reads nothing.
 ///
 /// # Panics
@@ -31,8 +31,16 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
     let at = instant(946_684_800, 7);
     let store = stores.fixed(at);
     let [(sent, committed), (refused_sent, refused)] = sent();
-    kept(&store, actor(1), &key("first"), &sent, &committed).await;
-    kept(&store, actor(1), &key("second"), &refused_sent, &refused).await;
+    kept(&store, actor(1), &key("first"), card(1), &sent, &committed).await;
+    kept(
+        &store,
+        actor(1),
+        &key("second"),
+        card(2),
+        &refused_sent,
+        &refused,
+    )
+    .await;
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(
         store.receipt(unit, actor(1), &key("dropped")).await,
@@ -41,7 +49,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
     let (unit, _) = sure(store.now(unit).await, "now");
     drop(sure(
         store
-            .keep_receipt(unit, actor(1), &key("dropped"), &sent, &committed)
+            .keep_receipt(unit, actor(1), &key("dropped"), card(1), &sent, &committed)
             .await,
         "keep_receipt",
     ));
@@ -49,6 +57,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
     assert_eq!(
         under(&store, actor(1), "first").await,
         Some(KeptReceipt {
+            card: card(1),
             command: sent,
             receipt: committed,
             at
@@ -57,6 +66,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
     assert_eq!(
         under(&store, actor(1), "second").await,
         Some(KeptReceipt {
+            card: card(2),
             command: refused_sent,
             receipt: refused,
             at
@@ -73,7 +83,7 @@ pub async fn a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_kee
 ///
 /// Expected behavior:
 /// - the second unit's lock is `Busy`;
-/// - the third unit's lock waits, which the store's tests see, and it reads the command and the receipt that the first kept.
+/// - the third unit's lock waits, which the store's tests see, and it reads the card, the command and the receipt that the first kept.
 ///
 /// # Panics
 ///
@@ -90,7 +100,7 @@ pub async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units
     let (unit, _) = sure(first.now(unit).await, "now");
     let holding = sure(
         first
-            .keep_receipt(unit, actor(1), &key("k"), &command, &receipt)
+            .keep_receipt(unit, actor(1), &key("k"), card(1), &command, &receipt)
             .await,
         "keep_receipt",
     );
@@ -110,8 +120,8 @@ pub async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units
     assert_eq!(
         sure(read, "receipt")
             .1
-            .map(|kept| (kept.command, kept.receipt)),
-        Some((command, receipt))
+            .map(|kept| (kept.card, kept.command, kept.receipt)),
+        Some((card(1), command, receipt))
     );
 }
 
@@ -138,7 +148,7 @@ pub async fn a_keys_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S
     )
     .await;
     let [(command, receipt), _] = sent();
-    kept(&store, actor(1), &key("kept"), &command, &receipt).await;
+    kept(&store, actor(1), &key("kept"), card(1), &command, &receipt).await;
 
     locks_out_of_order(&store, &main).await;
     receipts_out_of_order(&store, &command, &receipt).await;
@@ -154,7 +164,7 @@ pub async fn a_keys_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S
     );
     let unit = sure(
         store
-            .keep_receipt(unit, actor(1), &key("k"), &command, &receipt)
+            .keep_receipt(unit, actor(1), &key("k"), card(1), &command, &receipt)
             .await,
         "keep_receipt",
     );
@@ -188,7 +198,7 @@ async fn receipts_out_of_order<S: Store>(store: &S, command: &Command, receipt: 
     let (unit, _) = sure(store.receipt(unit, actor(1), &key("a")).await, "receipt");
     let (unit, _) = sure(store.now(unit).await, "now");
     let met = store
-        .keep_receipt(unit, actor(1), &key("b"), command, receipt)
+        .keep_receipt(unit, actor(1), &key("b"), card(1), command, receipt)
         .await
         .err();
     assert_misused(
@@ -198,7 +208,7 @@ async fn receipts_out_of_order<S: Store>(store: &S, command: &Command, receipt: 
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.receipt(unit, actor(1), &key("a")).await, "receipt");
     let met = store
-        .keep_receipt(unit, actor(1), &key("a"), command, receipt)
+        .keep_receipt(unit, actor(1), &key("a"), card(1), command, receipt)
         .await
         .err();
     assert_misused(met.as_ref(), "a receipt before the time");
@@ -206,13 +216,13 @@ async fn receipts_out_of_order<S: Store>(store: &S, command: &Command, receipt: 
     let (unit, _) = sure(store.receipt(unit, actor(1), &key("kept")).await, "receipt");
     let (unit, _) = sure(store.now(unit).await, "now");
     let met = store
-        .keep_receipt(unit, actor(1), &key("kept"), command, receipt)
+        .keep_receipt(unit, actor(1), &key("kept"), card(1), command, receipt)
         .await
         .err();
     assert_misused(met.as_ref(), "a receipt under a key that holds one");
 
     let a = key("a");
-    let kept = |unit| store.keep_receipt(unit, actor(1), &a, command, receipt);
+    let kept = |unit| store.keep_receipt(unit, actor(1), &a, card(1), command, receipt);
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.receipt(unit, actor(1), &key("a")).await, "receipt");
     let (unit, _) = sure(store.now(unit).await, "now");
@@ -234,11 +244,12 @@ async fn receipts_out_of_order<S: Store>(store: &S, command: &Command, receipt: 
     assert_misused(met.as_ref(), "an append after the receipt");
 }
 
-/// Keeps `receipt` under `actor`'s `key`, with `command`, in a unit of its own that locks the key, finds nothing under it and reads the time.
+/// Keeps `receipt` under `actor`'s `key`, with `command` sent to `card`, in a unit of its own that locks the key, finds nothing under it and reads the time.
 async fn kept<S: Store>(
     store: &S,
     actor: ActorId,
     key: &CommandKey,
+    card: CardId,
     command: &Command,
     receipt: &Receipt,
 ) {
@@ -247,7 +258,9 @@ async fn kept<S: Store>(
     assert_eq!(found, None, "{key}");
     let (unit, _) = sure(store.now(unit).await, "now");
     let unit = sure(
-        store.keep_receipt(unit, actor, key, command, receipt).await,
+        store
+            .keep_receipt(unit, actor, key, card, command, receipt)
+            .await,
         "keep_receipt",
     );
     sure(store.finish(unit).await, "finish");

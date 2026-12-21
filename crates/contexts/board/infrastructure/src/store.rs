@@ -161,10 +161,11 @@ impl Store for PostgresStore {
         unit: Transaction,
         actor: ActorId,
         key: &CommandKey,
+        card: CardId,
         command: &Command,
         receipt: &Receipt,
     ) -> Result<Transaction, Failure> {
-        keys::keep(unit, actor, key, command, receipt).await
+        keys::keep(unit, actor, key, card, command, receipt).await
     }
 
     async fn keep_policy(

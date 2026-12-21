@@ -36,7 +36,7 @@ pub trait Store: Send + Sync {
     /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Corrupt`], with the database's code, where the database refused to keep the unit, which then wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Locks `actor`'s `key`, first of the unit's locks, and returns what an earlier unit kept under it: the command as it was sent, and its receipt. None where the key holds nothing. A second unit of the key waits until this one ends, then reads what it kept.
+    /// Locks `actor`'s `key`, first of the unit's locks, and returns what an earlier unit kept under it: the command as it was sent, to its card, and its receipt. None where the key holds nothing. A second unit of the key waits until this one ends, then reads what it kept. Whether a command sent again under the key is the one kept, to the same card, is the caller's to judge, on the parsed values: the store compares no text.
     ///
     /// # Errors
     ///
@@ -113,7 +113,7 @@ pub trait Store: Send + Sync {
         lines: &[Line],
     ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
 
-    /// Keeps `receipt` under the key that [`Store::receipt`] locked, `actor`'s `key`, with `command` as it was sent and the unit's time. It is the last call before [`Store::finish`], so it is kept with the unit's lines or not at all.
+    /// Keeps `receipt` under the key that [`Store::receipt`] locked, `actor`'s `key`, with `command` as it was sent, the card that it was sent to, `card`, and the unit's time. It is the last call before [`Store::finish`], so it is kept with the unit's lines or not at all.
     ///
     /// # Errors
     ///
@@ -123,6 +123,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
         actor: ActorId,
         key: &CommandKey,
+        card: CardId,
         command: &Command,
         receipt: &Receipt,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;

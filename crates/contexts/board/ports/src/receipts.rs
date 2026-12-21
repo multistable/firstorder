@@ -2,12 +2,14 @@
 //! A receipt as the store keeps it under its command's key.
 
 use wire::Time;
-use wire::board::{Command, Receipt};
+use wire::board::{CardId, Command, Receipt};
 
-/// What a unit kept under an actor's key: the command as it was sent, its receipt, and the unit's time.
+/// What a unit kept under an actor's key: the command as it was sent, to its card, its receipt, and the unit's time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptReceipt {
-    /// The command as it was sent, which a command sent again under the key is compared with.
+    /// The card that the command was sent to, the card that it creates among them.
+    pub card: CardId,
+    /// The command as it was sent, which the caller compares, as a parsed value and with its card, with a command sent again under the key.
     pub command: Command,
     /// What the command was answered.
     pub receipt: Receipt,

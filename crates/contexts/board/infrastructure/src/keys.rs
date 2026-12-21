@@ -4,10 +4,10 @@
 use board_ports::{Failure, KeptReceipt};
 use pg::Transaction;
 use uuid::Uuid;
-use wire::board::{ActorId, Command, CommandKey, Receipt};
+use wire::board::{ActorId, CardId, Command, CommandKey, Receipt};
 
 use crate::failures::{of, read};
-use crate::lines::{time, uuid};
+use crate::lines::{card_id, time, uuid};
 use crate::steps::{self, KEY, RECEIPT, TIME};
 
 /// Locks `actor`'s `key`, as the port's `receipt` says, by a lock of the unit's own named by the pair's hash, and returns what an earlier unit kept under it. Two pairs of one hash take turns as one key would, and neither reads the other's row.
@@ -39,7 +39,7 @@ pub(crate) async fn receipt(
     // The row is read in a statement after the lock's, so that a unit that waited for the
     // lock reads what the unit before it kept.
     let kept = sqlx::query!(
-        r#"SELECT command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS "at!"
+        r#"SELECT card, command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS "at!"
         FROM keys WHERE actor = $1 AND key = $2"#,
         actor,
         key.as_str()
@@ -61,6 +61,7 @@ pub(crate) async fn receipt(
     Ok((
         unit,
         Some(KeptReceipt {
+            card: card_id(kept.card)?,
             command,
             receipt,
             at,
@@ -68,7 +69,7 @@ pub(crate) async fn receipt(
     ))
 }
 
-/// Keeps `receipt` under `actor`'s `key`, with `command` and the unit's time, as the port's `keep_receipt` says.
+/// Keeps `receipt` under `actor`'s `key`, with `card`, `command` and the unit's time, as the port's `keep_receipt` says.
 ///
 /// # Errors
 ///
@@ -77,6 +78,7 @@ pub(crate) async fn keep(
     mut unit: Transaction,
     actor: ActorId,
     key: &CommandKey,
+    card: CardId,
     command: &Command,
     receipt: &Receipt,
 ) -> Result<Transaction, Failure> {
@@ -101,13 +103,15 @@ pub(crate) async fn keep(
     let receipt = serde_json::to_string(receipt)
         .map_err(|_| Failure::Corrupt(format!("The receipt of the key `{key}` does not write.")))?;
     let actor: Uuid = uuid(&actor)?;
+    let card: Uuid = uuid(&card)?;
     let kept = sqlx::query_scalar!(
-        r#"INSERT INTO keys (actor, key, command, receipt, at)
-        VALUES ($1, $2, $3, $4, timestamptz 'epoch' + $5::bigint * interval '1 microsecond')
+        r#"INSERT INTO keys (actor, key, card, command, receipt, at)
+        VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 microsecond')
         ON CONFLICT (actor, key) DO NOTHING
         RETURNING true AS "kept!""#,
         actor,
         key.as_str(),
+        card,
         command,
         receipt,
         micros
