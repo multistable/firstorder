@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, its routes, and its stop on a signal, which waits for the requests that it is answering within a bound.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its routes, and its stop on a signal, which waits for the requests that it is answering within a bound.
+
+mod first_token;
 
 use std::ffi::OsString;
 use std::future::{Future, IntoFuture};
@@ -19,6 +21,7 @@ use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
+use wire::policy::Policy;
 use wire::{Code, Refusal, Served};
 
 /// What the program sets of `serve`, which its composition gives.
@@ -72,7 +75,7 @@ impl Serve for Server {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -86,8 +89,9 @@ where
 {
     let Serving {
         database,
-        policy,
+        policy: files,
         listen,
+        first_token,
     } = serving;
     let address = Address::read(&database).map_err(|unread| {
         usage(
@@ -107,13 +111,18 @@ where
     let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address))?;
-    board_infrastructure::migrate(&database)
-        .await
-        .map_err(|failure| unstored(failure, &address, "The board's migrations"))?;
+    migrated(&database, &address).await?;
     let store = PostgresStore::new(database.clone());
-    let policy = board_application::keep_policy_files(&store, &policy)
+    let policy = board_application::keep_policy_files(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
+    if let Some(file) = first_token {
+        let people = Policy::read(&files)
+            .map_err(|_| bug("The policy taken, which was judged, does not read."))?
+            .people;
+        let access = access_infrastructure::PostgresStore::new(database.clone());
+        first_token::given(&store, &access, &people, listened, &file, &address).await?;
+    }
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -134,6 +143,20 @@ where
         listened: listened.to_string(),
         policy,
     })
+}
+
+/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
+///
+/// # Errors
+///
+/// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
+async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unserved>> {
+    access_infrastructure::migrate(database)
+        .await
+        .map_err(|failure| unkept(failure, address, "Access's migrations"))?;
+    board_infrastructure::migrate(database)
+        .await
+        .map_err(|failure| unstored(failure, address, "The board's migrations"))
 }
 
 /// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
@@ -232,7 +255,7 @@ fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
     told(*unopened, [database])
 }
 
-/// Reads why the board's store did not do what `doing` names, the migrations or the policy's keeping: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
+/// Reads why the board's store did not do what `doing` names, its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
 fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
     let unstored = match failure {
         Failure::Busy => Box::new(Unserved {
@@ -269,6 +292,17 @@ fn told<const N: usize>(unserved: Unserved, facts: [(&str, String); N]) -> Box<U
         refusal: refusal.with_details(details),
         fix,
     })
+}
+
+/// Reads why access's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
+fn unkept(failure: access_application::Failure, address: &Address, doing: &str) -> Box<Unserved> {
+    let read = match failure {
+        access_application::Failure::Busy => Failure::Busy,
+        access_application::Failure::Lost => Failure::Lost,
+        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
+        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+    };
+    unstored(read, address, doing)
 }
 
 /// The refusal `away`, of the database at `address`, which it names by its host and its name alone.

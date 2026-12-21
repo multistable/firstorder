@@ -72,7 +72,7 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
 }
 
 /// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. It waits on no clock for the connection: each refused one is the event that it tries again on; its write and its read are each bounded by [`WAIT`].
-fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
+pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
@@ -95,7 +95,7 @@ fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
 }
 
 /// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
+pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
@@ -160,6 +160,38 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
         );
     }
     test.remove().await.unwrap();
+}
+
+/// `serve` runs access's migrations before the board's, bottom-up, so that a table of the board may name one of access's.
+///
+/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
+///
+/// Expected behavior:
+/// - it was ready, and exits 0;
+/// - each history holds its migrations, and every migration of access's was installed before any of the board's.
+#[tokio::test]
+async fn serve_runs_accesss_migrations_before_the_boards() {
+    let test = fresh().await;
+    let policy = folder("served in order", "OPS", "grace@example.com");
+    let listen = free();
+    let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let mut running = Running::spawn(&mut command);
+    let ready = asked(&mut running, listen, "/readyz");
+    let (exit, answer) = stopped(running, "TERM");
+    let access = test.installed("access_migrations").await.unwrap();
+    let board = test.installed("board_migrations").await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(ready, Some(200));
+    assert_eq!(exit, Some(0), "{answer}");
+    let (Some(access), Some(board)) = (access.iter().max(), board.iter().min()) else {
+        panic!("a history holds no migration: {access:?}, {board:?}");
+    };
+    assert!(
+        access < board,
+        "access's at {access}, the board's at {board}"
+    );
 }
 
 /// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.

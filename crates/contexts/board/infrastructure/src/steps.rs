@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ranks of a unit's steps, which its transaction keeps in order: the order of locks that the port's `Store` states, with room left between the ranks for the locks of the contexts above, which come after the cards and before the time.
+//! The ranks of a unit's steps, which its transaction keeps in order: the order of locks that the port's `Store` states, with room left between the ranks for the locks of the other contexts that write in the unit, which come after the cards and before the time.
 
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-access-ports"
+description = "Access's store, as a port that each database meets: the actors and the tokens of ours, kept by their hash alone, written in a unit of the board's store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The suite that every store is held to. Only a store's tests turn it on.
+suite = ["dep:jiff"]
+
+[dependencies]
+access-domain.workspace = true
+# The instants at which the suite fixes a unit's time.
+jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
+wire.workspace = true

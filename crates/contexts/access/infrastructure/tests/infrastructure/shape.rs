@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What only Postgres shows: the store keeps a token by its hash alone.
+
+use std::fmt::Write;
+use std::slice;
+
+use access_domain::TokenKind;
+use access_ports::Store;
+use access_ports::suite::{Stores, actor, at, email, token};
+
+use crate::fresh::Fresh;
+
+/// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
+///
+/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON, its bytes in hexadecimal.
+///
+/// Expected behavior:
+/// - the token's row holds its hash;
+/// - no row holds the token's text, nor its 43 characters.
+#[tokio::test]
+async fn the_store_keeps_no_token_but_its_hash() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let owner = email("grace@example.com");
+    let unit = fresh.begin(at(0, 0)).await;
+    let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
+    let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
+    let unit = store
+        .keep_token(unit, &token(1).hash(), kept, TokenKind::Laptop)
+        .await
+        .unwrap();
+    fresh.finish(unit).await;
+    let mut reading = fresh.database().begin().await.unwrap();
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT row_to_json(tokens)::text FROM tokens
+        UNION ALL SELECT row_to_json(actors)::text FROM actors",
+    )
+    .fetch_all(reading.connection())
+    .await
+    .unwrap();
+    reading.finish().await.unwrap();
+    fresh.remove().await;
+    let written = token(1).written().to_owned();
+    let characters = written.trim_start_matches("fo_laptop_");
+    let hash = hexadecimal(token(1).hash().bytes());
+
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.iter().any(|row| row.contains(&hash)), "{rows:?}");
+    assert!(rows.iter().all(|row| !row.contains(characters)), "{rows:?}");
+}
+
+/// Returns `bytes` in hexadecimal, two digits to a byte.
+fn hexadecimal(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        write!(text, "{byte:02x}").unwrap();
+        text
+    })
+}

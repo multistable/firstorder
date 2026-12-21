@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tokens (hash, actor, kind, made, ends) VALUES (\n                $1, $2, $3,\n                timestamptz 'epoch' + $4::bigint * interval '1 microsecond',\n                timestamptz 'epoch' + $4::bigint * interval '1 microsecond'\n                    + $5::bigint * interval '1 second'\n            )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d4fc284e988778db3fbeaf66e2d15742c2df041758e2078a317d4de03d28147"
+}
