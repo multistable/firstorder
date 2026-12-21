@@ -130,6 +130,22 @@ impl Stores for Fresh {
                     .bind(i64::try_from(number).unwrap())
                     .execute(connection)
             }
+            ByHand::Kept {
+                actor,
+                key,
+                card,
+                command,
+                receipt,
+            } => sqlx::query(
+                "INSERT INTO keys (actor, key, card, command, receipt, at)
+                VALUES ($1::uuid, $2, $3::uuid, $4, $5, now())",
+            )
+            .bind(actor.to_string())
+            .bind(key.as_str().to_owned())
+            .bind(card.to_string())
+            .bind(command)
+            .bind(receipt)
+            .execute(connection),
             ByHand::Line { card, kind, v } => sqlx::query(
                 "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
                 card AS (UPDATE cards SET revision = revision + 1 WHERE id = $1::uuid

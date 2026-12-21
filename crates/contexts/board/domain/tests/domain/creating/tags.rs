@@ -18,7 +18,7 @@ use wire::policy::Over;
 use wire::{Code, Open};
 
 use super::{carrying, create_tagged, tag, two_values};
-use crate::fixtures::{ada, declared, engineer, entry, given, grace, now, turn};
+use crate::fixtures::{ada, code_of, declared, engineer, entry, given, grace, now, turn};
 
 /// Returns the given facts with `front` and `back` of the group `side`, `fast` routing to grace and `slow` to ada, `nobody`, which says that no one accepts, `checked`, which requires `lint` before landing, `quick`, which gives the type bug and says that it waits for no yes, and `aside`, which declares nothing.
 fn declaring() -> Given {
@@ -83,7 +83,7 @@ fn decided(
 ) -> Result<Vec<Event>, Code> {
     decide(Some(card), command, caller, given, now())
         .map(|lines| lines.into_iter().map(|line| line.event).collect())
-        .map_err(|refused| refused.code())
+        .map_err(|refused| code_of(&refused))
 }
 
 /// Returns the event that adds the tag `name`, declared.

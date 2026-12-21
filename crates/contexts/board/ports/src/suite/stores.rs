@@ -5,7 +5,7 @@ use std::future::Future;
 use std::num::NonZeroU16;
 
 use wire::Time;
-use wire::board::{BoardId, CardId};
+use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
 use crate::Store;
 
@@ -36,7 +36,7 @@ pub trait Stores {
     fn write_by_hand(&self, row: ByHand) -> impl Future<Output = ()>;
 }
 
-/// What a clause writes by hand into the store: a number brought near its bound, which no store reaches in a test's time, or a line that a newer program wrote.
+/// What a clause writes by hand into the store: a number brought near its bound, which no store reaches in a test's time, a line that a newer program wrote, or what a key holds, as a program may have written it or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ByHand {
     /// The log's head, the `seq` of its last line.
@@ -57,5 +57,18 @@ pub enum ByHand {
         kind: String,
         /// The shape of its kind that it was written in.
         v: NonZeroU16,
+    },
+    /// What an actor's key holds, kept at the database's time: the card that its command was sent to, and the texts of the command and of its receipt.
+    Kept {
+        /// The key's actor.
+        actor: ActorId,
+        /// The key.
+        key: CommandKey,
+        /// The card that the command was sent to.
+        card: CardId,
+        /// The command's text.
+        command: String,
+        /// The receipt's text.
+        receipt: String,
     },
 }

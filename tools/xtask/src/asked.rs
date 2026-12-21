@@ -33,6 +33,9 @@ cargo xtask tests [--format text|json|github]
 cargo xtask schemas [--format text|json|github]
     prints each way in which a schema of `contracts/` no longer says what it did at `origin/main`
     exit 0: none; 1: at least one; 2: git cannot say the change
+cargo xtask queries [--format text|json|github]
+    prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
+    exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
@@ -88,6 +91,8 @@ pub(crate) enum Asked {
     Tests(Form),
     /// The change, held to the published shapes.
     Schemas(Form),
+    /// The stored descriptions of the crates' queries.
+    Queries(Form),
     /// The generated files.
     Gen(Gen),
     /// The files, scanned for secrets.
@@ -148,6 +153,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("guides") => return form("guides", words).map(Asked::Guides),
         Some("tests") => return form("tests", words).map(Asked::Tests),
         Some("schemas") => return form("schemas", words).map(Asked::Schemas),
+        Some("queries") => return form("queries", words).map(Asked::Queries),
         Some("gen") => {
             return match words.next() {
                 None => Ok(Asked::Gen(Gen::Write)),

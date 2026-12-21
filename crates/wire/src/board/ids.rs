@@ -161,7 +161,7 @@ name!(
     "option's key"
 );
 
-/// The key that a sender gives a command, so that the command sent again under it is answered as it was the first time and writes nothing: 1 to 255 visible ASCII characters, which the sender makes at random for each command. A key is its actor's: two actors' keys never meet, and a person's are one whatever door sent them.
+/// The key that a caller gives a command, so that the command sent again under it is answered as it was the first time and writes nothing: 1 to 255 visible ASCII characters, which the caller makes at random for each command. A key is its actor's: two actors' keys never meet, and a person's are one whatever door sent them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CommandKey(String);
 
