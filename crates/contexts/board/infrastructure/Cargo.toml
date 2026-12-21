@@ -32,8 +32,8 @@ uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
-# The store itself, with the feature `testing` for its own tests, which reach it
-# under the crate's own name, as cargo links a crate's dependency on itself.
-board-infrastructure = { workspace = true, features = ["testing"] }
+# The store itself, with the feature `testing` for its own tests, under its own
+# name: cargo links a crate's dependency on itself by that name alone.
+firstorder-board-infrastructure = { path = ".", features = ["testing"] }
 board-ports = { workspace = true, features = ["suite"] }
 tokio.workspace = true

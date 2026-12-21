@@ -86,7 +86,7 @@ fn a_layers_tests_import_what_the_map_names_for_them_alone() {
 
 /// A crate's tests import the crate itself, so that a feature of its own turns on for them, and the map says nothing of that import.
 ///
-/// Scenario: the board's `infrastructure` has a feature `testing`, and names itself under `[dev-dependencies]`, by another name than its package's, with that feature.
+/// Scenario: the board's `infrastructure` has a feature `testing`, and names itself under `[dev-dependencies]`, by its package's name, with that feature.
 ///
 /// Expected behavior:
 /// - the run exits 0, with no finding.
@@ -95,7 +95,7 @@ fn a_crates_tests_import_the_crate_itself() {
     let folder = "crates/contexts/board/infrastructure";
     let named = name(folder);
     let itself = format!(
-        "{}[features]\ntesting = []\n[dev-dependencies]\nboard-infrastructure = {{ path = \"{{root}}/{folder}\", package = \"{named}\", features = [\"testing\"] }}\n",
+        "{}[features]\ntesting = []\n[dev-dependencies]\n{named} = {{ path = \"{{root}}/{folder}\", features = [\"testing\"] }}\n",
         manifest(&named, &[])
     );
     let tree = workspace("map-itself", &[(folder, itself)]);
