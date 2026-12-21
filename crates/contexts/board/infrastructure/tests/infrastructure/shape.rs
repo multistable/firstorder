@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the store: its history of migrations; how a shape that is not whole, a value that does not read and a connection gone read as the store's failures; that each read of the whole log reads one snapshot; and how a link of a form that a newer program wrote is kept.
+//! What only Postgres shows of the store: its history of migrations; how a shape that is not whole, a value that does not read and a connection gone read as the store's failures; that each read of the whole log reads one snapshot; how a link's address is kept; and how a link of a form that a newer program wrote is kept.
 
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::str::FromStr;
 use std::time::Duration;
 
-use board_ports::suite::{Stores, board, card, created};
-use board_ports::{Failure, Replayed, Store};
+use board_ports::suite::{Stores, board, card, created, incompressible};
+use board_ports::{Failure, Line, Replayed, Store};
 use firstorder_board_infrastructure::migrate;
 use firstorder_board_infrastructure::testing::TIMEOUTS;
 use pg::Timeouts;
@@ -352,7 +352,7 @@ async fn beside_a_kept_line<F: Future>(fresh: &Fresh, read: F) -> F::Output {
     read
 }
 
-/// A link of a form that a newer program wrote is kept as it was written, its locator's JSON as its text where it is no text, and a replay finds its card as its lines fold it.
+/// A link of a form that a newer program wrote is kept as it was written, its locator's JSON as its text, as every locator is, and a replay finds its card as its lines fold it.
 ///
 /// Scenario: the board `main` is kept by hand, the card 1 is created on it, and a unit keeps a line that links it to a target of the form `page`, which this program does not know, whose locator is an object. The table of links is read, the log is replayed, and the cards linked to the address that is the locator's JSON as text are found.
 ///
@@ -407,6 +407,59 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
         })
     );
     assert_eq!(found, Ok(Vec::new()));
+}
+
+/// An address is kept in the table of links as the text of its JSON, so that a null character, which a text of Postgres cannot hold, is kept as its escape, and no index bounds its length.
+///
+/// Scenario: the board `main` is kept by hand, the card 1 is created on it, and a unit links it to the address `a`, a null character and `b`, and to an address of a megabyte that does not compress. The table's locators are read, and the cards linked to the long address are found.
+///
+/// Expected behavior:
+/// - the table holds the first address as `"a\u0000b"`, its quotes and its escape as JSON writes them, and the long one as its JSON, two characters longer than it;
+/// - the long address finds the card 1.
+#[tokio::test]
+async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    fresh
+        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .await;
+    appended(&store, card(1), 1).await.unwrap();
+    let long = incompressible(1 << 20);
+    let links: Vec<Line> = [(1, "a\u{0}b".to_owned()), (2, long.clone())]
+        .into_iter()
+        .map(|(n, address)| {
+            let mut linking = created(card(1), &board("main"), 1);
+            linking.event = Event::LinkAdded(LinkAdded {
+                link: LinkId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap(),
+                kind: LinkKind::try_from("related".to_owned()).unwrap(),
+                target: Target::Address(address).into(),
+            });
+            linking
+        })
+        .collect();
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, _) = store.append(unit, &links).await.unwrap();
+    store.finish(unit).await.unwrap();
+    let mut reading = fresh.database().begin().await.unwrap();
+    let kept: Vec<(String, i32)> =
+        sqlx::query_as("SELECT left(locator, 10), length(locator) FROM links ORDER BY link")
+            .fetch_all(reading.connection())
+            .await
+            .unwrap();
+    drop(reading);
+    let found = store.linked(&long).await;
+    fresh.remove().await;
+
+    assert_eq!(
+        kept,
+        [
+            (r#""a\u0000b""#.to_owned(), 10),
+            (r#""https://e"#.to_owned(), i32::try_from(long.len() + 2).unwrap())
+        ]
+    );
+    assert_eq!(found, Ok(vec![card(1)]));
 }
 
 /// Creates `card` on `main`, numbered `number`, in a unit of its own, and keeps it.

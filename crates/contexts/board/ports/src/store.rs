@@ -168,7 +168,7 @@ pub trait Store: Send + Sync {
         number: NonZeroU32,
     ) -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
-    /// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. A link counts from the unit that adds it until the unit that removes it, and an address may be the target of links on several cards. It reads only what a unit kept: a caller that acts on one of the cards locks it, and the lock's read is the truth.
+    /// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. A link counts from the unit that adds it until the unit that removes it, an address may be the target of links on several cards, and every address is kept and found, whatever its length and its characters. It reads only what a unit kept: a caller that acts on one of the cards locks it, and the lock's read is the truth.
     ///
     /// # Errors
     ///

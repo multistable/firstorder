@@ -318,6 +318,19 @@ async fn a_replay_finds_a_link_kept_off_its_cards_lines() {
     fresh.remove().await;
 }
 
+/// An address is kept whatever its length and its characters: one that holds a null character, and one of several thousand characters that do not compress, are each found by `linked` and by no other address, and a replay finds no drift.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters() {
+    let fresh = Fresh::create().await;
+    suite::an_address_is_kept_and_found_whatever_its_length_and_its_characters(&fresh).await;
+    fresh.remove().await;
+}
+
 /// A refusal of a code that a newer program wrote is read from the key that holds it, and written back under another key with that code, its class and whether to retry as they were written.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

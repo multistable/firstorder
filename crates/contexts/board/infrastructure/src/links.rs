@@ -88,7 +88,7 @@ fn row(added: &LinkAdded) -> Result<KeptLink, Failure> {
     Ok((uuid(&added.link)?, form, locator))
 }
 
-/// Returns `target`'s form and its locator as a line writes them: the locator's text, or the text of its JSON where it is no text.
+/// Returns `target`'s form and its locator as a line writes them: the locator as the text of its JSON, whatever its form, so that every address is kept, a null character as its escape, and no locator reads as another form's.
 fn target(target: &Open<Target>) -> Result<(String, String), Failure> {
     let unwritten = || {
         Failure::Corrupt("A link's target would be written with no form or no locator.".to_owned())
@@ -98,10 +98,6 @@ fn target(target: &Open<Target>) -> Result<(String, String), Failure> {
         .get("form")
         .and_then(Value::as_str)
         .ok_or_else(unwritten)?;
-    let locator = match written.get("locator") {
-        Some(Value::String(text)) => text.clone(),
-        Some(other) => other.to_string(),
-        None => return Err(unwritten()),
-    };
-    Ok((form.to_owned(), locator))
+    let locator = written.get("locator").ok_or_else(unwritten)?;
+    Ok((form.to_owned(), locator.to_string()))
 }

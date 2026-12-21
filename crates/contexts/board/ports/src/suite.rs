@@ -25,7 +25,7 @@ pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
 };
-pub use given::{board, card, created};
+pub use given::{board, card, created, incompressible};
 pub use kept::{
     a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
     a_kept_command_of_a_newer_name_reads_as_unknown,
@@ -36,7 +36,9 @@ pub use kept::{
 };
 pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
 pub use lookups::{
-    a_card_is_read_by_its_board_and_its_number, a_replay_finds_a_link_kept_off_its_cards_lines,
+    a_card_is_read_by_its_board_and_its_number,
+    a_replay_finds_a_link_kept_off_its_cards_lines,
+    an_address_is_kept_and_found_whatever_its_length_and_its_characters,
     the_cards_that_hold_a_link_to_an_address_are_found_each_once,
 };
 pub use numbers::{
