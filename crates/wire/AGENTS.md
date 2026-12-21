@@ -52,6 +52,7 @@ Owns:
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 - **served**: what `serve` answers once stopped, `Served`: the address `listened` on, and the number of the `policy` taken.
+- **credentials (file)**: what `serve --first-token` writes, `Credentials`, as TOML: `url` and `token`.
 
 Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, policy file, problem (of a policy) and checked (policy), which [`docs/spec/board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller and kind (of session), which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 
@@ -68,4 +69,3 @@ cargo test --package firstorder-wire  # the crate's tests
 ## Pointers
 
 - [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md), how a command fills these shapes: [`the-answer.md`](../../.agents/skills/writing-clis/references/the-answer.md) and [`refusals-and-exits.md`](../../.agents/skills/writing-clis/references/refusals-and-exits.md)
-- [`a-change.md`](../../.agents/skills/writing-the-specification/references/a-change.md#a-published-shape), the order of a change to a shape

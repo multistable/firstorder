@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `serve --first-token`: the first token, written to its new file once, and kept for the policy's first owner by its hash alone.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::slice;
+use std::str::FromStr;
+
+use access_application::{Email, Found, Store, Token, TokenKind};
+use serde_json::json;
+use wire::Credentials;
+use wire::board::ActorId;
+use wire::policy;
+
+use crate::policy::folder;
+use crate::serve::{VARIABLE, admitted, asked, ended, free, fresh, on, serve, stopped};
+
+/// Returns an empty folder of its own for the files of the test `name`.
+fn place(name: &str) -> PathBuf {
+    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("firstorder-first-token")
+        .join(name);
+    if place.exists() {
+        fs::remove_dir_all(&place).unwrap();
+    }
+    fs::create_dir_all(&place).unwrap();
+    place
+}
+
+/// Returns the made-up policy's owner, `grace@example.com`, as access keeps the address.
+fn grace() -> Email {
+    Email::read(&policy::Email::from_str("grace@example.com").unwrap())
+}
+
+/// `serve --first-token` writes the first token to its new file once, for the policy's first owner, and keeps it by its hash alone; a later start, where that token is live, writes none.
+///
+/// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, with `--first-token` naming a new file, and is stopped once ready; then it serves again with `--first-token` naming another new file.
+///
+/// Expected behavior:
+/// - the first file is readable and writable by its owner alone, and holds the server's address and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
+/// - the first answer's arguments name the file;
+/// - the second file is not made, and both runs exit 0.
+#[tokio::test]
+async fn serve_writes_the_first_token_once() {
+    let test = fresh().await;
+    let policy = folder("served first token", "OPS", "grace@example.com");
+    let place = place("once");
+    let (first, second) = (place.join("credentials.toml"), place.join("again.toml"));
+    let mut runs = Vec::new();
+    for file in [&first, &second] {
+        let listen = free();
+        let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
+        command.arg("--first-token").arg(file);
+        test.hand_to(&mut command, VARIABLE);
+        let mut child = command.spawn().unwrap();
+        let ready = asked(&mut child, listen, "/readyz");
+        runs.push((listen, ready, stopped(child, "TERM")));
+    }
+    let mode = fs::metadata(&first).unwrap().permissions().mode() & 0o777;
+    let credentials: Credentials = toml::from_str(&fs::read_to_string(&first).unwrap()).unwrap();
+    let token = Token::read(&credentials.token).unwrap();
+    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let found = store.token(&token.hash()).await.unwrap();
+    let unit = test.database().begin().await.unwrap();
+    let unknown = ActorId::from_str("00000000-0000-0000-0000-000000000009").unwrap();
+    let (_, owner) = store.actor(unit, &grace(), unknown).await.unwrap();
+    test.remove().await.unwrap();
+
+    let [(listen, ready, (exit, answer)), (_, again, (exit_again, _))] = runs.as_slice() else {
+        panic!("two runs");
+    };
+    assert_eq!((*ready, *again), (Some(200), Some(200)));
+    assert_eq!((*exit, *exit_again), (Some(0), Some(0)), "{answer}");
+    assert!(admitted(answer), "{answer}");
+    assert_eq!(
+        answer["args"]["first_token"],
+        json!(first.to_str().unwrap())
+    );
+    assert_eq!(mode, 0o600);
+    assert_eq!(credentials.url, format!("http://{listen}"));
+    assert_eq!(token.kind(), TokenKind::Laptop);
+    assert_eq!(
+        found,
+        Found::Live {
+            actor: owner,
+            kind: TokenKind::Laptop
+        }
+    );
+    assert_ne!(owner, unknown);
+    assert!(!second.exists());
+}
+
+/// `serve --first-token` naming a file that exists is refused `usage`, leaves the file as it was, and keeps no token.
+///
+/// Scenario: a file holds a line already; the program serves a made-up policy on an empty test database, with `--first-token` naming that file.
+///
+/// Expected behavior:
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message names the file as one that exists;
+/// - the file holds its line alone, and the owner holds no live token.
+#[tokio::test]
+async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
+    let test = fresh().await;
+    let policy = folder("served first token taken", "OPS", "grace@example.com");
+    let file = place("exists").join("credentials.toml");
+    fs::write(&file, "kept = true\n").unwrap();
+    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    command.arg("--first-token").arg(&file);
+    test.hand_to(&mut command, VARIABLE);
+
+    let (exit, answer) = ended(&mut command);
+    let held = fs::read_to_string(&file).unwrap();
+    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let unit = test.database().begin().await.unwrap();
+    let (_, live) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(exit, Some(2), "{answer}");
+    assert!(admitted(&answer), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("usage"));
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("exists already"), "{message}");
+    assert_eq!(held, "kept = true\n");
+    assert!(!live, "no token was kept");
+}

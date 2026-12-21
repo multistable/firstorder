@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
+
+mod actors;
+mod given;
+mod stores;
+mod tokens;
+
+pub use actors::an_address_keeps_the_first_id_given_for_it;
+pub use given::{actor, at, email, token};
+pub use stores::Stores;
+pub use tokens::{
+    a_token_is_live_until_its_kind_has_lasted_by_the_units_time,
+    a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock,
+    a_token_kept_without_the_tokens_lock_is_misused,
+    of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live,
+};

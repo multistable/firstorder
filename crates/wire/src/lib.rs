@@ -42,10 +42,12 @@ pub mod landing {
     };
 }
 
-/// What `serve` answers. Its file stands in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
+    mod credentials;
     mod served;
 
+    pub use credentials::Credentials;
     pub use served::Served;
 }
 
@@ -58,5 +60,5 @@ pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::Served;
+pub use serve::{Credentials, Served};
 pub use time::Time;

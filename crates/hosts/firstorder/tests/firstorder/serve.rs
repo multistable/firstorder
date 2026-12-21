@@ -21,13 +21,13 @@ use crate::policy::folder;
 const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
 
 /// The variable that names the database to serve on.
-const VARIABLE: &str = "FIRSTORDER_DATABASE";
+pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
 
 /// An address of a database whose socket's folder does not exist, which no server answers at once.
 const NOWHERE: &str = "postgres:///firstorder?host=/firstorder-no-such-folder&user=nobody";
 
 /// Makes an empty test database of its own.
-async fn fresh() -> TestDatabase {
+pub(crate) async fn fresh() -> TestDatabase {
     let wait = Duration::from_secs(1);
     TestDatabase::create(Timeouts {
         lock: wait,
@@ -38,7 +38,7 @@ async fn fresh() -> TestDatabase {
 }
 
 /// Returns an address of the loopback that no program held a moment ago.
-fn free() -> SocketAddr {
+pub(crate) fn free() -> SocketAddr {
     TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -46,7 +46,7 @@ fn free() -> SocketAddr {
 }
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.
-fn serve(words: &[&str]) -> Command {
+pub(crate) fn serve(words: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
     command
         .arg("serve")
@@ -58,7 +58,7 @@ fn serve(words: &[&str]) -> Command {
 }
 
 /// Returns the words that serve the policy in `policy` on `listen`.
-fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
+pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     [
         "--policy".to_owned(),
         policy.to_str().unwrap().to_owned(),
@@ -68,7 +68,7 @@ fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
 }
 
 /// Asks `path` of the server that `child` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where `child` ends before it accepts one. It waits on no clock: each refused connection is the event that it tries again on.
-fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
+pub(crate) fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
@@ -89,7 +89,7 @@ fn asked(child: &mut Child, listen: SocketAddr, path: &str) -> Option<u16> {
 }
 
 /// Sends `signal` to `child`, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-fn stopped(child: Child, signal: &str) -> (Option<i32>, Value) {
+pub(crate) fn stopped(child: Child, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), child.id().to_string()])
         .status()
@@ -100,13 +100,13 @@ fn stopped(child: Child, signal: &str) -> (Option<i32>, Value) {
 }
 
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-fn ended(command: &mut Command) -> (Option<i32>, Value) {
+pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
     let output = command.output().unwrap();
     (output.status.code(), line(&output).unwrap())
 }
 
 /// Returns whether the committed schema of `serve` admits `answer`.
-fn admitted(answer: &Value) -> bool {
+pub(crate) fn admitted(answer: &Value) -> bool {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     jsonschema::validator_for(&schema).unwrap().is_valid(answer)
 }

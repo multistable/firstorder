@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, its routes, and its stop on a signal.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its routes, and its stop on a signal.
+
+mod first_token;
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
@@ -16,7 +18,10 @@ use cli::{Serve, Serving, Unserved};
 use pg::{Address, Database, Timeouts};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
+use wire::policy::Policy;
 use wire::{Code, Refusal, Served};
+
+use crate::serve::first_token::Stores;
 
 /// What every connection to the database is set to: a lock waited for 5 s at most, and a transaction left idle for 10 s at most, so that a server that froze in mid-transaction holds nobody up for long.
 const TIMEOUTS: Timeouts = Timeouts {
@@ -44,14 +49,15 @@ impl Serve for Server {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until the program is told to stop, and answers where it listened and the number of the policy in force.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, keeps and writes the first token where it is asked for one, then serves until the program is told to stop, and answers where it listened and the number of the policy in force.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
 async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
     let Serving {
         database,
-        policy,
+        policy: files,
         listen,
+        first_token,
     } = serving;
     let mut stops = stops()?;
     let address = Address::read(&database).map_err(|unread| {
@@ -75,10 +81,24 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
     board_infrastructure::migrate(&database)
         .await
         .map_err(|failure| unstored(failure, &address, "The board's migrations"))?;
+    access_infrastructure::migrate(&database)
+        .await
+        .map_err(|failure| unkept(failure, &address, "Access's migrations"))?;
     let store = PostgresStore::new(database.clone());
-    let policy = board_application::take(&store, &policy)
+    let policy = board_application::take(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
+    if let Some(file) = first_token {
+        let people = Policy::read(&files)
+            .map_err(|_| bug("The policy taken, which was judged, does not read."))?
+            .people;
+        let access = access_infrastructure::PostgresStore::new(database.clone());
+        let stores = Stores {
+            board: &store,
+            access: &access,
+        };
+        first_token::given(&stores, &people, listened, &file, &address).await?;
+    }
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -170,6 +190,19 @@ fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
         Failure::Corrupt(sentence) => bug(&format!(
+            "{doing} on the database at `{address}` did not run: {sentence}"
+        )),
+    }
+}
+
+/// Reads why access's store did not do what `doing` names, the migrations or the first token's keeping: the database not reached, `away`; anything else, a `bug`, with what the store says of it.
+fn unkept(failure: access_application::Failure, address: &Address, doing: &str) -> Box<Unserved> {
+    match failure {
+        access_application::Failure::Busy | access_application::Failure::Lost => away(address),
+        access_application::Failure::Misused(sentence) => bug(&format!(
+            "{doing} on the database at `{address}` did not run: {sentence}"
+        )),
+        access_application::Failure::Corrupt(sentence) => bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
     }

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The first token: kept for the first owner, and only where no owner holds a live one.
+
+use std::slice;
+use std::str::FromStr;
+
+use access_infrastructure::testing::Empty;
+use firstorder_access_application::{Email, First, Found, Store, Token, TokenKind, first_token};
+use wire::Sample;
+use wire::access::Role;
+use wire::board::ActorId;
+use wire::policy::{self, People, Person};
+
+/// Returns the actor's id numbered `n`.
+fn actor(n: u8) -> ActorId {
+    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+}
+
+/// Returns the laptop's token whose 32 bytes are each `n`.
+fn token(n: u8) -> Token {
+    Token::made(TokenKind::Laptop, &[n; 32])
+}
+
+/// Returns the address `text`, as access keeps it.
+fn address(text: &str) -> Email {
+    Email::read(&policy::Email::from_str(text).unwrap())
+}
+
+/// Returns the sample people, whose owner is `grace@example.com`, with a second owner, `Hopper@Example.com`, listed last.
+fn people() -> People {
+    let mut people = People::samples().remove(0);
+    people.person.push(Person {
+        email: policy::Email::from_str("Hopper@Example.com").unwrap(),
+        name: "Hopper".to_owned(),
+        role: Role::Owner,
+        github: None,
+        slack: None,
+        linear: None,
+    });
+    people
+}
+
+/// Keeps the first token `n` with the id `id` in a unit of its own, and returns what it did.
+async fn kept(empty: &Empty, people: &People, id: u8, n: u8) -> First {
+    let store = empty.store();
+    let unit = empty.begin().await.unwrap();
+    let (unit, first) = first_token(&store, unit, people, actor(id), &token(n))
+        .await
+        .unwrap();
+    empty.finish(unit).await.unwrap();
+    first
+}
+
+/// The first token is kept for the first owner that `people.toml` lists, once: a second start finds it live, and keeps none.
+///
+/// Scenario: with two owners, Grace then Hopper, the first token 1 is kept with the id 1; then the token 2 with the id 2; both tokens are read by their hashes.
+///
+/// Expected behavior:
+/// - the first is kept, for Grace, whose address is the actor 1, and the second is not, since Grace holds a live token;
+/// - the token 1 is live, Grace's, of the kind `laptop`, and the token 2 is not kept.
+#[tokio::test]
+async fn the_first_token_is_kept_for_the_first_owner_once() {
+    let empty = Empty::create().await.unwrap();
+    let people = people();
+
+    let first = kept(&empty, &people, 1, 1).await;
+    let second = kept(&empty, &people, 2, 2).await;
+    let one = empty.store().token(&token(1).hash()).await.unwrap();
+    let two = empty.store().token(&token(2).hash()).await.unwrap();
+    let unit = empty.begin().await.unwrap();
+    let (_, grace) = empty
+        .store()
+        .actor(unit, &address("grace@example.com"), actor(5))
+        .await
+        .unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(first, First::Kept(actor(1)));
+    assert_eq!(grace, actor(1));
+    assert_eq!(second, First::Held);
+    assert_eq!(
+        one,
+        Found::Live {
+            actor: actor(1),
+            kind: TokenKind::Laptop
+        }
+    );
+    assert_eq!(two, Found::NotKept);
+}
+
+/// No first token is kept where any owner holds a live token, the first owner or another.
+///
+/// Scenario: with two owners, Grace then Hopper, Hopper's token 9 is kept by hand, as a sign-in would keep it; then the first token 1 is kept.
+///
+/// Expected behavior:
+/// - none is kept, since Hopper holds a live token, and the token 1 is not kept.
+#[tokio::test]
+async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let hopper = address("hopper@example.com");
+    let unit = empty.begin().await.unwrap();
+    let (unit, _) = store.live(unit, slice::from_ref(&hopper)).await.unwrap();
+    let (unit, holder) = store.actor(unit, &hopper, actor(9)).await.unwrap();
+    let unit = store
+        .keep_token(unit, &token(9).hash(), holder, TokenKind::Laptop)
+        .await
+        .unwrap();
+    empty.finish(unit).await.unwrap();
+
+    let first = kept(&empty, &people(), 1, 1).await;
+    let one = store.token(&token(1).hash()).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(first, First::Held);
+    assert_eq!(one, Found::NotKept);
+}
+
+/// A policy that names no owner keeps no first token.
+///
+/// Scenario: the sample people without their owner; the first token 1 is kept.
+///
+/// Expected behavior:
+/// - it is not kept, since there is no owner, and the token 1 is not kept.
+#[tokio::test]
+async fn a_policy_that_names_no_owner_keeps_no_first_token() {
+    let empty = Empty::create().await.unwrap();
+    let mut people = People::samples().remove(0);
+    people.person.retain(|person| person.role != Role::Owner);
+
+    let first = kept(&empty, &people, 1, 1).await;
+    let one = empty.store().token(&token(1).hash()).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(first, First::NoOwner);
+    assert_eq!(one, Found::NotKept);
+}

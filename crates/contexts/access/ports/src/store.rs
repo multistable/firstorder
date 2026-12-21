@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, outside one.
+
+use std::future::Future;
+
+use access_domain::{Email, Hash, TokenKind};
+use wire::board::ActorId;
+
+use crate::Failure;
+
+/// Access's store: what keeps the actors, each by their address, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
+///
+/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
+///
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
+///
+/// [`Store::token`], which needs no unit, takes a connection of its own.
+pub trait Store: Send + Sync {
+    /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
+    type Unit: Send;
+
+    /// Locks the tokens, and answers whether any actor whose address is among `owners` holds a token that has not ended by the unit's time, read after the lock: one whose end comes after that time. A second unit that asks while the first holds the lock waits until the first ends, then reads what it kept, so that two units that each find none and keep one never both keep it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] where the lock was not given in time; [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Lost`] as anywhere.
+    fn live(
+        &self,
+        unit: Self::Unit,
+        owners: &[Email],
+    ) -> impl Future<Output = Result<(Self::Unit, bool), Failure>> + Send;
+
+    /// Returns the actor of `email`, keeping `id` for it where the store keeps none: an address is one actor, and keeps the first id that was given for it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where another address holds `id`, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn actor(
+        &self,
+        unit: Self::Unit,
+        email: &Email,
+        id: ActorId,
+    ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
+
+    /// Keeps a token by its `hash` alone, of `actor` and of `kind`: made at the unit's time, and ending as long after it as its kind lasts.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, or keeps no such actor; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_token(
+        &self,
+        unit: Self::Unit,
+        hash: &Hash,
+        actor: ActorId,
+        kind: TokenKind,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns what the store keeps of the token of `hash`, outside any unit, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where its row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn token(&self, hash: &Hash) -> impl Future<Output = Result<Found, Failure>> + Send;
+}
+
+/// What a store keeps of a token, as [`Store::token`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// No token of the hash is kept: its caller is not signed in.
+    NotKept,
+    /// The token is kept, and has ended.
+    Ended,
+    /// The token is kept, and has not ended.
+    Live {
+        /// Whose token it is.
+        actor: ActorId,
+        /// Its kind.
+        kind: TokenKind,
+    },
+}
