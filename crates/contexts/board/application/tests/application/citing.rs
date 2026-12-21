@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use firstorder_board_application::{Read, Store, commit};
+use firstorder_board_application::{Read, commit, read_card};
 use wire::access::{Caller, Kind, Role as PersonRole, Turn};
 use wire::board::{ActorId, Command, Move, Role};
 use wire::{Code, Open};
@@ -73,7 +73,7 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
         None,
     )
     .await;
-    let read = store.read_card(card(1)).await.unwrap();
+    let read = read_card(&store, card(1)).await.unwrap();
     empty.remove().await.unwrap();
 
     assert_eq!(code(&refused), Some(Code::NotAPerson));

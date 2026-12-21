@@ -4,7 +4,7 @@
 //! Each test runs twice: as the test runner starts it, the parent, and as the parent starts it again, the child, which commits the test's command until the parent kills it, as the store's `testing` says.
 
 use board_infrastructure::testing::{Lock, Run, run};
-use firstorder_board_application::{Store, commit};
+use firstorder_board_application::{commit, replay};
 use wire::board::{CardId, Command};
 
 use crate::given::{board, caller, card, comment, create, head, judging, kept, key, person, sent};
@@ -165,7 +165,7 @@ async fn killed(test: &str, lock: Lock, card: CardId, command: Command) {
     let after_kill = head(&store).await;
     let first = sent(&store, card, &command, KEY).await.unwrap();
     let again = sent(&store, card, &command, KEY).await;
-    let replayed = store.replay().await.unwrap();
+    let replayed = replay(&store).await.unwrap();
     empty.remove().await.unwrap();
 
     assert!(waiting.is_some(), "the child came to wait at {lock:?}");

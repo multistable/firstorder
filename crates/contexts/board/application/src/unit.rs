@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the board's store that a context above makes in a unit that it opened, and the feed: each passes to the store's port, as the port says it.
+//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed and a replay, which a door reaches here without naming the port: each passes to the store's port, as the port says it.
 
 use std::num::NonZeroU16;
 
-use board_ports::{Failure, Followed, Read, Store};
+use board_ports::{Failure, Followed, Read, Replayed, Store};
 use wire::Time;
 use wire::board::{CardId, Seq};
 use wire::log::Entry;
@@ -61,6 +61,15 @@ pub async fn lines<S: Store>(
     store.lines(unit, card).await
 }
 
+/// Returns `card` folded from its lines, outside any unit, as [`Store::read_card`] says. None where the store holds no such card.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::read_card`] says.
+pub async fn read_card<S: Store>(store: &S, card: CardId) -> Result<Option<Read>, Failure> {
+    store.read_card(card).await
+}
+
 /// Returns the lines after `after`, at most `limit` of them, with the head, outside any unit, as [`Store::follow`] says.
 ///
 /// # Errors
@@ -72,4 +81,13 @@ pub async fn follow<S: Store>(
     limit: NonZeroU16,
 ) -> Result<Followed, Failure> {
     store.follow(after, limit).await
+}
+
+/// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, as [`Store::replay`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::replay`] says.
+pub async fn replay<S: Store>(store: &S) -> Result<Replayed, Failure> {
+    store.replay().await
 }
