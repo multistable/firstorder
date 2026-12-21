@@ -24,6 +24,7 @@ Owns:
 - **read (of a pull)**: what the forge says of one pull at one moment, in this page's words: the pull, by its repository and number, and its state; of an open pull, its author, whether it is a draft, whether its branch stands in a fork, its base and its repository's main branch, how far it is behind, whether it conflicts, its latest commit, and its named statuses, open threads and reviews; of a merged pull, the named statuses of the commit that its merge made, none where none reported. A pull as read refuses a key that it does not know, so that a misspelt key never reads as one left out. `PullRead`.
 - **state (of a pull)**: open, merged, or closed without merging: the case of a read (of a pull), written as its `state`, and of a pull as found, `State`.
 - **pull as found**: what the forge holds of one pull at one moment, before any rule judges it: the pull, its state, whether it is a draft, its latest commit, the branch that it was opened from, whether that branch stands in a fork, its author and its text; and of a merged pull, the commit that its merge made. `Found`.
+- **text (of a pull)**: the words that a pull's author wrote of it, which its card lines stand in, and which the forge calls its body.
 - **card line**: a line of a pull's text that names a card that the pull is for: `Card:` and the card's key, with nothing else on the line but white space, as `Card: FO-12`.
 - **failure (of the forge)**: why the forge did not find one pull: it knows no such pull, or does not show it to the program; it refused the program's credentials; it takes no more of the program's questions until a time; it did not answer in time, or failed as it answered; or it answered in a form that the program cannot read. `Failure`.
 - **named status**: a status that has a name, as the forge reports it on a commit, an open pull's latest or the one that a merge made: what the forge calls a check, or a commit's status. A repository requires its named statuses by name, and so may a tag, of one repository.
@@ -37,7 +38,7 @@ Owns:
 
 Reads from below: from board, card, key (of a card), tag, requirement (of a tag), check, stage and policy; from access, actor and role (of a person). Each keeps its owner's sense, and reaches landing in the published language.
 
-Translates at: its infrastructure layer, where the forge's answer is read: what the forge calls a check becomes a status, and its states of a pull request become a pull's.
+Translates at: its infrastructure layer, where the forge's answer is read: what the forge calls a check becomes a status, its states of a pull request become a pull's, and its body becomes a pull's text.
 
 Never says: check, for what the forge reports of a pull or of a commit, which is a status; hold, for what keeps a merged change from production, which is a mark; lane; ledger.
 

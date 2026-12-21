@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, as a pull as read writes them, asks landing's rule, and writes its answer in the same words.
+//! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, a pull as a pull as read writes it and a pull's text as a string, asks landing's rule, and writes its answer in the same words.
 //!
 //! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
