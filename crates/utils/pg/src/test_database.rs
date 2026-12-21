@@ -85,6 +85,23 @@ impl TestDatabase {
         &self.database
     }
 
+    /// Returns its name, by which another process of the tests opens it with [`TestDatabase::open`].
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Connects to the test database `name`, which another process of the tests made, on the tests' server, each connection set as `timeouts` says. It reads `FIRSTORDER_TEST_POSTGRES_URL` each time that it is called, and never drops the database, which stays its maker's to remove.
+    ///
+    /// # Errors
+    ///
+    /// [`NotMade::Unset`] where `FIRSTORDER_TEST_POSTGRES_URL` is not set or is empty, [`NotMade::Unreadable`] where it holds no Postgres address, and [`NotMade::Failed`] where the server fails, as where it holds no database of that name.
+    pub async fn open(name: &str, timeouts: Timeouts) -> Result<Database, NotMade> {
+        Database::connect(server()?.database(name), timeouts)
+            .await
+            .map_err(NotMade::Failed)
+    }
+
     /// Drops it from the server, which ends every connection to it, one that a transaction of the test still holds among them, so that none is waited for; then lets its connections go.
     ///
     /// # Errors
