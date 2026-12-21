@@ -9,9 +9,9 @@ fn key(text: &str) -> CardKey {
     text.parse().unwrap()
 }
 
-/// A pull is for the cards that its card lines name, in the order written, each once: a card line holds `Card:` and a card's key and nothing else but white space, and a line that holds anything else names no card.
+/// A pull is for the cards that its card lines name, in the order written, each once: a card line holds `Card:`, then a card's key, and nothing else but white space, and a line that holds anything else names no card.
 ///
-/// Scenario: a pull's text, whose lines end in a carriage return and a line feed, opens with words and an empty line, then holds card lines for `FO-12`, for `OPS-3` with white space before, between and after, for `FO-7` with none after the colon, and for `FO-12` again; then lines that hold `card:` in small letters, a key in small letters, two keys, words before `Card:`, a quote's mark before it, `Cards:`, a number of 0 and no key at all. Then a text with words alone, and the empty text.
+/// Scenario: a pull's text, whose lines end in a carriage return and a line feed, opens with words and an empty line, then holds card lines for `FO-12`, for `OPS-3` with white space before, between and after, for `FO-7` with none after the colon, and for `FO-12` again; then lines that hold `card:` in small letters, a key in small letters, two keys, words before `Card:`, a quote's mark before it, `Cards:`, a number of 0, no key at all, and a key before `Card:`. Then a text with words alone, and the empty text.
 ///
 /// Expected behavior:
 /// - the first pull is for `FO-12`, `OPS-3` and `FO-7`, in that order, and for `FO-12` once;
@@ -34,6 +34,7 @@ fn a_pull_is_for_the_cards_that_its_card_lines_name() {
         "Cards: FO-9",
         "Card: FO-0",
         "Card:",
+        "FO-10 Card:",
     ]
     .join("\r\n");
 
