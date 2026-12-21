@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, and finishes.
+//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes.
 
 use std::str::FromStr;
 
@@ -12,12 +12,12 @@ use crate::given::{board, caller, card, create, head, judging, kept, sent};
 
 /// A platform's command acts in a unit that its caller opened: what it writes is kept when the caller finishes the unit, and a refused one writes nothing and leaves the unit going on.
 ///
-/// Scenario: a person creates the card 1, and takes it; a unit locks the card, and acts the platform's move into working for a pull request opened, then the platform's move into done for work begun, which its table does not open; the unit finishes.
+/// Scenario: a person creates the card 1, and takes it; a unit locks the card, and acts the platform's move into working for a pull request opened, then, on the card as that act handed it back, the platform's move into done for work begun, which its table does not open; the unit finishes.
 ///
 /// Expected behavior:
-/// - the first act writes one line;
+/// - the first act writes one line, and hands back the card in working;
 /// - the second is refused `no_such_move`;
-/// - once the unit finishes, the card is in working, and the log holds one line more.
+/// - once the unit finishes, the store reads the card that the first act handed back, and the log holds one line more.
 #[tokio::test]
 async fn a_platforms_command_acts_in_a_unit_that_its_caller_opened() {
     let empty = kept(&["main"]).await;
@@ -39,11 +39,13 @@ async fn a_platforms_command_acts_in_a_unit_that_its_caller_opened() {
     )
     .await
     .unwrap();
+    let moved = moved.unwrap();
+    let working = moved.card.clone().unwrap();
     let (unit, refused) = act(
         &store,
         unit,
         &judging,
-        platform(&locked, Role::Done, Why::Begun),
+        platform(&working, Role::Done, Why::Begun),
     )
     .await
     .unwrap();
@@ -52,9 +54,50 @@ async fn a_platforms_command_acts_in_a_unit_that_its_caller_opened() {
     let card = folded(store.read_card(card(1)).await.unwrap());
     empty.remove().await.unwrap();
 
-    assert_eq!(moved.map(|entries| entries.len()), Ok(1));
+    assert_eq!(moved.entries.len(), 1);
+    assert_eq!(working.role, Open::Known(Role::Working));
     assert_eq!(code(&refused), Some(Code::NoSuchMove));
-    assert_eq!(card.role, Open::Known(Role::Working));
+    assert_eq!(card, working);
+    assert_eq!(
+        after.map(|seq| seq.get().get()),
+        before.map(|seq| seq.get().get() + 1)
+    );
+}
+
+/// A second act on a card in one unit is decided on the card as the first act left it: a move that the first made, acted again, is refused.
+///
+/// Scenario: a person creates the card 1, and takes it; a unit locks the card, and acts the platform's move into working for a pull request opened, then the same move on the card as that act handed it back; the unit finishes.
+///
+/// Expected behavior:
+/// - the first move writes one line, and the second is refused `no_such_move`, since the card is in working already;
+/// - the log holds one line more.
+#[tokio::test]
+async fn a_second_act_on_a_card_is_decided_on_the_card_as_the_first_left_it() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let judging = judging(&["main"]);
+
+    let unit = begin(&store).await.unwrap();
+    let (unit, read) = lock(&store, unit, card(1)).await.unwrap();
+    let locked = folded(read);
+    let into_working = |card| platform(card, Role::Working, Why::PullOpened);
+    let (unit, moved) = act(&store, unit, &judging, into_working(&locked))
+        .await
+        .unwrap();
+    let working = moved.clone().unwrap().card.unwrap();
+    let (unit, again) = act(&store, unit, &judging, into_working(&working))
+        .await
+        .unwrap();
+    finish(&store, unit).await.unwrap();
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(moved.map(|acted| acted.entries.len()), Ok(1));
+    assert_eq!(code(&again), Some(Code::NoSuchMove));
     assert_eq!(
         after.map(|seq| seq.get().get()),
         before.map(|seq| seq.get().get() + 1)
