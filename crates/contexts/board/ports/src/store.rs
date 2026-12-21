@@ -36,7 +36,7 @@ pub trait Store: Send + Sync {
     /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Corrupt`], with the database's code, where the database refused to keep the unit, which then wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Locks `actor`'s `key`, first of the unit's locks, and returns what an earlier unit kept under it: the command as it was sent, to its card, and its receipt. None where the key holds nothing. A second unit of the key waits until this one ends, then reads what it kept. Whether a command sent again under the key is the one kept, to the same card, is the caller's to judge, on the parsed values: the store compares no text. What a newer program kept reads: a command of a name that this program does not know, and a refusal of a code or a class that it does not know, each as it came.
+    /// Locks `actor`'s `key`, first of the unit's locks, and returns what an earlier unit kept under it: the command as it was sent, to its card, and its receipt. None where the key holds nothing. A second unit of the key waits until this one ends, then reads what it kept. Whether a command sent again under the key is the one kept, to the same card, is the caller's to judge, on the parsed values: the store compares no text. What a newer program kept reads: a command that this program does not read, by a name or by a value that it does not know, and a refusal of a code or a class that it does not know, each as it came.
     ///
     /// # Errors
     ///

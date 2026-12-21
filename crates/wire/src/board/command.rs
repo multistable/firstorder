@@ -85,45 +85,10 @@ pub enum PlatformCommand {
     },
 }
 
-impl Command {
-    /// The name of each command, as it is written, in the order of the commands.
-    pub const NAMES: [&'static str; 26] = [
-        "create",
-        "edit",
-        "move",
-        "accept",
-        "decline",
-        "close",
-        "reopen",
-        "split",
-        "take",
-        "hand-back",
-        "assign",
-        "comment",
-        "edit-comment",
-        "withdraw-comment",
-        "note",
-        "tag",
-        "untag",
-        "link",
-        "unlink",
-        "attach",
-        "ask",
-        "answer",
-        "withdraw-ask",
-        "confirm-shown",
-        "check",
-        "waive",
-    ];
-}
-
-/// A command that a newer program wrote is one whose name this program does not know. One of a name that it knows, which does not read, is malformed.
+/// A command that a newer program wrote is one that names itself, in text, and that this program does not read: by a name that it does not know, or under a name that it knows, since a command's values come from sets that may grow. What does not name itself is malformed.
 impl Grows for Command {
     fn another(value: &Value) -> bool {
-        value
-            .get("command")
-            .and_then(Value::as_str)
-            .is_some_and(|name| !Self::NAMES.contains(&name))
+        value.get("command").is_some_and(Value::is_string)
     }
 }
 

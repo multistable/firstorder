@@ -110,9 +110,55 @@ pub async fn a_kept_command_of_a_newer_name_reads_as_unknown<S: Stores>(stores: 
     );
 }
 
-/// What a key holds that is not in the published form of a command and its receipt is `Corrupt`: a receipt of neither of its shapes, a refusal with no message, text that is no JSON, a refusal of a code that this program knows which says another class, and a command of a name that this program knows whose arguments do not read.
+/// A command of a name that this program knows, which it does not read, is read from the key that holds it as a command that this program does not know, as it came, with its receipt: a newer program may have kept it, with a value from a set that has grown since.
 ///
-/// Scenario: by hand, five keys of the actor 1 each hold one of those, beside a command or a receipt that reads; a unit reads each key.
+/// Scenario: by hand, three keys of the actor 1 each hold a command sent to the card 1 and a committed command's receipt: a `move` to a role that this program does not know, a `close` in a way that it does not know, and a `note` whose text is under a field that it does not know; a unit reads each key.
+///
+/// Expected behavior:
+/// - each key reads the card 1, a command that this program does not know, which holds what was written, and the receipt as it was written.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_kept_command_of_a_known_name_that_does_not_read_is_unknown<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let rows = [
+        ("newer-role", r#"{"command":"move","args":{"to":"newer"}}"#),
+        (
+            "newer-closing",
+            r#"{"command":"close","args":{"how":"newer"}}"#,
+        ),
+        (
+            "other-arguments",
+            r#"{"command":"note","args":{"words":"Ran the tests."}}"#,
+        ),
+    ];
+    for (text, command) in rows {
+        stores
+            .write_by_hand(by_hand(text, command, COMMITTED))
+            .await;
+    }
+
+    let mut read = Vec::new();
+    for (text, _) in rows {
+        read.push(under(&store, actor(1), text).await.map(kept_whole));
+    }
+
+    let [(_, committed), _] = sent();
+    assert_eq!(
+        read,
+        rows.map(|(_, command)| Some((
+            card(1),
+            Open::Unknown(as_written(command)),
+            committed.clone()
+        )))
+        .to_vec()
+    );
+}
+
+/// What a key holds that is not in the published form of a command and its receipt is `Corrupt`: a receipt of neither of its shapes, a refusal with no message, text that is no JSON, a refusal of a code that this program knows which says another class, and a command that does not name itself, with no name or with one that is no text.
+///
+/// Scenario: by hand, six keys of the actor 1 each hold one of those, beside a command or a receipt that reads; a unit reads each key.
 ///
 /// Expected behavior:
 /// - each read is `Corrupt`.
@@ -136,8 +182,13 @@ pub async fn what_a_key_holds_out_of_the_published_form_is_corrupt<S: Stores>(st
             r#"{"refused":{"code":"stale","class":"transient","message":"m","retryable":true}}"#,
         ),
         (
-            "bad-arguments",
-            r#"{"command":"note","args":{"words":"Ran the tests."}}"#,
+            "no-name",
+            r#"{"args":{"text":"Ran the tests."}}"#,
+            COMMITTED,
+        ),
+        (
+            "name-no-text",
+            r#"{"command":7,"args":{"text":"Ran the tests."}}"#,
             COMMITTED,
         ),
     ];
@@ -221,9 +272,9 @@ fn written(kept: &KeptReceipt) -> Value {
     )
 }
 
-/// Returns `text`, a receipt as a program wrote it, read as JSON.
+/// Returns `text`, a receipt or a command as a program wrote it, read as JSON.
 fn as_written(text: &str) -> Value {
-    sure(serde_json::from_str(text), "a receipt's text")
+    sure(serde_json::from_str(text), "a kept text")
 }
 
 /// Returns what `kept` holds but its time: the card, the command and the receipt.
