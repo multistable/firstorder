@@ -6,13 +6,13 @@ use wire::landing::{Account, BranchName, Commit, PullRef};
 /// What the forge holds of one pull at one moment, before any rule judges it: its state (of a pull), and what says whose it is, where it stands and which cards it is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// The pull.
+    /// The pull, by the repository and the number that it was asked by.
     pub pull: PullRef,
     /// Its state (of a pull).
     pub state: State,
     /// Whether it is a draft, which its author has not yet offered to merge.
     pub draft: bool,
-    /// Its latest commit, at the tip of its branch.
+    /// Its latest commit, as the forge holds it for the pull, whether or not its branch still stands.
     pub latest: Commit,
     /// The branch that it was opened from.
     pub branch: BranchName,

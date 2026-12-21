@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The ids, the names, a card's key, a board's prefix and the priority, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
 
+use std::collections::HashSet;
 use std::num::NonZeroU32;
 
 use firstorder_wire::Code;
@@ -240,10 +241,10 @@ fn a_prefix_is_capitals_alone() {
 /// The keys that a card's key is read from: a prefix of one capital and of several, the greatest number of a card, and a number of several digits.
 const KEYS: [&str; 4] = ["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
 
-/// The texts that are no card's key: small letters, no dash, no prefix, no number, a number of 0, a zero before a number, a sign, two dashes, a space, a digit in the prefix, and more after the number.
-const NO_KEYS: [&str; 12] = [
+/// The texts that are no card's key: small letters, no dash, no prefix, no number, a number of 0, a zero before a number, a sign, two dashes, a space, a digit in the prefix, more after the number, white space before the key, and a space or a line feed after it.
+const NO_KEYS: [&str; 14] = [
     "fo-12", "FO12", "-12", "FO-", "FO-0", "FO-012", "FO-+12", "FO--12", "FO- 12", "F1-12",
-    "FO-12a", " FO-12",
+    "FO-12a", " FO-12", "FO-12 ", "FO-12\n",
 ];
 
 /// A card's key is its board's prefix, `-`, and its number from 1 with no zero before it, and nothing else, read from text and from JSON alike.
@@ -281,6 +282,27 @@ fn a_cards_key_is_its_boards_prefix_and_its_number_from_one() {
         "FO-4294967296".parse::<CardKey>().unwrap_err().code(),
         Code::BadRef
     );
+}
+
+/// Two keys are equal where they are written the same, and by nothing less.
+///
+/// Scenario: `FO-3` is read twice, and `OPS-3` and `FO-4` once each; then all four are put into one set.
+///
+/// Expected behavior:
+/// - the two readings of `FO-3` are equal, and `FO-3` equals neither a key of another prefix with its number nor a key of its prefix with another number;
+/// - the set holds three keys.
+#[test]
+fn two_keys_are_equal_where_they_are_written_the_same() {
+    let key = |text: &str| text.parse::<CardKey>().unwrap();
+
+    assert_eq!(key("FO-3"), key("FO-3"));
+    assert_ne!(key("FO-3"), key("OPS-3"));
+    assert_ne!(key("FO-3"), key("FO-4"));
+    let keys: HashSet<CardKey> = ["FO-3", "FO-3", "OPS-3", "FO-4"]
+        .into_iter()
+        .map(key)
+        .collect();
+    assert_eq!(keys.len(), 3);
 }
 
 /// The schema of a card's key admits each key that the program reads, and no text that it refuses, but a number past the greatest, which the schema does not bound.

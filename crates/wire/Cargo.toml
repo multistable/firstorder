@@ -26,5 +26,3 @@ uuid = { version = "1.29.3", default-features = false, features = ["serde", "std
 [dev-dependencies]
 # The tests hold each sample to its own schema.
 jsonschema = { version = "0.64.1", default-features = false }
-# The tests write the schema of a type that no contract holds yet, a card's key.
-schemars = { version = "1.2.3", default-features = false, features = ["std"] }
