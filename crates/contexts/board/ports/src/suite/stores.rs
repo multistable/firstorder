@@ -51,6 +51,8 @@ pub enum ByHand {
     Number(CardId, u64),
     /// The locator of each link of a card, as the store keeps it beside its lines.
     Locator(CardId, String),
+    /// Every link of a card, as the store keeps them beside its lines, gone: what a program that keeps none leaves.
+    Unlinked(CardId),
     /// A line on a card, of a kind and a shape that this program may not know, with the next `seq` and the card's next revision, and an empty payload.
     Line {
         /// The card that it is about.

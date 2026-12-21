@@ -101,7 +101,7 @@ pub enum Code {
     Away,
     /// The program failed, and its trace says where.
     Bug,
-    /// The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that is not this machine's or that its database's server refuses.
+    /// The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that cannot be listened on or that its database's server refuses.
     Usage,
 }
 

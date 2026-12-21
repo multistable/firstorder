@@ -533,6 +533,7 @@ dependencies = [
 name = "firstorder-pg"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "proptest",
  "sqlx",
  "tokio",
  "url",

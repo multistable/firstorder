@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{Reading, run};
+use firstorder_cli::{COMMANDS, Effect, Reading, run};
 use serde_json::{Value, json};
 
 use crate::stand_ins::{NoJudgements, NoRules, NoServer};
@@ -76,29 +76,34 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     }
 }
 
-/// An address that the program's reader does not read is refused, given as an argument or held by the variable, with the reader's sentence and nothing of the text.
+/// An address that the program's reader does not read is refused, given as an argument or held by the variable, with the reader's sentence, the reader's fix where it gives one, and nothing of the text.
 ///
-/// Scenario: `serve` is given a policy's folder and an address as `--database`; then none, with `FIRSTORDER_DATABASE` holding one; the reader reads neither, and says so in a sentence of its own.
+/// Scenario: `serve` is given a policy's folder and an address as `--database`; then none, with `FIRSTORDER_DATABASE` holding one; the reader reads neither, and says so in a sentence of its own; then each again, where the reader gives a fix of its own too.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, whose message names where the address came from and ends with the reader's sentence;
+/// - the first two give `serve`'s fix for an address that does not read, naming where to give one, and the last two the reader's fix;
 /// - the line printed holds nothing of the address.
 #[test]
 fn an_address_that_the_reader_does_not_read_is_refused() {
-    let unread = || Reading::Unread("The reader's sentence.".to_owned());
+    let unread = |fix: Option<&str>| Reading::Unread {
+        why: "The reader's sentence.".to_owned(),
+        fix: fix.map(str::to_owned),
+    };
     let address = "postgresql:keeper:s3cret@db.example/firstorder";
 
-    let given = answered(
-        &format!("serve --policy policy --database {address}"),
-        None,
-        unread(),
-    );
-    let held = answered("serve --policy policy", Some(address.into()), unread());
+    let line = format!("serve --policy policy --database {address}");
+    let runs = [None, Some("The reader's fix.")].map(|fix| {
+        [
+            (answered(&line, None, unread(fix)), "`--database` gives"),
+            (
+                answered("serve --policy policy", Some(address.into()), unread(fix)),
+                "`FIRSTORDER_DATABASE` holds",
+            ),
+        ]
+    });
 
-    for ((exit, text), place) in [
-        (given, "`--database` gives"),
-        (held, "`FIRSTORDER_DATABASE` holds"),
-    ] {
+    for (n, ((exit, text), place)) in runs.into_iter().flatten().enumerate() {
         let said: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -111,6 +116,12 @@ fn an_address_that_the_reader_does_not_read_is_refused() {
                 "The address that {place} does not read. The reader's sentence."
             ))
         );
+        let fix = said["fix"].as_str().unwrap();
+        if n < 2 {
+            assert!(fix.contains(place.split(' ').next().unwrap()), "{fix}");
+        } else {
+            assert_eq!(fix, "The reader's fix.");
+        }
         for secret in ["s3cret", "keeper"] {
             assert!(!text.contains(secret), "{text}");
         }
@@ -195,4 +206,17 @@ fn a_line_that_serve_does_not_take_is_refused() {
             "{line}"
         );
     }
+}
+
+/// `serve` declares that it writes: it brings its database's tables to the program's shape and keeps the policy that it takes.
+///
+/// Scenario: the command whose words are `serve` is found among every command.
+///
+/// Expected behavior:
+/// - its effect is `Writes`.
+#[test]
+fn serve_declares_that_it_writes() {
+    let serve = COMMANDS.iter().find(|command| command.words == "serve");
+
+    assert_eq!(serve.map(|command| command.effect), Some(Effect::Writes));
 }

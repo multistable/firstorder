@@ -47,8 +47,13 @@ pub enum Reading {
     Address,
     /// An address that holds a password, as the driver reads one.
     Password,
-    /// No address of the forms that the reader takes, with its sentence, which holds nothing of the text.
-    Unread(String),
+    /// No address of the forms that the reader takes, which holds nothing of the text.
+    Unread {
+        /// Why, in the reader's sentence.
+        why: String,
+        /// What to do about it, where the reader knows better than `serve`'s fix for an address that does not read, as where TLS is asked for.
+        fix: Option<String>,
+    },
 }
 
 /// How the program serves, which the host fills and hands to [`run`](crate::run), as it hands its judgements.
@@ -236,9 +241,11 @@ fn database(given: Option<&str>, serve: &impl Serve) -> Result<String, Box<Unser
                     "Name the database in `{DATABASE_VARIABLE}` in its place, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
                 ),
             )),
-            Reading::Unread(why) => Err(usage(
+            Reading::Unread { why, fix } => Err(usage(
                 &format!("The address that `--database` gives does not read. {why}"),
-                "Give `--database` the database's address, as `postgresql://<user>@<host>:<port>/<database>`.",
+                fix.as_deref().unwrap_or(
+                    "Give `--database` the database's address, as `postgresql://<user>@<host>:<port>/<database>`.",
+                ),
             )),
         };
     }
@@ -258,9 +265,9 @@ fn database(given: Option<&str>, serve: &impl Serve) -> Result<String, Box<Unser
     })?;
     match serve.read(&text) {
         Reading::Address | Reading::Password => Ok(text),
-        Reading::Unread(why) => Err(usage(
+        Reading::Unread { why, fix } => Err(usage(
             &format!("The address that `{DATABASE_VARIABLE}` holds does not read. {why}"),
-            &named,
+            fix.as_deref().unwrap_or(&named),
         )),
     }
 }

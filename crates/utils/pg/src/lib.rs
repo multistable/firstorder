@@ -11,7 +11,7 @@ mod test_database;
 mod timeouts;
 mod transaction;
 
-pub use address::{Address, Unread};
+pub use address::{Address, Asker, Unread};
 pub use database::Database;
 pub use failure::Failure;
 pub use migrations::{Unmigrated, migrate};
