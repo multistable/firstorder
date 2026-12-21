@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Param, Refusal, Served};
@@ -27,6 +28,8 @@ pub struct Serving {
     pub policy: BTreeMap<String, String>,
     /// The address to listen on.
     pub listen: SocketAddr,
+    /// The new file that the first token goes to, from `--first-token`, where it is given: the server writes the token there, readable by its owner alone, where no owner of the policy holds a live one.
+    pub first_token: Option<PathBuf>,
 }
 
 /// Why `serve` did not start, or stopped serving before a signal: its refusal, and what to do about it.
@@ -69,7 +72,7 @@ pub trait Serve {
     fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>>;
 }
 
-/// The words of `serve` after its own: its policy's folder, and the database and the address to listen on where they are given.
+/// The words of `serve` after its own: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
 pub(crate) struct Words<'a> {
     /// The folder of `--policy`.
     policy: &'a str,
@@ -77,9 +80,11 @@ pub(crate) struct Words<'a> {
     database: Option<&'a str>,
     /// The address of `--listen`, where it is given.
     listen: Option<&'a str>,
+    /// The file of `--first-token`, where it is given.
+    first_token: Option<&'a str>,
 }
 
-/// Returns the words of `serve` that `words`, those after its own, give: `--policy` and its folder, and `--database` and `--listen` where they are given, each once and with its value, in any order, each value of UTF-8 text; none where they give anything else.
+/// Returns the words of `serve` that `words`, those after its own, give: `--policy` and its folder, and `--database`, `--listen` and `--first-token` where they are given, each once and with its value, in any order, each value of UTF-8 text; none where they give anything else.
 pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
     let mut given: BTreeMap<&str, &str> = BTreeMap::new();
     for pair in words.chunks(2) {
@@ -87,7 +92,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
             return None;
         };
         let name = name.to_str()?;
-        if !["--policy", "--database", "--listen"].contains(&name) {
+        if !["--policy", "--database", "--listen", "--first-token"].contains(&name) {
             return None;
         }
         if given.insert(name, value.to_str()?).is_some() {
@@ -98,6 +103,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
         policy: given.get("--policy").copied()?,
         database: given.get("--database").copied(),
         listen: given.get("--listen").copied(),
+        first_token: given.get("--first-token").copied(),
     })
 }
 
@@ -117,19 +123,22 @@ pub(crate) fn answer(
             &command,
             Refusal::new(
                 Code::Usage,
-                "`serve` takes `--policy` and its folder, and `--database` and `--listen` each at most once with its value, and this line gives it something else.",
+                "`serve` takes `--policy` and its folder, and `--database`, `--listen` and `--first-token` each at most once with its value, and this line gives it something else.",
             ),
-            "Give `serve` `--policy <folder>`, and `--database <address>` or `--listen <host>:<port>` where they are wanted.",
+            "Give `serve` `--policy <folder>`, and `--database <address>`, `--listen <host>:<port>` or `--first-token <file>` where they are wanted.",
             describe,
         );
     };
-    let args = Map::from_iter([
+    let mut args = Map::from_iter([
         ("policy".to_owned(), Value::from(given.policy)),
         (
             "listen".to_owned(),
             Value::from(given.listen.unwrap_or(LISTEN)),
         ),
     ]);
+    if let Some(file) = given.first_token {
+        args.insert("first_token".to_owned(), Value::from(file));
+    }
     let read = listen(given.listen).and_then(|listen| {
         let database = database(given.database, serve)?;
         Ok((listen, database))
@@ -153,6 +162,7 @@ pub(crate) fn answer(
         database,
         policy,
         listen,
+        first_token: given.first_token.map(PathBuf::from),
     };
     match serve.serve(serving) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
@@ -167,7 +177,7 @@ pub(crate) fn answer(
     }
 }
 
-/// Returns `serve` as `given` ran it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
+/// Returns `serve` as `given` ran it, `--first-token` among it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
 fn again(given: &Words<'_>) -> NextAction {
     let mut line = format!(
         "firstorder {} --policy {}",
@@ -176,6 +186,9 @@ fn again(given: &Words<'_>) -> NextAction {
     );
     if let Some(listen) = given.listen {
         line = format!("{line} --listen {}", quoted(listen));
+    }
+    if let Some(file) = given.first_token {
+        line = format!("{line} --first-token {}", quoted(file));
     }
     if given.database.is_none() {
         return NextAction::literal(&line, SERVE.says);

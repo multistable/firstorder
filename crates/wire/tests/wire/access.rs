@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The caller, and the door that an entry writes of it.
+//! The caller, the door that an entry writes of it, and the credentials that a laptop calls with.
 
+use firstorder_wire::Credentials;
 use firstorder_wire::access::{Caller, Connector, Kind, Role, Surface, Turn};
 use firstorder_wire::board::{ActorId, CardId, Via};
 
@@ -74,4 +75,28 @@ fn each_sort_of_caller_comes_through_one_door() {
     );
     let expected: Vec<ActorId> = (1..=8).map(|n| actor(&n.to_string())).collect();
     assert_eq!(actors, expected.iter().collect::<Vec<_>>());
+}
+
+/// The `Debug` of credentials writes the server's address, and nothing of the token, so that no value printed for a person or a test shows it.
+///
+/// Scenario: credentials of an invented server's address and an invented token are written by `Debug`, plainly and in its alternate form.
+///
+/// Expected behavior:
+/// - each holds the address;
+/// - neither holds the token, nor its 43 characters after its kind.
+#[test]
+fn the_debug_of_credentials_writes_the_address_alone() {
+    let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
+    let credentials = Credentials {
+        url: "http://127.0.0.1:7171".to_owned(),
+        token: format!("fo_laptop_{secret}"),
+    };
+
+    let written = [format!("{credentials:?}"), format!("{credentials:#?}")];
+
+    for text in written {
+        assert!(text.contains("http://127.0.0.1:7171"), "{text}");
+        assert!(!text.contains(secret), "{text}");
+        assert!(!text.contains("fo_laptop_"), "{text}");
+    }
 }

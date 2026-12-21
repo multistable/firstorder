@@ -114,6 +114,23 @@ impl TestDatabase {
             .map_err(NotMade::Failed)
     }
 
+    /// Returns when each migration that the history `history` holds was installed, in microseconds since the Unix epoch, by its version: a run's migrations share the time that its transaction began, so that a test sees in what order a program ran its contexts' migrations.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, as where the database holds no such history.
+    pub async fn installed(&self, history: &str) -> Result<Vec<i64>, Failure> {
+        let mut transaction = self.database.begin().await?;
+        let installed = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT (extract(epoch FROM installed_on) * 1000000)::bigint FROM {history} ORDER BY version"
+        )))
+        .fetch_all(transaction.connection())
+        .await
+        .map_err(|error| Failure::of(&error))?;
+        transaction.finish().await?;
+        Ok(installed)
+    }
+
     /// Gives `command` this database's whole address, its password among it, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
     pub fn hand_to(&self, command: &mut Command, variable: &str) {
         let whole = self.server.clone().database(&self.name).to_url_lossy();

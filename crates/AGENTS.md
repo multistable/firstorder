@@ -14,6 +14,7 @@ The crates of the program: the program itself, its commands and the published la
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the commands, and the typed client.
 - [`contexts/`](contexts/): the four contexts: the parts that decide, each with its own words.
+- [`contexts/access/`](contexts/access/AGENTS.md): who is asking, and what they may do.
 - [`contexts/board/`](contexts/board/AGENTS.md): what the work is, and what people decided about it.
 - [`contexts/flow/`](contexts/flow/AGENTS.md): what happens next to a piece of work.
 - [`contexts/landing/`](contexts/landing/AGENTS.md): whether a change may merge, and merging it.

@@ -6,6 +6,8 @@ mod cases;
 #[cfg(test)]
 mod database;
 #[cfg(test)]
+mod first_token;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod running;
