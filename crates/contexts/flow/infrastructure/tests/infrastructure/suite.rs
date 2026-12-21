@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the flow's shape.
+
+use flow_ports::suite;
+
+use crate::fresh::Fresh;
+
+/// A lease is taken only once the last has run out, numbered one past it, until 45 seconds after the unit's time; it is renewed in the same way only by the engine that holds it, and only before it runs out.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_lease_is_taken_only_once_the_last_has_run_out_and_renewed_only_before() {
+    let fresh = Fresh::create().await;
+    suite::a_lease_is_taken_only_once_the_last_has_run_out_and_renewed_only_before(&fresh).await;
+    fresh.remove().await;
+}
+
+/// Of two units that take a lease that ran out at once, the second waits for the first's lock, and then finds the lease taken.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn of_two_takes_at_once_the_second_waits_and_finds_the_lease_taken() {
+    let fresh = Fresh::create().await;
+    suite::of_two_takes_at_once_the_second_waits_and_finds_the_lease_taken(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A unit holds the lease where it is the last taken, whether or not it ran out since; a unit of an engine whose lease another took, or that holds none, is `Superseded`, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_an_engine_whose_lease_another_took_keeps_nothing() {
+    let fresh = Fresh::create().await;
+    suite::a_unit_of_an_engine_whose_lease_another_took_keeps_nothing(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A card made due keeps its earliest due time, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it() {
+    let fresh = Fresh::create().await;
+    suite::a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it(&fresh).await;
+    fresh.remove().await;
+}
+
+/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit() {
+    let fresh = Fresh::create().await;
+    suite::the_cards_due_by_a_time_are_read_earliest_first_within_the_limit(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A call out of the unit's order is `Misused`, and the order that the port states is not.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_call_out_of_the_units_order_is_misused() {
+    let fresh = Fresh::create().await;
+    suite::a_call_out_of_the_units_order_is_misused(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A unit that holds the lease while another holds it waits until the other ends, then reads what the other kept.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_hold_waits_for_the_first_and_reads_what_it_kept() {
+    let fresh = Fresh::create().await;
+    suite::a_second_hold_waits_for_the_first_and_reads_what_it_kept(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A unit that waits for the fleet's lock past the time that the store gives a wait meets `Busy`.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_wait_for_the_fleet_past_its_time_is_busy() {
+    let fresh = Fresh::create().await;
+    suite::a_wait_for_the_fleet_past_its_time_is_busy(&fresh).await;
+    fresh.remove().await;
+}

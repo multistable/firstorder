@@ -1,17 +1,20 @@
 What happens next to a piece of work.
 
-The context `flow`, which holds one crate today: `domain/`, its rules, in the package `firstorder-flow-domain`. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
+The context `flow`, which holds three crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; and `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`. This hub speaks for each. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
 
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is flow as it runs. Held by review.
 - **The run is folded from the log alone; each match that reads a line (of the log), for what it says to the run and whether it is news, names every kind, and a turn's line (of the log) is matched by the turn's state first,** so that a kind added to the log stops the build until the run says what that kind does to it. Held by SUM-001.
+- **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the build, offline by `.cargo/config.toml`, and by review.
 - **The step reads its card through its run and its situation alone,** so that flow keeps no copy of a fact that board says but one: the reading of a move as a no, which `declines` restates from board's table of yes and no, with the reporter that the run keeps for it. Held by the signature of `next_step`.
 
 ## Map
 
 <!-- begin generated map -->
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
+- [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
+- [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
 <!-- end generated map -->
 
 ## Language
@@ -26,4 +29,10 @@ Never says: lane; ledger.
 
 ```sh
 cargo test --package firstorder-flow-domain  # the crate's tests
+cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
+# The store's tests alone (the server: `../../utils/AGENTS.md`):
+FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-flow-infrastructure
+# The descriptions, into an emptied `.sqlx/`, from a migrated Postgres of the pin:
+cargo clean --package firstorder-flow-infrastructure
+SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/flow/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-flow-infrastructure
 ```

@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, admits, schema};
 
-/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else.
+/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; an account of the forge is a person's or a program's, and nothing else.
 const CONTRACTS: [(&str, &str, &[&str]); 5] = [
     ("describe", DESCRIBE, &[]),
     ("dev cases", DEV_CASES, &["CaseAnswer"]),
-    ("events", EVENTS, &[]),
+    ("events", EVENTS, &["Account"]),
     ("commands", COMMANDS, &[]),
     ("policy check", POLICY_CHECK, &[]),
 ];
@@ -98,7 +98,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
 /// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values and then as a union of constants.
 ///
 /// Expected behavior:
-/// - each time, the stages are the one closed definition.
+/// - each time, the stages are found closed, beside the account, which is named closed.
 #[test]
 fn a_set_planted_closed_is_found() {
     let plantings = [
@@ -109,6 +109,6 @@ fn a_set_planted_closed_is_found() {
     for planted in plantings {
         let mut root = schema(EVENTS);
         root["$defs"]["Stage"] = planted;
-        assert_eq!(closed(&root), ["Stage"]);
+        assert_eq!(closed(&root), ["Stage", "Account"]);
     }
 }

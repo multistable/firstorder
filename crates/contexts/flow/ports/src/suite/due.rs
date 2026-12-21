@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, and the cards due by a time are read in their order.
+
+use std::num::NonZeroU16;
+
+use crate::Store;
+use crate::suite::Stores;
+use crate::suite::given::{at, card, held, kept, seq, sure, taken};
+
+/// A card made due keeps its earliest due time, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
+///
+/// Scenario: the lease 1 is taken at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the card 3 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
+///
+/// Expected behavior:
+/// - the place is none before the first unit makes any card due, and the line 3 after, in the same unit, where each of the two cards is due at 1 s;
+/// - at the end, the place is the line 6; the card 1 is due at 1 s, its earlier due time; the card 2 at 900 s, as kept; the card 3 at 3 s, made due again after it was due at no time; and the card 4 at 10 s;
+/// - the dropped unit changed nothing of these.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it<S: Stores>(
+    stores: &S,
+) {
+    let store = stores.store();
+    let cards = [card(1), card(2), card(3), card(4)];
+    taken(stores, at(0, 0)).await;
+    let unit = held(stores, at(1, 0), 1).await;
+    let (unit, before) = sure(store.place(unit).await, "place");
+    let marked = [card(2), card(1), card(2)];
+    let unit = sure(
+        store.mark_due(unit, &marked, at(1, 0), seq(3)).await,
+        "mark_due",
+    );
+    let (unit, after) = sure(store.place(unit).await, "place");
+    let (unit, first) = sure(store.due_at(unit, card(1)).await, "due_at");
+    let (unit, second) = sure(store.due_at(unit, card(2)).await, "due_at");
+    stores.finish(unit).await;
+
+    let unit = held(stores, at(2, 0), 1).await;
+    let marked = [card(1), card(3)];
+    let unit = sure(
+        store.mark_due(unit, &marked, at(2, 0), seq(5)).await,
+        "mark_due",
+    );
+    let unit = sure(
+        store.keep_due(unit, card(2), Some(at(900, 0))).await,
+        "keep_due",
+    );
+    let unit = sure(store.keep_due(unit, card(3), None).await, "keep_due");
+    let unit = sure(
+        store.keep_due(unit, card(4), Some(at(10, 0))).await,
+        "keep_due",
+    );
+    stores.finish(unit).await;
+    let unit = held(stores, at(3, 0), 1).await;
+    let unit = sure(
+        store.mark_due(unit, &[card(3)], at(3, 0), seq(6)).await,
+        "mark_due",
+    );
+    stores.finish(unit).await;
+    let unit = held(stores, at(4, 0), 1).await;
+    let unit = sure(
+        store.mark_due(unit, &[card(2)], at(4, 0), seq(9)).await,
+        "mark_due",
+    );
+    drop(sure(store.keep_due(unit, card(1), None).await, "keep_due"));
+
+    let end = kept(stores, at(5, 0), 1, &cards).await;
+    assert_eq!(before, None);
+    assert_eq!(after, Some(seq(3)));
+    assert_eq!((first, second), (Some(at(1, 0)), Some(at(1, 0))));
+    assert_eq!(
+        end,
+        (
+            Some(seq(6)),
+            vec![
+                Some(at(1, 0)),
+                Some(at(900, 0)),
+                Some(at(3, 0)),
+                Some(at(10, 0))
+            ]
+        )
+    );
+}
+
+/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
+///
+/// Scenario: the lease 1 is taken at 0 s. One unit makes the card 1 due at 1 s through the line 1, the cards 6 and 5 due at 20 s through the line 2, and keeps the card 3 due at 10 s, the card 4 due at 10.000001 s, the card 2 due at 15 s and the card 7 due at no time. The cards due are read by 9.999999 s, by 10 s, by 20 s with a limit of 2, and by 20 s with a limit of 10.
+///
+/// Expected behavior:
+/// - by 9.999999 s: the card 1;
+/// - by 10 s: the cards 1 and 3;
+/// - by 20 s, with a limit of 2: the cards 1 and 3;
+/// - by 20 s, with a limit of 10: the cards 1, 3, 4, 2, 5 and 6.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit<S: Stores>(
+    stores: &S,
+) {
+    let store = stores.store();
+    taken(stores, at(0, 0)).await;
+    let unit = held(stores, at(1, 0), 1).await;
+    let unit = sure(
+        store.mark_due(unit, &[card(1)], at(1, 0), seq(1)).await,
+        "mark_due",
+    );
+    let marked = [card(6), card(5)];
+    let unit = sure(
+        store.mark_due(unit, &marked, at(20, 0), seq(2)).await,
+        "mark_due",
+    );
+    let unit = sure(
+        store.keep_due(unit, card(3), Some(at(10, 0))).await,
+        "keep_due",
+    );
+    let unit = sure(
+        store.keep_due(unit, card(4), Some(at(10, 1))).await,
+        "keep_due",
+    );
+    let unit = sure(
+        store.keep_due(unit, card(2), Some(at(15, 0))).await,
+        "keep_due",
+    );
+    let unit = sure(store.keep_due(unit, card(7), None).await, "keep_due");
+    stores.finish(unit).await;
+    let (two, ten) = (limit(2), limit(10));
+
+    let before = sure(store.due(at(9, 999_999), ten).await, "due");
+    let by_then = sure(store.due(at(10, 0), ten).await, "due");
+    let within = sure(store.due(at(20, 0), two).await, "due");
+    let all = sure(store.due(at(20, 0), ten).await, "due");
+
+    assert_eq!(before, [card(1)]);
+    assert_eq!(by_then, [card(1), card(3)]);
+    assert_eq!(within, [card(1), card(3)]);
+    assert_eq!(all, [card(1), card(3), card(4), card(2), card(5), card(6)]);
+}
+
+/// Returns the limit `n`, which is not 0.
+fn limit(n: u16) -> NonZeroU16 {
+    sure(NonZeroU16::new(n).ok_or("zero"), "a limit")
+}

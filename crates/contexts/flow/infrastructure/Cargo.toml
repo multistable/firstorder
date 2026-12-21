@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-flow-infrastructure"
+description = "The flow's store on Postgres: the engine's lease, its place in the feed and each card's due time, kept in a unit of the board's store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flow-domain.workspace = true
+flow-ports.workspace = true
+# A time as Postgres holds it, in microseconds since the Unix epoch.
+jiff = { version = "1.1.0", default-features = false, features = ["std"] }
+pg.workspace = true
+sqlx.workspace = true
+# The ids of cards, as the columns of their type hold them.
+uuid = { version = "1.29.3", default-features = false }
+wire.workspace = true
+
+[dev-dependencies]
+flow-ports = { workspace = true, features = ["suite"] }
+tokio.workspace = true

@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the clauses are given: ids, numbers and instants, and the units that take, renew and read.
+
+use std::fmt::Debug;
+use std::num::NonZeroU64;
+use std::str::FromStr;
+
+use flow_domain::{Lease, LeaseNumber};
+use jiff::Timestamp;
+use wire::Time;
+use wire::board::{CardId, Seq};
+
+use crate::suite::Stores;
+use crate::{Failure, Store};
+
+/// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
+const START: i64 = 1_797_760_800;
+
+/// Returns the value of `result`, and fails the clause, saying that `what` failed, where it is a failure.
+#[expect(
+    clippy::panic,
+    reason = "a clause asserts for the test that calls it, and fails it as an assertion does"
+)]
+pub(super) fn sure<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(failure) => panic!("{what} failed: {failure:?}"),
+    }
+}
+
+/// Returns the case of `failure`, where there is one, by its name, so that a clause compares a failure whatever sentence it holds.
+pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
+    failure.map(|failure| match failure {
+        Failure::Busy => "Busy",
+        Failure::Lost => "Lost",
+        Failure::Superseded => "Superseded",
+        Failure::Misused(_) => "Misused",
+        Failure::Corrupt(_) => "Corrupt",
+    })
+}
+
+/// Returns the instant `seconds` and `micros` after 20 December 2026, 10:00:00 UTC. A store's own tests take it too.
+#[must_use]
+pub fn at(seconds: i64, micros: i64) -> Time {
+    let micros = (START + seconds) * 1_000_000 + micros;
+    Time::from(sure(Timestamp::from_microsecond(micros), "an instant"))
+}
+
+/// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
+#[must_use]
+pub fn card(n: u8) -> CardId {
+    sure(
+        CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")),
+        "a card's id",
+    )
+}
+
+/// Returns the line's number `n`, which is not 0.
+pub(super) fn seq(n: u64) -> Seq {
+    sure(Seq::new(n).ok_or("zero"), "a line's number")
+}
+
+/// Returns the lease numbered `n`, which is not 0. A store's own tests take it too.
+#[must_use]
+pub fn lease(n: u64) -> LeaseNumber {
+    LeaseNumber::new(sure(NonZeroU64::new(n).ok_or("zero"), "a lease's number"))
+}
+
+/// Returns the lease numbered `n` until `until`.
+pub(super) fn leased(n: u64, until: Time) -> Lease {
+    Lease {
+        number: lease(n),
+        until,
+    }
+}
+
+/// Takes the lease in a unit whose time is `at`, keeps the unit, and returns what `take` answered.
+pub(super) async fn taken<S: Stores>(stores: &S, at: Time) -> Option<Lease> {
+    let store = stores.store();
+    let unit = stores.begin(at).await;
+    let (unit, lease) = sure(store.take(unit).await, "take");
+    stores.finish(unit).await;
+    lease
+}
+
+/// Renews the lease numbered `number` in a unit whose time is `at`, keeps the unit, and returns what `renew` answered.
+pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: u64) -> Option<Time> {
+    let store = stores.store();
+    let unit = stores.begin(at).await;
+    let (unit, until) = sure(store.renew(unit, lease(number)).await, "renew");
+    stores.finish(unit).await;
+    until
+}
+
+/// Begins a unit whose time is `at`, and holds the lease numbered `number` in it.
+pub(super) async fn held<S: Stores>(
+    stores: &S,
+    at: Time,
+    number: u64,
+) -> <S::Store as Store>::Unit {
+    let unit = stores.begin(at).await;
+    sure(stores.store().hold(unit, lease(number)).await, "hold")
+}
+
+/// Returns the engine's place and when each of `cards` is due, as a unit of the lease numbered `number`, at `at`, reads them; the unit writes nothing.
+pub(super) async fn kept<S: Stores>(
+    stores: &S,
+    at: Time,
+    number: u64,
+    cards: &[CardId],
+) -> (Option<Seq>, Vec<Option<Time>>) {
+    let store = stores.store();
+    let unit = held(stores, at, number).await;
+    let (mut unit, place) = sure(store.place(unit).await, "place");
+    let mut due = Vec::new();
+    for each in cards {
+        let (next, when) = sure(store.due_at(unit, *each).await, "due_at");
+        unit = next;
+        due.push(when);
+    }
+    (place, due)
+}

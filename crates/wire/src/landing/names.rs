@@ -7,6 +7,7 @@ use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::name;
@@ -34,9 +35,9 @@ name!(
 );
 
 /// A commit, by its id: forty lowercase hexadecimal digits.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct Commit(String);
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String")]
+pub struct Commit(#[schemars(pattern(r"^[0-9a-f]{40}$"))] String);
 
 impl Commit {
     /// Returns the commit `text`, for the samples.
@@ -93,9 +94,11 @@ impl Display for Commit {
 }
 
 /// A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct RepositoryName(String);
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "String")]
+pub struct RepositoryName(#[schemars(pattern(r"^[^/\s]+/[^/\s]+$"))] String);
 
 impl RepositoryName {
     /// Returns the name `text`, for the samples.
@@ -153,7 +156,9 @@ impl Display for RepositoryName {
 }
 
 /// A pull's number in its repository, from 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct PullNumber(NonZeroU32);
 
@@ -180,7 +185,9 @@ impl Display for PullNumber {
 }
 
 /// A pull, by its repository and its number there.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct PullRef {
     /// Its repository.

@@ -14,7 +14,10 @@ use crate::board::{
     CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
-use crate::flow::{AttemptLost, CardHandedOn, TurnEnded, TurnStarted, TurnStopping};
+use crate::flow::{
+    AttemptLost, CardHandedOn, PullClosed, PullMerged, PullOpened, TurnEnded, TurnStarted,
+    TurnStopping,
+};
 use crate::sample::Sample;
 
 /// What happened: an entry's kind, and its payload.
@@ -114,11 +117,20 @@ pub enum Event {
     /// The program handed a card to a person, since its work on it could go no further.
     #[serde(rename = "card.handed_on")]
     CardHandedOn(CardHandedOn),
+    /// The engine found open a pull that a link ties to the card.
+    #[serde(rename = "pull.opened")]
+    PullOpened(PullOpened),
+    /// The engine found merged a pull that a link ties to the card.
+    #[serde(rename = "pull.merged")]
+    PullMerged(PullMerged),
+    /// The engine found closed without merging a pull that a link ties to the card.
+    #[serde(rename = "pull.closed")]
+    PullClosed(PullClosed),
 }
 
 impl Event {
     /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
-    pub const KINDS: [(&'static str, NonZeroU16); 31] = [
+    pub const KINDS: [(&'static str, NonZeroU16); 34] = [
         ("card.created", NonZeroU16::MIN),
         ("card.edited", NonZeroU16::MIN),
         ("card.moved", NonZeroU16::MIN),
@@ -150,6 +162,9 @@ impl Event {
         ("turn.stopping", NonZeroU16::MIN),
         ("turn.ended", NonZeroU16::MIN),
         ("card.handed_on", NonZeroU16::MIN),
+        ("pull.opened", NonZeroU16::MIN),
+        ("pull.merged", NonZeroU16::MIN),
+        ("pull.closed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -198,6 +213,9 @@ impl Event {
             Self::TurnStopping(_) => Self::KINDS[28],
             Self::TurnEnded(_) => Self::KINDS[29],
             Self::CardHandedOn(_) => Self::KINDS[30],
+            Self::PullOpened(_) => Self::KINDS[31],
+            Self::PullMerged(_) => Self::KINDS[32],
+            Self::PullClosed(_) => Self::KINDS[33],
         }
     }
 }
@@ -249,6 +267,9 @@ impl Sample for Event {
         all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
         all.extend(TurnEnded::samples().into_iter().map(Self::TurnEnded));
         all.extend(CardHandedOn::samples().into_iter().map(Self::CardHandedOn));
+        all.extend(PullOpened::samples().into_iter().map(Self::PullOpened));
+        all.extend(PullMerged::samples().into_iter().map(Self::PullMerged));
+        all.extend(PullClosed::samples().into_iter().map(Self::PullClosed));
         all
     }
 }

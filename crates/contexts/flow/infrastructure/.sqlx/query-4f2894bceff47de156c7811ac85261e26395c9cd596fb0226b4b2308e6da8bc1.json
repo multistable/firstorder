@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT engine FROM fleet FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "engine",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fleet",
+            "name": "engine"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4f2894bceff47de156c7811ac85261e26395c9cd596fb0226b4b2308e6da8bc1"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT card FROM runs\n        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 microsecond'\n        ORDER BY due_at, card LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "card",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "runs",
+            "name": "card"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a7c23d6b2a2f35d38e971383542657b6586c5a6aba4db95f508f574d4a6f1760"
+}
