@@ -121,7 +121,7 @@ fn may_say(
         return Err(refuse(
             Code::BadRequest,
             &format!(
-                "`check` never sets `waived`: a check is let go by `waive`, which asks a reason. Send `waive` with the check's name, `{name}`, and a reason."
+                "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `{name}`, and a reason. An engineer sends `waive`, or a build's turn that cites an engineer's words; any other caller asks an engineer."
             ),
         ));
     }

@@ -263,29 +263,38 @@ fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
 
 /// A `check` that would waive and a `split` with no piece are requests that the board cannot take as they are written: each is refused `bad_request`, whose sentence says what was wrong and what to send instead.
 ///
-/// Scenario: on the bug in working, an engineer sends `check` of `lint` as waived, then a split with no piece.
+/// Scenario: on the bug in working, an engineer sends `check` of `lint` as waived, then a split with no piece; an engineer's laptop, which may not waive, sends the same `check`.
 ///
 /// Expected behavior:
-/// - the check is refused `bad_request`, saying that `waive` lets a check go, with the check's name and a reason;
+/// - the check is refused `bad_request`, saying that `waive` lets a check go, with its subject, its name and a reason, and who sends it;
+/// - the laptop meets the same refusal, whose sentence sends it to an engineer;
 /// - the split is refused `bad_request`, saying that it names no piece, and to send at least one.
 #[test]
 fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request() {
     let card = in_role(&bug().0, Role::Working);
+    let waived = check("lint", CheckState::Waived);
     let split = Command::Split(Split { pieces: Vec::new() });
-    let met = |command: &Command| {
-        let refusal = decide(Some(&card), command, &engineer(), &given(), now()).unwrap_err();
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let met = |command: &Command, caller: &Caller| {
+        let refusal = decide(Some(&card), command, caller, &given(), now()).unwrap_err();
         (code_of(&refusal), refusal.to_string())
     };
 
-    let met = [met(&check("lint", CheckState::Waived)), met(&split)];
+    let met = [
+        met(&waived, &engineer()),
+        met(&waived, &laptop),
+        met(&split, &engineer()),
+    ];
 
+    let let_go = "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `lint`, and a reason. An engineer sends `waive`, or a build's turn that cites an engineer's words; any other caller asks an engineer.";
     assert_eq!(
         met,
         [
-            (
-                Code::BadRequest,
-                "`check` never sets `waived`: a check is let go by `waive`, which asks a reason. Send `waive` with the check's name, `lint`, and a reason.".to_owned()
-            ),
+            (Code::BadRequest, let_go.to_owned()),
+            (Code::BadRequest, let_go.to_owned()),
             (
                 Code::BadRequest,
                 "The split names no piece, and a split makes one new card at least. Send it again with at least one piece, each with the id that you make for it and its title.".to_owned()
