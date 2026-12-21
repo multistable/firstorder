@@ -10,7 +10,7 @@ Status: accepted
 
 ## Decision
 
-The runner lets a history hold later migrations than the program's: it leaves them as they are, and runs those of the program's that the history lacks. A migration of the program's that has changed since it ran is still `Unfit`. Every migration leaves the schema readable by the release before it: what a release adds, it adds in one migration, and the old form goes in a migration of the next release.
+The runner lets a history hold later migrations than the program's: it leaves them as they are, and runs those of the program's that the history lacks. A migration of the program's that has changed since it ran is still `Unfit`. Every migration leaves the schema readable by the release before it: what a release adds, it adds in one migration, and the old form goes in a migration of the next release. A table kept beside the log asks more, since a program that does not keep it writes the lines and no rows: the release before keeps the table already, or the release that adds it fills it from the log.
 
 ## Alternatives
 
