@@ -5,7 +5,7 @@ use std::fmt::{self, Debug, Formatter};
 
 use serde::{Deserialize, Serialize};
 
-/// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `serve --first-token` writes one, readable by its owner alone; the command line will read it. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
+/// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `serve --first-token` writes one, readable by the user that it belongs to alone; the command line will read it. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
     /// The server's address, as a URL: `http://`, and the host and the port that it listens on.

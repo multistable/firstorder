@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `policy check` as the command line reads its words, with judgements that stand in for the contexts'. What it answers of a folder is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
 
-use firstorder_cli::{Reading, run};
+use firstorder_cli::{Program, Reading, run};
 use serde_json::Value;
 
 use crate::stand_ins::{NoJudgements, NoRules, NoServer};
@@ -10,19 +10,16 @@ use crate::stand_ins::{NoJudgements, NoRules, NoServer};
 fn answered(line: &str) -> (u8, Value) {
     let words: Vec<_> = line.split(' ').map(Into::into).collect();
     let mut output = Vec::new();
-    let exit = run(
-        &words,
-        "1.2.3",
-        &NoRules,
-        &NoJudgements,
-        &NoServer {
+    let program = Program {
+        version: "1.2.3",
+        rules: &NoRules,
+        judgements: &NoJudgements,
+        serve: &NoServer {
             variable: None,
             reading: Reading::Address,
         },
-        std::io::empty(),
-        &mut output,
-    )
-    .unwrap();
+    };
+    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())

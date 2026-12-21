@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::{Reading, run};
+use firstorder_cli::{Program, Reading, run};
 use serde_json::{Value, json};
 
 use crate::stand_ins::{EchoRules, NoJudgements, NoServer};
@@ -10,19 +10,16 @@ use crate::stand_ins::{EchoRules, NoJudgements, NoServer};
 fn answered(input: &str) -> (u8, Value) {
     let mut output = Vec::new();
     let words = ["dev".into(), "cases".into()];
-    let exit = run(
-        &words,
-        "1.2.3",
-        &EchoRules,
-        &NoJudgements,
-        &NoServer {
+    let program = Program {
+        version: "1.2.3",
+        rules: &EchoRules,
+        judgements: &NoJudgements,
+        serve: &NoServer {
             variable: None,
             reading: Reading::Address,
         },
-        input.as_bytes(),
-        &mut output,
-    )
-    .unwrap();
+    };
+    let exit = run(&program, &words, input.as_bytes(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())

@@ -7,7 +7,7 @@ The context `flow`, which holds three crates today: `domain/`, its rules, in the
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is flow as it runs. Held by review.
 - **The run is folded from the log alone; each match that reads a line (of the log), for what it says to the run and whether it is news, names every kind, and a turn's line (of the log) is matched by the turn's state first,** so that a kind added to the log stops the build until the run says what that kind does to it. Held by SUM-001.
 - **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
-- **The step reads its card through its run and its situation alone,** so that flow keeps no copy of a fact that board says but one: the reading of a move as a no, which `declines` restates from board's table of yes and no, with the reporter that the run keeps for it. Held by the signature of `next_step`.
+- **The step reads its card through its run and its situation alone,** so that flow keeps no copy of a fact that board says but what it restates: the reading of a move as a no, which `declines` restates from board's table of yes and no for law 8; and, for the five codes of law 10, the roles and the holder from which board's table of the platform's moves (`PLATFORM_MOVES`) opens each move, which the step's row 4 restates. A change to one of those rows of board's tables changes law 8 or law 10 with it. Held by the signature of `next_step`.
 
 ## Map
 

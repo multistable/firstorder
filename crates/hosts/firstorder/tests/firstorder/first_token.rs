@@ -55,7 +55,7 @@ fn grace() -> Email {
 /// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, with `--first-token` naming a new file, and is stopped once ready; then it serves again with `--first-token` naming another new file.
 ///
 /// Expected behavior:
-/// - the first file is readable and writable by its owner alone, and holds the server's address and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
+/// - the first file is readable and writable by the user that it belongs to alone, and holds the server's address and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
 /// - the first answer's arguments name the file;
 /// - the second file is not made, and both runs exit 0.
 #[tokio::test]
@@ -113,7 +113,7 @@ async fn serve_writes_the_first_token_once() {
 /// Scenario: a file holds a line already; the program serves a made-up policy on an empty test database, with `--first-token` naming that file.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message names the file as one that exists;
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message names the file as one that exists, and whose fix offers first to run `serve` without `--first-token`, since an earlier run may have kept the token in that file;
 /// - the file holds its line alone, and the owner holds no live token.
 #[tokio::test]
 async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
@@ -137,6 +137,11 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
     assert_eq!(answer["error"]["code"], json!("usage"));
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("exists already"), "{message}");
+    let fix = answer["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.starts_with("Run `serve` without `--first-token`"),
+        "{answer}"
+    );
     assert_eq!(held, "kept = true\n");
     assert!(!live, "no token was kept");
 }

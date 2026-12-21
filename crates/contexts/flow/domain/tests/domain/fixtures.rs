@@ -183,6 +183,13 @@ pub(crate) fn unlinked(n: u32) -> Event {
     serde_json::from_value(line).unwrap()
 }
 
+/// Returns the pull line (of the log) of `kind`, `pull.opened`, `pull.merged` or `pull.closed`, of the pull that the link numbered `n` ties to the card: the first sample of that kind, of that link.
+pub(crate) fn pull(kind: &str, n: u32) -> Event {
+    let mut line = serde_json::to_value(sample(kind)).unwrap();
+    line["payload"]["link"] = json!(format!("00000000-0000-0000-0000-{n:012}"));
+    serde_json::from_value(line).unwrap()
+}
+
 /// A card's log, each of its lines (of the log) numbered after the one before it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Log(Vec<Entry>);

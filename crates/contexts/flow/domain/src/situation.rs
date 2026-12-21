@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card, so that the flow keeps no second copy of the board's rules but one: the reading of a move as a no, which `declines` restates from the table of yes and no of `docs/spec/board.md`, with the reporter that the run keeps for it.
+//! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card; where the flow restates a rule of the board's instead, the code that restates it says so.
 
 use wire::Open;
 use wire::board::{Holder, Role};
@@ -76,7 +76,7 @@ impl Situation {
         }
     }
 
-    /// Returns whether a person holds the card, which stops the platform's moves.
+    /// Returns whether a person holds the card. A person's hold stops the platform's moves of a card that the program holds, and opens those that a person's pulls call for.
     pub(crate) const fn person_holds(&self) -> bool {
         match &self.holder {
             Open::Known(Holder::Person { actor: _ }) => true,
