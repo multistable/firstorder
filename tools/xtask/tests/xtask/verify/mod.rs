@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `verify` starts beside the checks: a throwaway Postgres for the tests that need one. A stand-in `docker` answers, and writes down each command that it is given.
+//! What `verify` starts beside the checks: a throwaway Postgres for the tests that need one, on which the check of the descriptions of queries runs too. A stand-in `docker` answers, and writes down each command that it is given.
 
 mod postgres;
+mod queries;
 mod runs;
 mod unhad;
 
@@ -28,7 +29,7 @@ exit 1
 /// The image, as the tests' `tools.toml` pins it.
 pub(super) const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d";
 
-/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server; where a file `<check>.fails` says so, prints it on both streams and fails, and where `<check>.hangs` does, prints it on both and waits without end. The member `other` has one such test check.
+/// The member `crates`, which holds the crate `firstorder-pg`, has a lint and two test checks, each of which writes down the variable that gives the server, in `<check>.seen`, and the one that names its container, in `<check>.container`; where a file `<check>.fails` says so, prints it on both streams and fails, and where `<check>.hangs` does, prints it on both and waits without end. The member `other` has one such test check.
 const MEMBERS: &str = r#"
 [member.crates]
 holds = "The crates."
@@ -64,7 +65,7 @@ pub(super) fn needing(name: &str) -> Tree {
     tree.write("nothing.txt", "");
     tree.write(
         "seen.sh",
-        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\n[ -e \"$1.fails\" ] || [ -e \"$1.hangs\" ] || exit 0\necho \"connecting to $FIRSTORDER_TEST_POSTGRES_URL\"\necho \"refused by $FIRSTORDER_TEST_POSTGRES_URL\" >&2\n[ -e \"$1.hangs\" ] && exec sleep 30\nexit 1\n",
+        "printf %s \"$FIRSTORDER_TEST_POSTGRES_URL\" > \"$1.seen\"\nprintf %s \"$FIRSTORDER_TEST_POSTGRES_CONTAINER\" > \"$1.container\"\n[ -e \"$1.fails\" ] || [ -e \"$1.hangs\" ] || exit 0\necho \"connecting to $FIRSTORDER_TEST_POSTGRES_URL\"\necho \"refused by $FIRSTORDER_TEST_POSTGRES_URL\" >&2\n[ -e \"$1.hangs\" ] && exec sleep 30\nexit 1\n",
     );
     tree.write(
         "Cargo.toml",
