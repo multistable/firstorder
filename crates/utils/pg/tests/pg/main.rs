@@ -10,6 +10,8 @@ mod address;
 #[cfg(test)]
 mod failure;
 #[cfg(test)]
+mod migrate;
+#[cfg(test)]
 mod test_database;
 #[cfg(test)]
 mod timeouts;

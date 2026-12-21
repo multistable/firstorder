@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, in four crates named `firstorder-board-<folder>`: `domain/`, its rules; `ports/`, its store's port and suite; `infrastructure/`, its store on Postgres; and `application/`, its use cases. This hub speaks for each. Its one port, `Store`, is earned by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store, on another database, is decided. What the board does, its words and laws, is its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
+The context `board`, in four crates, `firstorder-board-<folder>`: `domain/`, its rules; `ports/`, its store's port and suite; `infrastructure/`, its store on Postgres; and `application/`, its use cases. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 
