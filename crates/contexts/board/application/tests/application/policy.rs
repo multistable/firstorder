@@ -38,6 +38,35 @@ async fn files_that_differ_are_kept_as_the_next_policy_and_the_same_files_keep_n
     assert_eq!((last.number.get().get(), last.files), (2, two));
 }
 
+/// A program beaten to keeping other files than the other's runs once more: it compares its files with the policy that the other kept, keeps its own after it, and answers its own policy's number.
+///
+/// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program starts with the files of the boards `main` and `side`, and its unit comes to wait for the first's; the first finishes.
+///
+/// Expected behavior:
+/// - the program answers the policy 2;
+/// - the store's last policy is the 2, with the program's files.
+#[tokio::test]
+async fn a_program_beaten_to_keeping_other_files_keeps_its_own_after_the_others() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let (main, both) = (files(&["main"]), files(&["main", "side"]));
+    let unit = store.begin().await.unwrap();
+    let (holding, _) = store.keep_policy(unit, &main).await.unwrap();
+
+    let (taken, finished) = tokio::join!(take(&store, &both), async {
+        empty.waiter().await.unwrap();
+        store.finish(holding).await
+    });
+    let unit = store.begin().await.unwrap();
+    let (_, last) = store.policy(unit).await.unwrap();
+    empty.remove().await.unwrap();
+
+    finished.unwrap();
+    assert_eq!(taken, Ok(PolicyNumber::new(NonZeroU32::new(2).unwrap())));
+    let last = last.unwrap();
+    assert_eq!((last.number.get().get(), last.files), (2, both));
+}
+
 /// A program beaten to keeping the same files runs once more, and answers the policy that the other kept.
 ///
 /// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program takes the same files, and its unit comes to wait for the first's; the first finishes.

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use board_ports::{Failure, Store};
 use wire::board::PolicyNumber;
 
-/// Keeps `files`, each policy file's text under its file's name, as the next policy where they differ from the last kept, in a unit of its own, and returns the number of the policy in force: theirs, or the last kept where it holds the same texts. A unit that another unit beat to keeping a policy runs once more, and finds the other's.
+/// Keeps `files`, each policy file's text under its file's name, as the next policy where they differ from the last kept, in a unit of its own, and returns the number of the policy in force: theirs, or the last kept where it holds the same texts. A unit that another unit beat to keeping a policy runs once more: it compares the files with the policy that the other kept, answers the other's where they are the same, and else keeps them after it and answers their own.
 ///
 /// # Errors
 ///
