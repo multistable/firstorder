@@ -64,14 +64,14 @@ fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response
 fn fix(refusal: &Refusal) -> &'static str {
     match refusal.code() {
         Open::Known(Code::NotSignedIn) => {
-            "Send the request with a live token of ours, as `Authorization: Bearer <token>`."
+            "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner."
         }
         Open::Known(Code::TokenEnded) => {
-            "Send the request with a token of ours that has not ended, as `Authorization: Bearer <token>`."
+            "Send the request with a token of ours that has not ended, as `Authorization: Bearer <token>`: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one."
         }
         Open::Known(Code::NewerCard) => "Read and act on the card with a newer program.",
         Open::Known(Code::Busy | Code::Away) => {
-            "Send the same request again, under the same key, once the store answers."
+            "Send the same request again, under the same key where it has one, once the store answers."
         }
         Open::Known(code) => class(code.class()),
         Open::Unknown(_) => "Report the refusal, with the request that met it.",
@@ -87,12 +87,12 @@ const fn class(class: Class) -> &'static str {
         Class::Conflict => "Read the card again, and send what it allows now, under a new key.",
         Class::Forbidden => "Ask someone whose role the policy lets send it.",
         Class::Unauthenticated => {
-            "Send the request with a live token of ours, as `Authorization: Bearer <token>`."
+            "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner."
         }
         Class::Invalid | Class::Usage => {
             "Send the request again as the sentence says, under a new key."
         }
-        Class::Transient => "Send the same request again, under the same key.",
+        Class::Transient => "Send the same request again, under the same key where it has one.",
         Class::Bug => "Report the refusal, with the request that met it.",
     }
 }

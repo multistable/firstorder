@@ -95,7 +95,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, a body past its endpoint's limit, a body that is not the command's, a command that the program does not know, or a path that no endpoint holds. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
     BadRequest,
     /// The request gives no command's key, or one that is not a key: 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`.
     BadKey,
