@@ -21,7 +21,7 @@ use super::{bug, told, unstored, usage};
 #[cfg(test)]
 mod tests;
 
-/// Writes a first token to `file`, a new file readable by its owner alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
+/// Writes a first token to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
@@ -119,7 +119,7 @@ fn folder(file: &Path) -> &Path {
     }
 }
 
-/// Writes `credentials` to `file`, which it makes, readable and writable by its owner alone, then syncs the file, its text and its mode, and then the folder that holds it, so that the file's entry is on the disk before the token's unit begins: a machine that stops after the unit was kept still holds the file.
+/// Writes `credentials` to `file`, which it makes, readable and writable by the user that it belongs to alone, then syncs the file, its text and its mode, and then the folder that holds it, so that the file's entry is on the disk before the token's unit begins: a machine that stops after the unit was kept still holds the file.
 ///
 /// # Errors
 ///
@@ -136,8 +136,8 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> 
         .map_err(|error| {
             if error.kind() == ErrorKind::AlreadyExists {
                 return usage(
-                    &format!("The file `{shown}` exists already, and the first token goes to a new file alone."),
-                    "Give `--first-token` a file that does not exist, or run `serve` without it.",
+                    &format!("The file `{shown}` exists already, and the first token goes to a new file alone. An earlier `serve` may have written a first token there and kept it, and its answer been lost."),
+                    "Run `serve` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
                 );
             }
             usage(
