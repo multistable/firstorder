@@ -400,6 +400,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-landing-ports"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-wire",
+]
+
+[[package]]
 name = "firstorder-pg"
 version = "0.1.0-alpha.1"
 dependencies = [

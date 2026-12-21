@@ -11,6 +11,7 @@ mod comment;
 mod file;
 mod holder;
 mod ids;
+mod key;
 mod line;
 mod link;
 mod moves;
@@ -41,6 +42,7 @@ pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, CheckName, CommandKey, CommentId, FileId, LinkId,
     LinkKind, OptionKey, TagName,
 };
+pub use key::{CardKey, Prefix};
 pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};

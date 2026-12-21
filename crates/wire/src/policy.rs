@@ -13,7 +13,7 @@ mod problems;
 mod repositories;
 mod tags;
 
-pub use boards::{Board, Boards, Column, Prefix, Type};
+pub use boards::{Board, Boards, Column, Type};
 pub use checked::{Checked, Disagreeing, Over};
 pub use files::{Policy, PolicyFile};
 pub use people::{Email, Identity, People, Person, Reminders, Weekday, Working};

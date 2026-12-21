@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's rules against the laws of `docs/spec/landing.md`: what keeps an open pull from merging, the flaws of a change, the order of its repositories, the verdict on it, and what landing refuses in a policy.
+//! Landing's rules against the laws of `docs/spec/landing.md`: the cards that a pull is for, what keeps an open pull from merging, the flaws of a change, the order of its repositories, the verdict on it, and what landing refuses in a policy.
 
+#[cfg(test)]
+mod cards;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]

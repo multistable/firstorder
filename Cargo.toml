@@ -12,6 +12,7 @@ members = [
     "crates/contexts/board/ports",
     "crates/contexts/flow/domain",
     "crates/contexts/landing/domain",
+    "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
     "crates/utils/pg",
