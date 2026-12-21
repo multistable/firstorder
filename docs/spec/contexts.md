@@ -41,12 +41,15 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys; stated as **effect (of a command)** |
 | check | the context board | a condition of the program's own on a card or on its change |
 | check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | a command that a change to a member owes |
-| status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull: what the forge itself calls a check |
+| status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull or on a commit: what the forge calls a check, a conflict or a review. One that has a name is a **named status** |
 | hold | the context flow | a tag's effect that stops turns, writes or landing |
+| hold | the context board | of a card: to be its **holder**, the one who may act on it; a person's **take** is the act of holding it |
+| hold | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | of a path: a file or a folder that `xtask/door.toml` lists, stated as **held path** |
 | mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
 | session | the context flow | an agent's conversation |
 | sign-in | the context access | a person signed in to the web pages, where another might say session |
-| kind | the context access | what a session may read and do, building or investigating, stated as **kind (of session)**; kind alone means this one |
+| kind | the context access | what a session may read and do, building or investigating, stated as **kind (of session)** |
+| kind | the context access | whom a token is given to, which says how long it lasts, stated as **kind (of a token)** |
 | kind | the context board | which sort an entry, an ask or a link is, where it only names a field, stated as **kind (of an entry, an ask or a link)** |
 | type | the context board | what a tag gives a card, where another might say kind |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
@@ -63,6 +66,53 @@ Each sense of a word whose meaning changes from one part to the next has a row, 
 | reason | the context board | why, given in words, as a decline's or a withdrawal's, stated as **reason (in words)** |
 | line | the context flow | the cards that wait for a slot, in their order |
 | line | the context board | one record of the log, about one card or about the install, stated as **line (of the log)** |
+| store | the context board | what keeps the log, the cards, the policies and the receipts of the commands' keys |
+| store | the context access | what keeps the actors and the tokens; on access's page, store alone means this one |
+| store | the context flow | what keeps the lease, the engine's place in the feed and each card's due time, stated as **store (of the flow)** |
+| failure | the context board | why the store did not do what it was asked: busy, lost, raced, called out of order or corrupt, stated as **failure (of the store)** |
+| failure | the context access | why its own store did not: busy, lost, misused or corrupt, none of them a race, stated as **failure (of the store)** too |
+| failure | the context flow | why the store (of the flow) did not: each of board's cases but the race, or superseded, where the lease is another engine's |
+| failure | the context landing | why the forge left one pull unread, stated as **failure (of the forge)** |
+| failure | the helpers, in [`crates/utils/AGENTS.md`](../../crates/utils/AGENTS.md) | why Postgres did not do what it was asked, or why a transaction refused a step out of order, stated as **failure (of Postgres)** |
+| state | the context board | where a check stands, stated as **state (of a check)** |
+| state | the context landing | whether a pull is open, merged or closed without merging, stated as **state (of a pull)**; and where a run of a named status stands, stated as **state (of a status)** |
+| number | the context board | a card's number on its board, from 1, stated as **number (of a card)** |
+| number | the context flow | a whole number from 1 that names a turn, an attempt, a session or a lease without an id, stated as **number (of a turn, an attempt, a session or a lease)** |
+| key | the context board | a text that names one thing among its like, stated as **key (of a command)**, **key (of a card)** and **key (of an option)** |
+| key | the helpers, in [`crates/utils/AGENTS.md`](../../crates/utils/AGENTS.md) | what a caller takes in a transaction beside a rank: half of a **step (of a transaction)** |
+| step | the context flow | the one thing decided next for a card, from a closed set |
+| step | the helpers, in [`crates/utils/AGENTS.md`](../../crates/utils/AGENTS.md) | a rank and a key that a caller takes in a transaction, as it takes a lock, stated as **step (of a transaction)** |
+| commit | the context landing | one state of a repository's files, named by its id |
+| commit | the context board | of a command: kept by the store, as its receipt says, stated as **committed (of a command)** |
+| close | the context board | of a card: to end it, saying how, which puts it in done or in dropped |
+| close | the context landing | of a pull: closed without merging, a case of its state (of a pull) |
+| follow | the context flow | of a move: the platform's move that a line (of the log) calls for **follows** that line |
+| follow | the context board | of a reader of the feed: to read the log in order from its place, as a **follower** does |
+| place | the context board | where a reader stands in the feed, which a follower keeps; flow states its engine's as **place (of the engine)** |
+| place | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a crate's folder, which says what its code may import |
+| place | the context access | an outside place: where, outside the program, an actor has a name by which a connector knows them |
+| address | the context access | a person's email address as access keeps it, its case folded, stated as **address (of a person)** |
+| address | the helpers, in [`crates/utils/AGENTS.md`](../../crates/utils/AGENTS.md) | the URL that says which database to connect to, stated as **address (of a database)** |
+| address | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | the host and the port where `serve` takes connections, stated as **address to listen on (of `serve`)** |
+| address | the context board | where a thing outside the board is, which the locator of a target (of a link) holds |
+| credentials | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | what `serve --first-token` writes, a URL and a token, stated as **credentials (file)** |
+| credentials | the context landing | what the program shows the forge, so that the forge knows who asks |
+| page | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | one file of `spec/`, on one context or on one area |
+| page | the context access | the web page, one of the program's two surfaces, where a person sends a command from |
+| act | the context access | what an actor did: a person, an agent or the platform |
+| act | the context board | a command decided in a unit that a context above opened, with no key, stated as **act (on a card)** |
+| review | the context landing | an account's word on a pull as a whole, as the forge holds it: approved, changes asked, or dismissed |
+| review | the repository, in [`REVIEW.md`](../../REVIEW.md) | what a change is given before it lands: its reads, as that file states them |
+| read | the context landing | what the forge says of one pull at one moment, stated as **read (of a pull)** |
+| read | the repository, in [`AGENTS.md`](../../AGENTS.md) | one reading of a change by someone who wrote none of it, which leaves a record (of a review) |
+| engine | the context flow | flow at work, what takes a card from one step to the next: an install may run several, and the one that has the lease (of the engine) acts |
+| engine | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | the via `engine`: the door of an act that the program did itself, on its own account |
+| door | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | the way that an act came in, stated as **via** |
+| door | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | `cargo xtask verify`, the one command that judges a change; `xtask/door.toml` lists the held paths |
+| busy | the contexts board, access and flow | a case of a store's failure: a lock or a connection was not given in time |
+| busy | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | the code `busy` of a refusal: the store could not answer this time, since a lock or a connection was not given in time, or the connection went. Wider than the case |
+| keep | the contexts board, access and flow | to write so that it lasts: what a unit (of the store) wrote is kept or lost together |
+| keep | the context landing | to hold a change back from merging: a verdict waits on each thing that keeps it, from a closed set, `Kept` |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 
