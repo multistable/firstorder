@@ -7,7 +7,7 @@ use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 
 use crate::board::name;
@@ -94,9 +94,20 @@ impl Display for Commit {
 }
 
 /// A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(with = "String", transform = owner_and_name)]
 pub struct RepositoryName(String);
+
+/// The form of a repository's name, as its schema publishes it: what [`RepositoryName`] reads.
+const OWNER_AND_NAME: &str = r"^[^/\s]+/[^/\s]+$";
+
+/// Gives the schema of a repository's name its form.
+fn owner_and_name(schema: &mut Schema) {
+    schema.insert("pattern".to_owned(), OWNER_AND_NAME.into());
+}
 
 impl RepositoryName {
     /// Returns the name `text`, for the samples.
@@ -154,7 +165,9 @@ impl Display for RepositoryName {
 }
 
 /// A pull's number in its repository, from 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct PullNumber(NonZeroU32);
 
@@ -181,7 +194,9 @@ impl Display for PullNumber {
 }
 
 /// A pull, by its repository and its number there.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct PullRef {
     /// Its repository.
@@ -193,5 +208,31 @@ pub struct PullRef {
 impl Display for PullRef {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}#{}", self.repository, self.number)
+    }
+}
+
+impl FromStr for PullRef {
+    type Err = Refusal;
+
+    /// Reads a pull as it is displayed, `owner/name#number`, its number from 1, and refuses any other form.
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        let refused = || {
+            Refusal::new(
+                Code::BadRef,
+                &format!(
+                    "`{text}` is no pull: a pull is written `owner/name#number`, its number from 1, as `multistable/firstorder#12`."
+                ),
+            )
+        };
+        let (repository, number) = text.rsplit_once('#').ok_or_else(refused)?;
+        let number = number
+            .parse::<NonZeroU32>()
+            .ok()
+            .filter(|_| number.bytes().all(|digit| digit.is_ascii_digit()))
+            .ok_or_else(refused)?;
+        Ok(Self {
+            repository: repository.parse().map_err(|_| refused())?,
+            number: PullNumber(number),
+        })
     }
 }

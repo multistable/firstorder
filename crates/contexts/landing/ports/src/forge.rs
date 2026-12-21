@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forge, as a port: what landing asks of the service that holds the repositories and their pull requests.
 
-use wire::landing::PullRef;
-
-use crate::{Failure, Found};
+use wire::landing::{ForgeFailure, PullFound, PullRef};
 
 /// The forge, as landing reads it. An adapter answers each call with one asking, which puts a question to the forge for each pull of the call, and after a failure (of the forge) puts no question a second time by itself, so that whoever calls it decides when to ask again. What one question takes is no second one: a redirect that the forge sends, or a credential that the adapter renews before it asks.
 pub trait Forge: Send + Sync {
     /// Returns what the forge holds now of each of `pulls`, in the order asked: the pull as found, or the failure (of the forge) that says why it was not found, so that one pull not found leaves the others found.
-    fn read(&self, pulls: &[PullRef]) -> impl Future<Output = Vec<Result<Found, Failure>>> + Send;
+    fn read(
+        &self,
+        pulls: &[PullRef],
+    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send;
 }

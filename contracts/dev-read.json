@@ -1,0 +1,595 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/ForgeAnswers",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ForgeAnswers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ForgeAnswer"
+      },
+      "description": "What `dev read` answers: for each pull asked, in the order asked, the pull as found or the failure (of the forge) that says why it was not found."
+    },
+    "ForgeAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "found": {
+              "$ref": "#/$defs/PullFound"
+            }
+          },
+          "required": [
+            "found"
+          ],
+          "additionalProperties": false,
+          "description": "The pull as found."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not_found": {
+              "type": "object",
+              "properties": {
+                "pull": {
+                  "description": "The pull, as it was asked.",
+                  "$ref": "#/$defs/PullRef"
+                },
+                "failure": {
+                  "description": "Why the forge did not find it.",
+                  "$ref": "#/$defs/ForgeFailure"
+                }
+              },
+              "required": [
+                "pull",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "not_found"
+          ],
+          "additionalProperties": false,
+          "description": "The pull was not found."
+        }
+      ],
+      "description": "What the forge answered of one pull asked: the pull as found, or the pull and why it was not found. A closed set: a pull asked is found or it is not."
+    },
+    "PullFound": {
+      "type": "object",
+      "properties": {
+        "pull": {
+          "$ref": "#/$defs/PullRef",
+          "description": "The pull, by the repository and the number that it was asked by."
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "Whether it is a draft, which its author has not yet offered to merge."
+        },
+        "latest": {
+          "$ref": "#/$defs/Commit",
+          "description": "Its latest commit, as the forge holds it for the pull, whether or not its branch still stands."
+        },
+        "branch": {
+          "$ref": "#/$defs/BranchName",
+          "description": "The branch that it was opened from."
+        },
+        "fork": {
+          "type": "boolean",
+          "description": "Whether its branch stands in another repository, a fork, rather than in its own."
+        },
+        "author": {
+          "$ref": "#/$defs/Account",
+          "description": "The account that opened it."
+        },
+        "text": {
+          "type": "string",
+          "description": "Its text (of a pull), as its author and its editors left it; empty where it has none."
+        }
+      },
+      "required": [
+        "pull",
+        "draft",
+        "latest",
+        "branch",
+        "fork",
+        "author",
+        "text"
+      ],
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "open"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "Open."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "merged"
+            },
+            "commit": {
+              "$ref": "#/$defs/Commit",
+              "description": "The commit that its merge made on its base."
+            }
+          },
+          "required": [
+            "state",
+            "commit"
+          ],
+          "description": "Merged into its base."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "closed"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "Closed without merging."
+        }
+      ],
+      "description": "What the forge holds of one pull at one moment, before any rule judges it: its state (of a pull), and what says whose it is, where it stands and which cards it is for."
+    },
+    "PullRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "Its repository."
+        },
+        "number": {
+          "$ref": "#/$defs/PullNumber",
+          "description": "Its number in that repository."
+        }
+      },
+      "required": [
+        "repository",
+        "number"
+      ],
+      "description": "A pull, by its repository and its number there."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\s]+/[^/\\s]+$"
+    },
+    "PullNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A pull's number in its repository, from 1."
+    },
+    "Commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "A commit, by its id: forty lowercase hexadecimal digits."
+    },
+    "BranchName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A branch of a repository, by its name."
+    },
+    "Account": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "person": {
+              "$ref": "#/$defs/Login"
+            }
+          },
+          "required": [
+            "person"
+          ],
+          "additionalProperties": false,
+          "description": "A person, by their login."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bot": {
+              "$ref": "#/$defs/Login"
+            }
+          },
+          "required": [
+            "bot"
+          ],
+          "additionalProperties": false,
+          "description": "A program, by its login."
+        }
+      ],
+      "description": "An account of the forge: a person's, or a bot's, which is a program's account."
+    },
+    "Login": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account of the forge, by its login."
+    },
+    "ForgeFailure": {
+      "description": "Why the forge did not find one pull, from a set that may grow, written under `why`: each case says whether asking again may answer.",
+      "type": "object",
+      "properties": {
+        "why": {
+          "type": "string",
+          "description": "Which case this is, from a set that may grow. The definition named `ForgeFailure.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `missing`: The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change. `refused`: The forge refused the program's credentials, so that it does not know who asks. Asking again answers the same until they are mended. `limited`: The forge takes no more of the program's questions until `until`. Asking again before then answers the same, and after it may answer. `unreachable`: The forge did not answer in time, or failed as it answered. Asking again later may answer. `unreadable`: The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes.",
+          "examples": [
+            "missing",
+            "refused",
+            "limited",
+            "unreachable",
+            "unreadable"
+          ],
+          "x-known-values": {
+            "missing": "The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change.",
+            "refused": "The forge refused the program's credentials, so that it does not know who asks. Asking again answers the same until they are mended.",
+            "limited": "The forge takes no more of the program's questions until `until`. Asking again before then answers the same, and after it may answer.",
+            "unreachable": "The forge did not answer in time, or failed as it answered. Asking again later may answer.",
+            "unreadable": "The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes."
+          }
+        }
+      },
+      "required": [
+        "why"
+      ]
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "class": {
+          "$ref": "#/$defs/Class",
+          "description": "The class of the code. Absent from the refusal of an older program."
+        },
+        "message": {
+          "type": "string",
+          "description": "What went wrong, in a sentence."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the same command, run again unchanged, may succeed."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The finer cause, where `code` groups several."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The facts of the failure, so that a caller need not read them out of the message."
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "description": "One failure. Its class and whether to retry follow from its code, and are never said apart from it."
+    },
+    "Code": {
+      "description": "What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class. Known values: `no_card`: No card has this id, key or alias. `no_comment`: The card has no comment with this id. `no_ask`: The card has no ask with this id. `no_link`: The card has no link with this id. `no_check`: The card has no check of this name. `no_tag`: The card carries no tag of this name. `tag_conflict`: The tag cannot stand beside a tag that the card already has. `held`: A hold on the card stops what was asked. `already_settled`: The ask is settled already: answered, withdrawn or defaulted. `duplicate`: What the command would add is on the card already. `over_cap`: A limit of the policy is reached. `not_live`: The agent that asked no longer works on the card. `taken`: A person took the card over, and no agent acts on it. `no_brief`: The move needs a brief, and the card has none. `person_signoff`: The card's work waits for a sign-off, which only a person gives. `reopen_window`: The card closed too long ago to be taken back into work. `person_column`: A person moves a card into that role, never an agent. `person_acceptance`: A move to waiting to start accepts the card, which only a person does. `platform_column`: The platform moves a card into that role, never an agent. `before_acceptance`: The card has not passed the gate: it stands in a role that waits for a yes. `no_such_move`: Nothing opens what was asked of the card as it stands. `stale`: The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. `key_reused`: The key was given before with another command, and a key names one command: send this one under a new key. `address_taken`: The address to listen on is held by another program. `not_yours`: The card, or what was asked of it, is another's. `person_only`: Only a person may ask this, never an agent. `never_waivable`: No one may waive this check: continuous integration, a sign-off or an approval. `not_an_engineer`: The cited words are not an engineer's, and only an engineer's accept a card. `not_the_reporter`: The cited words are not the reporter's, and only the reporter's drop a card. `not_citable`: The move takes no citation. `not_on_card`: The cited words are not on the card. `not_a_person`: The cited words are no person's. `before_brief`: The cited words came before the brief that they would answer. `empty_words`: The words are empty. `too_long`: The words are longer than the program takes. `bad_ref`: A reference is malformed, or names something of the wrong sort. `not_a_case`: A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference. `unknown_rule`: A case names a rule that this program does not know. `bad_policy`: The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems. `busy`: The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most. `away`: What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address. `bug`: The program failed, and its trace says where. `usage`: The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that cannot be listened on or that its database's server refuses.",
+      "type": "string",
+      "examples": [
+        "no_card",
+        "no_comment",
+        "no_ask",
+        "no_link",
+        "no_check",
+        "no_tag",
+        "tag_conflict",
+        "held",
+        "already_settled",
+        "duplicate",
+        "over_cap",
+        "not_live",
+        "taken",
+        "no_brief",
+        "person_signoff",
+        "reopen_window",
+        "person_column",
+        "person_acceptance",
+        "platform_column",
+        "before_acceptance",
+        "no_such_move",
+        "stale",
+        "key_reused",
+        "address_taken",
+        "not_yours",
+        "person_only",
+        "never_waivable",
+        "not_an_engineer",
+        "not_the_reporter",
+        "not_citable",
+        "not_on_card",
+        "not_a_person",
+        "before_brief",
+        "empty_words",
+        "too_long",
+        "bad_ref",
+        "not_a_case",
+        "unknown_rule",
+        "bad_policy",
+        "busy",
+        "away",
+        "bug",
+        "usage"
+      ],
+      "x-known-values": {
+        "no_card": "No card has this id, key or alias.",
+        "no_comment": "The card has no comment with this id.",
+        "no_ask": "The card has no ask with this id.",
+        "no_link": "The card has no link with this id.",
+        "no_check": "The card has no check of this name.",
+        "no_tag": "The card carries no tag of this name.",
+        "tag_conflict": "The tag cannot stand beside a tag that the card already has.",
+        "held": "A hold on the card stops what was asked.",
+        "already_settled": "The ask is settled already: answered, withdrawn or defaulted.",
+        "duplicate": "What the command would add is on the card already.",
+        "over_cap": "A limit of the policy is reached.",
+        "not_live": "The agent that asked no longer works on the card.",
+        "taken": "A person took the card over, and no agent acts on it.",
+        "no_brief": "The move needs a brief, and the card has none.",
+        "person_signoff": "The card's work waits for a sign-off, which only a person gives.",
+        "reopen_window": "The card closed too long ago to be taken back into work.",
+        "person_column": "A person moves a card into that role, never an agent.",
+        "person_acceptance": "A move to waiting to start accepts the card, which only a person does.",
+        "platform_column": "The platform moves a card into that role, never an agent.",
+        "before_acceptance": "The card has not passed the gate: it stands in a role that waits for a yes.",
+        "no_such_move": "Nothing opens what was asked of the card as it stands.",
+        "stale": "The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key.",
+        "key_reused": "The key was given before with another command, and a key names one command: send this one under a new key.",
+        "address_taken": "The address to listen on is held by another program.",
+        "not_yours": "The card, or what was asked of it, is another's.",
+        "person_only": "Only a person may ask this, never an agent.",
+        "never_waivable": "No one may waive this check: continuous integration, a sign-off or an approval.",
+        "not_an_engineer": "The cited words are not an engineer's, and only an engineer's accept a card.",
+        "not_the_reporter": "The cited words are not the reporter's, and only the reporter's drop a card.",
+        "not_citable": "The move takes no citation.",
+        "not_on_card": "The cited words are not on the card.",
+        "not_a_person": "The cited words are no person's.",
+        "before_brief": "The cited words came before the brief that they would answer.",
+        "empty_words": "The words are empty.",
+        "too_long": "The words are longer than the program takes.",
+        "bad_ref": "A reference is malformed, or names something of the wrong sort.",
+        "not_a_case": "A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.",
+        "unknown_rule": "A case names a rule that this program does not know.",
+        "bad_policy": "The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.",
+        "busy": "The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.",
+        "away": "What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.",
+        "bug": "The program failed, and its trace says where.",
+        "usage": "The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that cannot be listened on or that its database's server refuses."
+      }
+    },
+    "Class": {
+      "description": "The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know keeps it as it came, as a case of its own, never as a known class: the command line exits 1 for it, as for a bug, and retries only where `retryable` says so. Known values: `not_found`: What was named does not exist. `conflict`: What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds. `forbidden`: The caller may not ask this. `unauthenticated`: The caller is not signed in. `invalid`: What was given is malformed. `transient`: The program cannot answer now, and may later. `bug`: The program failed. `usage`: The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again.",
+      "type": "string",
+      "examples": [
+        "not_found",
+        "conflict",
+        "forbidden",
+        "unauthenticated",
+        "invalid",
+        "transient",
+        "bug",
+        "usage"
+      ],
+      "x-known-values": {
+        "not_found": "What was named does not exist.",
+        "conflict": "What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds.",
+        "forbidden": "The caller may not ask this.",
+        "unauthenticated": "The caller is not signed in.",
+        "invalid": "What was given is malformed.",
+        "transient": "The program cannot answer now, and may later.",
+        "bug": "The program failed.",
+        "usage": "The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again."
+      }
+    },
+    "ForgeFailure.missing": {
+      "type": "object"
+    },
+    "ForgeFailure.refused": {
+      "type": "object"
+    },
+    "ForgeFailure.limited": {
+      "type": "object",
+      "properties": {
+        "until": {
+          "$ref": "#/$defs/Time",
+          "description": "When the forge takes the program's questions again."
+        }
+      },
+      "required": [
+        "until"
+      ]
+    },
+    "ForgeFailure.unreachable": {
+      "type": "object"
+    },
+    "ForgeFailure.unreadable": {
+      "type": "object"
+    }
+  }
+}

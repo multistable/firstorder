@@ -27,13 +27,15 @@ pub mod log {
     pub use event::Event;
 }
 
-/// Landing's shapes: a pull as the forge was read, and the names that it is written in.
+/// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; and the names that they are written in.
 ///
-/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names. None is written of the rest yet: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, and of what `dev read` answers. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
 pub mod landing {
+    mod found;
     mod names;
     mod read;
 
+    pub use found::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullState};
     pub use names::{
         BranchName, Commit, Login, PullNumber, PullRef, RepositoryName, StatusBeginning, StatusName,
     };
