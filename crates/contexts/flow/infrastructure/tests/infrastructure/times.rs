@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`.
+//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim and a renewal in a unit whose time is before it.
 
 use std::num::NonZeroU16;
 
@@ -71,4 +71,35 @@ async fn a_time_before_the_least_that_postgres_keeps_is_refused_where_it_is_give
 /// Returns the time `micros` microseconds after the Unix epoch.
 fn time(micros: i64) -> Time {
     Time::from(Timestamp::from_microsecond(micros).unwrap())
+}
+
+/// A claim and a renewal in a unit whose time is before the least that Postgres keeps are `Misused`, and keep nothing.
+///
+/// Scenario: a lease is claimed at 0 s. A unit whose time is one microsecond before 24 November 4714 BC, 00:00:00 UTC, claims the lease; another renews it; a unit at 1 s then renews it.
+///
+/// Expected behavior:
+/// - the claim and the renewal before the least are each `Misused`;
+/// - the lease still lasts until 45 s: the renewal at 1 s makes it last until 46 s.
+#[tokio::test]
+async fn a_claim_and_a_renewal_in_a_unit_before_the_least_are_misused() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let unit = fresh.begin(at(0, 0)).await;
+    let (unit, claimed) = store.claim(unit).await.unwrap();
+    fresh.finish(unit).await;
+    let number = claimed.unwrap().number;
+
+    let unit = fresh.begin(time(LEAST - 1)).await;
+    let claim = store.claim(unit).await.err();
+    let unit = fresh.begin(time(LEAST - 1)).await;
+    let renewal = store.renew(unit, number).await.err();
+    let unit = fresh.begin(at(1, 0)).await;
+    let (unit, until) = store.renew(unit, number).await.unwrap();
+    fresh.finish(unit).await;
+    fresh.remove().await;
+
+    for each in [claim, renewal] {
+        assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
+    }
+    assert_eq!(until, Some(at(46, 0)));
 }

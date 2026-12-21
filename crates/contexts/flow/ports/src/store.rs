@@ -18,7 +18,7 @@ use crate::Failure;
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
-/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that, or whose unit's time is before it, fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back.
+/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back. So do [`Store::claim`] and [`Store::renew`] in a unit whose time is before it, since they read the unit's time; no other call reads it.
 ///
 /// [`Store::due`], which needs no unit, takes a connection of its own.
 pub trait Store: Send + Sync {
