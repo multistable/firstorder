@@ -9,8 +9,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use board_application::Store;
 use board_infrastructure::PostgresStore;
-use board_ports::Store;
 use pg::{TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
@@ -111,13 +111,13 @@ fn admitted(answer: &Value) -> bool {
     jsonschema::validator_for(&schema).unwrap().is_valid(answer)
 }
 
-/// `serve` brings its database's tables to the board's, answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened.
+/// `serve` brings its database's tables to the board's, takes its policy, answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened and the policy's number.
 ///
-/// Scenario: the program serves a made-up policy that holds on an empty test database, named by `FIRSTORDER_DATABASE`, and is asked `/healthz` and `/readyz`, then sent a request to end; then it serves the same database again, now migrated, and is sent an interrupt.
+/// Scenario: the program serves a made-up policy that holds on an empty test database, named by `FIRSTORDER_DATABASE`, and is asked `/healthz` and `/readyz`, then sent a request to end; then it serves the same policy on the same database again, now migrated, and is sent an interrupt.
 ///
 /// Expected behavior:
-/// - each time, both paths answer 200, and the board's store then reads its policy table, which holds none;
-/// - each time, it exits 0 with one line, which the committed schema admits: its result is the address that it listened on, its arguments are the folder and that address, and it offers nothing to run next.
+/// - each time, both paths answer 200, and the board's store then reads the policy kept, number 1: the second run, whose files are the same, keeps none;
+/// - each time, it exits 0 with one line, which the committed schema admits: its result is the address that it listened on and the policy 1, its arguments are the folder and that address, and it offers nothing to run next.
 #[tokio::test]
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
@@ -132,11 +132,12 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
         let health = asked(&mut child, listen, "/healthz");
         let ready = asked(&mut child, listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
+        let kept = kept.map(|kept| kept.number.get().get());
         let (exit, answer) = stopped(child, signal);
 
         assert_eq!(
             (health, ready, kept),
-            (Some(200), Some(200), None),
+            (Some(200), Some(200), Some(1)),
             "{signal}"
         );
         assert_eq!(exit, Some(0), "{signal}: {answer}");
@@ -147,7 +148,7 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
                 "ok": true,
                 "command": "firstorder serve",
                 "args": {"policy": policy.to_str().unwrap(), "listen": listen.to_string()},
-                "result": {"listened": listen.to_string()},
+                "result": {"listened": listen.to_string(), "policy": 1},
                 "next_actions": [],
             })
         );

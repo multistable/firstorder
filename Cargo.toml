@@ -40,6 +40,7 @@ publish = false
 # whole workspace and not for a build of one crate, and the two would then write
 # two different schemas.
 [workspace.dependencies]
+board-application = { package = "firstorder-board-application", path = "crates/contexts/board/application" }
 board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
 board-infrastructure = { package = "firstorder-board-infrastructure", path = "crates/contexts/board/infrastructure" }
 board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }

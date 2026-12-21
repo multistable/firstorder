@@ -44,7 +44,8 @@ const PROGRAM: &str = "firstorder";
 /// #         None
 /// #     }
 /// #     fn serve(&self, _: firstorder_cli::Serving) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
-/// #         Ok(wire::Served { listened: firstorder_cli::LISTEN.to_owned() })
+/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
+/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
 /// let exit = firstorder_cli::run(&["describe".into()], "1.2.3", &NoRules, &NoJudgements, &NoServe, std::io::empty(), &mut output)?;

@@ -10,8 +10,10 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
+use board_application::Failure;
+use board_infrastructure::PostgresStore;
 use cli::{Serve, Serving, Unserved};
-use pg::{Address, Database, Failure, Timeouts};
+use pg::{Address, Database, Timeouts};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use wire::{Code, Refusal, Served};
@@ -42,13 +44,13 @@ impl Serve for Server {
     }
 }
 
-/// Listens where `serving` says, opens its database and brings its tables to the program's, then serves until the program is told to stop, and answers where it listened.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, then serves until the program is told to stop, and answers where it listened and the number of the policy in force.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. The policy is read and judged before it is handed here; keeping it in the database comes with the board's first command over HTTP.
+/// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
 async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
     let Serving {
         database,
-        policy: _,
+        policy,
         listen,
     } = serving;
     let mut stops = stops()?;
@@ -72,7 +74,11 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
         .map_err(|failure| unopened(&failure, &address))?;
     board_infrastructure::migrate(&database)
         .await
-        .map_err(|failure| unmigrated(failure, &address))?;
+        .map_err(|failure| unstored(failure, &address, "The board's migrations"))?;
+    let store = PostgresStore::new(database.clone());
+    let policy = board_application::take(&store, &policy)
+        .await
+        .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -89,6 +95,7 @@ async fn served(serving: Serving) -> Result<Served, Box<Unserved>> {
         .map_err(|error| bug(&format!("The server stopped: {error}.")))?;
     Ok(Served {
         listened: listened.to_string(),
+        policy,
     })
 }
 
@@ -136,34 +143,34 @@ fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
 }
 
 /// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; anything else is a `bug`.
-fn unopened(failure: &Failure, address: &Address) -> Box<Unserved> {
+fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
     match failure {
-        Failure::Busy | Failure::Lost => away(address),
-        Failure::Reported { code: _, words: _ } => usage(
+        pg::Failure::Busy | pg::Failure::Lost => away(address),
+        pg::Failure::Reported { code: _, words: _ } => usage(
             &format!("The database at `{address}` refused the connection. {failure}"),
             &format!(
                 "Name a database that its server lets this user into, in `{}`, and give the password there or in `PGPASSWORD`.",
                 cli::DATABASE_VARIABLE
             ),
         ),
-        Failure::Unique { constraint: _ } | Failure::OutOfOrder => bug(&format!(
+        pg::Failure::Unique { constraint: _ } | pg::Failure::OutOfOrder => bug(&format!(
             "The database at `{address}` was not opened: {failure}"
         )),
     }
 }
 
-/// Reads why the database's tables could not be brought to the program's: the database not reached, `away`; anything else, a history that does not fit the migrations among it, a `bug`, with what the store says of it.
-fn unmigrated(failure: board_ports::Failure, address: &Address) -> Box<Unserved> {
+/// Reads why the board's store did not do what `doing` names, the migrations or the policy's keeping: the database not reached, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
+fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
     match failure {
-        board_ports::Failure::Busy | board_ports::Failure::Lost => away(address),
-        board_ports::Failure::Raced => bug(&format!(
-            "The board's migrations of the database at `{address}` raced another unit."
+        Failure::Busy | Failure::Lost => away(address),
+        Failure::Raced => bug(&format!(
+            "{doing} on the database at `{address}` lost to another program's twice."
         )),
-        board_ports::Failure::Misused(sentence) => bug(&format!(
-            "The board's migrations of the database at `{address}` did not run: {sentence}"
+        Failure::Misused(sentence) => bug(&format!(
+            "{doing} on the database at `{address}` did not run: {sentence}"
         )),
-        board_ports::Failure::Corrupt(sentence) => bug(&format!(
-            "The board's migrations of the database at `{address}` did not run: {sentence}"
+        Failure::Corrupt(sentence) => bug(&format!(
+            "{doing} on the database at `{address}` did not run: {sentence}"
         )),
     }
 }

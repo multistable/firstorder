@@ -59,10 +59,9 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/receipt.json",
             text: written(receipt()),
         },
-        // Not bounded, as `describe` is not: its one whole number is the same scalar's.
         Generated {
             path: "contracts/serve.json",
-            text: written(said(schema::<Envelope<Served>>(), KEPT)),
+            text: written(served()),
         },
     ]
 }
@@ -97,6 +96,17 @@ fn commands() -> Map<String, Value> {
 fn receipt() -> Map<String, Value> {
     let mut root = schema::<Receipt>();
     root.values_mut().for_each(bounded);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what `serve` answers. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what it served are bounded.
+fn served() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Served>>();
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        for name in ["Served", "PolicyNumber"] {
+            definitions.get_mut(name).into_iter().for_each(bounded);
+        }
+    }
     said(root, KEPT)
 }
 
@@ -221,7 +231,7 @@ fn schema<T: JsonSchema>() -> Map<String, Value> {
 
 /// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
 ///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. Nor are `policy check` and `serve`, whose one whole number is the same scalar's.
+/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `policy check` and `serve` keep the same scalar's unbounded, and bound their own definitions.
 fn bounded(value: &mut Value) {
     match value {
         Value::Object(object) => {

@@ -13,4 +13,4 @@ pub use answers::{run, takes};
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, Effect};
 pub use policy::Judgements;
-pub use serve::{DATABASE_VARIABLE, LISTEN, Serve, Serving, Unserved};
+pub use serve::{DATABASE_VARIABLE, Serve, Serving, Unserved};

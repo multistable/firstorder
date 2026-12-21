@@ -18,7 +18,7 @@ use crate::policy::{self, Judgements, MEND, quoted};
 pub const DATABASE_VARIABLE: &str = "FIRSTORDER_DATABASE";
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
-pub const LISTEN: &str = "127.0.0.1:7171";
+pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
 /// What `serve` is asked to serve, as one value.
 pub struct Serving {

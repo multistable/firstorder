@@ -16,9 +16,9 @@ workspace = true
 # The routes that `serve` answers.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64.workspace = true
+board-application.workspace = true
 board-domain.workspace = true
 board-infrastructure.workspace = true
-board-ports.workspace = true
 cli.workspace = true
 diffs.workspace = true
 landing-domain.workspace = true

@@ -134,8 +134,16 @@ fn past_exact(root: &Value) -> Vec<String> {
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
-    let contracts =
-        [DESCRIBE, DEV_CASES, EVENTS, COMMANDS, POLICY_CHECK, RECEIPT, SERVE].map(schema);
+    let contracts = [
+        DESCRIBE,
+        DEV_CASES,
+        EVENTS,
+        COMMANDS,
+        POLICY_CHECK,
+        RECEIPT,
+        SERVE,
+    ]
+    .map(schema);
     let mut planted = schema(COMMANDS);
     planted["$defs"]["accept"]["properties"]["brief_revision"]
         .as_object_mut()
