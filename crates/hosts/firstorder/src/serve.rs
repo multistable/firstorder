@@ -56,7 +56,10 @@ impl Serve for Server {
         match Address::read(text) {
             Ok(address) if address.holds_password() => Reading::Password,
             Ok(_) => Reading::Address,
-            Err(unread) => Reading::Unread(unread.to_string()),
+            Err(unread) => Reading::Unread {
+                why: unread.to_string(),
+                fix: unread.fix().map(str::to_owned),
+            },
         }
     }
 

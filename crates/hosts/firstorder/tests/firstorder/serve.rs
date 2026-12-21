@@ -324,12 +324,15 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     }
 }
 
-/// An address that asks for TLS is refused `usage` as it is read, before anything connects, since this build speaks no TLS to its database.
+/// TLS asked for by an address, or by the environment's `PGSSLMODE` for an address that names no `sslmode`, is refused `usage` as the address is read, before anything connects, since this build speaks no TLS to its database; the refusal says which asked, and its fix stops that one asking.
 ///
-/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full`.
+/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full`; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, as the fix says, where no database answers.
 ///
 /// Expected behavior:
-/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the address asks for TLS, which this build does not speak.
+/// - the first three exit 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that this build speaks no TLS;
+/// - the first two say that the address asks, by its `sslmode`, and their fix says to leave it out of the address or set it to `disable` or `prefer`;
+/// - the third says that the environment asks, by `PGSSLMODE`, and its fix says to unset it or set it to `disable` or `prefer`;
+/// - the last is not refused for TLS: it reads, and is `away`.
 #[test]
 fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
     let policy = folder("served over tls", "OPS", "grace@example.com");
@@ -344,13 +347,31 @@ fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
     );
 
-    for (exit, answer) in [ended(&mut given), ended(&mut held)] {
+    let mut asked = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    asked.env(VARIABLE, NOWHERE).env("PGSSLMODE", "require");
+    let mut fixed = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
+
+    let runs = [
+        (ended(&mut given), "by its `sslmode`", "Leave `sslmode` out"),
+        (ended(&mut held), "by its `sslmode`", "Leave `sslmode` out"),
+        (ended(&mut asked), "by `PGSSLMODE`", "Unset `PGSSLMODE`"),
+    ];
+    let (exit, answer) = ended(&mut fixed);
+
+    for ((exit, answer), asker, fix) in runs {
         assert_eq!(exit, Some(2), "{answer}");
         assert!(admitted(&answer), "{answer}");
         assert_eq!(answer["error"]["code"], json!("usage"));
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains("speaks no TLS"), "{message}");
+        assert!(message.contains(asker), "{message}");
+        let said = answer["fix"].as_str().unwrap();
+        assert!(said.starts_with(fix), "{said}");
+        assert!(said.contains("`disable` or `prefer`"), "{said}");
     }
+    assert_eq!(exit, Some(7), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("away"), "{answer}");
 }
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.

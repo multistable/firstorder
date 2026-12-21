@@ -25,7 +25,7 @@ impl Address {
     ///
     /// # Errors
     ///
-    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; [`Unread::Tls`] where it asks for TLS, by `sslmode` of `require` or stronger, which this build does not speak to its database. Either keeps nothing of the text.
+    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; [`Unread::Tls`] where TLS is asked for, by `sslmode` of `require` or stronger, in the address or in `PGSSLMODE`, which this build does not speak to its database. Either keeps nothing of the text.
     pub fn read(text: &str) -> Result<Self, Unread> {
         let url = Url::parse(text).map_err(|_| Unread::NotAnAddress)?;
         if !matches!(url.scheme(), "postgres" | "postgresql") || !url.has_authority() {
@@ -44,7 +44,14 @@ impl Address {
         }
         match options.get_ssl_mode() {
             PgSslMode::Require | PgSslMode::VerifyCa | PgSslMode::VerifyFull => {
-                return Err(Unread::Tls);
+                let address = url
+                    .query_pairs()
+                    .any(|(key, _)| key == "sslmode" || key == "ssl-mode");
+                return Err(Unread::Tls(if address {
+                    Asker::Address
+                } else {
+                    Asker::Environment
+                }));
             }
             PgSslMode::Disable | PgSslMode::Allow | PgSslMode::Prefer => {}
         }
@@ -117,13 +124,38 @@ impl fmt::Debug for Address {
     }
 }
 
-/// Why a text is not read as a database's address, from a closed set. Neither keeps anything of the text, which may hold a password.
+/// Why a text is not read as a database's address, from a closed set. None keeps anything of the text, which may hold a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unread {
     /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not.
     NotAnAddress,
-    /// It asks for TLS, by `sslmode` of `require`, `verify-ca` or `verify-full`, and this build speaks no TLS to its database.
-    Tls,
+    /// TLS is asked for, by `sslmode` of `require`, `verify-ca` or `verify-full`, where the asker says, and this build speaks no TLS to its database.
+    Tls(Asker),
+}
+
+/// What asked for TLS: the address, or the environment, which the driver reads where the address does not say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    /// The address's parameter `sslmode`.
+    Address,
+    /// The environment's `PGSSLMODE`, which the driver reads where the address names no `sslmode`.
+    Environment,
+}
+
+impl Unread {
+    /// Returns what to do about it where it is its own, and none where its caller's fix for an address that does not read is the one: the fix of TLS asked for, which says where to stop asking for it.
+    #[must_use]
+    pub const fn fix(self) -> Option<&'static str> {
+        match self {
+            Self::NotAnAddress => None,
+            Self::Tls(Asker::Address) => Some(
+                "Leave `sslmode` out of the database's address, or set it to `disable` or `prefer` there.",
+            ),
+            Self::Tls(Asker::Environment) => Some(
+                "Unset `PGSSLMODE`, or set it to `disable` or `prefer`, in the environment that runs the program.",
+            ),
+        }
+    }
 }
 
 impl fmt::Display for Unread {
@@ -132,8 +164,11 @@ impl fmt::Display for Unread {
             Self::NotAnAddress => {
                 "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, whose socket's folder is a path of those and `/`, and whose database's name holds no `@`, `:` or `/`, as the driver takes each from the address or from Postgres's own variables."
             }
-            Self::Tls => {
+            Self::Tls(Asker::Address) => {
                 "The address asks for TLS, by its `sslmode`, and this build of the program speaks no TLS to its database."
+            }
+            Self::Tls(Asker::Environment) => {
+                "The environment asks for TLS, by `PGSSLMODE`, which the driver reads where the address names no `sslmode`, and this build of the program speaks no TLS to its database."
             }
         })
     }

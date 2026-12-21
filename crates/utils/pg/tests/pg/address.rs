@@ -4,7 +4,7 @@
 use std::net::Ipv6Addr;
 use std::time::Duration;
 
-use firstorder_pg::{Address, Database, Failure, Timeouts, Unread};
+use firstorder_pg::{Address, Asker, Database, Failure, Timeouts, Unread};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
@@ -110,7 +110,12 @@ fn a_text_whose_user_and_password_slipped_out_of_place_is_not_read() {
 /// - an address that is read is written as letters, digits, `.`, `-`, `_` and `/`, or an IPv6 address in its brackets, then, after its last `/`, a name with no `@` or `:`.
 #[test]
 fn whatever_text_is_read_what_is_written_of_it_is_plain() {
-    let sentences = [Unread::NotAnAddress, Unread::Tls].map(|unread| unread.to_string());
+    let sentences = [
+        Unread::NotAnAddress,
+        Unread::Tls(Asker::Address),
+        Unread::Tls(Asker::Environment),
+    ]
+    .map(|unread| unread.to_string());
     let piece = prop_oneof![
         Just("keeper"),
         Just("s3cret"),
@@ -194,7 +199,8 @@ fn an_address_that_names_no_database_is_written_as_its_host_alone() {
 /// Scenario: addresses are read whose `sslmode` is `require`, `verify-ca` and `verify-full`, then `prefer` and `disable`.
 ///
 /// Expected behavior:
-/// - the first three are `Unread::Tls`, whose sentence says that this build speaks no TLS, and the last two are read.
+/// - the first three are `Unread::Tls`, asked by the address, whose sentence says that the address asks by its `sslmode` and that this build speaks no TLS, and whose fix says to leave `sslmode` out of the address or to set it to `disable` or `prefer`;
+/// - the last two are read.
 #[test]
 fn an_address_that_asks_for_tls_is_not_read() {
     let read = ["require", "verify-ca", "verify-full", "prefer", "disable"].map(|mode| {
@@ -207,14 +213,23 @@ fn an_address_that_asks_for_tls_is_not_read() {
     assert_eq!(
         read,
         [
-            Some(Unread::Tls),
-            Some(Unread::Tls),
-            Some(Unread::Tls),
+            Some(Unread::Tls(Asker::Address)),
+            Some(Unread::Tls(Asker::Address)),
+            Some(Unread::Tls(Asker::Address)),
             None,
             None
         ]
     );
-    assert!(Unread::Tls.to_string().contains("speaks no TLS"));
+    let tls = Unread::Tls(Asker::Address);
+    let said = tls.to_string();
+    assert!(said.contains("by its `sslmode`"), "{said}");
+    assert!(said.contains("speaks no TLS"), "{said}");
+    assert_eq!(
+        tls.fix(),
+        Some(
+            "Leave `sslmode` out of the database's address, or set it to `disable` or `prefer` there."
+        )
+    );
 }
 
 /// An address holds a password where the driver reads one: in its user's part, or as its parameter `password`, whose name is read decoded.
