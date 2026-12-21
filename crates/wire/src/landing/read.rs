@@ -65,7 +65,7 @@ pub struct OpenPull {
     /// Whether it conflicts with its base, so that the forge cannot merge it as it stands.
     pub conflict: bool,
     /// Its latest commit, at the tip of its branch: the one that its named statuses are reported on, and that a merge of it is pinned to.
-    pub commit: Commit,
+    pub latest: Commit,
     /// Its named statuses at its latest commit: each run of a name, as the forge reports it.
     pub statuses: Vec<StatusRun>,
     /// Its open threads; a thread that was resolved is not read.
@@ -218,7 +218,7 @@ impl Sample for PullRead {
             main: BranchName::named("main"),
             behind: 3,
             conflict: false,
-            commit: Commit::named("4b825dc642cb6eb9a060e54bf8d69288fbee4904"),
+            latest: Commit::named("4b825dc642cb6eb9a060e54bf8d69288fbee4904"),
             statuses: vec![
                 status(StatusState::Pending, None),
                 status(StatusState::Passed, Some(Time::sample())),

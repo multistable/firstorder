@@ -39,7 +39,7 @@ pub(crate) fn open(changes: &Value) -> OpenPull {
             "main": "main",
             "behind": 0,
             "conflict": false,
-            "commit": COMMIT,
+            "latest": COMMIT,
             "statuses": [],
             "threads": [],
             "reviews": [],

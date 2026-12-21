@@ -178,7 +178,7 @@ pub fn verdict(
                 if keeping.is_empty() {
                     return Verdict::MayMerge {
                         pull: pull.pull.clone(),
-                        commit: pull.commit.clone(),
+                        commit: pull.latest.clone(),
                         unrequired,
                     };
                 }

@@ -187,7 +187,7 @@ fn a_change_may_merge_its_first_pull_at_the_commit_that_was_read() {
         CORE,
         1,
         &[run("ci-ok", "passed")],
-        &json!({"commit": commit}),
+        &json!({"latest": commit}),
     );
 
     assert_eq!(
