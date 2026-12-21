@@ -24,7 +24,7 @@ cargo test --package firstorder-board-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
 # The store's tests alone (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-board-infrastructure
-# The descriptions, into an emptied `.sqlx/`, from a migrated pinned Postgres:
+# The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-board-infrastructure
-SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/board/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-board-infrastructure
+SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/board/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-board-infrastructure --all-targets
 ```
