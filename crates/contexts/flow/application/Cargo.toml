@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-flow-application"
+description = "The flow's use cases: the engine holds its lease, and follows the log once, making the card of each line that it follows due, in a unit of the board's store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+board-application.workspace = true
+flow-domain.workspace = true
+flow-ports.workspace = true
+wire.workspace = true
+

@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The engine's use cases, run on one database that holds the board's store and the flow's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over both.
+
+use std::collections::BTreeMap;
+use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr;
+
+use board_infrastructure::PostgresStore as BoardStore;
+use board_infrastructure::testing::Empty;
+use board_ports::{Line, Store as _};
+use flow_application::{
+    Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
+};
+use flow_infrastructure::PostgresStore as FlowStore;
+use serde_json::json;
+use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
+use wire::log::Event;
+use wire::{Sample, Time};
+
+/// The instant that the tests count their seconds from, in whole seconds since the Unix epoch: the start of 2027.
+const EPOCH: i64 = 1_798_761_600;
+
+/// The most lines that a test follows at once, where it states no fewer.
+const MANY: u16 = 100;
+
+/// One database of its own on the tests' server, of the board's shape and the flow's.
+struct Both {
+    /// The database, made empty, of the board's shape.
+    empty: Empty,
+    /// The next card's id and its number on the board, from 1.
+    next: u32,
+}
+
+impl Both {
+    /// Makes the database, runs the board's migrations and the flow's on it, and keeps a policy of one board.
+    async fn create() -> Self {
+        let empty = Empty::create().await.unwrap();
+        flow_infrastructure::migrate(empty.database())
+            .await
+            .unwrap();
+        let board = empty.store();
+        let unit = board.begin().await.unwrap();
+        let (unit, _) = board.keep_policy(unit, &policy()).await.unwrap();
+        board.finish(unit).await.unwrap();
+        Self { empty, next: 1 }
+    }
+
+    /// Drops the database from the server.
+    async fn remove(self) {
+        self.empty.remove().await.unwrap();
+    }
+
+    /// Returns the board's store, whose units each take `seconds` as their time.
+    fn board(&self, seconds: u32) -> BoardStore {
+        let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
+        BoardStore::new(self.empty.database().fixed(micros))
+    }
+
+    /// Returns the flow's store.
+    fn flow(&self) -> FlowStore {
+        FlowStore::new(self.empty.database().clone())
+    }
+
+    /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.
+    async fn hold(&self, seconds: u32, mine: Option<LeaseNumber>) -> Option<Lease> {
+        hold_lease(&self.board(seconds), &self.flow(), mine)
+            .await
+            .unwrap()
+    }
+
+    /// Follows the log once for the lease numbered `lease`, in a unit at `seconds`, at most `limit` lines.
+    async fn follow(&self, seconds: u32, lease: LeaseNumber, limit: u16) -> Following {
+        let limit = NonZeroU16::new(limit).unwrap();
+        follow_once(&self.board(seconds), &self.flow(), lease, limit)
+            .await
+            .unwrap()
+    }
+
+    /// Creates `count` cards on the board, one line each, in a unit at `seconds`, and returns them.
+    async fn created(&mut self, seconds: u32, count: u32) -> Vec<CardId> {
+        let board = self.board(seconds);
+        let (mut unit, _) = board
+            .lock_board(board.begin().await.unwrap(), &fo())
+            .await
+            .unwrap();
+        let mut lines = Vec::new();
+        for _ in 0..count {
+            let card = card(self.next);
+            unit = board.lock(unit, card).await.unwrap().0;
+            let mut made = CardCreated::samples().swap_remove(0);
+            made.id = card;
+            made.board = fo();
+            made.number = NonZeroU32::new(self.next).unwrap();
+            made.from = None;
+            lines.push(line(card, Event::CardCreated(made)));
+            self.next += 1;
+        }
+        let (unit, _) = board.now(unit).await.unwrap();
+        let (unit, _) = board.append(unit, &lines).await.unwrap();
+        board.finish(unit).await.unwrap();
+        lines.iter().map(|line| line.card).collect()
+    }
+
+    /// Adds a note to `card`, in a unit at `seconds`.
+    async fn noted(&self, seconds: u32, card: CardId) {
+        let board = self.board(seconds);
+        let (unit, _) = board
+            .lock(board.begin().await.unwrap(), card)
+            .await
+            .unwrap();
+        let (unit, _) = board.now(unit).await.unwrap();
+        let note = Event::NoteAdded(NoteAdded {
+            text: "Seen.".to_owned(),
+        });
+        let (unit, _) = board.append(unit, &[line(card, note)]).await.unwrap();
+        board.finish(unit).await.unwrap();
+    }
+
+    /// Returns the cards due by `seconds`, the earliest due first.
+    async fn due(&self, seconds: u32) -> Vec<CardId> {
+        let limit = NonZeroU16::new(MANY).unwrap();
+        self.flow().due(at(seconds), limit).await.unwrap()
+    }
+}
+
+/// Returns the instant `seconds` after the tests' epoch.
+fn at(seconds: u32) -> Time {
+    let epoch: Time = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
+    epoch.plus_seconds(seconds)
+}
+
+/// Returns the lease that the engine claimed or renewed at `seconds`, numbered `number`.
+fn lasting(number: LeaseNumber, seconds: u32) -> Lease {
+    Lease {
+        number,
+        until: at(seconds + LEASE_SECONDS),
+    }
+}
+
+/// Returns the board `fo`, the policy's one board.
+fn fo() -> BoardId {
+    BoardId::from_str("fo").unwrap()
+}
+
+/// Returns the card whose id ends in `n`.
+fn card(n: u32) -> CardId {
+    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+}
+
+/// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
+fn line(card: CardId, event: Event) -> Line {
+    Line {
+        card,
+        event,
+        actor: ActorId::from_str("00000000-0000-0000-0000-00000000a110").unwrap(),
+        via: Via::Laptop,
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+    }
+}
+
+/// Returns the files of a policy of the board `fo`, whose people and tags are the fewest that read.
+fn policy() -> BTreeMap<String, String> {
+    let board = "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{ name = \"Triage\", role = \"intake\" }]\ntypes = {}\n";
+    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
+    BTreeMap::from([
+        ("board.toml".to_owned(), board.to_owned()),
+        ("people.toml".to_owned(), people.to_owned()),
+        ("tags.toml".to_owned(), "[tag]\n".to_owned()),
+    ])
+}
+
+/// A call renews the engine's own lease where it still stands, claims one where the last ran out, and answers none while another's stands.
+///
+/// Scenario: an engine with no lease holds at 0 s; it holds its lease at 30 s; another engine with no lease holds at 40 s; the first holds its lease again at 80 s, after it ran out.
+///
+/// Expected behavior:
+/// - at 0 s, the engine claims a lease lasting until 45 s;
+/// - at 30 s, it renews that lease, to last until 75 s;
+/// - at 40 s, the other engine has none, the first's standing;
+/// - at 80 s, the first engine claims another lease, of a greater number, lasting until 125 s.
+#[tokio::test]
+async fn the_engine_renews_its_own_lease_and_claims_one_only_where_the_last_ran_out() {
+    let both = Both::create().await;
+
+    let claimed = both.hold(0, None).await.unwrap();
+    let renewed = both.hold(30, Some(claimed.number)).await;
+    let other = both.hold(40, None).await;
+    let again = both.hold(80, Some(claimed.number)).await.unwrap();
+
+    assert_eq!(claimed, lasting(claimed.number, 0));
+    assert_eq!(renewed, Some(lasting(claimed.number, 30)));
+    assert_eq!(other, None);
+    assert!(again.number > claimed.number, "{again:?} after {claimed:?}");
+    assert_eq!(again, lasting(again.number, 80));
+    both.remove().await;
+}
+
+/// An engine whose lease ran out and another engine claimed has none: its call renews nothing, and claims nothing while the other's stands.
+///
+/// Scenario: an engine claims a lease at 0 s; another claims one at 50 s, once the first ran out; the first holds its lease at 60 s.
+///
+/// Expected behavior:
+/// - the other engine's lease is of a greater number;
+/// - the first engine has none.
+#[tokio::test]
+async fn an_engine_whose_lease_ran_out_and_was_claimed_has_none() {
+    let both = Both::create().await;
+
+    let first = both.hold(0, None).await.unwrap();
+    let other = both.hold(50, None).await.unwrap();
+    let held = both.hold(60, Some(first.number)).await;
+
+    assert!(other.number > first.number, "{other:?} after {first:?}");
+    assert_eq!(held, None);
+    both.remove().await;
+}
+
+/// Each line followed makes its card due at the time of the unit that follows it, and the place moves past it, so that the next call follows none of it again.
+///
+/// Scenario: an engine claims a lease at 0 s; two cards are created at 5 s; the engine follows the log at 20 s, and again at 21 s.
+///
+/// Expected behavior:
+/// - at 20 s, the engine follows two lines, and the log holds no more;
+/// - no card is due by 19 s, and both are due by 20 s;
+/// - at 21 s, it follows none.
+#[tokio::test]
+async fn each_line_followed_makes_its_card_due_at_the_units_time_and_moves_the_place() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let cards = both.created(5, 2).await;
+
+    let followed = both.follow(20, lease, MANY).await;
+    let before = both.due(19).await;
+    let by = both.due(20).await;
+    let again = both.follow(21, lease, MANY).await;
+
+    let none = Following::Followed {
+        lines: 0,
+        more: false,
+    };
+    assert_eq!(
+        followed,
+        Following::Followed {
+            lines: 2,
+            more: false
+        }
+    );
+    assert_eq!(before, []);
+    assert_eq!(by, cards);
+    assert_eq!(again, none);
+    both.remove().await;
+}
+
+/// A limit leaves the lines past it for the next call: the log holds more while a line stands past the last one read, and no more once as many lines as the limit were left and read.
+///
+/// Scenario: an engine claims a lease at 0 s; four cards are created at 5 s; the engine follows at most three lines at 10 s, then at most one at 11 s, then at most one at 12 s.
+///
+/// Expected behavior:
+/// - at 10 s, it follows three lines, and the log holds more;
+/// - at 11 s, one line was left, as many as the limit: it follows it, and the log holds no more;
+/// - at 12 s, it follows none;
+/// - all four cards are due by 11 s, the first three by 10 s.
+#[tokio::test]
+async fn a_limit_leaves_more_and_the_next_call_follows_the_rest() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let cards = both.created(5, 4).await;
+
+    let first = both.follow(10, lease, 3).await;
+    let rest = both.follow(11, lease, 1).await;
+    let after = both.follow(12, lease, 1).await;
+
+    assert_eq!(
+        first,
+        Following::Followed {
+            lines: 3,
+            more: true
+        }
+    );
+    assert_eq!(
+        rest,
+        Following::Followed {
+            lines: 1,
+            more: false
+        }
+    );
+    assert_eq!(
+        after,
+        Following::Followed {
+            lines: 0,
+            more: false
+        }
+    );
+    assert_eq!(both.due(10).await, cards[..3]);
+    assert_eq!(both.due(11).await, cards);
+    both.remove().await;
+}
+
+/// An engine whose lease another claimed follows nothing and keeps nothing: the answer says so, no card is made due, and the place stays for the engine that has the lease.
+///
+/// Scenario: an engine claims a lease at 0 s; two cards are created at 5 s; another engine claims a lease at 50 s; the first follows the log at 51 s, and the other at 52 s.
+///
+/// Expected behavior:
+/// - the first engine's call answers that it was superseded, and no card is due by 51 s;
+/// - the other engine follows both lines, which make both cards due at 52 s.
+#[tokio::test]
+async fn a_superseded_engine_follows_nothing_and_keeps_nothing() {
+    let mut both = Both::create().await;
+    let first = both.hold(0, None).await.unwrap().number;
+    let cards = both.created(5, 2).await;
+    let other = both.hold(50, None).await.unwrap().number;
+
+    let superseded = both.follow(51, first, MANY).await;
+    let due = both.due(51).await;
+    let followed = both.follow(52, other, MANY).await;
+
+    assert_eq!(superseded, Following::Superseded);
+    assert_eq!(due, []);
+    assert_eq!(
+        followed,
+        Following::Followed {
+            lines: 2,
+            more: false
+        }
+    );
+    assert_eq!(both.due(52).await, cards);
+    both.remove().await;
+}
+
+/// Following the same lines again leaves what following them once left: a call after one that followed them follows none of them, and a card made due again stays due at its earlier time.
+///
+/// Scenario: an engine claims a lease at 0 s; two cards are created at 5 s; the engine follows the log at 20 s and again at 25 s; a note is added to the first card at 30 s, and the engine follows the log at 40 s.
+///
+/// Expected behavior:
+/// - at 25 s, it follows no line, and both cards are still due by 20 s;
+/// - at 40 s, it follows the note's line, and the first card is still due by 20 s.
+#[tokio::test]
+async fn following_the_same_lines_again_leaves_what_once_leaves() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let cards = both.created(5, 2).await;
+    both.follow(20, lease, MANY).await;
+
+    let again = both.follow(25, lease, MANY).await;
+    let after_again = both.due(20).await;
+    both.noted(30, cards[0]).await;
+    let noted = both.follow(40, lease, MANY).await;
+
+    assert_eq!(
+        again,
+        Following::Followed {
+            lines: 0,
+            more: false
+        }
+    );
+    assert_eq!(after_again, cards);
+    assert_eq!(
+        noted,
+        Following::Followed {
+            lines: 1,
+            more: false
+        }
+    );
+    assert_eq!(both.due(20).await, cards);
+    both.remove().await;
+}
