@@ -172,12 +172,12 @@ fn policy() -> BTreeMap<String, String> {
 
 /// A call renews the engine's own lease where it still stands, claims one where the last ran out, and answers none while another's stands.
 ///
-/// Scenario: an engine with no lease holds at 0 s; it holds its lease at 30 s; another engine with no lease holds at 40 s; the first holds its lease again at 80 s, after it ran out.
+/// Scenario: an engine with no lease holds at 0 s; it holds its lease at 30 s; another engine with no lease holds at 50 s, after the first lease's first end and before its renewed one; the first holds its lease again at 80 s, after it ran out.
 ///
 /// Expected behavior:
 /// - at 0 s, the engine claims a lease lasting until 45 s;
 /// - at 30 s, it renews that lease, to last until 75 s;
-/// - at 40 s, the other engine has none, the first's standing;
+/// - at 50 s, the other engine has none: the renewal was kept, and the first's lease stands until 75 s;
 /// - at 80 s, the first engine claims another lease, of a greater number, lasting until 125 s.
 #[tokio::test]
 async fn the_engine_renews_its_own_lease_and_claims_one_only_where_the_last_ran_out() {
@@ -185,7 +185,7 @@ async fn the_engine_renews_its_own_lease_and_claims_one_only_where_the_last_ran_
 
     let claimed = both.hold(0, None).await.unwrap();
     let renewed = both.hold(30, Some(claimed.number)).await;
-    let other = both.hold(40, None).await;
+    let other = both.hold(50, None).await;
     let again = both.hold(80, Some(claimed.number)).await.unwrap();
 
     assert_eq!(claimed, lasting(claimed.number, 0));

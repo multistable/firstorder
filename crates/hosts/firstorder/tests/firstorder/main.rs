@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program, run as a caller runs it.
+//! The built program, run as a caller runs it; and in `engine`, the engine's use cases, which run over two contexts' stores on one database.
 
 #[cfg(test)]
 mod cases;
