@@ -118,7 +118,9 @@ impl Forge for GitHub {
                 None => self.one(pull).await,
             };
             limit = match &answer {
-                Err(limited @ ForgeFailure::Limited { .. }) => Some(limited.clone()),
+                Err(ForgeFailure::Limited { until }) => {
+                    Some(ForgeFailure::Limited { until: *until })
+                }
                 Ok(_)
                 | Err(
                     ForgeFailure::Missing

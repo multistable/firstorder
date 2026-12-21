@@ -134,7 +134,7 @@ impl RepositoryName {
 impl TryFrom<String> for RepositoryName {
     type Error = Refusal;
 
-    /// Reads `owner/name`, and refuses any other form: a space is any of [`SPACES`].
+    /// Reads `owner/name`, and refuses any other form: a space is any character that Unicode counts as white space, or U+FEFF, which the published pattern's spaces hold beside them.
     fn try_from(text: String) -> Result<Self, Refusal> {
         let whole = text
             .split_once('/')
