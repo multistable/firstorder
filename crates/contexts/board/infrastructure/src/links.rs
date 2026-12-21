@@ -51,7 +51,7 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
     Ok(())
 }
 
-/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, as the port's `linked` says.
+/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, as the port's `linked` says: the statement reads the rows of the links, and the cards are ordered here, where no plan of the server's can change it.
 ///
 /// # Errors
 ///
@@ -59,8 +59,8 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
 pub(crate) async fn linked(database: &Database, address: &str) -> Result<Vec<CardId>, Failure> {
     let (form, locator) = target(&Open::Known(Target::Address(address.to_owned())))?;
     let mut reading = database.begin().await.map_err(read)?;
-    let cards = sqlx::query_scalar!(
-        "SELECT DISTINCT card FROM links WHERE form = $1 AND locator = $2 ORDER BY card",
+    let rows = sqlx::query_scalar!(
+        "SELECT card FROM links WHERE form = $1 AND locator = $2",
         form,
         locator
     )
@@ -68,6 +68,7 @@ pub(crate) async fn linked(database: &Database, address: &str) -> Result<Vec<Car
     .await
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
+    let cards: BTreeSet<Uuid> = rows.into_iter().collect();
     cards.into_iter().map(card_id).collect()
 }
 

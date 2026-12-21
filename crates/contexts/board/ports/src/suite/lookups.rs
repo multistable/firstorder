@@ -70,10 +70,10 @@ async fn numbered<S: Store>(store: &S, board: &wire::board::BoardId, number: u32
 
 /// The cards that hold a link to an address are found, each once and in the order of their ids: a link counts from the unit that adds it until the unit that removes it.
 ///
-/// Scenario: a policy keeps the board `main`, and the cards 1, 2, 3 and 4 are created on it. In one unit, the card 2 is linked to the address `a`, and the card 1 to `a` twice, under two links, and to `b`; in another, the card 3 is linked to `a`, and the card 4 to the card 1, by its id. Then the card 3's link is removed. The cards linked to `a`, to `b`, to the text of the card 1's id, and to `c` are found.
+/// Scenario: a policy keeps the board `main`, and the cards 1, 2, 3 and 4 are created on it. In one unit, the card 2 is linked to the address `a` first, so that the link of the card of the greater id is kept before the others, and then the card 1 to `a` twice, under two links, and to `b`; in another, the card 3 is linked to `a`, and the card 4 to the card 1, by its id. Then the card 3's link is removed. The cards linked to `a`, to `b`, to the text of the card 1's id, and to `c` are found.
 ///
 /// Expected behavior:
-/// - `a` finds the cards 1 and 2, the card 1 once, and the card 1 first;
+/// - `a` finds the cards 1 and 2, the card 1 once, and the card 1 first, though its links were kept after the card 2's;
 /// - `b` finds the card 1;
 /// - the card 1's id is no address, so the link of the card 4 to that card is not found by it;
 /// - `c`, which no link names, finds none.

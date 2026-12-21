@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT card FROM links WHERE form = $1 AND locator = $2 ORDER BY card",
+  "query": "SELECT card FROM links WHERE form = $1 AND locator = $2",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "dfafacf6d45201b4197f82752f4b2a3a45c6e807b27dd8adda662ac6c9bf7db5"
+  "hash": "ddc08925965128219d30d26c44ac9fda99730cd126d80d25c30f917ec1ee4704"
 }
