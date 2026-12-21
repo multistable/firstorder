@@ -14,7 +14,7 @@ use wire::landing::{Login, PullRead, PullRef};
 use wire::policy::{Repositories, Repository, Requirement};
 use wire::{Outcome, Time};
 
-use super::args;
+use super::{answer, args};
 
 /// The arguments of `landing.cards`.
 #[derive(Deserialize)]
@@ -72,10 +72,7 @@ struct Judged {
 
 /// The cards that a pull is for, of its text.
 pub(super) fn cards(case: &Value) -> Ruled {
-    match args::<Text>(case) {
-        Ok(args) => Ruled::Outcome(Outcome::Ok(json!(landing_domain::cards(&args.text)))),
-        Err(why) => Ruled::Unreadable(why),
-    }
+    answer(case, |args: Text| json!(landing_domain::cards(&args.text)))
 }
 
 /// What keeps an open pull from merging, of what the forge reports of it.
