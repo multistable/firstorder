@@ -23,8 +23,8 @@ use wire::{Code, Open};
 
 use crate::acts::to;
 use crate::fixtures::{
-    ada, apply, bug, decided, declared, engineer, entry, given, grace, id, now, person, reporter,
-    turn,
+    ada, apply, bug, code_of, decided, declared, engineer, entry, given, grace, id, now, person,
+    reporter, turn,
 };
 
 /// One judgement of a yes holds for every caller and both ways of saying it: a tag that says that no one accepts a card refuses a turn's cited move and its `accept`, and a person's drag and `accept`, until a person takes the card over; it refuses no decline.
@@ -418,7 +418,7 @@ fn step(
     given: &Given,
 ) -> Result<(Vec<&'static str>, Card), Code> {
     let written =
-        decide(Some(card), command, caller, given, now()).map_err(|refused| refused.code())?;
+        decide(Some(card), command, caller, given, now()).map_err(|refused| code_of(&refused))?;
     let kinds = written.iter().map(|line| line.event.kind()).collect();
     let folded = written
         .iter()

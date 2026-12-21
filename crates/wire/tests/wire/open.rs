@@ -3,25 +3,33 @@
 
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, admits, schema};
+use crate::contracts::{
+    COMMANDS, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, RECEIPT, admits, schema,
+};
 
 /// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else.
-const CONTRACTS: [(&str, &str, &[&str]); 5] = [
+const CONTRACTS: [(&str, &str, &[&str]); 6] = [
     ("describe", DESCRIBE, &[]),
     ("dev cases", DEV_CASES, &["CaseAnswer"]),
     ("events", EVENTS, &[]),
     ("commands", COMMANDS, &[]),
     ("policy check", POLICY_CHECK, &[]),
+    ("receipt", RECEIPT, &["Receipt"]),
 ];
 
-/// Returns the names of the definitions of `root` that are published closed: those that list their values, and the unions.
+/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one.
 fn closed(root: &Value) -> Vec<&str> {
-    root["$defs"]
-        .as_object()
-        .unwrap()
-        .iter()
-        .filter(|(_, defined)| defined.get("enum").is_some() || defined.get("oneOf").is_some())
-        .map(|(name, _)| name.as_str())
+    let shut = |defined: &Value| defined.get("enum").is_some() || defined.get("oneOf").is_some();
+    let own = shut(root).then(|| root["title"].as_str().unwrap());
+    own.into_iter()
+        .chain(
+            root["$defs"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(_, defined)| shut(defined))
+                .map(|(name, _)| name.as_str()),
+        )
         .collect()
 }
 
@@ -47,7 +55,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, the events 19, the commands 10, the link's kind among them, and `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is.
+/// - `describe` tells 5 such sets, `dev cases` 2, the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, and the receipt 2, a refusal's code and class.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -88,17 +96,19 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("dev cases", 2),
             ("events", 19),
             ("commands", 10),
-            ("policy check", 5)
+            ("policy check", 5),
+            ("receipt", 2)
         ]
     );
 }
 
-/// A set published closed that is not named closed is found, whether it lists its values or is a union of them.
+/// A set published closed that is not named closed is found, whether it lists its values or is a union of them, and whether it is a definition or the root.
 ///
-/// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values and then as a union of constants.
+/// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values and then as a union of constants; then the root of the events' contract is planted as a union.
 ///
 /// Expected behavior:
-/// - each time, the stages are the one closed definition.
+/// - each time, the stages are the one closed definition;
+/// - the planted root is found by its title, `Entry`.
 #[test]
 fn a_set_planted_closed_is_found() {
     let plantings = [
@@ -106,9 +116,13 @@ fn a_set_planted_closed_is_found() {
         json!({"oneOf": [{"type": "string", "const": "brief"}, {"type": "string", "const": "build"}]}),
     ];
 
+    let mut union = schema(EVENTS);
+    union["oneOf"] = json!([{"type": "object"}]);
+
     for planted in plantings {
         let mut root = schema(EVENTS);
         root["$defs"]["Stage"] = planted;
         assert_eq!(closed(&root), ["Stage"]);
     }
+    assert_eq!(closed(&union), ["Entry"]);
 }

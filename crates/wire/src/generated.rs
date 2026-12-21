@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::board::Command;
+use crate::board::{Command, Receipt};
 use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
@@ -55,6 +55,10 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/policy-check.json",
             text: written(checked()),
         },
+        Generated {
+            path: "contracts/receipt.json",
+            text: written(receipt()),
+        },
     ]
 }
 
@@ -82,6 +86,13 @@ fn commands() -> Map<String, Value> {
     open_within(&mut root, "Target", "form", "locator");
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
+}
+
+/// Returns the schema of a receipt, as the store keeps it under a command's key: a sum published closed, a committed command's lines or its refusal.
+fn receipt() -> Map<String, Value> {
+    let mut root = schema::<Receipt>();
+    root.values_mut().for_each(bounded);
+    said(root, KEPT)
 }
 
 /// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`.

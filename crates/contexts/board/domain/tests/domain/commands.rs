@@ -20,8 +20,8 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, create_bug, declared, engineer, given, id, in_role, now, person,
-    refused, reporter, turn,
+    ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role, now,
+    person, refused, reporter, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -219,7 +219,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
     let met = |card, command: &Command, caller: &Caller| {
         decide(Some(card), command, caller, &given, now())
             .map(|lines| lines.into_iter().map(|line| line.event).collect::<Vec<_>>())
-            .map_err(|refusal| refusal.code())
+            .map_err(|refusal| code_of(&refusal))
     };
 
     let by_each = [
@@ -322,7 +322,7 @@ fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
             ..in_role(&bug().0, role)
         };
         let refused = decide(Some(&card), &close, &engineer(), &given(), now()).unwrap_err();
-        (refused.code(), refused.to_string())
+        (code_of(&refused), refused.to_string())
     };
     let sentence = (
         Code::BeforeAcceptance,

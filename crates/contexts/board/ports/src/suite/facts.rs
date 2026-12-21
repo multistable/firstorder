@@ -14,8 +14,8 @@ use crate::suite::given::{
 };
 use crate::{Facts, Line, Store, Wanted};
 
-/// The first second of 20 December 2026, UTC, in seconds since the Unix epoch: the day that the clause counts.
-const DAY: i64 = 1_797_724_800;
+/// The first second of 1 January 2000, UTC, in seconds since the Unix epoch: the day that the clause counts. It is long past, so that a count of the day that the server's clock reads, and not of the unit's time, fails the clause on every run.
+const DAY: i64 = 946_684_800;
 
 /// A capped tag's count is the cards that a create brought on the board on the UTC day of the unit's time with the tag among the tags that it gave: a tag removed since still counts, and neither a tag added since nor a split's pieces do.
 ///

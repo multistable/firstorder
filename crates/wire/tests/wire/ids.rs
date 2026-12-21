@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 
 use firstorder_wire::Code;
 use firstorder_wire::board::{
-    CardId, CardKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
+    CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
 };
 use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
 use serde_json::{Value, json};
@@ -49,6 +49,33 @@ fn a_name_is_any_text_but_the_empty_one() {
     assert_eq!("".parse::<TagName>().unwrap_err().code(), Code::BadRef);
     assert!(serde_json::from_value::<TagName>(json!("channel:slack")).is_ok());
     assert!(serde_json::from_value::<TagName>(json!("")).is_err());
+}
+
+/// A command's key is 1 to 255 characters of visible ASCII, and nothing else.
+///
+/// Scenario: a key is read from one character, from 255 of them, from the visible ASCII's first and last, and then from the empty text, from 256 characters, from texts with a space, a tab or a letter past ASCII, and from a key that ends in a line feed.
+///
+/// Expected behavior:
+/// - each of the first four is read, and written as it was;
+/// - each of the others is refused, by the sentence that says what a key is.
+#[test]
+fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
+    let longest = "k".repeat(255);
+    let taken = ["k", longest.as_str(), "!", "~"];
+    let longer = "k".repeat(256);
+    let refused = ["", longer.as_str(), "a b", "a\tb", "café", "key\n"];
+
+    for text in taken {
+        let key = text.parse::<CommandKey>().unwrap();
+        assert_eq!((key.as_str(), key.to_string().as_str()), (text, text));
+    }
+    for text in refused {
+        assert_eq!(
+            text.parse::<CommandKey>(),
+            Err("A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`."),
+            "{text:?}"
+        );
+    }
 }
 
 /// The one kind of link that a rule judges is `duplicate`, and any other kind is read as written.

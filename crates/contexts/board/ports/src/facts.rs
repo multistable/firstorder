@@ -12,7 +12,7 @@ pub struct Wanted {
     pub capped: Option<(BoardId, Vec<TagName>)>,
     /// The card that a new card grows out of, whose reporter passes to it.
     pub from: Option<CardId>,
-    /// The comment that the command cites, by the name that wire's commands give it, on the card that the command acts on, which the unit has locked.
+    /// The comment that the command cites, by the name that wire's commands give it, on the card that the command acts on, which the unit has locked. The store holds only that the unit has locked that card: that it is the card that the command acts on is the caller's to hold.
     pub cites: Option<(CardId, CommentId)>,
 }
 

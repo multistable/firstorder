@@ -6,14 +6,14 @@ use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use wire::Time;
-use wire::board::{BoardId, CardId, PolicyNumber, Seq};
+use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
 
-use crate::{Facts, Failure, Followed, KeptPolicy, Line, Read, Replayed, Wanted};
+use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Wanted};
 
-/// The board's store: what keeps the log, the cards and the policies.
+/// The board's store: what keeps the log, the cards, the policies and the receipts of the commands' keys.
 ///
-/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: a policy that it keeps comes before them all; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the contexts above; then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: a policy that it keeps comes before them all; then its command's key, one at most; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the contexts above; then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`].
 ///
@@ -35,6 +35,18 @@ pub trait Store: Send + Sync {
     ///
     /// [`Failure::Lost`] where the connection went before the database answered, which leaves it unknown whether the unit was kept, and [`Failure::Corrupt`], with the database's code, where the database refused to keep the unit, which then wrote nothing.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// Locks `actor`'s `key`, first of the unit's locks, and returns what an earlier unit kept under it: the command as it was sent, to its card, and its receipt. None where the key holds nothing. A second unit of the key waits until this one ends, then reads what it kept. Whether a command sent again under the key is the one kept, to the same card, is the caller's to judge, on the parsed values: the store compares no text. What a newer program kept reads: a command that this program does not read, by a name or by a value that it does not know, and a refusal of a code or a class that it does not know, each as it came.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after a board's or a card's lock, after the time was read, or for a second key, [`Failure::Busy`] where the lock was not given in time, [`Failure::Corrupt`] where what the key holds is not in the published form of a command and its receipt, and [`Failure::Lost`] as anywhere.
+    fn receipt(
+        &self,
+        unit: Self::Unit,
+        actor: ActorId,
+        key: &CommandKey,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptReceipt>), Failure>> + Send;
 
     /// Locks `board` as kept, before the unit's cards, and returns the number that the board's next card takes.
     ///
@@ -58,6 +70,17 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
+    /// Returns every line of `card`, in the card's order, as the unit sees them. Misused without the card's lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn lines(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
+
     /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
     ///
     /// # Errors
@@ -68,7 +91,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
 
-    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's.
+    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's. It reads what the unit has written: called after [`Store::append`], a count holds the cards that the unit itself made, so a caller asks before it appends.
     ///
     /// # Errors
     ///
@@ -89,6 +112,21 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
         lines: &[Line],
     ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
+
+    /// Keeps `receipt` under the key that [`Store::receipt`] locked, `actor`'s `key`, with `command` as it was sent, the card that it was sent to, `card`, and the unit's time. It is the last call before [`Store::finish`], so it is kept with the unit's lines or not at all.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked that key, before the time was read, a second time, or where the key holds a receipt already; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_receipt(
+        &self,
+        unit: Self::Unit,
+        actor: ActorId,
+        key: &CommandKey,
+        card: CardId,
+        command: &Command,
+        receipt: &Receipt,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Keeps a policy, its files' texts each under its file's name, and returns its number, one more than the last. Each board that it names and the store does not keep yet is kept from then, its next card taking the number 1; a board is never kept anew.
     ///
