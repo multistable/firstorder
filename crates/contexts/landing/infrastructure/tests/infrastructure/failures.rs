@@ -72,10 +72,11 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
     )
     .await;
     let date = 1_797_865_782;
+    let forge = GitHub::new(&server.uri(), None).unwrap();
 
     let mut answers = Vec::new();
     for n in &numbers {
-        answers.extend(read(&server, &[pull(*n)]).await);
+        answers.extend(forge.read(&[pull(*n)]).await);
     }
 
     let limited = |second: i64| Err(ForgeFailure::Limited { until: at(second) });
