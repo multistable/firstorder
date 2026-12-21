@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What only Postgres shows of the store: its history of migrations, and how a shape that is not whole, a value that does not read and a connection gone read as the store's failures.
+
+use firstorder_flow_infrastructure::migrate;
+use flow_ports::suite::{Stores, at, card, lease};
+use flow_ports::{Failure, Store};
+
+use crate::fresh::Fresh;
+
+/// The flow's migrations run once on a database, in a history of their own, and a history that does not fit them is `Corrupt`.
+///
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then the checksum that its history keeps of the first migration is changed by hand, and they are run once more.
+///
+/// Expected behavior:
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the first migration once;
+/// - the third is `Corrupt`, saying that the migration 1 has changed since it ran.
+#[tokio::test]
+async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt() {
+    let fresh = Fresh::create().await;
+
+    let again = migrate(fresh.database()).await;
+    let versions = history(&fresh).await;
+    fresh
+        .kept("UPDATE flow_migrations SET checksum = '\\x00' WHERE version = 1")
+        .await;
+    let changed = migrate(fresh.database()).await;
+    fresh.remove().await;
+
+    assert_eq!(again, Ok(()));
+    assert_eq!(versions, [1]);
+    assert_eq!(
+        changed,
+        Err(Failure::Corrupt(
+            "The flow's history of migrations does not fit its migrations: migration 1 was previously applied but has been modified.".to_owned()
+        ))
+    );
+}
+
+/// A migration that Postgres fails is `Corrupt`, with Postgres's code, and keeps nothing.
+///
+/// Scenario: an empty database already holds a table of the name `fleet`; the flow's migrations run on it.
+///
+/// Expected behavior:
+/// - the run is `Corrupt`, with the code of a table that already exists, `42P07`;
+/// - the database keeps no history of the flow's migrations.
+#[tokio::test]
+async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
+    let fresh = Fresh::unshaped().await;
+    fresh.kept("CREATE TABLE fleet (one boolean)").await;
+
+    let failed = migrate(fresh.database()).await;
+    let mut reading = fresh.database().begin().await.unwrap();
+    let kept: Option<String> = sqlx::query_scalar("SELECT to_regclass('flow_migrations')::text")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    fresh.remove().await;
+
+    assert_eq!(
+        failed,
+        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+    );
+    assert_eq!(kept, None);
+}
+
+/// Two runs of the flow's migrations at once take turns, and each migration runs once.
+///
+/// Scenario: on an empty database, a session holds the lock that a run of the flow's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
+///
+/// Expected behavior:
+/// - a run waits for the lock, which the store's tests see;
+/// - both runs end well;
+/// - the history holds the first migration once.
+#[tokio::test]
+async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
+    let fresh = Fresh::unshaped().await;
+    let mut holding = fresh.database().begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('flow_migrations'))")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+
+    let (first, second, ended) = tokio::join!(
+        migrate(fresh.database()),
+        migrate(fresh.database()),
+        async {
+            fresh.waiting().await;
+            holding.finish().await
+        },
+    );
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(versions, [1]);
+}
+
+/// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
+///
+/// Scenario: an empty database already holds a table of the name `fleet`, and the flow's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, and then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
+///
+/// Expected behavior:
+/// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
+/// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
+/// - the second run ends well, and the history holds the first migration.
+#[tokio::test]
+async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
+    let fresh = Fresh::unshaped().await;
+    fresh.kept("CREATE TABLE fleet (one boolean)").await;
+
+    let failed = migrate(fresh.database()).await;
+    let mut reading = fresh.database().begin().await.unwrap();
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('flow_migrations'))")
+        .execute(reading.connection())
+        .await
+        .unwrap();
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    )
+    .fetch_one(reading.connection())
+    .await
+    .unwrap();
+    drop(reading);
+    fresh.kept("DROP TABLE fleet").await;
+    let again = migrate(fresh.database()).await;
+    let versions = history(&fresh).await;
+    fresh.remove().await;
+
+    assert_eq!(
+        failed,
+        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+    );
+    assert_eq!(held, 0);
+    assert_eq!(again, Ok(()));
+    assert_eq!(versions, [1]);
+}
+
+/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
+///
+/// Scenario: the fleet's row is deleted by hand; units at 0 s claim the lease, renew the lease 1, and are fenced for it.
+///
+/// Expected behavior:
+/// - each of the three is `Corrupt`, saying that the fleet's row is missing.
+#[tokio::test]
+async fn the_fleets_row_missing_is_corrupt() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    fresh.kept("DELETE FROM fleet").await;
+
+    let unit = fresh.begin(at(0, 0)).await;
+    let claim = store.claim(unit).await.err();
+    let unit = fresh.begin(at(0, 0)).await;
+    let renew = store.renew(unit, lease(1)).await.err();
+    let unit = fresh.begin(at(0, 0)).await;
+    let fence = store.fence(unit, lease(1)).await.err();
+    fresh.remove().await;
+
+    let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
+    assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
+}
+
+/// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
+///
+/// Scenario: a lease is claimed at 0 s. The engine's place is set by hand to −1, and a unit of the lease reads it. The card 1's due time is set by hand to the year 20000, and a unit of the lease reads it. Then the sequence of the leases is set by hand to give −1 next, and a unit at 100 s claims the lease.
+///
+/// Expected behavior:
+/// - the place is `Corrupt`, saying that −1 is no line's number;
+/// - the due time, as `due_at` reads it, is `Corrupt`, saying that it is past what a time holds;
+/// - the claim is `Corrupt`, saying that −1 numbers no lease.
+#[tokio::test]
+async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let unit = fresh.begin(at(0, 0)).await;
+    let (unit, claimed) = store.claim(unit).await.unwrap();
+    let number = claimed.unwrap().number;
+    fresh.finish(unit).await;
+    fresh.kept("UPDATE fleet SET followed = -1").await;
+    fresh
+        .kept("INSERT INTO runs (card, due_at) VALUES ('00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
+        .await;
+
+    let unit = fresh.begin(at(1, 0)).await;
+    let unit = store.fence(unit, number).await.unwrap();
+    let place = store.place(unit).await.err();
+    let unit = fresh.begin(at(1, 0)).await;
+    let unit = store.fence(unit, number).await.unwrap();
+    let due = store.due_at(unit, card(1)).await.err();
+    fresh
+        .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
+        .await;
+    let unit = fresh.begin(at(100, 0)).await;
+    let claim = store.claim(unit).await.err();
+    fresh.remove().await;
+
+    assert_eq!(
+        place,
+        Some(Failure::Corrupt(
+            "The engine's place, -1, is no line's number.".to_owned()
+        ))
+    );
+    assert_eq!(
+        due,
+        Some(Failure::Corrupt(
+            "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds.".to_owned()
+        ))
+    );
+    assert_eq!(
+        claim,
+        Some(Failure::Corrupt(
+            "The lease claimed was numbered -1, which numbers no lease.".to_owned()
+        ))
+    );
+}
+
+/// A unit whose connection the server ended is `Lost`.
+///
+/// Scenario: a unit begins; another session of the database ends the unit's connection; the unit claims the lease.
+///
+/// Expected behavior:
+/// - the claim is `Lost`.
+#[tokio::test]
+async fn a_unit_whose_connection_went_is_lost() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let mut unit = fresh.begin(at(0, 0)).await;
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(unit.connection())
+        .await
+        .unwrap();
+    let mut ending = fresh.database().begin().await.unwrap();
+    let ended: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
+        .bind(pid)
+        .fetch_one(ending.connection())
+        .await
+        .unwrap();
+    ending.finish().await.unwrap();
+
+    let lost = store.claim(unit).await.err();
+    fresh.remove().await;
+
+    assert!(ended);
+    assert_eq!(lost, Some(Failure::Lost));
+}
+
+/// Returns the versions of the flow's migrations that `fresh`'s history holds, in order.
+async fn history(fresh: &Fresh) -> Vec<i64> {
+    let mut reading = fresh.database().begin().await.unwrap();
+    sqlx::query_scalar("SELECT version FROM flow_migrations ORDER BY version")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}

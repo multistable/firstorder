@@ -38,7 +38,7 @@
     },
     "kind": {
       "type": "string",
-      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further.",
+      "description": "Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card.",
       "examples": [
         "card.created",
         "card.edited",
@@ -70,7 +70,10 @@
         "attempt.lost",
         "turn.stopping",
         "turn.ended",
-        "card.handed_on"
+        "card.handed_on",
+        "pull.opened",
+        "pull.merged",
+        "pull.closed"
       ],
       "x-known-values": {
         "card.created": "A card was created.",
@@ -103,7 +106,10 @@
         "attempt.lost": "An attempt of a turn went without a result, and the turn goes on with its next.",
         "turn.stopping": "The program asked a turn to stop.",
         "turn.ended": "A turn ended.",
-        "card.handed_on": "The program handed a card to a person, since its work on it could go no further."
+        "card.handed_on": "The program handed a card to a person, since its work on it could go no further.",
+        "pull.opened": "The engine found open a pull that a link ties to the card.",
+        "pull.merged": "The engine found merged a pull that a link ties to the card.",
+        "pull.closed": "The engine found closed without merging a pull that a link ties to the card."
       }
     },
     "payload": {
@@ -656,6 +662,11 @@
       "minimum": 0,
       "maximum": 9007199254740991,
       "description": "An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
+    },
+    "Commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "A commit, by its id: forty lowercase hexadecimal digits."
     },
     "PolicyNumber": {
       "type": "integer",
@@ -1391,6 +1402,50 @@
         "reason"
       ],
       "description": "The payload of `card.handed_on`: the program handed the card to a person."
+    },
+    "pull.opened": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkId",
+          "description": "The link that ties the pull to the card."
+        }
+      },
+      "required": [
+        "link"
+      ],
+      "description": "The payload of `pull.opened`: the engine found open a pull that a link ties to the card. The link names the pull, and the line carries no copy of it."
+    },
+    "pull.merged": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkId",
+          "description": "The link that ties the pull to the card."
+        },
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit that its merge made."
+        }
+      },
+      "required": [
+        "link",
+        "commit"
+      ],
+      "description": "The payload of `pull.merged`: the engine found merged a pull that a link ties to the card."
+    },
+    "pull.closed": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkId",
+          "description": "The link that ties the pull to the card."
+        }
+      },
+      "required": [
+        "link"
+      ],
+      "description": "The payload of `pull.closed`: the engine found closed without merging a pull that a link ties to the card."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"

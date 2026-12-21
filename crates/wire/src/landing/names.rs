@@ -7,6 +7,7 @@ use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::name;
@@ -34,9 +35,9 @@ name!(
 );
 
 /// A commit, by its id: forty lowercase hexadecimal digits.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct Commit(String);
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String")]
+pub struct Commit(#[schemars(pattern(r"^[0-9a-f]{40}$"))] String);
 
 impl Commit {
     /// Returns the commit `text`, for the samples.

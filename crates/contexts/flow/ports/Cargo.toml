@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-flow-ports"
+description = "The flow's store, as a port that each database meets: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The suite that every store is held to. Only a store's tests turn it on.
+suite = ["dep:jiff"]
+
+[dependencies]
+flow-domain.workspace = true
+# The instants at which the suite fixes a unit's time.
+jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
+wire.workspace = true
