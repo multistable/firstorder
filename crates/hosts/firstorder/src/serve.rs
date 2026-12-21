@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its routes, and its stop on a signal, which waits for the requests that it is answering within a bound.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its health, the board's endpoints, and its stop on a signal, which waits for the requests that it is answering within a bound.
 
 mod first_token;
 
@@ -123,10 +123,12 @@ where
         let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
+    let access = access_infrastructure::PostgresStore::new(database.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .with_state(database);
+        .with_state(database)
+        .merge(board_api::endpoints(store, access));
     let stop = stops()?;
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, routes).with_graceful_shutdown(async move {

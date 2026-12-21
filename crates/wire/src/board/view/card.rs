@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The card view: a card as the endpoint `GET /v1/cards/{card}` answers it, folded from its lines.
+//!
+//! It holds all of the card but what a person, or a rule a person set, decided of it, which it shows as the gate that the card's board gives it: whether its work waits for a person's yes.
+
+use std::num::NonZeroU32;
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::board::{
+    ActorId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet, CheckState,
+    Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority, Role,
+    TagAdded, Via,
+};
+use crate::sample::Sample;
+use crate::{Grows, Open, Time};
+
+/// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CardView {
+    /// Its id.
+    pub id: CardId,
+    /// Its key: its board's prefix, `-`, and its number.
+    pub key: CardKey,
+    /// Its board.
+    pub board: BoardId,
+    /// Its number on the board.
+    pub number: NonZeroU32,
+    /// Its title.
+    pub title: String,
+    /// Its body.
+    pub body: String,
+    /// Its type. Absent until someone gives it one.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<CardType>,
+    /// How urgent it is.
+    pub priority: Priority,
+    /// Who asked for it.
+    pub reporter: ActorId,
+    /// The actor that created it.
+    pub creator: ActorId,
+    /// Who answers for its work. Absent until someone is given it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engineer: Option<ActorId>,
+    /// Who may act on it.
+    pub holder: Open<Holder>,
+    /// The role of its column.
+    pub role: Open<Role>,
+    /// The card that it grew out of. Absent where it grew out of none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<CardId>,
+    /// How many lines of the log are about it.
+    pub revision: NonZeroU32,
+    /// Whether its work waits for a person's yes, as its board judges it. Absent where the policy states no board of the card's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gate: Option<Open<Gate>>,
+    /// When it last entered done or dropped, and how. Absent while it is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed: Option<ClosedView>,
+    /// The pieces that it was split into, in their order.
+    pub pieces: Vec<CardId>,
+    /// Its tags, in the order of their names.
+    pub tags: Vec<TagAdded>,
+    /// Its links, in the order of their ids.
+    pub links: Vec<LinkAdded>,
+    /// Its comments, in the order of their ids.
+    pub comments: Vec<CommentView>,
+    /// Its files, in the order of their ids.
+    pub files: Vec<FileAttached>,
+    /// Its asks, in the order of their ids.
+    pub asks: Vec<AskView>,
+    /// Its checks, each with its setter.
+    pub checks: Vec<CheckView>,
+    /// Its latest brief. Absent until one is handed in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brief: Option<BriefView>,
+    /// The state of the check `signoff` on the card's change. Absent until one is said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change_signoff: Option<Open<CheckState>>,
+}
+
+/// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Gate {
+    /// It waits.
+    Gated,
+    /// It does not.
+    Ungated,
+    /// The card has no type that its board knows.
+    Untyped,
+}
+
+impl Grows for Gate {}
+
+/// When and how a card was closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ClosedView {
+    /// When it entered done or dropped.
+    pub at: Time,
+    /// How it was closed. Absent where a move closed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub how: Option<Open<Closing>>,
+}
+
+/// A comment on a card, as last written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CommentView {
+    /// Its id.
+    pub comment: CommentId,
+    /// Who wrote it.
+    pub author: ActorId,
+    /// The door that they came through.
+    pub via: Open<Via>,
+    /// When it was first written.
+    pub at: Time,
+    /// The comment that it answers. Absent where it answers none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<CommentId>,
+    /// Its words, as last written.
+    pub body: String,
+    /// How many times it was written, from 1.
+    pub revision: NonZeroU32,
+    /// Whether it stands or was withdrawn.
+    pub standing: Open<Standing>,
+}
+
+/// Whether a comment or an ask still stands, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    /// It stands.
+    Stands,
+    /// Its author withdrew it.
+    Withdrawn,
+}
+
+impl Grows for Standing {}
+
+/// An ask on a card: as it was put, and where it stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct AskView {
+    /// The ask, as it was put.
+    pub put: AskPut,
+    /// Who asked.
+    pub asker: ActorId,
+    /// When it reached its addressee. Absent until then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shown: Option<Time>,
+    /// How it was settled. Absent while it is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settled: Option<Open<Settling>>,
+    /// The option that answered it. Absent where words alone answered it, or it is not answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionKey>,
+}
+
+/// How an ask was settled, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Settling {
+    /// Answered, by an option, words or both.
+    Answered,
+    /// Withdrawn by who asked.
+    Withdrawn,
+}
+
+impl Grows for Settling {}
+
+/// A check on a card: its latest state, and its setter.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CheckView {
+    /// The actor that first set it on the card, who alone sets its state after.
+    pub setter: ActorId,
+    /// Its latest state, with its stages, as the last line that set it or waived it left it.
+    pub set: CheckSet,
+}
+
+/// A card's brief.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct BriefView {
+    /// The comment that holds it.
+    pub comment: CommentId,
+    /// Its revision.
+    pub revision: NonZeroU32,
+    /// When it was handed in.
+    pub at: Time,
+}
+
+impl Sample for CardView {
+    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check and a brief, and an open one that leaves out each field that it may.
+    fn samples() -> Vec<Self> {
+        let open = Self {
+            id: CardId::numbered(1),
+            key: CardKey::of(&Prefix::named("FO"), NonZeroU32::MIN),
+            board: BoardId::named("factory"),
+            number: NonZeroU32::MIN,
+            title: "Export the log".to_owned(),
+            body: String::new(),
+            r#type: None,
+            priority: CardCreated::samples().remove(0).priority,
+            reporter: ActorId::numbered(3),
+            creator: ActorId::numbered(3),
+            engineer: None,
+            holder: Holder::Program.into(),
+            role: Role::Intake.into(),
+            from: None,
+            revision: NonZeroU32::MIN,
+            gate: None,
+            closed: None,
+            pieces: Vec::new(),
+            tags: Vec::new(),
+            links: Vec::new(),
+            comments: Vec::new(),
+            files: Vec::new(),
+            asks: Vec::new(),
+            checks: Vec::new(),
+            brief: None,
+            change_signoff: None,
+        };
+        let closed = Self {
+            r#type: Some(CardType::named("feature")),
+            engineer: Some(ActorId::numbered(4)),
+            from: Some(CardId::numbered(10)),
+            gate: Some(Gate::Gated.into()),
+            closed: Some(ClosedView {
+                at: Time::sample(),
+                how: Some(Closing::Merged.into()),
+            }),
+            pieces: vec![CardId::numbered(11)],
+            tags: TagAdded::samples(),
+            links: LinkAdded::samples(),
+            comments: vec![CommentView {
+                comment: CommentId::numbered(30),
+                author: ActorId::numbered(4),
+                via: Via::Cli.into(),
+                at: Time::sample(),
+                reply_to: Some(CommentId::numbered(29)),
+                body: "The export writes every line.".to_owned(),
+                revision: NonZeroU32::MIN,
+                standing: Standing::Stands.into(),
+            }],
+            files: FileAttached::samples(),
+            asks: vec![AskView {
+                put: AskPut::samples().remove(0),
+                asker: ActorId::numbered(5),
+                shown: Some(Time::sample()),
+                settled: Some(Settling::Answered.into()),
+                option: AskPut::samples()
+                    .remove(0)
+                    .options
+                    .first()
+                    .map(|option| option.key.clone()),
+            }],
+            checks: CheckSet::samples()
+                .into_iter()
+                .map(|set| CheckView {
+                    setter: ActorId::numbered(6),
+                    set,
+                })
+                .collect(),
+            brief: Some(BriefView {
+                comment: CommentId::numbered(30),
+                revision: NonZeroU32::MIN,
+                at: Time::sample(),
+            }),
+            change_signoff: Some(CheckState::Passed.into()),
+            ..open.clone()
+        };
+        vec![closed, open]
+    }
+}

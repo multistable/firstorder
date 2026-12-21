@@ -11,6 +11,7 @@ members = [
     "crates/contexts/access/domain",
     "crates/contexts/access/infrastructure",
     "crates/contexts/access/ports",
+    "crates/contexts/board/api",
     "crates/contexts/board/application",
     "crates/contexts/board/domain",
     "crates/contexts/board/infrastructure",
@@ -50,6 +51,7 @@ access-application = { package = "firstorder-access-application", path = "crates
 access-domain = { package = "firstorder-access-domain", path = "crates/contexts/access/domain" }
 access-infrastructure = { package = "firstorder-access-infrastructure", path = "crates/contexts/access/infrastructure" }
 access-ports = { package = "firstorder-access-ports", path = "crates/contexts/access/ports" }
+board-api = { package = "firstorder-board-api", path = "crates/contexts/board/api" }
 board-application = { package = "firstorder-board-application", path = "crates/contexts/board/application" }
 board-domain = { package = "firstorder-board-domain", path = "crates/contexts/board/domain" }
 board-infrastructure = { package = "firstorder-board-infrastructure", path = "crates/contexts/board/infrastructure" }

@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, in four crates, `firstorder-board-<folder>`: `domain/`, its rules; `ports/`, its store's port and suite; `infrastructure/`, its store on Postgres; and `application/`, its use cases. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
+The context `board`, in five crates, `firstorder-board-<folder>`: `domain/`, its rules; `ports/`, its store's port and suite; `infrastructure/`, its store on Postgres; `application/`, its use cases; and `api/`, its endpoints over HTTP, which `serve` mounts. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 
@@ -12,6 +12,7 @@ The context `board`, in four crates, `firstorder-board-<folder>`: `domain/`, its
 ## Map
 
 <!-- begin generated map -->
+- [`api/`](api/): what callers come in by. It adapts a transport, and never decides.
 - [`application/`](application/): the use cases: they apply what the domain decides, and talk to ports.
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
 - [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
