@@ -36,6 +36,9 @@ cargo xtask schemas [--format text|json|github]
 cargo xtask queries [--format text|json|github]
     prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
     exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
+cargo xtask programs [--format text|json|github]
+    runs once each program that the tests start, before any test is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
+    exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
@@ -93,6 +96,8 @@ pub(crate) enum Asked {
     Schemas(Form),
     /// The stored descriptions of the crates' queries.
     Queries(Form),
+    /// The programs that the tests start, each run once.
+    Programs(Form),
     /// The generated files.
     Gen(Gen),
     /// The files, scanned for secrets.
@@ -154,6 +159,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("tests") => return form("tests", words).map(Asked::Tests),
         Some("schemas") => return form("schemas", words).map(Asked::Schemas),
         Some("queries") => return form("queries", words).map(Asked::Queries),
+        Some("programs") => return form("programs", words).map(Asked::Programs),
         Some("gen") => {
             return match words.next() {
                 None => Ok(Asked::Gen(Gen::Write)),
