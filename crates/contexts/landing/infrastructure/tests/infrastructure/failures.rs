@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GitHub's answers that hold no pull, each read as the failure (of the forge) that says why, as GitHub's documentation of its statuses and its rate limits states them.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
 use landing_ports::Forge;
@@ -160,13 +163,37 @@ async fn an_answer_cut_short_or_a_limit_with_no_time_is_unreachable() {
     assert_eq!(raw(timeless).await, [Err(ForgeFailure::Unreachable)]);
 }
 
-/// Once GitHub says that it is limited, the call asks no further: each pull after it is answered limited until the same time, with no question.
+/// Returns what a forge that gives the raw answer `answer` to every question, each on a connection that it then closes, answers of three pulls asked in one call, and how many questions it was asked.
+async fn raw_three(answer: &'static str) -> (Vec<Result<PullFound, ForgeFailure>>, usize) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&asked);
+    let server = tokio::spawn(async move {
+        loop {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let mut question = [0_u8; 4096];
+            if connection.read(&mut question).await.unwrap() > 0 {
+                counted.fetch_add(1, Ordering::SeqCst);
+                connection.write_all(answer.as_bytes()).await.unwrap();
+            }
+        }
+    });
+    let forge = GitHub::new(&format!("http://{address}"), None).unwrap();
+
+    let answers = forge.read(&[pull(1), pull(2), pull(3)]).await;
+
+    server.abort();
+    (answers, asked.load(Ordering::SeqCst))
+}
+
+/// Once GitHub says that it is limited, the call asks no further, whether or not the limit says until when: each pull after it is answered as that pull was, with no question.
 ///
-/// Scenario: the stand-in answers the first of three pulls 429 with `retry-after: 30` and a date, and would give the other two; the three are asked in one call.
+/// Scenario: the stand-in answers the first of three pulls 429 with `retry-after: 30` and a date, and would give the other two; the three are asked in one call. Then a raw server answers every question 429 with no `date` and no other header; then another answers every question 403 whose message names a rate limit, with no time and no `date`; three pulls are asked of each in one call.
 ///
 /// Expected behavior:
-/// - the three are limited until 30 s after the date;
-/// - the stand-in was asked one question.
+/// - the three of the first are limited until 30 s after the date, and the stand-in was asked one question;
+/// - the three of each raw server are unreachable, since the limit says no time, and each server was asked one question.
 #[tokio::test]
 async fn a_limit_ends_the_asking_of_its_call() {
     let server = answering(vec![
@@ -188,4 +215,15 @@ async fn a_limit_ends_the_asking_of_its_call() {
 
     assert_eq!(answers, [limited.clone(), limited.clone(), limited]);
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    let unreachable = vec![Err(ForgeFailure::Unreachable); 3];
+    for timeless in [
+        "HTTP/1.1 429 Too Many Requests\r\nconnection: close\r\ncontent-length: 0\r\n\r\n",
+        "HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: 56\r\n\r\n{\"message\": \"You have exceeded a secondary rate limit.\"}",
+    ] {
+        assert_eq!(
+            raw_three(timeless).await,
+            (unreachable.clone(), 1),
+            "{timeless}"
+        );
+    }
 }

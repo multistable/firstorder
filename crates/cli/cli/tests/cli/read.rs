@@ -183,24 +183,27 @@ fn a_line_that_names_no_pull_is_refused_before_the_forge_is_asked() {
 
 /// A pull asked again is written as one word of a shell, so that the next action runs as it is written: a plain pull as it is, and any other between single quotes.
 ///
-/// Scenario: a stand-in forge answers missing for four pulls, given as words and never run through a shell: one whose repository holds a `;`, one whose repository holds a `'`, one whose owner begins with `#`, and `multistable/firstorder#4`.
+/// Scenario: a stand-in forge answers missing for five pulls, given as words and never run through a shell: one whose repository holds a `;`, one whose repository holds a `'`, one whose owner begins with `#`, one whose repository holds a `$`, and `multistable/firstorder#5`; a space cannot stand in a pull, since a repository's name refuses it.
 ///
 /// Expected behavior:
-/// - one next action asks again for the four, in their order;
-/// - the first between single quotes; the second between single quotes, its own quote closed, escaped and opened again; the third between single quotes; the fourth as it is.
+/// - one next action asks again for the five, in their order;
+/// - the first between single quotes; the second between single quotes, its own quote closed, escaped and opened again; the third and the fourth between single quotes; the fifth as it is.
 #[test]
 fn a_pull_asked_again_is_one_word_of_a_shell() {
     let forge = Answering {
-        answers: Ok(vec![Err(ForgeFailure::Missing); 4]),
+        answers: Ok(vec![Err(ForgeFailure::Missing); 5]),
         asked: RefCell::default(),
     };
 
-    let (exit, said) = answered("o/n;x#1 o/it's#2 #o/n#3 multistable/firstorder#4", &forge);
+    let (exit, said) = answered(
+        "o/n;x#1 o/it's#2 #o/n#3 o/re$po#4 multistable/firstorder#5",
+        &forge,
+    );
 
     assert_eq!(exit, 0);
     assert_eq!(
         said["next_actions"][0]["command"],
-        r"firstorder dev read 'o/n;x#1' 'o/it'\''s#2' '#o/n#3' multistable/firstorder#4"
+        r"firstorder dev read 'o/n;x#1' 'o/it'\''s#2' '#o/n#3' 'o/re$po#4' multistable/firstorder#5"
     );
     assert_eq!(said["next_actions"].as_array().unwrap().len(), 1);
 }

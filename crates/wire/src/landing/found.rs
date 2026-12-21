@@ -60,7 +60,7 @@ pub enum ForgeFailure {
         /// When the forge takes the program's questions again.
         until: Time,
     },
-    /// The forge did not answer in time, or failed as it answered. Asking again later may answer.
+    /// The forge did not answer in time, failed as it answered, or limited the program's questions without saying until when. Asking again later may answer.
     Unreachable,
     /// The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes.
     Unreadable,

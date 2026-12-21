@@ -10,7 +10,7 @@ use landing_ports::Forge;
 use octocrab::Octocrab;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
-use crate::failure::failure;
+use crate::failure::{Unanswered, failure};
 use crate::pull::found;
 
 /// The address of GitHub's REST API.
@@ -84,52 +84,37 @@ impl GitHub {
         Ok(Self { client })
     }
 
-    /// Returns what GitHub holds of `pull`, asked once.
-    async fn one(&self, pull: &PullRef) -> Result<PullFound, ForgeFailure> {
+    /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart.
+    async fn one(&self, pull: &PullRef) -> Result<PullFound, Unanswered> {
         let Some(path) = path(pull) else {
-            return Err(ForgeFailure::Missing);
+            return Err(Unanswered::Failed(ForgeFailure::Missing));
         };
-        let answer = self
-            .client
-            ._get(path)
-            .await
-            .map_err(|_| ForgeFailure::Unreachable)?;
+        let unreachable = |_| Unanswered::Failed(ForgeFailure::Unreachable);
+        let answer = self.client._get(path).await.map_err(unreachable)?;
         let (parts, body) = answer.into_parts();
-        let body = body
-            .collect()
-            .await
-            .map_err(|_| ForgeFailure::Unreachable)?
-            .to_bytes();
+        let body = body.collect().await.map_err(unreachable)?.to_bytes();
         if !parts.status.is_success() {
             return Err(failure(parts.status, &parts.headers, &body));
         }
-        found(pull, &body)
+        found(pull, &body).map_err(Unanswered::Failed)
     }
 }
 
 impl Forge for GitHub {
-    /// Asks for each pull in turn, until GitHub says that it is limited: each pull after that is answered limited until the same time, and not asked, since GitHub may refuse for good a program that asks on through its limit.
+    /// Asks for each pull in turn, until GitHub says that it is limited, whether or not it says until when: each pull after that is answered as the limited one was, limited until the same time or unreachable where GitHub said no time, and not asked, since GitHub may refuse for good a program that asks on through its limit.
     async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
         let mut found = Vec::with_capacity(pulls.len());
-        let mut limit: Option<ForgeFailure> = None;
+        let mut limit: Option<Unanswered> = None;
         for pull in pulls {
             let answer = match &limit {
                 Some(limited) => Err(limited.clone()),
                 None => self.one(pull).await,
             };
             limit = match &answer {
-                Err(ForgeFailure::Limited { until }) => {
-                    Some(ForgeFailure::Limited { until: *until })
-                }
-                Ok(_)
-                | Err(
-                    ForgeFailure::Missing
-                    | ForgeFailure::Refused
-                    | ForgeFailure::Unreachable
-                    | ForgeFailure::Unreadable,
-                ) => limit,
+                Err(Unanswered::Limit(until)) => Some(Unanswered::Limit(*until)),
+                Ok(_) | Err(Unanswered::Failed(_)) => limit,
             };
-            found.push(answer);
+            found.push(answer.map_err(|unanswered| unanswered.failure()));
         }
         found
     }

@@ -279,7 +279,7 @@
       "properties": {
         "why": {
           "type": "string",
-          "description": "Which case this is, from a set that may grow. The definition named `ForgeFailure.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `missing`: The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change. `refused`: The forge refused the program's credentials, so that it does not know who asks. Asking again answers the same until they are mended. `limited`: The forge takes no more of the program's questions until `until`. Asking again before then answers the same, and after it may answer. `unreachable`: The forge did not answer in time, or failed as it answered. Asking again later may answer. `unreadable`: The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes.",
+          "description": "Which case this is, from a set that may grow. The definition named `ForgeFailure.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `missing`: The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change. `refused`: The forge refused the program's credentials, so that it does not know who asks. Asking again answers the same until they are mended. `limited`: The forge takes no more of the program's questions until `until`. Asking again before then answers the same, and after it may answer. `unreachable`: The forge did not answer in time, failed as it answered, or limited the program's questions without saying until when. Asking again later may answer. `unreadable`: The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes.",
           "examples": [
             "missing",
             "refused",
@@ -291,7 +291,7 @@
             "missing": "The forge knows no such pull, or knows the program and does not show it the pull, which it may answer alike. Asking again answers the same until the pull or the program's rights change.",
             "refused": "The forge refused the program's credentials, so that it does not know who asks. Asking again answers the same until they are mended.",
             "limited": "The forge takes no more of the program's questions until `until`. Asking again before then answers the same, and after it may answer.",
-            "unreachable": "The forge did not answer in time, or failed as it answered. Asking again later may answer.",
+            "unreachable": "The forge did not answer in time, failed as it answered, or limited the program's questions without saying until when. Asking again later may answer.",
             "unreadable": "The forge answered in a form that the program cannot read. Asking again answers the same until the forge or the program changes."
           }
         }
