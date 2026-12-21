@@ -69,3 +69,42 @@ async fn an_address_keeps_the_first_id_given_for_it() {
     suite::an_address_keeps_the_first_id_given_for_it(&fresh).await;
     fresh.remove().await;
 }
+
+/// Whether an owner holds a live token is answered for any actor whose address is among the owners asked.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of access's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_is_live_for_any_owner_asked() {
+    let fresh = Fresh::create().await;
+    suite::a_token_is_live_for_any_owner_asked(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A token that the store keeps already is not kept again: it is `Corrupt`.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of access's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_kept_twice_is_corrupt() {
+    let fresh = Fresh::create().await;
+    suite::a_token_kept_twice_is_corrupt(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A token kept for an actor that no unit kept is `Corrupt`, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of access's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt() {
+    let fresh = Fresh::create().await;
+    suite::a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt(&fresh).await;
+    fresh.remove().await;
+}

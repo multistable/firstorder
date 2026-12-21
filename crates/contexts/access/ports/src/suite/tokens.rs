@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, live by a unit's time until their kind has lasted, kept only under the tokens' lock, and one unit after another.
+//! The clauses of the tokens: read by their hash and the database's clock, live by a unit's time until their kind has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, and one unit after another.
 
 use std::slice;
 
@@ -138,4 +138,84 @@ pub async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_
 
     assert!(!first, "the first unit found none");
     assert!(second, "the second found the first's");
+}
+
+/// Whether an owner holds a live token is answered for any actor whose address is among the owners asked, not the first alone.
+///
+/// Scenario: Ada's token 1 is kept in a unit at 0 s; a unit at 1 s asks it of Grace and Ada, in that order; another asks it of Grace alone.
+///
+/// Expected behavior:
+/// - asked of Grace and Ada, the second holds a live token;
+/// - asked of Grace alone, none is live.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_token_is_live_for_any_owner_asked<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let owners = [email("grace@example.com"), email("ada@example.com")];
+    let made = kept(stores, at(0, 0), "ada@example.com", 2, 1).await;
+
+    let unit = stores.begin(at(1, 0)).await;
+    let (_, both) = sure(store.live(unit, &owners).await, "live");
+    let unit = stores.begin(at(1, 0)).await;
+    let (_, first) = sure(store.live(unit, slice::from_ref(&owners[0])).await, "live");
+
+    assert!(made, "the token was kept");
+    assert!(both, "the second owner holds a live token");
+    assert!(!first, "the first owner holds none");
+}
+
+/// A token that the store keeps already is not kept again: it is `Corrupt`, for its actor or another's.
+///
+/// Scenario: Grace's token 1 is kept in a unit at 0 s; a unit at 1 s locks the tokens, keeps Ada's actor, and keeps the token 1 again, for Ada.
+///
+/// Expected behavior:
+/// - the second keep is `Corrupt`.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_token_kept_twice_is_corrupt<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let ada = email("ada@example.com");
+    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+
+    let unit = stores.begin(at(1, 0)).await;
+    let (unit, _) = sure(store.live(unit, slice::from_ref(&ada)).await, "live");
+    let (unit, holder) = sure(store.actor(unit, &ada, actor(2)).await, "actor");
+    let again = store
+        .keep_token(unit, &token(1).hash(), holder, TokenKind::Laptop)
+        .await
+        .err();
+
+    assert!(made, "the token was kept");
+    assert_eq!(case(again.as_ref()), Some("Corrupt"));
+}
+
+/// A token kept for an actor that no unit kept is `Corrupt`, and keeps nothing.
+///
+/// Scenario: a unit at 0 s locks the tokens and keeps the token 1 for the actor 9, which no unit kept; the token 1 is then read by its hash.
+///
+/// Expected behavior:
+/// - the keep is `Corrupt`;
+/// - the token 1 is not kept.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let grace = email("grace@example.com");
+
+    let unit = stores.begin(at(0, 0)).await;
+    let (unit, _) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
+    let unknown = store
+        .keep_token(unit, &token(1).hash(), actor(9), TokenKind::Laptop)
+        .await
+        .err();
+    let found = sure(store.token(&token(1).hash()).await, "token");
+
+    assert_eq!(case(unknown.as_ref()), Some("Corrupt"));
+    assert_eq!(found, Found::NotKept);
 }
