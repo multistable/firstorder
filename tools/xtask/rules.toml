@@ -142,7 +142,7 @@ shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "r
 unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
 
 [MAP-001]
-rule = "A crate imports only what `crates/map.toml` lets its row, its context and its layer import."
+rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."
 because = "so that the imports run one way, and a part can be read from the bottom up"
 fix = "Take the import out, or move the crate, or what it needs, to where the map lets the import run."
 held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
