@@ -19,7 +19,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs), [`src/description.rs`](src/description.rs) and [`src/cases.rs`](src/cases.rs): an answer's shapes, with a refusal's code and class, and what `dev cases` answers.
+- [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs), [`src/description.rs`](src/description.rs), [`src/cases.rs`](src/cases.rs): an answer's shapes, a refusal's code and class, and `dev cases`'s answer.
 - [`src/log/`](src/log/): the log's entry and the one sum of its events, above the contexts' modules.
 - [`src/board.rs`](src/board.rs), [`src/flow.rs`](src/flow.rs) and [`src/landing/`](src/landing/): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
 - [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
@@ -46,8 +46,8 @@ Owns:
 - **via**: the door that an act came through, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or one that a newer program wrote, kept as it came. `Open` in the code, read for each set that says how its unknown values are written, by `Grows`.
 - **sample**: a value that a type of this crate gives through `Sample`, published or the policy's: one or more for each case, which together leave out each field that the case may leave out.
-- **case answer**: what `dev cases` answers for one case, in the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`. The result of `dev cases` is the list of them, in the order of the lines.
-- **forge answer**: what `dev read` answers of a pull asked, found or not: `ForgeAnswer`.
+- **case answer**: what `dev cases` answers for one case, in the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`. `dev cases` answers the list of them, in the lines' order.
+- **forge answer**: `dev read`'s answer for one pull: `ForgeAnswer`.
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
