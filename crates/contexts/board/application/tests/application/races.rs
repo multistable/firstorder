@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; and a split's piece that names a card already.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already; and as many splits at once as the store has connections.
 
 use std::num::NonZeroU32;
+
+use tokio::task::JoinSet;
 
 use board_ports::Line;
 use firstorder_board_application::{Store, commit};
@@ -97,6 +99,47 @@ async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
     };
     assert_eq!(number, Some(4));
 }
+
+/// As many splits as the store has connections, sent at once, each commit: no unit of theirs asks the store for a second connection while it holds its first, which would leave every unit waiting for one.
+///
+/// Scenario: on the tests' database, whose store has [`SPLITS`] connections, the cards 1 to [`SPLITS`] are created and moved into working; then each is split into two pieces of its own, all at once, each under a key of its own.
+///
+/// Expected behavior:
+/// - every split commits, within the test's time, as that many comments at once would.
+#[tokio::test]
+async fn as_many_splits_at_once_as_the_store_has_connections_each_commit() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let working = Command::Move(Move {
+        to: Role::Working,
+        cites: None,
+    });
+    for n in 1..=SPLITS {
+        sent(&store, card(n), &create(n, None), &format!("create-{n}"))
+            .await
+            .unwrap();
+        sent(&store, card(n), &working, &format!("working-{n}"))
+            .await
+            .unwrap();
+    }
+    let mut splits = JoinSet::new();
+    for n in 1..=SPLITS {
+        let store = empty.store();
+        splits.spawn(async move {
+            let pieces = split(&[n + SPLITS, n + 2 * SPLITS]);
+            sent(&store, card(n), &pieces, &format!("split-{n}")).await
+        });
+    }
+
+    let answers = splits.join_all().await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(answers.len(), usize::from(SPLITS));
+    assert!(answers.iter().all(Result::is_ok), "{answers:?}");
+}
+
+/// How many connections the store of the tests' database has: the driver's own number, which `firstorder-pg` keeps.
+const SPLITS: u8 = 10;
 
 /// Returns a split into the cards numbered `pieces`.
 fn split(pieces: &[u8]) -> Command {

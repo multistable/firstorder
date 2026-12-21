@@ -106,8 +106,9 @@ impl<'a> Sent<'a> {
     }
 }
 
-/// Runs `sent` in one unit of `store`, as [`commit`] says, once.
+/// Runs `sent` in one unit of `store`, as [`commit`] says, once. What it locks before its cards is read before the unit begins, so that the unit never asks the store for a second connection while it holds its first.
 async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop> {
+    let first = first(store, sent).await?;
     let unit = store.begin().await?;
     let (unit, earlier) = store.receipt(unit, *sent.caller.actor(), sent.key).await?;
     if let Some(kept) = earlier {
@@ -121,7 +122,7 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
             ))))
         };
     }
-    let (mut unit, number) = match first(store, sent).await? {
+    let (mut unit, number) = match first {
         First::Board(board) => {
             let (unit, number) = store.lock_board(unit, &board).await?;
             (unit, Some(number))
@@ -196,7 +197,7 @@ enum First {
     Refused(Box<Refusal>),
 }
 
-/// Returns what `sent` locks before its cards: the board of a create, and of the card that a split splits, read outside the unit, since a card never leaves its board.
+/// Returns what `sent` locks before its cards: the board of a create, and of the card that a split splits, read before its unit begins, since a card never leaves its board.
 ///
 /// # Errors
 ///
