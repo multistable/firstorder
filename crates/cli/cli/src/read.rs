@@ -10,6 +10,7 @@ use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef}
 use wire::{Code, Envelope, NextAction, Refusal};
 
 use crate::commands::{DESCRIBE, DEV_READ};
+use crate::shell::quoted;
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
@@ -109,7 +110,7 @@ fn mend(failure: &ForgeFailure) -> Option<String> {
     }
 }
 
-/// Returns `dev read` for the pulls of each failure (of the forge) that asking again may mend, one line for each sentence of [`mend`], in the order of the first pull that each holds.
+/// Returns `dev read` for the pulls of each failure (of the forge) that asking again may mend, one line for each sentence of [`mend`], in the order of the first pull that each holds, each pull one word of a shell.
 fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
     let mut lines: Vec<(String, Vec<String>)> = Vec::new();
     let mendable = answers.iter().filter_map(|answer| match answer {
@@ -118,8 +119,8 @@ fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
     });
     for (sentence, pull) in mendable {
         match lines.iter_mut().find(|(said, _)| *said == sentence) {
-            Some((_, pulls)) => pulls.push(pull.to_string()),
-            None => lines.push((sentence, vec![pull.to_string()])),
+            Some((_, pulls)) => pulls.push(quoted(&pull.to_string())),
+            None => lines.push((sentence, vec![quoted(&pull.to_string())])),
         }
     }
     lines

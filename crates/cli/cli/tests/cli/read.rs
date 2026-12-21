@@ -180,3 +180,27 @@ fn a_line_that_names_no_pull_is_refused_before_the_forge_is_asked() {
     assert_eq!(said["args"], json!({"pulls": ["multistable/firstorder#1"]}));
     assert_eq!(forge.asked.borrow().len(), 1);
 }
+
+/// A pull asked again is written as one word of a shell, so that the next action runs as it is written: a plain pull as it is, and any other between single quotes.
+///
+/// Scenario: a stand-in forge answers missing for four pulls, given as words and never run through a shell: one whose repository holds a `;`, one whose repository holds a `'`, one whose owner begins with `#`, and `multistable/firstorder#4`.
+///
+/// Expected behavior:
+/// - one next action asks again for the four, in their order;
+/// - the first between single quotes; the second between single quotes, its own quote closed, escaped and opened again; the third between single quotes; the fourth as it is.
+#[test]
+fn a_pull_asked_again_is_one_word_of_a_shell() {
+    let forge = Answering {
+        answers: Ok(vec![Err(ForgeFailure::Missing); 4]),
+        asked: RefCell::default(),
+    };
+
+    let (exit, said) = answered("o/n;x#1 o/it's#2 #o/n#3 multistable/firstorder#4", &forge);
+
+    assert_eq!(exit, 0);
+    assert_eq!(
+        said["next_actions"][0]["command"],
+        r"firstorder dev read 'o/n;x#1' 'o/it'\''s#2' '#o/n#3' multistable/firstorder#4"
+    );
+    assert_eq!(said["next_actions"].as_array().unwrap().len(), 1);
+}

@@ -22,6 +22,7 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 - [`cli/src/policy.rs`](cli/src/policy.rs): what `policy check` answers, and `Judgements`, the value by which the program hands it the contexts' judgements.
 - [`cli/src/read.rs`](cli/src/read.rs): what `dev read` answers, and `Forge`, the value by which the program hands it the forge.
 - [`cli/src/serve.rs`](cli/src/serve.rs): what `serve` answers; `Serve`, the value by which the program hands it its server; `Serving`, what it is asked to serve; and `Unserved`, why it did not.
+- [`cli/src/shell.rs`](cli/src/shell.rs): a word of a next action, written as a shell reads it back as one word.
 - [`cli/tests/cli/census.rs`](cli/tests/cli/census.rs): the census.
 
 ## Language

@@ -9,6 +9,7 @@ mod commands;
 mod policy;
 mod read;
 mod serve;
+mod shell;
 
 pub use answers::{Parts, run, takes};
 pub use cases::{Ruled, Rules};
