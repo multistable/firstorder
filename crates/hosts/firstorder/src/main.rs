@@ -19,6 +19,7 @@ fn main() -> std::io::Result<ExitCode> {
         settings: serve::SETTINGS,
     };
     let forge = read::OnGitHub {
+        address: landing_infrastructure::ADDRESS,
         token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
     };
     let parts = cli::Parts {

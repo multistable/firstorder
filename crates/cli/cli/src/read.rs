@@ -15,6 +15,7 @@ use crate::commands::{DESCRIBE, DEV_READ};
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
 
 /// Why `dev read` could not ask the forge at all: its refusal, and what to do about it.
+#[derive(Debug)]
 pub struct Unasked {
     /// The refusal.
     pub refusal: Refusal,

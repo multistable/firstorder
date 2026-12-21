@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` asks: GitHub, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` asks: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
 
 use std::ffi::OsString;
 
 use cli::{FORGE_TOKEN_VARIABLE, Forge, Unasked};
-use landing_infrastructure::{ADDRESS, GitHub};
+use landing_infrastructure::GitHub;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
 
 /// The forge, with what the program's environment and its composition gave it.
-pub(crate) struct OnGitHub {
+pub(crate) struct OnGitHub<'a> {
+    /// The address of GitHub's REST API: `ADDRESS` in the program, a stand-in's in a test.
+    pub(crate) address: &'a str,
     /// The value of `FIRSTORDER_FORGE_TOKEN`, where it is set.
     pub(crate) token: Option<OsString>,
 }
 
-impl Forge for OnGitHub {
+impl Forge for OnGitHub<'_> {
     fn read(
         &self,
         pulls: &[PullRef],
@@ -29,13 +31,6 @@ impl Forge for OnGitHub {
                 )
             })?),
         };
-        let forge = GitHub::new(ADDRESS, token).map_err(|unbuilt| {
-            unasked(
-                Code::Bug,
-                &format!("{unbuilt}."),
-                "Give the machine the roots of trust that its system keeps, and run it again.",
-            )
-        })?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -46,7 +41,16 @@ impl Forge for OnGitHub {
                     "Run it again; where it fails again, report it.",
                 )
             })?;
-        Ok(runtime.block_on(landing_ports::Forge::read(&forge, pulls)))
+        runtime.block_on(async {
+            let forge = GitHub::new(self.address, token).map_err(|unbuilt| {
+                unasked(
+                    Code::Bug,
+                    &format!("{unbuilt}."),
+                    "Give the machine the roots of trust that its system keeps, and run it again.",
+                )
+            })?;
+            Ok(landing_ports::Forge::read(&forge, pulls).await)
+        })
     }
 }
 
@@ -57,3 +61,6 @@ fn unasked(code: Code, message: &str, fix: &str) -> Box<Unasked> {
         fix: fix.to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;
