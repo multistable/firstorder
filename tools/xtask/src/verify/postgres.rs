@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install, to try again or to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`], and the container's name in [`CONTAINER`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. A container left by a run that was killed in a checkout that is then deleted is removed by nobody. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install, to try again or to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
 //! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, counted from when the run holds the lock, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. A second run of the checkout first waits at the lock, with no limit, for as long as the first holds it. The limits are handed to the start as one value, so that a test gives it short ones.
 //!
@@ -23,7 +23,10 @@ mod container;
 use container::{removed, up};
 
 /// The variable that gives the tests the address of their server: its maintenance database, as its superuser, with the password.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
+pub(crate) const VARIABLE: &str = crate::checks::queries::VARIABLE;
+
+/// The variable that gives the test checks the name of the server's container, in which the check of the descriptions of queries runs `psql`.
+const CONTAINER: &str = crate::checks::queries::CONTAINER;
 
 /// The crate whose member's tests need a Postgres.
 pub(crate) const CRATE: &str = "firstorder-pg";
@@ -156,7 +159,7 @@ impl Starting {
         })
     }
 
-    /// Returns the variables that a test check of `member` takes: none at once for a member that needs no server, and else once the server answers; or, where it needs one and none could be had, the failure that the check is.
+    /// Returns the variables that a test check of `member` takes: none at once for a member that needs no server, and else once the server answers, its address and, where the run started it, its container's name; or, where it needs one and none could be had, the failure that the check is.
     pub(crate) fn given(&self, member: &str) -> Result<Vec<(&'static str, &str)>, Failure> {
         // Where the crates cannot be listed, no member's tests can be told to need no server: none runs without one.
         if let Some(Server::Unread(failure)) = self.server.get() {
@@ -166,7 +169,10 @@ impl Starting {
             return Ok(Vec::new());
         }
         match self.server() {
-            Server::Started(started) => Ok(vec![(VARIABLE, started.url.as_str())]),
+            Server::Started(started) => Ok(vec![
+                (VARIABLE, started.url.as_str()),
+                (CONTAINER, started.name.as_str()),
+            ]),
             Server::Failed(failure) => Err(failure.clone()),
             Server::Unneeded | Server::Given | Server::Unread(_) => Ok(Vec::new()),
         }
