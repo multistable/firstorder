@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's use cases: a command committed under its key, and what a context above does inside a unit of the board's store that it opened.
 //!
-//! [`commit`] takes a command, who sent it, its key and the revision of the card that its sender expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port.
+//! [`commit`] takes a command, who sent it, its key and the revision of the card that its caller expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port.
 //!
-//! [`take`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, as its caller holds it, its people by their ids. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`].
+//! [`keep_policy_files`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, as its caller holds it, its people by their ids. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`].
 
 mod act;
 mod commit;
@@ -18,5 +18,5 @@ pub use board_domain::{Card, Decision, Declared, Engineer, Gate, Presence, in_ef
 pub use board_ports::{Failure, Fed, Followed, Read, Replayed, Store};
 pub use commit::commit;
 pub use judging::{Judging, gate};
-pub use policy::take;
+pub use policy::keep_policy_files;
 pub use unit::{begin, finish, follow, lines, lock, now, read_card, replay};

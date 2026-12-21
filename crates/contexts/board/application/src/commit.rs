@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command committed under its key: what its sender asked, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says.
+//! A command committed under its key: what its caller asked, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says.
 
 use std::num::NonZeroU32;
 
@@ -79,7 +79,7 @@ pub async fn commit<S: Store>(
     })
 }
 
-/// A command as its sender sent it, with what it is judged by.
+/// A command as its caller sent it, with what it is judged by.
 struct Sent<'a> {
     /// The policy that judges it.
     judging: &'a Judging,
@@ -91,7 +91,7 @@ struct Sent<'a> {
     caller: &'a Caller,
     /// Its key.
     key: &'a CommandKey,
-    /// The card's revision that its sender expects.
+    /// The card's revision that its caller expects.
     expect: Option<NonZeroU32>,
 }
 
@@ -246,7 +246,7 @@ fn folded(read: Option<Read>) -> Result<Option<Box<Card>>, Stop> {
     }
 }
 
-/// Returns the refusal that `sent` meets before it is decided, where it meets one: `stale` where its sender expects another revision of the card than the card's, and `duplicate` where a split names a piece whose id a card has, `taken`.
+/// Returns the refusal that `sent` meets before it is decided, where it meets one: `stale` where its caller expects another revision of the card than the card's, and `duplicate` where a split names a piece whose id a card has, `taken`.
 fn refused_first(
     sent: &Sent<'_>,
     card: Option<&Card>,

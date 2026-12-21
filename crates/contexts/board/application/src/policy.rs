@@ -10,8 +10,8 @@ use wire::board::PolicyNumber;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; [`Failure::Raced`] where another unit kept a policy first a second time; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: taken again, they are kept once.
-pub async fn take<S: Store>(
+/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; [`Failure::Raced`] where another unit kept a policy first a second time; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: given again, they are kept once.
+pub async fn keep_policy_files<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,
 ) -> Result<PolicyNumber, Failure> {
@@ -22,7 +22,7 @@ pub async fn take<S: Store>(
     }
 }
 
-/// Runs [`take`] in one unit of `store`, once.
+/// Runs [`keep_policy_files`] in one unit of `store`, once.
 async fn once<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,

@@ -326,7 +326,7 @@ async fn a_create_on_a_board_that_the_policy_does_not_state_is_refused_and_its_k
     assert_eq!(after, None);
 }
 
-/// A command whose sender expects another revision of the card is refused `stale`, which its key keeps, and one that expects the card's revision commits.
+/// A command whose caller expects another revision of the card is refused `stale`, which its key keeps, and one that expects the card's revision commits.
 ///
 /// Scenario: the card 1 is created, at its revision r; a first comment, expecting r, is committed under `first`; a second, expecting r too, is sent under `second`, twice; then under `third`, expecting the card's revision after the first comment.
 ///
