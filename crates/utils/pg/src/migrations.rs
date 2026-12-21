@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A context's history of migrations: each context runs its own through one function, and keeps their history in a table of its own, so that each numbers its migrations from 1.
+
+use sqlx::migrate::{MigrateError, Migrator};
+
+use crate::{Database, Failure};
+
+/// Why a context's migrations did not run, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unmigrated {
+    /// Postgres failed, as [`Failure`] tells its cases apart: a migration's statement, the lock that a run takes first, or the connection.
+    Failed(Failure),
+    /// The history that the database keeps does not fit the migrations: one of them ran and has since changed, in the driver's words. A history that holds later migrations than these, which a newer release ran, fits them.
+    Unfit(String),
+}
+
+/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`.
+///
+/// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
+///
+/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
+///
+/// `history` is the context's own, and it names it from its first migration on. Called with another name for a history that a database keeps already, a run reads no history, and runs each migration again.
+///
+/// # Errors
+///
+/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where the history that the database keeps does not fit `migrations`: one of them ran and has since changed.
+pub async fn migrate(
+    database: &Database,
+    history: &'static str,
+    mut migrations: Migrator,
+) -> Result<(), Unmigrated> {
+    // The call is dangerous where a database keeps its history under the name that the
+    // call replaces: the history would read as empty, and each migration would run again.
+    // A context names its history from its first migration on, as the doc says.
+    migrations.dangerous_set_table_name(history);
+    // The driver's own lock is the session's, and is let go when a run ends, before the
+    // transaction is kept: a second run would take it, miss the first's history, and run
+    // each migration again. After a run that failed, it is never let go, and the
+    // connection back in the pool keeps it. The transaction's lock below ends with it.
+    migrations.set_locking(false);
+    // A history that holds a later migration than these, which a newer release ran, is left
+    // as it is: a release rolled back meets one. A migration of these that has changed since
+    // it ran is still unfit.
+    migrations.set_ignore_missing(true);
+    let mut transaction = database.begin().await.map_err(Unmigrated::Failed)?;
+    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext($1))")
+        .bind(history)
+        .execute(transaction.connection())
+        .await
+        .map_err(|error| Unmigrated::Failed(Failure::of(&error)))?;
+    migrations
+        .run(transaction.connection())
+        .await
+        .map_err(|error| unmigrated(&error))?;
+    transaction.finish().await.map_err(Unmigrated::Failed)
+}
+
+/// Reads why the migrations did not run: a failure of Postgres, or a history that does not fit them.
+fn unmigrated(error: &MigrateError) -> Unmigrated {
+    if let MigrateError::Execute(failure) | MigrateError::ExecuteMigration(failure, _) = error {
+        return Unmigrated::Failed(Failure::of(failure));
+    }
+    Unmigrated::Unfit(error.to_string())
+}

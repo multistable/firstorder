@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO links (card, link, form, locator) VALUES ($1, $2, $3, $4)\n            ON CONFLICT (card, link) DO UPDATE SET form = EXCLUDED.form, locator = EXCLUDED.locator",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc01a339f7faa216b3a6ec21d0988c3cddf6dd3b44a48e68c7926c3ecf54b00d"
+}

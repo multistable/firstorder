@@ -279,6 +279,71 @@ async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them() {
     fresh.remove().await;
 }
 
+/// A card is read by its board and its number, as `read_card` reads it, and none is read where the store holds no card of that number on that board.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_is_read_by_its_board_and_its_number() {
+    let fresh = Fresh::create().await;
+    suite::a_card_is_read_by_its_board_and_its_number(&fresh).await;
+    fresh.remove().await;
+}
+
+/// The cards that hold a link to an address are found, each once and in the order of their ids: a link counts from the unit that adds it until the unit that removes it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_cards_that_hold_a_link_to_an_address_are_found_each_once() {
+    let fresh = Fresh::create().await;
+    suite::the_cards_that_hold_a_link_to_an_address_are_found_each_once(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A replay compares each card's links, as its lines fold them, with what the store keeps of them, and finds a card whose kept link was moved off its lines.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_replay_finds_a_link_kept_off_its_cards_lines() {
+    let fresh = Fresh::create().await;
+    suite::a_replay_finds_a_link_kept_off_its_cards_lines(&fresh).await;
+    fresh.remove().await;
+}
+
+/// A replay names a card whose lines hold links and whose kept links are all gone, as a program that keeps no table of links leaves it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_replay_finds_a_card_whose_kept_links_are_all_gone() {
+    let fresh = Fresh::create().await;
+    suite::a_replay_finds_a_card_whose_kept_links_are_all_gone(&fresh).await;
+    fresh.remove().await;
+}
+
+/// An address is kept whatever its length and its characters: one that holds a null character, and one of several thousand characters that do not compress, are each found by `linked` and by no other address, and a replay finds no drift.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters() {
+    let fresh = Fresh::create().await;
+    suite::an_address_is_kept_and_found_whatever_its_length_and_its_characters(&fresh).await;
+    fresh.remove().await;
+}
+
 /// A refusal of a code that a newer program wrote is read from the key that holds it, and written back under another key with that code, its class and whether to retry as they were written.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
