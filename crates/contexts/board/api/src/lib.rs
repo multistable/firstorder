@@ -40,7 +40,7 @@ where
     A: access::Store + Send + Sync + 'static,
 {
     let stores = Arc::new(Stores { board, access });
-    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores);
+    let (creating, sending, reading) = (Arc::clone(&stores), Arc::clone(&stores), stores);
     Router::new()
         .route(
             CREATE,

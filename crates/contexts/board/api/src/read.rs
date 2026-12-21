@@ -26,7 +26,7 @@ pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
 pub(crate) fn key(headers: &HeaderMap) -> Result<CommandKey, Stop> {
     let fix = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`, and the same key again only with the same command.";
     let refused = |message: &str| Stop {
-        refusal: Refusal::new(Code::BadKey, message),
+        refusal: Box::new(Refusal::new(Code::BadKey, message)),
         fix: fix.to_owned(),
     };
     let Some(value) = headers.get(KEY) else {
@@ -69,7 +69,7 @@ pub(crate) async fn body(headers: &HeaderMap, body: Body) -> Result<Bytes, Stop>
 /// The refusal `bad_request`, which `message` words, with its `fix`, which says what to send.
 pub(crate) fn bad_request(message: &str, fix: &str) -> Stop {
     Stop {
-        refusal: Refusal::new(Code::BadRequest, message),
+        refusal: Box::new(Refusal::new(Code::BadRequest, message)),
         fix: fix.to_owned(),
     }
 }

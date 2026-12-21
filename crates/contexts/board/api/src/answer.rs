@@ -11,7 +11,7 @@ use wire::{Class, Code, Envelope, Open, Refusal};
 #[derive(Debug)]
 pub(crate) struct Stop {
     /// The refusal.
-    pub(crate) refusal: Refusal,
+    pub(crate) refusal: Box<Refusal>,
     /// What to do about it, which never says its sentence again.
     pub(crate) fix: String,
 }
@@ -20,10 +20,7 @@ impl From<Box<Refusal>> for Stop {
     /// Gives a refusal of the board's or of access's use cases the fix of its code, or of its class.
     fn from(refusal: Box<Refusal>) -> Self {
         let fix = fix(&refusal).to_owned();
-        Self {
-            refusal: *refusal,
-            fix,
-        }
+        Self { refusal, fix }
     }
 }
 
@@ -41,7 +38,7 @@ pub(crate) fn refused(command: &str, stop: Stop) -> Response {
         StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     written(
         status,
-        &Envelope::<()>::refused(command, stop.refusal, &stop.fix, Vec::new()),
+        &Envelope::<()>::refused(command, *stop.refusal, &stop.fix, Vec::new()),
     )
 }
 
