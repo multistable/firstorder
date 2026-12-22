@@ -13,7 +13,7 @@ use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
     AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
-    judge_platform_move, said,
+    judge_platform_move, platform_codes, said,
 };
 use crate::round_robin::{Entering, engineer_for};
 use crate::tags::in_effect;
@@ -176,6 +176,23 @@ pub(super) fn platform_move(
         None,
         given,
     ))
+}
+
+/// Returns the codes of the platform's moves that the board would make of `card` now, in the table's order: those that its table opens from the card's role under its holder, and whose decision or link the card carries, as [`decide_platform`](crate::decide_platform) judges them. None for a card in a role that the program does not know.
+#[must_use]
+pub fn platform_moves_open(card: &Card) -> Vec<Why> {
+    let Some(from) = card.known_role() else {
+        return Vec::new();
+    };
+    let held = if card.held_by_a_person() {
+        Held::ByAPerson
+    } else {
+        Held::ByTheProgram
+    };
+    platform_codes(from, held)
+        .into_iter()
+        .filter(|why| follows(card, *why).is_ok())
+        .collect()
 }
 
 /// Holds the platform's move to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, and `declined` an engineer's no, already on the card; and `duplicate`, which decides nothing, to the card's link of that kind.

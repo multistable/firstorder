@@ -93,6 +93,16 @@ const fn program(from: &'static [Role], to: Role, why: &'static [Why]) -> Platfo
     }
 }
 
+/// Returns the codes for which the platform's table opens a move of a card in `from`, where `held` says who holds the card, in the table's order. Each code has one row, so the code names the move.
+#[must_use]
+pub fn platform_codes(from: Role, held: Held) -> Vec<Why> {
+    PLATFORM_MOVES
+        .iter()
+        .filter(|row| row.held == held && row.from.contains(&from))
+        .flat_map(|row| row.why.iter().copied())
+        .collect()
+}
+
 /// Judges the platform's move of a card from `from` to `to` for `why`, where `held` says who holds the card.
 ///
 /// # Errors

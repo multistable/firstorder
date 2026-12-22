@@ -8,7 +8,7 @@ use wire::access::Kind;
 use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::Occasion;
 
-use super::{Case, investigated, linked, moving, second};
+use super::{Case, investigated, linked, moving, no, second, yes};
 use crate::fixtures::{
     Log, at, duplicate, moved, person, platform, pull, sample, session, situation, turn, unlinked,
 };
@@ -41,25 +41,25 @@ fn a_line_takes_the_place_of_an_owed_move_of_its_own_holder_alone() {
         (
             "a yes, then an opening, the program holding it",
             after_a_yes.clone(),
-            situation(Role::WaitingForYes),
+            yes(Role::WaitingForYes),
             yes_move,
         ),
         (
             "a yes, then an opening, no one holding it",
             after_a_yes,
-            no_one(situation(Role::WaitingForYes)),
+            no_one(yes(Role::WaitingForYes)),
             yes_move,
         ),
         (
             "a no, then an opening, the program holding it",
             after_a_no.clone(),
-            situation(Role::WaitingForYes),
+            no(Role::WaitingForYes),
             no_move,
         ),
         (
             "a no, then an opening, no one holding it",
             after_a_no,
-            no_one(situation(Role::WaitingForYes)),
+            no_one(no(Role::WaitingForYes)),
             no_move,
         ),
         (
@@ -117,7 +117,7 @@ fn opened() -> Log {
     Log::default().program(pull("pull.opened", 1))
 }
 
-/// Where law 10 moves a card that a person holds out of one role of the closed set, and the role that the list gives after it.
+/// Which of the platform's moves for a person's pulls the board offers on a card that a person holds in one role of the closed set, and the role that the list gives after it.
 struct Row {
     /// Whether a pull's opening moves the card out of the role, for `pull_opened`.
     opens: bool,
@@ -231,6 +231,7 @@ fn in_every_role() -> Vec<(String, Log, Situation, Step)> {
     assert_eq!(walked, named, "the roles that the walk passes");
     let unknown = Situation {
         role: Open::Unknown(json!("newer")),
+        offered: Vec::new(),
         ..taken(Role::Working)
     };
     cases.push((
@@ -382,10 +383,20 @@ fn second_pulls() -> [Case; 4] {
     ]
 }
 
-/// Returns the situation of a card in `role` that a person holds.
+/// Returns the situation of a card in `role` that a person holds, on which the board offers the moves that its row gives: `pull_opened` where an opening moves the card out of the role, and `last_merged` where the last merge does.
 fn taken(role: Role) -> Situation {
+    let Row {
+        opens,
+        merges,
+        next: _,
+    } = row(role);
+    let offered = [(opens, Why::PullOpened), (merges, Why::LastMerged)]
+        .into_iter()
+        .filter_map(|(open, why)| open.then_some(why))
+        .collect();
     Situation {
         holder: Open::Known(person()),
+        offered,
         ..situation(role)
     }
 }

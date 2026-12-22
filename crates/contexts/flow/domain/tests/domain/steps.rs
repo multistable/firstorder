@@ -85,9 +85,10 @@ fn turns_settled() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed));
-    let held = |role| Situation {
+    let held = |role, offered| Situation {
         turns_held: true,
         slot_free: true,
+        offered,
         ..situation(role)
     };
     vec![
@@ -103,7 +104,7 @@ fn turns_settled() -> Vec<Case> {
         (
             "an accepted card short of the gate, held",
             investigated.clone().person(0, sample("card.accepted")),
-            held(Role::WaitingForYes),
+            held(Role::WaitingForYes, vec![Why::Accepted, Why::Withdrawn]),
             Step::Move {
                 to: Role::WaitingToStart,
                 why: Why::Accepted,
@@ -112,7 +113,7 @@ fn turns_settled() -> Vec<Case> {
         (
             "a held card that waits to start, with a free slot",
             investigated.clone(),
-            held(Role::WaitingToStart),
+            held(Role::WaitingToStart, vec![Why::Begun]),
             Step::Wait { until: None },
         ),
         (
@@ -126,6 +127,7 @@ fn turns_settled() -> Vec<Case> {
             investigated.clone(),
             Situation {
                 slot_free: true,
+                offered: vec![Why::Begun],
                 ..situation(Role::WaitingToStart)
             },
             Step::Move {
@@ -179,7 +181,7 @@ fn cards_wait() -> Vec<Case> {
 
 /// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
 ///
-/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
+/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. The board offers `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start with a slot free.
 ///
 /// Expected behavior:
 /// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or retires the run;

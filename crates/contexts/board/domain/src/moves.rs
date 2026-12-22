@@ -12,7 +12,7 @@ pub use agent::{
     judge_agent_move,
 };
 pub use person::judge_person_move;
-pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move};
+pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move, platform_codes};
 
 use wire::Open;
 use wire::board::{Holder, Role};

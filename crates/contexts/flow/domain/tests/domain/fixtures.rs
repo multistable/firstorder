@@ -224,7 +224,7 @@ impl Log {
     }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, no hold stands, it carries a yes, its type is gated, no link of the kind `duplicate` stands on it, and no slot is free for it.
+/// Returns the situation of a card in `role`: the program holds it, no hold stands, it carries a yes, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
 pub(crate) fn situation(role: Role) -> Situation {
     Situation {
         role: Open::Known(role),
@@ -232,12 +232,12 @@ pub(crate) fn situation(role: Role) -> Situation {
         turns_held: false,
         decided: Decided::Yes,
         gate: Gate::Gated,
-        duplicate_linked: false,
+        offered: Vec::new(),
         slot_free: false,
     }
 }
 
-/// Returns the situation of a card in `role` that carries a no, as board gives a declined card: the program holds it, no hold stands, its type is gated, no link of the kind `duplicate` stands on it, and no slot is free for it.
+/// Returns the situation of a card in `role` that carries a no, as board gives a declined card: the program holds it, no hold stands, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
 pub(crate) fn declined(role: Role) -> Situation {
     Situation {
         decided: Decided::No,

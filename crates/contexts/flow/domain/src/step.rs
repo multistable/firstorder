@@ -6,7 +6,7 @@ use wire::flow::{AttemptNumber, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
 use crate::begin::{Begin, Due, declining, due};
-use crate::run::{Follow, Run};
+use crate::run::Run;
 use crate::situation::Situation;
 use crate::turn::{Ended, Phase, Turn};
 
@@ -49,7 +49,7 @@ pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
     stop(run, situation)
         .or_else(|| running(run))
         .or_else(|| hand_on(run))
-        .or_else(|| follow(run, situation))
+        .or_else(|| owed_move(run, situation))
         .or_else(|| held(run, situation))
         .or_else(|| retire(run, situation))
         .or_else(|| begun(situation))
@@ -110,55 +110,16 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, while the card stands short of the gate and no person holds it, for `duplicate` while a link of that kind stands on the card; or that its last opened pull or last merge calls for, while a person holds it, for `pull_opened` before its work begins, and for `last_merged` while it is open. Each condition is the row of the board's table of the platform's moves for its code, which flow restates. The move owed while the program or no one holds the card is weighed first, though no holder lets both stand: the one stands only where no person holds the card, the other only where a person does.
-fn follow(run: &Run, situation: &Situation) -> Option<Step> {
-    let unheld = situation.short_of_the_gate() && !situation.person_holds();
-    let stands = |follow: &Follow| match follow {
-        Follow::Accepted | Follow::Declined => unheld,
-        Follow::Duplicate => unheld && situation.duplicate_linked,
-        Follow::PullOpened => situation.person_holds() && before_work(&situation.role),
-        Follow::LastMerged => situation.person_holds() && known_open(&situation.role),
-    };
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, where the board offers the move's code on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows; flow says only which line owes which move. The move owed while the program or no one holds the card is weighed first, though the board offers the moves of one holder alone.
+fn owed_move(run: &Run, situation: &Situation) -> Option<Step> {
     let follows = [run.follows.unheld(), run.follows.held()]
         .into_iter()
         .flatten()
-        .find(stands)?;
+        .find(|follow| situation.offered.contains(&follow.why()))?;
     Some(Step::Move {
         to: follows.to(),
         why: follows.why(),
     })
-}
-
-/// Returns whether a card in `role` stands before its work: short of the gate, or waiting to start. A role that the program does not know does not. Flow restates these roles from the row of the board's table of the platform's moves for `pull_opened`.
-const fn before_work(role: &Open<Role>) -> bool {
-    match role {
-        Open::Known(Role::Intake | Role::WaitingForYes | Role::WaitingToStart) => true,
-        Open::Known(
-            Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing
-            | Role::Done
-            | Role::Dropped,
-        )
-        | Open::Unknown(_) => false,
-    }
-}
-
-/// Returns whether `role` is one that the program knows to be open: any role but done and dropped. Flow restates these roles from the row of the board's table of the platform's moves for `last_merged`.
-const fn known_open(role: &Open<Role>) -> bool {
-    match role {
-        Open::Known(
-            Role::Intake
-            | Role::WaitingForYes
-            | Role::WaitingToStart
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing,
-        ) => true,
-        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => false,
-    }
 }
 
 /// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
@@ -173,24 +134,10 @@ fn retire(run: &Run, situation: &Situation) -> Option<Step> {
     (situation.closed() && declining(run, situation).is_none()).then_some(Step::Retire)
 }
 
-/// The seventh row: a card that waits to start moves into working, for `begun`, where a slot is free for it.
-const fn begun(situation: &Situation) -> Option<Step> {
-    match &situation.role {
-        Open::Known(Role::WaitingToStart) if situation.slot_free => Some(Step::Move {
-            to: Role::Working,
-            why: Why::Begun,
-        }),
-        Open::Known(
-            Role::Intake
-            | Role::WaitingForYes
-            | Role::WaitingToStart
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing
-            | Role::Done
-            | Role::Dropped,
-        )
-        | Open::Unknown(_) => None,
-    }
+/// The seventh row: a card moves into working, for `begun`, where the board offers that move on it and a slot is free for it.
+fn begun(situation: &Situation) -> Option<Step> {
+    (situation.slot_free && situation.offered.contains(&Why::Begun)).then_some(Step::Move {
+        to: Role::Working,
+        why: Why::Begun,
+    })
 }

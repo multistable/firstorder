@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Advancing a card that is due, on one database that holds the board's store and the flow's: the step that the flow decides of the card, taken where the program can take it, and when the card is next due.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+use std::str::FromStr;
+
+use board_application::{Card, Judging, Read, read_card};
+use board_ports::Line;
+use flow_application::{Advanced, Failure, LeaseNumber, Platform, Step, Unable, advance};
+use wire::access::Kind;
+use wire::board::{
+    ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, PolicyNumber,
+    Role, Via, Why,
+};
+use wire::flow::{
+    AttemptNumber, Ending, Occasion, SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted,
+    UsdMicros,
+};
+use wire::log::Event;
+use wire::policy::{Policy, Tags};
+use wire::{Open, Sample, Time};
+
+use super::{Both, at, card, line, policy};
+
+/// The policy in force, as the engine holds it: what judges the platform's commands, and the declared tags as written.
+struct Held {
+    /// What judges the platform's commands.
+    judging: Judging,
+    /// The declared tags as written.
+    tags: Tags,
+}
+
+impl Held {
+    /// Returns the policy of the tests' database, the first that its store keeps.
+    fn read() -> Self {
+        let policy = Policy::read(&policy()).unwrap();
+        Self {
+            judging: Judging {
+                policy: PolicyNumber::new(NonZeroU32::MIN),
+                boards: policy.boards.board,
+                tags: BTreeMap::new(),
+                engineers: Vec::new(),
+                roles: BTreeMap::new(),
+            },
+            tags: policy.tags,
+        }
+    }
+}
+
+impl Both {
+    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under `held`, as the platform's actor.
+    async fn advance(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+        card: CardId,
+        held: &Held,
+    ) -> Result<Advanced, Failure> {
+        let platform = Platform {
+            actor: platform(),
+            judging: &held.judging,
+            tags: &held.tags,
+        };
+        advance(&self.board(seconds), &self.flow(), platform, lease, card).await
+    }
+
+    /// Returns `card` as the board reads it now.
+    async fn read(&self, card: CardId) -> Card {
+        match read_card(&self.board(0), card).await.unwrap() {
+            Some(Read::Card(card)) => *card,
+            other => panic!("the card does not read: {other:?}"),
+        }
+    }
+}
+
+/// Returns the platform's actor.
+fn platform() -> ActorId {
+    ActorId::from_str("00000000-0000-0000-0000-0000000000e0").unwrap()
+}
+
+/// Returns a line of `event` on `card` by the platform, through the engine.
+fn engine_line(card: CardId, event: Event) -> Line {
+    Line {
+        actor: platform(),
+        via: Via::Engine,
+        ..line(card, event)
+    }
+}
+
+/// Returns the person's yes on `card`.
+fn accepted(card: CardId) -> Line {
+    line(
+        card,
+        Event::CardAccepted(CardAccepted::samples().swap_remove(0)),
+    )
+}
+
+/// Returns the person's link of the kind `duplicate` on `card`, numbered as the sample's.
+fn duplicated(card: CardId) -> (Line, Line) {
+    let mut link = LinkAdded::samples().swap_remove(0);
+    link.kind = LinkKind::duplicate();
+    let removed = LinkRemoved {
+        link: link.link,
+        reason: "Not the same.".to_owned(),
+    };
+    (
+        line(card, Event::LinkAdded(link)),
+        line(card, Event::LinkRemoved(removed)),
+    )
+}
+
+/// Returns the lines of an investigation's first turn on `card`, started and then ended done by the program.
+fn investigated(card: CardId) -> [Line; 2] {
+    let one = NonZeroU32::MIN;
+    [
+        engine_line(
+            card,
+            Event::TurnStarted(TurnStarted {
+                turn: TurnNumber::new(one),
+                session: SessionNumber::new(one),
+                kind: Open::Known(Kind::Investigate),
+                occasion: Open::Known(Occasion::First),
+            }),
+        ),
+        engine_line(
+            card,
+            Event::TurnEnded(TurnEnded {
+                turn: TurnNumber::new(one),
+                attempt: AttemptNumber::new(one),
+                how: Open::Known(Ending::Completed),
+                spend: Spend {
+                    usd_micros: UsdMicros::new(0).unwrap(),
+                },
+                read_through: None,
+            }),
+        ),
+    ]
+}
+
+/// Returns whether `advanced` leaves the beginning of a turn, which no runner takes.
+const fn left_begin(advanced: &Advanced) -> bool {
+    matches!(
+        advanced,
+        Advanced::Left {
+            step: Step::Begin(_),
+            why: Unable::NoRunner,
+        }
+    )
+}
+
+/// A due card that a person accepted moves by the platform's move that the yes calls for, sent as the platform's command in the advance's unit, and is then due at no time.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and a person accepts it at 6 s; the engine follows the log at 8 s, and advances the card at 10 s.
+///
+/// Expected behavior:
+/// - the card moves into waiting to start, for `accepted`, by a third line;
+/// - it is due at no time.
+#[tokio::test]
+async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[accepted(made)]).await;
+    both.follow(8, lease, 10).await;
+
+    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let after = both.read(made).await;
+
+    assert_eq!(
+        advanced,
+        Advanced::Moved {
+            to: Role::WaitingToStart,
+            why: Why::Accepted
+        }
+    );
+    assert_eq!(after.role, Open::Known(Role::WaitingToStart));
+    assert_eq!(after.revision.get(), 3);
+    assert_eq!(both.due(1_000).await, []);
+    both.remove().await;
+}
+
+/// A move that a line calls for is not sent where the board does not offer its code on the card: the card takes the next step that the flow decides.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; a person links it as a duplicate at 6 s and removes the link at 7 s; the engine advances it at 10 s.
+///
+/// Expected behavior:
+/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner runs;
+/// - the card stays in intake, with its three lines.
+#[tokio::test]
+async fn a_move_that_the_board_does_not_offer_is_not_sent() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    let (linked, unlinked) = duplicated(made);
+    both.written(6, &[linked]).await;
+    both.written(7, &[unlinked]).await;
+
+    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let after = both.read(made).await;
+
+    assert!(left_begin(&advanced), "{advanced:?}");
+    assert_eq!(after.role, Open::Known(Role::Intake));
+    assert_eq!(after.revision.get(), 3);
+    both.remove().await;
+}
+
+/// A step that the program cannot take yet is left: nothing of the card changes, no line is written, the card is due at no time, and the answer names the step and why.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the engine follows the log at 8 s, which makes the card due, and advances the card at 10 s.
+///
+/// Expected behavior:
+/// - before the advance, the card is due by 8 s;
+/// - the advance leaves the beginning of the card's investigation, since no runner runs;
+/// - the card stays in intake, with its one line, and is due at no time.
+#[tokio::test]
+async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.follow(8, lease, 10).await;
+    let due = both.due(8).await;
+
+    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let after = both.read(made).await;
+
+    assert_eq!(due, [made]);
+    assert!(left_begin(&advanced), "{advanced:?}");
+    assert_eq!(after.role, Open::Known(Role::Intake));
+    assert_eq!(after.revision.get(), 1);
+    assert_eq!(both.due(1_000).await, []);
+    both.remove().await;
+}
+
+/// A wait for a time keeps that time as the card's due time.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the program's investigation of it starts and ends done at 6 s; a person comments on it at 20 s; the engine advances it at 21 s.
+///
+/// Expected behavior:
+/// - the card waits for its news to gather, until a time after the comment;
+/// - it is due by that time, and not a second before.
+#[tokio::test]
+async fn a_wait_keeps_its_time_as_the_cards_due_time() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &investigated(made)).await;
+    let mut comment = CommentAdded::samples().swap_remove(0);
+    comment.reply_to = None;
+    both.written(20, &[line(made, Event::CommentAdded(comment))])
+        .await;
+
+    let advanced = both.advance(21, lease, made, &held).await.unwrap();
+
+    let Advanced::Waits { until: Some(until) } = advanced else {
+        panic!("not a wait for a time: {advanced:?}")
+    };
+    let seconds = seconds(until);
+    assert!(seconds > 20, "{seconds}");
+    assert_eq!(both.due(seconds - 1).await, []);
+    assert_eq!(both.due(seconds).await, [made]);
+    both.remove().await;
+}
+
+/// Advancing a card twice leaves what advancing it once left: the second advance takes the next step, and sends no move again.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and a person accepts it at 6 s; the engine advances it at 10 s and again at 11 s.
+///
+/// Expected behavior:
+/// - the first advance moves the card into waiting to start, for `accepted`;
+/// - the second waits for a line (of the log), since no slot is free and no turn is owed: it sends no move again, and the card stays in waiting to start, with its three lines.
+#[tokio::test]
+async fn advancing_twice_leaves_what_once_leaves() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[accepted(made)]).await;
+
+    let first = both.advance(10, lease, made, &held).await.unwrap();
+    let second = both.advance(11, lease, made, &held).await.unwrap();
+    let after = both.read(made).await;
+
+    assert_eq!(
+        first,
+        Advanced::Moved {
+            to: Role::WaitingToStart,
+            why: Why::Accepted
+        }
+    );
+    assert_eq!(second, Advanced::Waits { until: None });
+    assert_eq!(after.role, Open::Known(Role::WaitingToStart));
+    assert_eq!(after.revision.get(), 3);
+    both.remove().await;
+}
+
+/// An engine whose lease another claimed advances nothing: the answer says so, and the card is as it was.
+///
+/// Scenario: an engine claims a lease at 0 s; a card is created at 5 s and accepted at 6 s; another engine claims a lease at 50 s; the first advances the card at 51 s.
+///
+/// Expected behavior:
+/// - the advance answers that the lease was superseded;
+/// - the card stays in intake, with its two lines.
+#[tokio::test]
+async fn a_superseded_engine_advances_nothing() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let first = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[accepted(made)]).await;
+    both.hold(50, None).await.unwrap();
+
+    let advanced = both.advance(51, first, made, &held).await.unwrap();
+    let after = both.read(made).await;
+
+    assert_eq!(advanced, Advanced::Superseded);
+    assert_eq!(after.role, Open::Known(Role::Intake));
+    assert_eq!(after.revision.get(), 2);
+    both.remove().await;
+}
+
+/// A card that the board does not hold is the advance's error, since only a due time kept wrongly names one.
+///
+/// Scenario: an engine claims a lease at 0 s, and advances a card that no line created at 10 s.
+///
+/// Expected behavior:
+/// - the advance fails, naming the card.
+#[tokio::test]
+async fn a_card_that_the_board_does_not_hold_is_an_error() {
+    let both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+
+    let failed = both.advance(10, lease, card(99), &held).await;
+
+    assert_eq!(failed, Err(Failure::NoSuchCard(card(99))));
+    both.remove().await;
+}
+
+/// Returns the whole seconds from the tests' epoch to `time`.
+fn seconds(time: Time) -> u32 {
+    u32::try_from(time.seconds_since(at(0))).unwrap()
+}

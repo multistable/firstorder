@@ -2,7 +2,7 @@
 //! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card; where the flow restates a rule of the board's instead, the code that restates it says so.
 
 use wire::Open;
-use wire::board::{Holder, Role};
+use wire::board::{Holder, Role, Why};
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,8 +17,8 @@ pub struct Situation {
     pub decided: Decided,
     /// The card's word on the gate.
     pub gate: Gate,
-    /// Whether a link of the kind `duplicate` stands on the card, which the platform's move for `duplicate` needs.
-    pub duplicate_linked: bool,
+    /// The codes of the platform's moves that the board would make of the card now, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
+    pub offered: Vec<Why>,
     /// Whether a slot of the kind of session that the card's work begins in is free for it now.
     pub slot_free: bool,
 }
@@ -63,11 +63,6 @@ impl Situation {
         }
     }
 
-    /// Returns whether the card stands short of the gate, as its role says.
-    pub(crate) const fn short_of_the_gate(&self) -> bool {
-        short_of_the_gate(&self.role)
-    }
-
     /// Returns whether the program holds the card, so that its agents may work on it. A holder that the program does not know does not.
     pub(crate) const fn program_holds(&self) -> bool {
         match &self.holder {
@@ -75,17 +70,9 @@ impl Situation {
             Open::Known(Holder::Person { actor: _ } | Holder::NoOne) | Open::Unknown(_) => false,
         }
     }
-
-    /// Returns whether a person holds the card. A person's hold stops the platform's moves of a card that the program holds, and opens those that a person's pulls call for.
-    pub(crate) const fn person_holds(&self) -> bool {
-        match &self.holder {
-            Open::Known(Holder::Person { actor: _ }) => true,
-            Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => false,
-        }
-    }
 }
 
-/// Returns whether a card in `role` stands short of the gate: in intake or waiting for a yes. A role that the program does not know does not.
+/// Returns whether a card in `role` stands short of the gate: in intake or waiting for a yes. A role that the program does not know does not. Flow restates these roles from board's table of yes and no, to read a move as a no for law 8.
 pub(crate) const fn short_of_the_gate(role: &Open<Role>) -> bool {
     match role {
         Open::Known(Role::Intake | Role::WaitingForYes) => true,
