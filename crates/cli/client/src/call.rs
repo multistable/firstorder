@@ -30,6 +30,24 @@ pub enum Call<'a> {
     },
 }
 
+impl Call<'_> {
+    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once.
+    pub(crate) fn again(&self) -> String {
+        match *self {
+            Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Create { create: _, key }
+            | Self::Send {
+                card: _,
+                command: _,
+                key,
+            } => format!(
+                "Send the command again under the same key, `{}`, once the server answers: it is then answered from its receipt, and written once.",
+                key.as_str()
+            ),
+        }
+    }
+}
+
 /// Why the command line did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stop {

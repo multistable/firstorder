@@ -72,15 +72,15 @@ impl Transport for Http {
             }
             request.call()
         };
-        let response = answered.map_err(|error| Box::new(unanswered(&error, server)))?;
+        let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();
         let body = response
             .into_body()
             .read_to_vec()
-            .map_err(|error| Box::new(unanswered(&error, server)))?;
+            .map_err(|error| Box::new(unanswered(&error, call, server)))?;
         Ok(Response {
             body,
-            unread: unread(status, server),
+            unread: unread(status, call, server),
         })
     }
 }
@@ -132,8 +132,8 @@ fn whence(server: &Server) -> String {
     }
 }
 
-/// Returns what the client says of a call to `server` that nothing answered: `away`, which the same line, sent again under the same key, may mend. An address that does not read is `usage`.
-fn unanswered(error: &ureq::Error, server: &Server) -> Stop {
+/// Returns what the client says of `call` to `server` that nothing answered: `away`, which the call made again may mend, as [`Call::again`] words it. An address that does not read is `usage`.
+fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     if let ureq::Error::BadUri(_) = error {
         return Stop {
             refusal: Box::new(Refusal::new(
@@ -153,20 +153,14 @@ fn unanswered(error: &ureq::Error, server: &Server) -> Stop {
     Stop {
         refusal: Box::new(Refusal::new(
             Code::Away,
-            &format!(
-                "The server at `{}` did not answer: {error}.",
-                server.url()
-            ),
+            &format!("The server at `{}` did not answer: {error}.", server.url()),
         )),
-        fix: Some(
-            "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
-                .to_owned(),
-        ),
+        fix: Some(call.again()),
     }
 }
 
-/// Returns what the client says of an answer of `status` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not; `usage` for any other, since what answers at that address does not answer as the server does, and the same line sent again meets it again.
-fn unread(status: u16, server: &Server) -> Stop {
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
     if (500..600).contains(&status) {
         return Stop {
@@ -180,10 +174,7 @@ fn unread(status: u16, server: &Server) -> Stop {
                 )
                 .with_details(details),
             ),
-            fix: Some(
-                "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
-                    .to_owned(),
-            ),
+            fix: Some(call.again()),
         };
     }
     Stop {

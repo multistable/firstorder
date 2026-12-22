@@ -78,6 +78,12 @@ fn http(address: &str) -> Http {
     }))
 }
 
+/// Returns an address where nothing listens: a port that the system gave, and then took back.
+fn nowhere() -> String {
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+    format!("http://{}", gone.local_addr().unwrap())
+}
+
 /// Returns `stop`'s refusal and its fix, written as JSON, as the command line prints them.
 fn said(stop: &Stop) -> Value {
     json!({"error": serde_json::to_value(&stop.refusal).unwrap(), "fix": stop.fix})
@@ -162,7 +168,7 @@ fn an_envelope_is_read_whatever_its_status() {
 ///
 /// Expected behavior:
 /// - each but the 502 is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers;
-/// - the 502 is `away`, with its status, and the fix to send the same line again;
+/// - the 502 is `away`, with its status, and the fix to read the card again;
 /// - the second listener is never called.
 #[test]
 fn what_is_no_envelope_is_refused_by_its_status() {
@@ -205,7 +211,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
                 "retryable": true,
                 "details": {"status": status},
             },
-            "fix": "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once.",
+            "fix": "Read the card again once the server answers.",
         });
         let expected = if status == 502 { away } else { usage };
         assert_eq!(said(&stop), expected, "{status}");
@@ -220,16 +226,13 @@ fn what_is_no_envelope_is_refused_by_its_status() {
 /// Scenario: the client reads a card at an address where nothing listens, and from a listener that reads the request and closes the connection with no answer.
 ///
 /// Expected behavior:
-/// - each is `away`, naming the address, with the fix to send the same line again.
+/// - each is `away`, naming the address, with the fix to read the card again.
 #[test]
 fn a_call_that_nothing_answers_is_away() {
-    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
-    let nowhere = format!("http://{}", gone.local_addr().unwrap());
-    drop(gone);
     let listener = Canned::answering(b"");
     let ended = listener.address.clone();
 
-    for address in [nowhere, ended] {
+    for address in [nowhere(), ended] {
         let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
 
         let said = said(&stop);
@@ -239,10 +242,51 @@ fn a_call_that_nothing_answers_is_away() {
             message.starts_with(&format!("The server at `{address}` did not answer: ")),
             "{said}"
         );
-        assert_eq!(
-            said["fix"],
-            "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
-        );
+        assert_eq!(said["fix"], "Read the card again once the server answers.");
     }
     listener.asked();
+}
+
+/// The fix of `away` is worded by the call: a write is sent again under the same key, which the fix names, so that the server answers it from its receipt and writes it once; a read is read again, and asks for no key.
+///
+/// Scenario: a create under the key `k1` and a read of a card each meet a listener that answers 502 with a gateway's page, and an address where nothing listens.
+///
+/// Expected behavior:
+/// - each is `away`;
+/// - the create's fix names its key, `k1`, and sends the command again under it;
+/// - the read's fix reads the card again, and names no key.
+#[test]
+fn the_fix_of_away_names_a_writes_key_and_none_for_a_read() {
+    let key: CommandKey = "k1".parse().unwrap();
+    let create: Create =
+        serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []}))
+            .unwrap();
+    let write = "Send the command again under the same key, `k1`, once the server answers: it is then answered from its receipt, and written once.";
+    let read = "Read the card again once the server answers.";
+
+    let gateway = || Canned::answering(answer("502 Bad Gateway", "<html>Bad gateway</html>"));
+    let answering = gateway();
+    let created = Client::new(&http(&answering.address)).create(&create, &key);
+    answering.asked();
+    let answering = gateway();
+    let shown = Client::new(&http(&answering.address)).card("ABC-1");
+    answering.asked();
+    let address = nowhere();
+    let calls = [
+        (created.map(|_| ()), write),
+        (shown.map(|_| ()), read),
+        (
+            Client::new(&http(&address))
+                .create(&create, &key)
+                .map(|_| ()),
+            write,
+        ),
+        (Client::new(&http(&address)).card("ABC-1").map(|_| ()), read),
+    ];
+
+    for (called, fix) in calls {
+        let stop = called.unwrap_err();
+        assert_eq!(said(&stop)["error"]["code"], "away", "{}", said(&stop));
+        assert_eq!(stop.fix.as_deref(), Some(fix));
+    }
 }
