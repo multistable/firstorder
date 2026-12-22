@@ -24,7 +24,7 @@ use crate::given::Given;
 use who::Refused;
 
 pub use checks::NEVER_WAIVED;
-pub use moving::gate;
+pub use moving::{gate, platform_moves_open};
 
 /// An event that a command writes, with the card that it is about: its own card, or a piece that a split makes.
 #[derive(Clone, Debug, PartialEq, Eq)]

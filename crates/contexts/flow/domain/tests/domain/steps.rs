@@ -10,8 +10,8 @@ use wire::board::{Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, begun, declined, ended, person, sample, seq, session, situation, started,
-    stopping, turn,
+    Log, at, attempt, begun, declined, ended, into, person, sample, seq, session, situation,
+    started, stopping, turn,
 };
 
 /// One case of the table: its name, its log, its situation, and the step that it expects.
@@ -85,9 +85,10 @@ fn turns_settled() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed));
-    let held = |role| Situation {
+    let held = |role, offered| Situation {
         turns_held: true,
         slot_free: true,
+        offered,
         ..situation(role)
     };
     vec![
@@ -103,7 +104,13 @@ fn turns_settled() -> Vec<Case> {
         (
             "an accepted card short of the gate, held",
             investigated.clone().person(0, sample("card.accepted")),
-            held(Role::WaitingForYes),
+            held(
+                Role::WaitingForYes,
+                vec![
+                    into(Role::WaitingToStart, Why::Accepted),
+                    into(Role::Dropped, Why::Withdrawn),
+                ],
+            ),
             Step::Move {
                 to: Role::WaitingToStart,
                 why: Why::Accepted,
@@ -112,7 +119,7 @@ fn turns_settled() -> Vec<Case> {
         (
             "a held card that waits to start, with a free slot",
             investigated.clone(),
-            held(Role::WaitingToStart),
+            held(Role::WaitingToStart, vec![into(Role::Working, Why::Begun)]),
             Step::Wait { until: None },
         ),
         (
@@ -126,6 +133,7 @@ fn turns_settled() -> Vec<Case> {
             investigated.clone(),
             Situation {
                 slot_free: true,
+                offered: vec![into(Role::Working, Why::Begun)],
                 ..situation(Role::WaitingToStart)
             },
             Step::Move {
@@ -179,7 +187,7 @@ fn cards_wait() -> Vec<Case> {
 
 /// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
 ///
-/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing.
+/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free, as do two more, one offered `begun` into another role and one offered no `begun`; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. The board offers `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start with a slot free.
 ///
 /// Expected behavior:
 /// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or retires the run;
@@ -189,7 +197,7 @@ fn cards_wait() -> Vec<Case> {
 /// - the held card that waits to start waits, though a slot is free;
 /// - the card in intake that a person took waits, though it owes a first session; the card with no slot free waits, though it heard a comment;
 /// - the done card retires its run, though it heard a comment;
-/// - the card that waits to start moves into working, for `begun`;
+/// - the card that waits to start moves into working, for `begun`; the one offered `begun` into another role moves into that role, as offered; the one offered no `begun` waits for no time;
 /// - the accepted card in working begins turn 2, a build's first, in session 2;
 /// - the card that waits for a yes waits, for no time.
 #[test]
@@ -197,6 +205,7 @@ fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
     for (name, log, situation, expected) in turns_run()
         .into_iter()
         .chain(turns_settled())
+        .chain(begun_as_offered())
         .chain(cards_wait())
     {
         assert_eq!(
@@ -332,4 +341,37 @@ fn the_same_inputs_built_in_another_order_give_the_same_step() {
     });
     assert_eq!(next_step(&forward, &card, at(18)), begin);
     assert_eq!(next_step(&backward, &card, at(18)), begin);
+}
+
+/// Returns the cases of an investigated card that waits to start with a free slot, on which the board offers `begun` into another role than working, or offers no `begun`.
+fn begun_as_offered() -> Vec<Case> {
+    let investigated = || {
+        Log::default()
+            .program(started(1, 1, Kind::Investigate))
+            .program(ended(1, 1, Ending::Completed))
+    };
+    vec![
+        (
+            "a card that waits to start, with a free slot, offered `begun` into the role that the board says",
+            investigated(),
+            Situation {
+                slot_free: true,
+                offered: vec![into(Role::NeedsPerson, Why::Begun)],
+                ..situation(Role::WaitingToStart)
+            },
+            Step::Move {
+                to: Role::NeedsPerson,
+                why: Why::Begun,
+            },
+        ),
+        (
+            "a card that waits to start, with a free slot, and no `begun` offered",
+            investigated(),
+            Situation {
+                slot_free: true,
+                ..situation(Role::WaitingToStart)
+            },
+            Step::Wait { until: None },
+        ),
+    ]
 }

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
-use wire::board::{ActorId, LinkId, Role, Seq, Why};
+use wire::board::{ActorId, LinkId, Seq, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::log::Entry;
 
@@ -24,7 +24,7 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's moves that the card's lines (of the log) still call for, one for each holder of law 10, until the card next moves, closes or opens again.
+    /// The platform's moves that the card's lines (of the log) still call for, one of a decision's lines and one of a pull's, until the card next moves, closes or opens again.
     pub follows: Follows,
     /// The card's pulls that are open, each by the link that ties it to the card, as the pull lines (of the log) found them.
     pub open_pulls: BTreeSet<LinkId>,
@@ -36,39 +36,28 @@ pub struct Run {
     pub reporter: Option<ActorId>,
 }
 
-/// The platform's move that a line (of the log) calls for, which follows that line, as the run's definition on the flow's page says.
+/// The platform's move that a line (of the log) calls for, by its code, which follows that line, as the run's definition on the flow's page says. Where it goes, and whether it stands, the board's offer says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Follow {
-    /// `accepted`, into waiting to start, after `card.accepted`.
+    /// `accepted`, after `card.accepted`.
     Accepted,
-    /// `declined`, into dropped, after `card.declined`.
+    /// `declined`, after `card.declined`.
     Declined,
-    /// `duplicate`, into dropped, after a link of the kind `duplicate`, while such a link stands on the card.
+    /// `duplicate`, after a link of the kind `duplicate`.
     Duplicate,
-    /// `pull_opened`, into working, after `pull.opened`, while a person holds the card and its work has not begun.
+    /// `pull_opened`, after `pull.opened`.
     PullOpened,
-    /// `last_merged`, into done, after a `pull.merged` that leaves no pull of the card open, while a person holds the card and it is open.
+    /// `last_merged`, after a `pull.merged` that leaves no pull of the card open.
     LastMerged,
 }
 
 impl Follow {
-    /// Returns whether the move is one that a person's hold lets through, which stands only while a person holds the card; else it stands only while the program or no one holds it.
+    /// Returns whether a pull's line calls for the move, its opening or its last merge; else a decision's line does, a yes, a no or a duplicate link.
     #[must_use]
-    pub const fn held(self) -> bool {
+    pub const fn of_a_pull(self) -> bool {
         match self {
             Self::Accepted | Self::Declined | Self::Duplicate => false,
             Self::PullOpened | Self::LastMerged => true,
-        }
-    }
-
-    /// Returns the role that the move puts the card in.
-    #[must_use]
-    pub const fn to(self) -> Role {
-        match self {
-            Self::Accepted => Role::WaitingToStart,
-            Self::Declined | Self::Duplicate => Role::Dropped,
-            Self::PullOpened => Role::Working,
-            Self::LastMerged => Role::Done,
         }
     }
 
@@ -85,42 +74,42 @@ impl Follow {
     }
 }
 
-/// The platform's moves that a card's lines (of the log) still call for: one for each of law 10's two holders, so that a line takes the place of a move owed under its own holder alone, and a move owed under the other stays.
+/// The platform's moves that a card's lines (of the log) still call for: one of a decision's lines and one of a pull's, so that a line takes the place of a move owed by a line of its own kind alone, and a move owed by the other kind stays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Follows {
-    /// The move that the card's last yes, no or duplicate link calls for, which stands while the program or no one holds the card. Once every link of the kind `duplicate` is removed it may stay `Duplicate`, which is harmless: row 4 gives that move only while such a link stands on the card, and a link stands again only by a line (of the log) that calls for the move anew.
-    unheld: Option<Follow>,
-    /// The move that the card's last opened pull or last merge calls for, which stands while a person holds the card.
-    held: Option<Follow>,
+    /// The move that the card's last yes, no or duplicate link calls for. Once every link of the kind `duplicate` is removed it may stay `Duplicate`, which is harmless: the board offers that move only while such a link stands on the card, and a link stands again only by a line (of the log) that calls for the move anew.
+    decided: Option<Follow>,
+    /// The move that the card's last opened pull or last merge calls for.
+    pulled: Option<Follow>,
 }
 
 impl Follows {
-    /// Returns these, with `follow` in the place of the move owed under its own holder, and the move owed under the other kept.
+    /// Returns these, with `follow` in the place of the move owed by a line of its own kind, and the move owed by the other kind kept.
     #[must_use]
     pub const fn called(self, follow: Follow) -> Self {
-        if follow.held() {
+        if follow.of_a_pull() {
             Self {
-                held: Some(follow),
+                pulled: Some(follow),
                 ..self
             }
         } else {
             Self {
-                unheld: Some(follow),
+                decided: Some(follow),
                 ..self
             }
         }
     }
 
-    /// Returns the move owed while the program or no one holds the card, if one is.
+    /// Returns the move owed by a decision's lines, if one is.
     #[must_use]
-    pub const fn unheld(self) -> Option<Follow> {
-        self.unheld
+    pub const fn decided(self) -> Option<Follow> {
+        self.decided
     }
 
-    /// Returns the move owed while a person holds the card, if one is.
+    /// Returns the move owed by a pull's lines, if one is.
     #[must_use]
-    pub const fn held(self) -> Option<Follow> {
-        self.held
+    pub const fn pulled(self) -> Option<Follow> {
+        self.pulled
     }
 }
 
