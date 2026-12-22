@@ -1,0 +1,13 @@
+{
+  "status": 404,
+  "headers": {
+    "date": "Mon, 21 Dec 2026 15:09:42 GMT",
+    "x-ratelimit-remaining": "57",
+    "x-ratelimit-reset": "1797869381"
+  },
+  "body": {
+    "message": "Not Found",
+    "documentation_url": "https://docs.github.com/rest/pulls/pulls#get-a-pull-request",
+    "status": "404"
+  }
+}

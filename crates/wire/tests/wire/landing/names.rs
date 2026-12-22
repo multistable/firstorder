@@ -5,7 +5,7 @@ use firstorder_wire::Code;
 use firstorder_wire::landing::{Commit, PullNumber, RepositoryName};
 use serde_json::json;
 
-use crate::contracts::{EVENTS, admits, definition, schema};
+use crate::contracts::{DEV_READ, EVENTS, admits, definition, schema};
 
 /// A repository is named `owner/name`: two parts, neither empty, with no space and no other `/`; a pull's number is never 0.
 ///
@@ -115,4 +115,39 @@ fn the_published_schema_of_a_commit_admits_the_commits_that_are_read() {
         assert!(!admits(&published, &json!(text)), "{text:?}");
     }
     assert!(!admits(&published, &json!(12)));
+}
+
+/// A repository's name is refused by its type and by its published pattern alike, so that the program writes no name that its contract refuses and refuses none that it admits.
+///
+/// Scenario: each name `own?er/firstorder`, with `?` each character of the Basic Multilingual Plane in turn, U+FEFF, U+0085 and U+00A0 among them, is read by the type and held to the definition `RepositoryName` of `dev read`'s contract.
+///
+/// Expected behavior:
+/// - for each, the type reads it exactly where the contract admits it;
+/// - U+FEFF, U+0085 and U+00A0 are refused by both, and `own-er/firstorder` is read by both.
+#[test]
+fn a_repositorys_name_is_refused_alike_by_its_type_and_its_contract() {
+    let repository = jsonschema::options()
+        .build(&definition(&schema(DEV_READ), "RepositoryName"))
+        .unwrap();
+    let both = |letter: char| {
+        let name = format!("own{letter}er/firstorder");
+        (
+            name.parse::<RepositoryName>().is_ok(),
+            repository.is_valid(&json!(name)),
+        )
+    };
+
+    let apart: Vec<char> = (0..=0xffff_u32)
+        .filter_map(char::from_u32)
+        .filter(|letter| {
+            let (read, admitted) = both(*letter);
+            read != admitted
+        })
+        .collect();
+
+    assert_eq!(apart, Vec::<char>::new());
+    for space in ['\u{feff}', '\u{85}', '\u{a0}'] {
+        assert_eq!(both(space), (false, false), "{space:?}");
+    }
+    assert_eq!(both('-'), (true, true));
 }

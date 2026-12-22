@@ -12,6 +12,8 @@ mod first_token;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod read;
+#[cfg(test)]
 mod running;
 #[cfg(test)]
 mod serve;
