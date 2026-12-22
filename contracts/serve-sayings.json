@@ -8,12 +8,14 @@
       "properties": {
         "said": {
           "type": "string",
-          "description": "Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers.",
+          "description": "Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers. `standing_by`: Another program's engine holds the lease, so this one's engine stands by: the program serves, and its engine takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after `listening`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.",
           "examples": [
-            "listening"
+            "listening",
+            "standing_by"
           ],
           "x-known-values": {
-            "listening": "It listens at `address` and serves there, from this line until it answers."
+            "listening": "It listens at `address` and serves there, from this line until it answers.",
+            "standing_by": "Another program's engine holds the lease, so this one's engine stands by: the program serves, and its engine takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after `listening`. Taking the lease is not said: silence after this line does not mean that the engine still stands by."
           }
         }
       },
@@ -32,6 +34,9 @@
       "required": [
         "address"
       ]
+    },
+    "Saying.standing_by": {
+      "type": "object"
     }
   },
   "$ref": "#/$defs/Saying"

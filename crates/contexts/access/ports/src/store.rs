@@ -9,7 +9,7 @@ use wire::board::ActorId;
 
 use crate::Failure;
 
-/// Access's store: what keeps the actors, each by their address, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
+/// Access's store: what keeps the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
 ///
 /// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
 ///
@@ -40,6 +40,17 @@ pub trait Store: Send + Sync {
         &self,
         unit: Self::Unit,
         email: &Email,
+        id: ActorId,
+    ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
+
+    /// Returns the platform's actor, the install's own, keeping `id` for it where the store keeps none: the install has one, which keeps the first id that was given for it, and which no address names, so that [`Store::actor`] never answers it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a person holds `id`, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn platform(
+        &self,
+        unit: Self::Unit,
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 

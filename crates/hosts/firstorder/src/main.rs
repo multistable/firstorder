@@ -17,6 +17,7 @@ fn main() -> std::io::Result<ExitCode> {
     let server = serve::Server {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
+        errors: said,
     };
     let forge = read::OnGitHub {
         address: landing_infrastructure::ADDRESS,
@@ -36,4 +37,14 @@ fn main() -> std::io::Result<ExitCode> {
         &mut std::io::stdout(),
     )?;
     Ok(ExitCode::from(exit))
+}
+
+/// Writes `line` to the program's standard error, as one line; a line that cannot be written is lost, since nothing else would read why.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this is the one place that opens the program's input and output"
+)]
+fn said(line: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
 }

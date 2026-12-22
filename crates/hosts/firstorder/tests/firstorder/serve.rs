@@ -132,8 +132,47 @@ pub(crate) fn asked(address: SocketAddr, path: &str) -> u16 {
     status.unwrap_or_else(|| panic!("the program answers in time: {answer:?}"))
 }
 
-/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed after those that the test read, its answer, with nothing on standard error. Where a line stands between what the test read and the answer, it fails the test by the words for the answer.
+/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the last line that it printed, its answer, with nothing on standard error. Each line between what the test read and the answer is a saying that the committed schema of what `serve` says admits: where one is not, it fails the test by the words for the sayings.
 pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
+    let (exit, answer, errors) = stopped_with_errors(running, signal);
+    assert!(errors.is_empty(), "{errors:?}");
+    (exit, answer)
+}
+
+/// The lines that the engine writes to standard error of a beat that met its store lost: the board's store's, or the flow's.
+pub(crate) const LOST: [&str; 2] = [
+    "The engine's beat failed: board_lost.",
+    "The engine's beat failed: flow_lost.",
+];
+
+/// Takes the program's next line, within [`WAIT`], and fails the test where it is not the saying that its engine stands by, which the committed schema of what `serve` says admits.
+pub(crate) fn stands_by(running: &mut Running) {
+    let line = running
+        .line()
+        .expect("the program says that its engine stands by in time");
+    let said: Value = serde_json::from_str(&line).unwrap_or_default();
+    assert_eq!(said, json!({"said": "standing_by"}), "{line}");
+    let schema: Value = serde_json::from_str(SAYINGS).unwrap();
+    assert!(
+        jsonschema::validator_for(&schema).unwrap().is_valid(&said),
+        "{line}"
+    );
+}
+
+/// Sends `signal` to the program that `running` runs, as [`stopped`] does, and returns the status that it exits with, its answer, and each line of its standard error, which the caller holds to what may be there.
+pub(crate) fn stopped_with_errors(
+    running: Running,
+    signal: &str,
+) -> (Option<i32>, Value, Vec<String>) {
+    let (exit, answer, _, errors) = halted(running, signal);
+    (exit, answer, errors)
+}
+
+/// Sends `signal` to the program that `running` runs, by its id, and returns the status that it exits with, its answer, each saying between what the test read and that answer, and each line of its standard error.
+pub(crate) fn halted(
+    running: Running,
+    signal: &str,
+) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
@@ -143,13 +182,30 @@ pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let output = running.output();
     let printed = String::from_utf8_lossy(&output.stdout);
     let after: Vec<&str> = printed.lines().skip(read).collect();
-    let [answer] = after.as_slice() else {
-        panic!(
-            "the program answers on the line after what the test read, with no line between: {printed}"
-        );
+    let Some((answer, sayings)) = after.split_last() else {
+        panic!("the program answers on a line after what the test read: {printed}");
     };
-    assert!(output.stderr.is_empty(), "{output:?}");
-    (output.status.code(), serde_json::from_str(answer).unwrap())
+    let schema: Value = serde_json::from_str(SAYINGS).unwrap();
+    let sayings_admitted = jsonschema::validator_for(&schema).unwrap();
+    let mut said = Vec::new();
+    for saying in sayings {
+        let saying: Value = serde_json::from_str(saying).unwrap_or_default();
+        assert!(
+            sayings_admitted.is_valid(&saying),
+            "the program says nothing before its answer but sayings: {printed}"
+        );
+        said.push(saying);
+    }
+    let errors = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (
+        output.status.code(),
+        serde_json::from_str(answer).unwrap(),
+        said,
+        errors,
+    )
 }
 
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
@@ -171,6 +227,7 @@ pub(crate) fn admitted(answer: &Value) -> bool {
 /// Expected behavior:
 /// - each time, both paths answer 200, and the board's store then reads the policy kept, number 1: the second run, whose files are the same, keeps none;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
+/// - the second time, its engine stands by, since the first's lease stands, and it says so on a line that the schema admits;
 /// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said and the policy 1, its arguments are the folder and the address that it was given, port 0, and it offers nothing to run next.
 #[tokio::test]
 async fn serve_migrates_answers_and_stops_on_a_signal() {
@@ -181,7 +238,10 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         test.hand_to(&mut command, VARIABLE);
-        let (running, listen) = started(&mut command);
+        let (mut running, listen) = started(&mut command);
+        if signal == "INT" {
+            stands_by(&mut running);
+        }
         let health = asked(listen, "/healthz");
         let ready = asked(listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
@@ -276,7 +336,8 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
-/// - it still stops on a request to end, with exit 0.
+/// - it still stops on a request to end, with exit 0;
+/// - each line of its standard error is the engine's for a beat that met the store lost.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -289,10 +350,14 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     test.remove().await.unwrap();
     let after = asked(listen, "/readyz");
     let health = asked(listen, "/healthz");
-    let (exit, answer) = stopped(running, "TERM");
+    let (exit, answer, errors) = stopped_with_errors(running, "TERM");
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
+    assert!(
+        errors.iter().all(|error| LOST.contains(&error.as_str())),
+        "{errors:?}"
+    );
 }
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.

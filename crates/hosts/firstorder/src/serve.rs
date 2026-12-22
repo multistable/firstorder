@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its health, the board's endpoints, and its stop on a signal, which waits for the requests that it is answering within a bound.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the first token where it is asked for one, its health, the board's endpoints, the engine's loop beside them, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
 
+mod engine;
 mod first_token;
 
 use std::ffi::OsString;
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
+use std::pin::pin;
 use std::time::Duration;
 
 use axum::Router;
@@ -16,11 +18,13 @@ use axum::routing::get;
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use cli::{Reading, Serve, Serving, Unserved};
+use flow_application::RENEW_SECONDS;
+use flow_processes::Every;
 use pg::{Address, Database, Timeouts};
 use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use wire::policy::Policy;
 use wire::{Code, Refusal, Saying, Served};
 
@@ -48,6 +52,8 @@ pub(crate) struct Server {
     pub(crate) variable: Option<OsString>,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
+    /// Writes a line to the program's standard error: a failure that the engine tells.
+    pub(crate) errors: fn(&str),
 }
 
 impl Serve for Server {
@@ -75,11 +81,11 @@ impl Serve for Server {
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving, self.settings, signals, saying))
+        runtime.block_on(served(serving, self.settings, signals, saying, self.errors))
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then says to `saying` that it listens, and where, and serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -87,6 +93,7 @@ async fn served<S, F>(
     settings: Settings,
     stops: S,
     saying: &mut dyn FnMut(&Saying) -> bool,
+    errors: fn(&str),
 ) -> Result<Served, Box<Unserved>>
 where
     S: FnOnce() -> Result<F, Box<Unserved>>,
@@ -128,6 +135,7 @@ where
         let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
+    let engine = engine::engine(&database, &files, &address).await?;
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))
@@ -148,19 +156,75 @@ where
         stop.await;
         let _ = stopping.send(());
     });
-    tokio::select! {
-        ended = server.into_future() => {
-            ended.map_err(|error| bug(&format!("The server stopped: {error}.")))?;
-        }
-        () = cut(begun, settings.stop) => {}
-    }
+    beside(
+        server.into_future(),
+        cut(begun, settings.stop),
+        engine,
+        saying,
+        errors,
+        settings.stop,
+    )
+    .await?;
     Ok(Served {
         listened: listened.to_string(),
         policy,
     })
 }
 
-/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
+/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells with `errors`; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
+///
+/// # Errors
+///
+/// `bug` where the server stopped of itself.
+async fn beside(
+    server: impl Future<Output = io::Result<()>>,
+    cut: impl Future<Output = ()>,
+    engine: engine::Engine,
+    saying: &mut dyn FnMut(&Saying) -> bool,
+    errors: fn(&str),
+    bound: Duration,
+) -> Result<(), Box<Unserved>> {
+    let (halt, halted) = oneshot::channel::<()>();
+    let (standing, mut stands) = mpsc::unbounded_channel::<()>();
+    let beating = tokio::spawn(async move {
+        // The one place that the loop's ticks are made: as its first beat begins, so that each is counted from when the beat before began.
+        let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
+        let halted = async move {
+            let _ = halted.await;
+        };
+        flow_processes::run(&engine, &mut ticks, halted, |told| {
+            match engine::line(&told) {
+                Some(line) => errors(&line),
+                None => {
+                    let _ = standing.send(());
+                }
+            }
+        })
+        .await;
+    });
+    let mut server = pin!(server);
+    let mut cut = pin!(cut);
+    let ended = loop {
+        tokio::select! {
+            ended = &mut server => break ended.map_err(|error| bug(&format!("The server stopped: {error}."))),
+            () = &mut cut => break Ok(()),
+            Some(()) = stands.recv() => {
+                // A line that did not go out is not said again: the next stand-by says it.
+                let _ = saying(&Saying::StandingBy);
+            }
+        }
+    };
+    drop(halt);
+    // The loop ends after its beat in flight, and is ended where that beat runs past the bound.
+    let _ = tokio::time::timeout(bound, beating).await;
+    // What the last beat told is said too: a stand-by that began as the server ended.
+    while stands.try_recv().is_ok() {
+        let _ = saying(&Saying::StandingBy);
+    }
+    ended
+}
+
+/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
 ///
 /// # Errors
 ///
@@ -171,7 +235,10 @@ async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unse
         .map_err(|failure| unkept(failure, address, "Access's migrations"))?;
     board_infrastructure::migrate(database)
         .await
-        .map_err(|failure| unstored(failure, address, "The board's migrations"))
+        .map_err(|failure| unstored(failure, address, "The board's migrations"))?;
+    flow_infrastructure::migrate(database)
+        .await
+        .map_err(|failure| unflowed(failure, address, "The flow's migrations"))
 }
 
 /// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
@@ -316,6 +383,20 @@ fn unkept(failure: access_application::Failure, address: &Address, doing: &str) 
         access_application::Failure::Lost => Failure::Lost,
         access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
         access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+    };
+    unstored(read, address, doing)
+}
+
+/// Reads why the flow's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
+fn unflowed(failure: flow_ports::Failure, address: &Address, doing: &str) -> Box<Unserved> {
+    let read = match failure {
+        flow_ports::Failure::Busy => Failure::Busy,
+        flow_ports::Failure::Lost => Failure::Lost,
+        flow_ports::Failure::Superseded => {
+            Failure::Misused("A unit of the flow was fenced for a lease that another claimed.")
+        }
+        flow_ports::Failure::Misused(sentence) => Failure::Misused(sentence),
+        flow_ports::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
     };
     unstored(read, address, doing)
 }
