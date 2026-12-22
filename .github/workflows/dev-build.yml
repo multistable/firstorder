@@ -193,11 +193,23 @@ jobs:
           rustup toolchain install
           rustup target add "$TARGET"
           rustc --version
-      # No crate of the program compiles C today, so Rust's own musl target links
-      # it with nothing added. The first crate that does needs musl's C compiler
-      # on the Linux runners, handed to that crate's build (`CC_<target>`).
+      # One crate of the program compiles C: `ring`, which `rustls` signs and
+      # hashes with, for the forge's TLS. Rust's own musl target links the
+      # program, but compiles no C, so on the Linux runners `ring`'s build is
+      # handed musl's C compiler (`CC_<target>`). It is Ubuntu's `musl-tools`, at
+      # no pinned version, so the run prints the version that compiled its C.
+      - name: Install musl's C compiler, on Linux
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends musl-tools
+          musl-gcc --version
       - name: Build the program
-        run: cargo build --locked --release --package firstorder --target "$TARGET"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CC_${TARGET//-/_}=musl-gcc"
+          fi
+          cargo build --locked --release --package firstorder --target "$TARGET"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: ${{ needs.plan.outputs.uv }}
