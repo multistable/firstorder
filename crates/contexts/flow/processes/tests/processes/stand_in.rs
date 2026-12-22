@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for the engine's use cases: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order, with landing over a stand-in forge that answers each card's pull as scripted; and one for the loop's ticks, with the stop that comes once they run out.
+//! A stand-in for the engine's use cases: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order, and reads each card's pull as a stand-in forge answers it, as scripted; and one for the loop's ticks, with the stop that comes once they run out.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, poll_fn, ready};
@@ -11,43 +11,12 @@ use std::task::Poll;
 
 use firstorder_flow_processes::Ticks;
 use flow_application::{
-    Advanced, Engine, Failure, Following, Landing, Lease, LeaseNumber, Look, Read, Reading,
+    Advanced, Engine, Failure, Following, Lease, LeaseNumber, Look, Read, Reading,
 };
-use landing_ports::Forge;
 use serde_json::json;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Open, Time};
-
-/// What the stand-in forge answers of each pull, as scripted, and the pulls of each asking, in order.
-#[derive(Clone, Default)]
-struct Pulls {
-    /// What it answers of each pull; a pull not scripted is missing.
-    answers: Arc<Mutex<BTreeMap<PullRef, Result<PullFound, ForgeFailure>>>>,
-    /// The pulls of each asking, in order.
-    asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
-}
-
-impl Forge for Pulls {
-    fn read(
-        &self,
-        pulls: &[PullRef],
-    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
-        self.asked.lock().unwrap().push(pulls.to_vec());
-        let answers = self.answers.lock().unwrap();
-        ready(
-            pulls
-                .iter()
-                .map(|pull| {
-                    answers
-                        .get(pull)
-                        .cloned()
-                        .unwrap_or(Err(ForgeFailure::Missing))
-                })
-                .collect(),
-        )
-    }
-}
 
 /// A call that the loop made of the engine, with what it gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,10 +64,10 @@ pub(crate) struct StandIn {
     links: BTreeMap<CardId, Vec<LinkAdded>>,
     /// The store's time that each look answers.
     at: Mutex<Time>,
-    /// The stand-in forge, which landing reads.
-    pulls: Pulls,
-    /// Landing, over the stand-in forge.
-    landing: Landing,
+    /// What the stand-in forge answers of each pull, as scripted; a pull not scripted is missing.
+    answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
+    /// The pulls of each asking of the stand-in forge, in order.
+    asked: Mutex<Vec<Vec<PullRef>>>,
     /// What each advance was given of its card's pulls, with its card, in order.
     readings: Mutex<Vec<(CardId, Reading)>>,
 }
@@ -124,7 +93,6 @@ impl Call {
 impl StandIn {
     /// Returns a stand-in whose holds answer `holds`, in order, whose cards due are `due`, and whose advance of `failing` fails.
     pub(crate) fn new(holds: &[Option<Lease>], due: &[CardId], failing: Option<CardId>) -> Self {
-        let pulls = Pulls::default();
         Self {
             holds: Mutex::new(holds.iter().copied().collect()),
             due: due.to_vec(),
@@ -136,8 +104,8 @@ impl StandIn {
             unlooked: None,
             links: BTreeMap::new(),
             at: Mutex::new(at(0)),
-            landing: Landing::new(pulls.clone()),
-            pulls,
+            answers: BTreeMap::new(),
+            asked: Mutex::new(Vec::new()),
             readings: Mutex::new(Vec::new()),
         }
     }
@@ -155,7 +123,7 @@ impl StandIn {
         n: u32,
         answer: Result<PullFound, ForgeFailure>,
     ) -> Self {
-        self.pulls.answers.lock().unwrap().insert(pull(n), answer);
+        self.answers.insert(pull(n), answer);
         self.links.entry(card).or_default().push(LinkAdded {
             link: link(n),
             kind: LinkKind::pull(),
@@ -171,7 +139,7 @@ impl StandIn {
 
     /// Returns the pulls of each asking of the forge, in order.
     pub(crate) fn asked(&self) -> Vec<Vec<PullRef>> {
-        self.pulls.asked.lock().unwrap().clone()
+        self.asked.lock().unwrap().clone()
     }
 
     /// Returns what each advance was given of its card's pulls, with its card, in order, as whether it was read and when it may be read where it was not: `Ok(())` for a reading, and `Err(until)` for none.
@@ -279,7 +247,25 @@ impl Engine for StandIn {
     }
 
     fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
-        self.landing.read(links)
+        let mut pulls: Vec<PullRef> = Vec::new();
+        for link in links {
+            if let Open::Known(Target::Address(address)) = &link.target {
+                let pull: PullRef = address.parse().unwrap();
+                if !pulls.contains(&pull) {
+                    pulls.push(pull);
+                }
+            }
+        }
+        self.asked.lock().unwrap().push(pulls.clone());
+        let answers = pulls.into_iter().map(|pull| {
+            let answer = self
+                .answers
+                .get(&pull)
+                .cloned()
+                .unwrap_or(Err(ForgeFailure::Missing));
+            (pull, answer)
+        });
+        ready(Read::answered(links, answers))
     }
 
     fn advance(

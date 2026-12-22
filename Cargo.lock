@@ -761,7 +761,6 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-flow-application",
  "firstorder-flow-ports",
- "firstorder-landing-ports",
  "firstorder-wire",
  "serde_json",
  "tokio",
