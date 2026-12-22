@@ -78,23 +78,33 @@ fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
     }
 }
 
-/// The kinds of link that a rule reads are `duplicate` and `pull`, and any other kind is read as written.
+/// The one kind of link that a rule judges is `duplicate`, and any other kind is read as written.
 ///
-/// Scenario: the kind of a link to the card that a card duplicates, and of a link to a pull request of the card, are asked for, and a kind that no rule reads is read from JSON.
+/// Scenario: the kind of a link to the card that a card duplicates is asked for, and a kind that no rule judges is read from JSON.
 ///
 /// Expected behavior:
-/// - the kinds are written `duplicate` and `pull`;
+/// - the kind is written `duplicate`;
 /// - the other kind is read as written.
 #[test]
-fn duplicate_and_pull_are_the_kinds_of_link_that_a_rule_reads() {
+fn a_duplicate_is_the_one_judged_kind_of_link() {
     assert_eq!(LinkKind::duplicate().as_str(), "duplicate");
-    assert_eq!(LinkKind::pull().as_str(), "pull");
     assert_eq!(
         serde_json::from_value::<LinkKind>(json!("thread"))
             .unwrap()
             .as_str(),
         "thread"
     );
+}
+
+/// The kind of a link to a pull request of the card, which landing reads for the card's log, is written `pull`.
+///
+/// Scenario: the kind of a link to a pull request of the card is asked for.
+///
+/// Expected behavior:
+/// - the kind is written `pull`.
+#[test]
+fn a_link_to_a_pull_request_of_the_card_is_of_the_kind_pull() {
+    assert_eq!(LinkKind::pull().as_str(), "pull");
 }
 
 /// A priority is a whole number from 0 to 4.
