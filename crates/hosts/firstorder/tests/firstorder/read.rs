@@ -24,7 +24,7 @@ fn a_line_that_names_no_pull_is_refused_as_the_contract_says() {
     let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
     command
         .args(["dev", "read"])
-        .env_remove("FIRSTORDER_FORGE_TOKEN")
+        .env_remove(cli::FORGE_TOKEN_VARIABLE)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

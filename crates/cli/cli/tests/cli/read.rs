@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Forge, Program, Reading, Unasked, run};
+use firstorder_cli::{COMMANDS, FORGE_TOKEN_VARIABLE, Forge, Program, Reading, Unasked, run};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Refusal, Time};
@@ -243,4 +243,24 @@ fn a_pull_asked_again_is_one_word_of_a_shell() {
         r"firstorder dev read 'o/n;x#1' 'o/it'\''s#2' '#o/n#3' 'o/re$po#4' multistable/firstorder#5"
     );
     assert_eq!(said["next_actions"].as_array().unwrap().len(), 1);
+}
+
+/// `dev read`'s published sentence names the variable that the program reads the token from, by its one constant, so that a caller who does as it says is read.
+///
+/// Scenario: the sentence of `dev read`, as the list of commands publishes it.
+///
+/// Expected behavior:
+/// - it names `FORGE_TOKEN_VARIABLE`'s value, between backticks.
+#[test]
+fn dev_reads_sentence_names_the_variable_that_the_program_reads() {
+    let says = COMMANDS
+        .iter()
+        .find(|command| command.words == "dev read")
+        .unwrap()
+        .says;
+
+    assert!(
+        says.contains(&format!("`{FORGE_TOKEN_VARIABLE}`")),
+        "{says}"
+    );
 }
