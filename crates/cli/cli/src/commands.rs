@@ -42,7 +42,7 @@ pub struct Command {
     pub(crate) run: Run,
 }
 
-/// Every command, in the order in which they are told.
+/// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
 pub const COMMANDS: &[Command] = &[
     DESCRIBE,
     DEV_CASES,
@@ -88,7 +88,7 @@ pub(crate) const DEV_READ: Command = Command {
         names: &[],
     },
     takes: |words| read::pulls(words).is_some(),
-    run: |program, words, _| Answer::of(&read::answer(program.forge, words)),
+    run: |program, words, _| Answer::of(&read::answer(program.dev_read, words)),
 };
 
 /// The policy in a folder, read and judged.

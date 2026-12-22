@@ -2,7 +2,6 @@
 //! The answer to a line of words: the command of the list that the line names, run, or the refusal that says what to run instead. Nothing here names a command but `describe`, which a refusal offers: every other is read from the list.
 
 use std::ffi::OsString;
-use std::fmt::{self, Debug, Formatter};
 use std::io::{BufRead, ErrorKind, Write};
 
 use client::Transport;
@@ -13,7 +12,7 @@ use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command, DESCRIBE};
 use crate::policy::Judgements;
-use crate::read::Pulls;
+use crate::read::DevRead;
 use crate::serve::Serve;
 
 /// The program's name, as a caller types it.
@@ -30,22 +29,12 @@ pub struct Program<'a> {
     pub judgements: &'a dyn Judgements,
     /// What serves.
     pub serve: &'a dyn Serve,
-    /// The forge that `dev read` asks, as the host reads its pulls.
-    pub forge: &'a dyn Pulls,
+    /// What `dev read` asks for the pulls that it names.
+    pub dev_read: &'a dyn DevRead,
     /// What carries the card commands' calls to the server.
     pub server: &'a dyn Transport,
     /// What makes the card commands' keys.
     pub keys: &'a dyn Keys,
-}
-
-impl Debug for Program<'_> {
-    /// Writes the program's version, since its parts are the host's and say nothing of themselves.
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Program")
-            .field("version", &self.version)
-            .finish_non_exhaustive()
-    }
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.
@@ -96,7 +85,7 @@ impl Answer {
 /// #     }
 /// # }
 /// # struct NoForge;
-/// # impl firstorder_cli::Pulls for NoForge {
+/// # impl firstorder_cli::DevRead for NoForge {
 /// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
 /// #         Ok(Vec::new())
 /// #     }
@@ -114,7 +103,7 @@ impl Answer {
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, forge: &NoForge };
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));
@@ -170,12 +159,12 @@ pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
     named(list, words).is_some_and(|(command, rest)| (command.takes)(rest))
 }
 
-/// Returns the command of `list` that `words` name, and the words after its own: the command whose words open the line, the longest where two do; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
+/// Returns the command of `list` that `words` name, and the words after its own: the one command whose words open the line, since no two commands' words open one another; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
 fn named<'a>(list: &[Command], words: &'a [OsString]) -> Option<(Command, &'a [OsString])> {
-    list.iter()
-        .filter_map(|command| Some((*command, after(command, words)?)))
-        .filter(|(command, rest)| rest.is_empty() || !command.form.takes_nothing())
-        .min_by_key(|(_, rest)| rest.len())
+    let (command, rest) = list
+        .iter()
+        .find_map(|command| Some((*command, after(command, words)?)))?;
+    (rest.is_empty() || !command.form.takes_nothing()).then_some((command, rest))
 }
 
 /// Returns the words of `line` after those of `command`, where the line opens with them.

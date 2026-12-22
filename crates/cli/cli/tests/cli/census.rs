@@ -18,7 +18,7 @@ fn answered(line: &str) -> (u8, String) {
             variable: None,
             reading: Reading::Address,
         },
-        forge: &NoForge,
+        dev_read: &NoForge,
         server: &NoCalls,
         keys: &OneKey,
     };

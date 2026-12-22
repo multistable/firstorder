@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, its forge, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, what `dev read` asks, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
@@ -37,7 +37,7 @@ fn main() -> std::io::Result<ExitCode> {
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
-        forge: &forge,
+        dev_read: &forge,
         server: &called,
         keys: &card::Fresh,
     };

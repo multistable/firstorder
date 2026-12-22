@@ -52,8 +52,8 @@ fn sample<T: Sample>() -> T {
 }
 
 /// Returns the server's envelope that answers `result`.
-fn answering<R: serde::Serialize>(result: R) -> Result<Vec<u8>, Box<Stop>> {
-    Ok(serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap())
+fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
+    serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap()
 }
 
 /// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
@@ -68,7 +68,7 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
             variable: None,
             reading: Reading::Address,
         },
-        forge: &NoForge,
+        dev_read: &NoForge,
         server,
         keys: &OneKey,
     };
@@ -87,7 +87,7 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
 fn card_create_creates_the_card_of_its_key_and_prints_it() {
     let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
     view["newer"] = json!({"what": "a field of a newer server"});
-    let server = recording(vec![answering(sample::<Committed>()), answering(view.clone())]);
+    let server = recording(vec![Ok(answering(sample::<Committed>())), Ok(answering(view.clone()))]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
 
     let (exit, said) = answered("card create --title Flaky", &server);
@@ -124,7 +124,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 /// - the two links under `k9` are the same command.
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
-    let server = recording((0..8).map(|_| answering(sample::<Committed>())).collect());
+    let server = recording((0..8).map(|_| Ok(answering(sample::<Committed>()))).collect());
     let create = "card create --title Flaky --key k9";
     let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
 

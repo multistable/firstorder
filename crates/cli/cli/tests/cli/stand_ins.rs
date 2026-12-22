@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 
 use firstorder_cli::{
-    Judgements, Keys, Pulls, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
+    DevRead, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
 };
 use client::{Call, Reply, Stop, Transport};
 use serde_json::Value;
@@ -78,7 +78,7 @@ impl Serve for NoServer {
 /// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
 pub(crate) struct NoForge;
 
-impl Pulls for NoForge {
+impl DevRead for NoForge {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Err(Box::new(Unasked {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),

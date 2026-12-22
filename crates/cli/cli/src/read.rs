@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev read`: each pull named, as the forge holds it now, or why the forge did not find it.
 //!
-//! This crate reads the pulls that the command's words name, and refuses a word that names none before the forge is asked. It knows no forge: the [`Pulls`] that it is handed asks it, once for each pull.
+//! This crate reads the pulls that the command's words name, and refuses a word that names none before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
 
 use std::ffi::OsString;
 
@@ -24,8 +24,8 @@ pub struct Unasked {
     pub fix: String,
 }
 
-/// The host's part that answers `dev read`: the pulls, as the host reads them from the forge. The host fills it and hands it to [`run`](crate::run), as it hands its server.
-pub trait Pulls {
+/// The part that the program hands `dev read`, which the host fills: it asks the forge for the pulls named, as the host reads them. The host hands it to [`run`](crate::run), as it hands its server.
+pub trait DevRead {
     /// Returns what the forge holds now of each of `pulls`, in the order asked: the pull as found, or the failure (of the forge) that says why it was not found. Each is asked once.
     ///
     /// # Errors
@@ -42,7 +42,7 @@ pub(crate) fn pulls(words: &[OsString]) -> Option<Vec<PullRef>> {
 }
 
 /// Answers `dev read` with `words` after its own: each pull that they name, as found or not found, in their order, with what to run again for each failure (of the forge) that asking again may mend; or the refusal that says why the forge was not asked.
-pub(crate) fn answer(forge: &dyn Pulls, words: &[OsString]) -> Envelope<ForgeAnswers> {
+pub(crate) fn answer(forge: &dyn DevRead, words: &[OsString]) -> Envelope<ForgeAnswers> {
     let command = format!("firstorder {}", DEV_READ.words);
     let describe = vec![NextAction::literal(
         &format!("firstorder {}", DESCRIBE.words),
