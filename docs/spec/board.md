@@ -41,7 +41,7 @@ Owns:
 - **in effect (of a tag)**: a tag that gives a card its declared effects: one that the policy declared when it was added, and declares now. Every rule that reads a tag's effects reads a card's tags in effect, and no other.
 - **effect (of a tag)**: what a declared tag makes the program do, from a closed set. An effect's meaning belongs to the context that judges it, as hold does to flow.
 - **type (of a card)**: what sort of work a card is. A tag gives it.
-- **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card that it duplicates. A link's kind is any name; the one that a rule judges is `duplicate`, whose card goes on in its place.
+- **link**: what ties a card to a thing outside it, or to another card: a pull request, a thread, a file, the card that it duplicates. A link's kind is any name; those that a rule reads are `duplicate`, whose card goes on in its place, and `pull`, a pull request of the card, whose state its log follows.
 - **target (of a link)**: what a link points at, in one of a set of forms that may grow: another card, by its id, or a thing outside the board, by its address. It is written as its **form**, which says which sort of target it is, and its **locator**, which says where it is: the card's id, or the address.
 - **ask**: a question put to a person: a plain question, an acceptance, a sign-off or a trial.
 - **question (of an ask)**: what an ask asks, in words.

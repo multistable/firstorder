@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use firstorder_landing_application::Landing;
 use landing_ports::Forge;
 use wire::Open;
-use wire::board::{CardId, LinkAdded, LinkId, Target};
+use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 
 /// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order.
@@ -59,11 +59,11 @@ fn id(n: u32) -> LinkId {
     format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
 }
 
-/// Returns the link numbered `n`, to the thing outside the board at `address`.
+/// Returns the link numbered `n`, of the kind `pull`, to the thing outside the board at `address`.
 fn link(n: u32, address: &str) -> LinkAdded {
     LinkAdded {
         link: id(n),
-        kind: "related".parse().unwrap(),
+        kind: LinkKind::pull(),
         target: Open::Known(Target::Address(address.to_owned())),
     }
 }
@@ -84,7 +84,7 @@ fn found(n: u32, state: PullState) -> PullFound {
 
 /// A card's pulls are read in one asking, each pull once, in the order first named, and each link owes the state of the pull that it names.
 ///
-/// Scenario: a card's links, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know, whose locator is written as pull 3. The stand-in holds pull 1 open, pull 2 merged and pull 3 open.
+/// Scenario: a card's links, each of the kind `pull`, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know, whose locator is written as pull 3. The stand-in holds pull 1 open, pull 2 merged and pull 3 open.
 ///
 /// Expected behavior:
 /// - the forge was asked once, for pull 2 and then pull 1;
@@ -102,7 +102,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     ]);
     let to_a_card = LinkAdded {
         link: id(2),
-        kind: "related".parse().unwrap(),
+        kind: LinkKind::pull(),
         target: Open::Known(Target::Card(
             "00000000-0000-0000-0000-000000000009"
                 .parse::<CardId>()
@@ -111,7 +111,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     };
     let unknown = LinkAdded {
         link: id(6),
-        kind: "related".parse().unwrap(),
+        kind: LinkKind::pull(),
         target: Open::Unknown(
             serde_json::json!({"form": "later", "locator": "multistable/firstorder#3"}),
         ),
@@ -140,6 +140,36 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
             None,
         ]
     );
+}
+
+/// A link of any kind but `pull` names no pull of the card, whatever its address.
+///
+/// Scenario: a card's links: to pull 1, of the kind `pull`; to pull 1 again, and to pull 2, each of the kind `related`. The stand-in holds both pulls open.
+///
+/// Expected behavior:
+/// - the forge was asked once, for pull 1 alone;
+/// - the link of the kind `pull` owes pull 1 open; the two links of the kind `related` owe nothing.
+#[tokio::test]
+async fn a_link_of_another_kind_names_no_pull_of_the_card() {
+    let (landing, asked) = over(vec![
+        (pull(1), Ok(found(1, PullState::Open))),
+        (pull(2), Ok(found(2, PullState::Open))),
+    ]);
+    let cited = |n: u32, address: &str| LinkAdded {
+        kind: "related".parse().unwrap(),
+        ..link(n, address)
+    };
+    let links = [
+        link(1, "multistable/firstorder#1"),
+        cited(2, "multistable/firstorder#1"),
+        cited(3, "multistable/firstorder#2"),
+    ];
+
+    let read = landing.read(&links).await;
+
+    assert_eq!(*asked.lock().unwrap(), [vec![pull(1)]]);
+    let owed: Vec<Option<PullState>> = (1..=3).map(|n| read.owed(&id(n), None)).collect();
+    assert_eq!(owed, [Some(PullState::Open), None, None]);
 }
 
 /// A pull not found owes nothing, and leaves the others found.

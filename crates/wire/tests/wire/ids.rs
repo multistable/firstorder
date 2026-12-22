@@ -78,16 +78,17 @@ fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
     }
 }
 
-/// The one kind of link that a rule judges is `duplicate`, and any other kind is read as written.
+/// The kinds of link that a rule reads are `duplicate` and `pull`, and any other kind is read as written.
 ///
-/// Scenario: the kind of a link to the card that a card duplicates is asked for, and a kind that no rule judges is read from JSON.
+/// Scenario: the kind of a link to the card that a card duplicates, and of a link to a pull request of the card, are asked for, and a kind that no rule reads is read from JSON.
 ///
 /// Expected behavior:
-/// - the kind is written `duplicate`;
+/// - the kinds are written `duplicate` and `pull`;
 /// - the other kind is read as written.
 #[test]
-fn a_duplicate_is_the_one_judged_kind_of_link() {
+fn duplicate_and_pull_are_the_kinds_of_link_that_a_rule_reads() {
     assert_eq!(LinkKind::duplicate().as_str(), "duplicate");
+    assert_eq!(LinkKind::pull().as_str(), "pull");
     assert_eq!(
         serde_json::from_value::<LinkKind>(json!("thread"))
             .unwrap()

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{LinkAdded, LinkId, Target};
+use wire::board::{LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 
 /// What one reading of a card's pulls found: the pull that each link names, and each pull as found. Its caller keeps it, and reads nothing of it but what [`Read::owed`] answers.
@@ -37,10 +37,12 @@ impl Read {
     }
 }
 
-/// Returns the pull that each of `links` names, in their order, of those whose address is written as a pull is, `owner/name#number`.
+/// Returns the pull that each of `links` names, in their order, of those of the kind `pull` whose address is written as a pull is, `owner/name#number`.
 pub(crate) fn named<'a>(links: impl IntoIterator<Item = &'a LinkAdded>) -> Vec<(LinkId, PullRef)> {
+    let pull = LinkKind::pull();
     links
         .into_iter()
+        .filter(|link| link.kind == pull)
         .filter_map(|link| {
             let pull = match &link.target {
                 Open::Known(Target::Address(address)) => address.parse().ok()?,

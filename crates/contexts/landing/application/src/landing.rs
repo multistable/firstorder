@@ -45,7 +45,7 @@ impl Landing {
         }
     }
 
-    /// Reads the pulls that `links` name, as law 13 says: those whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none.
+    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none.
     pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded>) -> Read {
         let links = named(links);
         let mut pulls: Vec<PullRef> = Vec::new();
