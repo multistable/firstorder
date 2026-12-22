@@ -16,6 +16,9 @@ pub const URL_VARIABLE: &str = "FIRSTORDER_URL";
 /// The variable of the program's environment that holds the token, which goes only with the address of [`URL_VARIABLE`].
 pub const TOKEN_VARIABLE: &str = "FIRSTORDER_TOKEN";
 
+/// The line that writes the credentials file, as a fix quotes it: `serve`, under the policy in `<folder>`, writing the first token to `<path>`.
+const WRITES: &str = "firstorder serve --policy <folder> --first-token <path>";
+
 /// Where the server's address and the token were found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -178,7 +181,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
 fn filed(filed: Filed) -> Result<Server, Stop> {
     let write = |path: &str| {
         format!(
-            "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or write the credentials file at `{path}` with `firstorder serve --first-token {path}`."
+            "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or write the credentials file with `{WRITES}`, `<path>` being `{path}`."
         )
     };
     match filed {
@@ -188,7 +191,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "No server is named: `{URL_VARIABLE}` is not set, and the environment names no folder to look for a credentials file in."
             ),
             &format!(
-                "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or set `HOME` and write the credentials file with `firstorder serve --first-token`."
+                "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or set `HOME` and write the credentials file with `{WRITES}`."
             ),
         )),
         Filed::Missing(Some(path)) => Err(stop(

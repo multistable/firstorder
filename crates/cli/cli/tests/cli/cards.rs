@@ -3,8 +3,8 @@
 
 use std::cell::RefCell;
 
-use client::{Call, Response, Stop, Transport};
-use firstorder_cli::{Program, Reading, run};
+use client::{Call, Filed, Response, Stop, Transport, found};
+use firstorder_cli::{Program, Reading, run, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
@@ -243,4 +243,35 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "next_actions": [describe],
     });
     assert_eq!((exit, said), (4, expected));
+}
+
+/// A fix that says how to write the credentials file quotes a line that the program takes, its placeholders filled.
+///
+/// Scenario: the server is found with no variable, and no credentials file where the environment names no folder, none at a path, and one that is not read; the line that each fix quotes after `firstorder`, `<folder>` and `<path>` filled, is handed to `takes`.
+///
+/// Expected behavior:
+/// - each fix quotes a line of `serve`, and the program takes each line.
+#[test]
+fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let refused = [
+        found(None, None, || Filed::Missing(None)),
+        found(None, None, || Filed::Missing(Some(path.to_owned()))),
+        found(None, None, || Filed::Unread {
+            path: path.to_owned(),
+            why: "it is a folder.".to_owned(),
+        }),
+    ];
+
+    for found in refused {
+        let fix = found.unwrap_err().fix.unwrap();
+        let quoted = fix
+            .split('`')
+            .find(|span| span.starts_with("firstorder serve "))
+            .unwrap_or_else(|| panic!("{fix}"));
+        let filled = quoted.replace("<folder>", "policy").replace("<path>", path);
+        let words: Vec<_> = filled.split_whitespace().skip(1).map(Into::into).collect();
+
+        assert!(takes(&words), "{fix}");
+    }
 }
