@@ -2,7 +2,7 @@
 //! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card; where the flow restates a rule of the board's instead, the code that restates it says so.
 
 use wire::Open;
-use wire::board::{Holder, Role, Why};
+use wire::board::{Holder, PlatformCommand, Role};
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,8 +17,8 @@ pub struct Situation {
     pub decided: Decided,
     /// The card's word on the gate.
     pub gate: Gate,
-    /// The codes of the platform's moves that the board would make of the card now, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
-    pub offered: Vec<Why>,
+    /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
+    pub offered: Vec<PlatformCommand>,
     /// Whether a slot of the kind of session that the card's work begins in is free for it now.
     pub slot_free: bool,
 }

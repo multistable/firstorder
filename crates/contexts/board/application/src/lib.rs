@@ -5,7 +5,7 @@
 //!
 //! [`first_token`] keeps the first token whole in one unit of the board's store, asking access's use case inside it, and answers what became of it, or [`Unkept`].
 //!
-//! [`keep_policy_files`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, as its caller holds it, its people by their ids. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the codes of the platform's moves that the board would make of a card now.
+//! [`keep_policy_files`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, as its caller holds it, its people by their ids. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the platform's moves that the board would make of a card now, each whole.
 
 mod act;
 mod commit;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The step: the one thing decided next for a card, as the first row of the flow's page's table of steps that holds of its run, its situation and the time.
 
-use wire::board::{Role, Why};
+use wire::board::{PlatformCommand, Role, Why};
 use wire::flow::{AttemptNumber, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
@@ -110,16 +110,12 @@ fn hand_on(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, where the board offers the move's code on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows; flow says only which line owes which move. The move owed while the program or no one holds the card is weighed first, though the board offers the moves of one holder alone.
+/// The fourth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
 fn owed_move(run: &Run, situation: &Situation) -> Option<Step> {
-    let follows = [run.follows.unheld(), run.follows.held()]
+    [run.follows.decided(), run.follows.pulled()]
         .into_iter()
         .flatten()
-        .find(|follow| situation.offered.contains(&follow.why()))?;
-    Some(Step::Move {
-        to: follows.to(),
-        why: follows.why(),
-    })
+        .find_map(|follow| offered(situation, follow.why()))
 }
 
 /// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
@@ -134,10 +130,20 @@ fn retire(run: &Run, situation: &Situation) -> Option<Step> {
     (situation.closed() && declining(run, situation).is_none()).then_some(Step::Retire)
 }
 
-/// The seventh row: a card moves into working, for `begun`, where the board offers that move on it and a slot is free for it.
+/// The seventh row: a card moves for `begun`, as the board offers that move on it, where a slot is free for it.
 fn begun(situation: &Situation) -> Option<Step> {
-    (situation.slot_free && situation.offered.contains(&Why::Begun)).then_some(Step::Move {
-        to: Role::Working,
-        why: Why::Begun,
+    situation
+        .slot_free
+        .then(|| offered(situation, Why::Begun))
+        .flatten()
+}
+
+/// Returns the move that the board offers on the card for `why`, as it offers it, if it offers one.
+fn offered(situation: &Situation, why: Why) -> Option<Step> {
+    situation.offered.iter().find_map(|command| match command {
+        PlatformCommand::Move { to, why: code } => (*code == why).then_some(Step::Move {
+            to: *to,
+            why: *code,
+        }),
     })
 }

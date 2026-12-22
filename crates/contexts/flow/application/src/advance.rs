@@ -78,7 +78,7 @@ pub enum Unable {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit. Nothing of the unit is kept then.
+/// [`Failure::Board`] where the board's store fails; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then.
 pub async fn advance<B, F>(
     board: &B,
     flow: &F,

@@ -2,7 +2,7 @@
 //! The platform's own moves: each row opens a move from one of its roles into one role, for one of its codes, its `why`. The table's codes are the whole set of values of `why`.
 
 use wire::Code;
-use wire::board::{Role, Why};
+use wire::board::{PlatformCommand, Role, Why};
 
 /// Whether a row of the platform's table moves a card that the program holds, or only one that a person holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,13 +93,18 @@ const fn program(from: &'static [Role], to: Role, why: &'static [Why]) -> Platfo
     }
 }
 
-/// Returns the codes for which the platform's table opens a move of a card in `from`, where `held` says who holds the card, in the table's order. Each code has one row, so the code names the move.
+/// Returns the platform's moves that its table opens of a card in `from`, where `held` says who holds the card, in the table's order: each into its row's role, for one of its row's codes.
 #[must_use]
-pub fn platform_codes(from: Role, held: Held) -> Vec<Why> {
+pub fn platform_moves(from: Role, held: Held) -> Vec<PlatformCommand> {
     PLATFORM_MOVES
         .iter()
         .filter(|row| row.held == held && row.from.contains(&from))
-        .flat_map(|row| row.why.iter().copied())
+        .flat_map(|row| {
+            row.why.iter().map(|why| PlatformCommand::Move {
+                to: row.to,
+                why: *why,
+            })
+        })
         .collect()
 }
 

@@ -1,54 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The codes of the platform's moves that the board offers: the table's read, held to its judge, and the offer on a card, held to the board's decision.
+//! The platform's moves that the board offers, each whole: the table's read, held to its judge, and the offer on a card, held to the board's decision.
 
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
     Card, Decision, Held, PLATFORM_MOVES, ROLES, decide_platform, judge_platform_move,
-    platform_codes, platform_moves_open,
+    platform_moves, platform_moves_open,
 };
 use wire::board::{Holder, LinkAdded, LinkKind, PlatformCommand, Role, Why};
 use wire::{Open, Sample};
 
 use crate::fixtures::{ada, bug, given, in_role};
 
-/// Returns the one role that the platform's table moves a card into for `why`.
-fn target(why: Why) -> Role {
-    let rows: Vec<Role> = PLATFORM_MOVES
+/// Returns every move that the platform might send: into each role, for each code of its table.
+fn every_move() -> Vec<PlatformCommand> {
+    ROLES
         .iter()
-        .filter(|row| row.why.contains(&why))
-        .map(|row| row.to)
-        .collect();
-    assert_eq!(rows.len(), 1, "the rows for {why:?}");
-    rows[0]
-}
-
-/// Returns every code of the platform's table, in its order.
-fn codes() -> Vec<Why> {
-    PLATFORM_MOVES
-        .iter()
-        .flat_map(|row| row.why.iter().copied())
+        .flat_map(|to| {
+            PLATFORM_MOVES
+                .iter()
+                .flat_map(|row| row.why.iter())
+                .map(|why| PlatformCommand::Move { to: *to, why: *why })
+        })
         .collect()
 }
 
-/// The table's read gives a code exactly where the table's judge allows the move that the code names, for every role, holder and code.
+/// Returns the move into `to` for `why`.
+const fn into(to: Role, why: Why) -> PlatformCommand {
+    PlatformCommand::Move { to, why }
+}
+
+/// The table's read gives a move exactly where the table's judge allows it, for every role, holder, target and code.
 ///
-/// Scenario: for each role, each of the two holders of the platform's table and each code, the read of the codes open from the role under the holder is compared with the judge of the move from that role into the code's one target, for that code.
+/// Scenario: for each role, each of the two holders of the platform's table, and each move into any role for any code, the read of the moves open from the role under the holder is compared with the judge of that move.
 ///
 /// Expected behavior:
-/// - each code names one row's target;
-/// - a code is read as open exactly where the judge allows its move.
+/// - a move is read as open exactly where the judge allows it, its target with its code.
 #[test]
-fn the_codes_read_from_the_table_are_those_its_judge_allows() {
+fn the_moves_read_from_the_table_are_those_its_judge_allows() {
     let mut disagreeing = Vec::new();
 
     for from in ROLES {
         for held in [Held::ByTheProgram, Held::ByAPerson] {
-            let open = platform_codes(from, held);
-            for why in codes() {
-                let allowed = judge_platform_move(from, target(why), why, held).is_ok();
-                if open.contains(&why) != allowed {
-                    disagreeing.push((from, held, why));
+            let open = platform_moves(from, held);
+            for command in every_move() {
+                let PlatformCommand::Move { to, why } = command;
+                let allowed = judge_platform_move(from, to, why, held).is_ok();
+                if open.contains(&command) != allowed {
+                    disagreeing.push((from, held, command));
                 }
             }
         }
@@ -57,16 +56,16 @@ fn the_codes_read_from_the_table_are_those_its_judge_allows() {
     assert_eq!(disagreeing, []);
 }
 
-/// The board offers a code on a card exactly where the platform's move for it, sent through the board's own decision, is accepted, for every role, holder, decision and duplicate link that a card may carry.
+/// The board offers a move on a card exactly where that move, sent through the board's own decision as the platform's, is accepted, for every role, holder, decision and duplicate link that a card may carry, and every target and code.
 ///
-/// Scenario: the bug, put in each role, held by the program, by no one and by a person, carrying nothing decided, a yes or a no, and with a link of the kind `duplicate` or none; on each such card, each code's move into its target is decided as the platform's, and compared with the codes offered on the card. Then the same bug in a role that the program does not know.
+/// Scenario: the bug, put in each role, held by the program, by no one and by a person, carrying nothing decided, a yes or a no, and with a link of the kind `duplicate` or none; on each such card, each move into any role for any code is decided as the platform's, and compared with the moves offered on the card. Then the same bug in a role that the program does not know.
 ///
 /// Expected behavior:
-/// - a code is offered exactly where its move is accepted;
-/// - on the card in intake that no one holds, carrying a yes and a duplicate link, `accepted`, `duplicate` and `withdrawn` are offered, and `declined` is not, since no engineer declined it;
+/// - a move is offered exactly where it is accepted, its target with its code;
+/// - on the card in intake that no one holds, carrying a yes and a duplicate link, `accepted` into waiting to start, and `duplicate` and `withdrawn` into dropped, are offered, and `declined` is not, since no engineer declined it;
 /// - nothing is offered on the card in a role that the program does not know.
 #[test]
-fn the_codes_offered_on_a_card_are_those_whose_move_the_board_accepts() {
+fn the_moves_offered_on_a_card_are_those_that_the_board_accepts() {
     let holders = [
         Holder::Program,
         Holder::NoOne,
@@ -88,14 +87,10 @@ fn the_codes_offered_on_a_card_are_those_whose_move_the_board_accepts() {
                     let linked = !links.is_empty();
                     let card = carrying(in_role(&bug().0, role), *holder, decision, &links);
                     let offered = platform_moves_open(&card);
-                    for why in codes() {
-                        let command = PlatformCommand::Move {
-                            to: target(why),
-                            why,
-                        };
+                    for command in every_move() {
                         let accepted = decide_platform(&card, &command, &given()).is_ok();
-                        if offered.contains(&why) != accepted {
-                            disagreeing.push((role, *holder, decision, linked, why));
+                        if offered.contains(&command) != accepted {
+                            disagreeing.push((role, *holder, decision, linked, command));
                         }
                     }
                 }
@@ -116,7 +111,11 @@ fn the_codes_offered_on_a_card_are_those_whose_move_the_board_accepts() {
     assert_eq!(disagreeing, []);
     assert_eq!(
         platform_moves_open(&intake),
-        [Why::Accepted, Why::Duplicate, Why::Withdrawn]
+        [
+            into(Role::WaitingToStart, Why::Accepted),
+            into(Role::Dropped, Why::Duplicate),
+            into(Role::Dropped, Why::Withdrawn),
+        ]
     );
     assert_eq!(platform_moves_open(&unread), []);
 }

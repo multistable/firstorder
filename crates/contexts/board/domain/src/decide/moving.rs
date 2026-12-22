@@ -2,7 +2,9 @@
 //! A card's moves, and the acceptance and the decline that a move into waiting to start or dropped means: who may make each, by whose table, and the engineer that a card entering a role is given.
 
 use wire::access::Caller;
-use wire::board::{CardAssigned, CardMoved, CardType, Grounds, Move, Role, TagAdded, Why};
+use wire::board::{
+    CardAssigned, CardMoved, CardType, Grounds, Move, PlatformCommand, Role, TagAdded, Why,
+};
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
@@ -13,7 +15,7 @@ use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
     AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
-    judge_platform_move, platform_codes, said,
+    judge_platform_move, platform_moves, said,
 };
 use crate::round_robin::{Entering, engineer_for};
 use crate::tags::in_effect;
@@ -178,9 +180,9 @@ pub(super) fn platform_move(
     ))
 }
 
-/// Returns the codes of the platform's moves that the board would make of `card` now, in the table's order: those that its table opens from the card's role under its holder, and whose decision or link the card carries, as [`decide_platform`](crate::decide_platform) judges them. None for a card in a role that the program does not know.
+/// Returns the platform's moves that the board would make of `card` now, each whole, its target and its code, in the table's order: those that its table opens from the card's role under its holder, and whose decision or link the card carries, as [`decide_platform`](crate::decide_platform) judges them. None for a card in a role that the program does not know.
 #[must_use]
-pub fn platform_moves_open(card: &Card) -> Vec<Why> {
+pub fn platform_moves_open(card: &Card) -> Vec<PlatformCommand> {
     let Some(from) = card.known_role() else {
         return Vec::new();
     };
@@ -189,9 +191,11 @@ pub fn platform_moves_open(card: &Card) -> Vec<Why> {
     } else {
         Held::ByTheProgram
     };
-    platform_codes(from, held)
+    platform_moves(from, held)
         .into_iter()
-        .filter(|why| follows(card, *why).is_ok())
+        .filter(|command| match command {
+            PlatformCommand::Move { to: _, why } => follows(card, *why).is_ok(),
+        })
         .collect()
 }
 

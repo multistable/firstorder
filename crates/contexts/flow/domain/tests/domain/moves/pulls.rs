@@ -10,10 +10,11 @@ use wire::flow::Occasion;
 
 use super::{Case, investigated, linked, moving, no, second, yes};
 use crate::fixtures::{
-    Log, at, duplicate, moved, person, platform, pull, sample, session, situation, turn, unlinked,
+    Log, at, duplicate, into, moved, person, platform, pull, sample, session, situation, turn,
+    unlinked,
 };
 
-/// A line (of the log) takes the place of a move owed under its own holder alone: the move that a yes, a no or a duplicate link calls for, owed while the program or no one holds the card, and the move that a pull's opening calls for, owed while a person holds it, are each kept until the card next moves, closes or opens again.
+/// A line (of the log) takes the place of a move owed by a line of its own kind alone: the move that a yes, a no or a duplicate link calls for, and the move that a pull's opening calls for, are each kept until the card next moves, closes or opens again.
 ///
 /// Scenario: an investigated card in waiting for a yes is accepted, or declined, and then the engine finds the pull of link 1 open; a card in intake that no turn worked is linked as a duplicate by link 2, and then the pull of link 1 is found open; each while the program holds the card, and while no one does. Last, the pull of link 1 is found open on a card in intake that a person holds, and the person then accepts the card. Each is asked its step a minute after noon.
 ///
@@ -21,7 +22,7 @@ use crate::fixtures::{
 /// - the accepted cards move into waiting to start, for `accepted`; the declined ones into dropped, for `declined`; the linked ones into dropped, for `duplicate`: the pull's opening took the place of none of theirs;
 /// - the card that a person holds moves into working, for `pull_opened`: the yes took no place of the opening's.
 #[test]
-fn a_line_takes_the_place_of_an_owed_move_of_its_own_holder_alone() {
+fn a_line_takes_the_place_of_an_owed_move_of_its_own_kind_alone() {
     let opened = || pull("pull.opened", 1);
     let after_a_yes = investigated()
         .person(0, sample("card.accepted"))
@@ -390,10 +391,13 @@ fn taken(role: Role) -> Situation {
         merges,
         next: _,
     } = row(role);
-    let offered = [(opens, Why::PullOpened), (merges, Why::LastMerged)]
-        .into_iter()
-        .filter_map(|(open, why)| open.then_some(why))
-        .collect();
+    let offered = [
+        (opens, into(Role::Working, Why::PullOpened)),
+        (merges, into(Role::Done, Why::LastMerged)),
+    ]
+    .into_iter()
+    .filter_map(|(open, command)| open.then_some(command))
+    .collect();
     Situation {
         holder: Open::Known(person()),
         offered,

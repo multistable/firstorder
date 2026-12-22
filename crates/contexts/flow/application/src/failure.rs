@@ -13,6 +13,6 @@ pub enum Failure {
     Flow(flow_ports::Failure),
     /// The flow's store holds a due time for a card that the board does not hold.
     NoSuchCard(CardId),
-    /// The board refused the platform's move that it offered on the card in the same unit, under the card's lock: the offer and the board's decision disagree.
+    /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),
 }
