@@ -19,6 +19,7 @@ use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use cli::{Reading, Serve, Serving, Unserved};
 use flow_application::RENEW_SECONDS;
+use flow_processes::Every;
 use pg::{Address, Database, Timeouts};
 use serde_json::{Map, Value};
 use tokio::net::TcpListener;
@@ -84,7 +85,7 @@ impl Serve for Server {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats every `RENEW_SECONDS`; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -186,14 +187,17 @@ async fn beside(
     let (halt, halted) = oneshot::channel::<()>();
     let (standing, mut stands) = mpsc::unbounded_channel::<()>();
     let beating = tokio::spawn(async move {
-        let every = Duration::from_secs(RENEW_SECONDS.into());
+        // The one place that the loop's ticks are made: as its first beat begins, so that each is counted from when the beat before began.
+        let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
         let halted = async move {
             let _ = halted.await;
         };
-        flow_processes::run(&engine, every, halted, |told| match engine::line(&told) {
-            Some(line) => errors(&line),
-            None => {
-                let _ = standing.send(());
+        flow_processes::run(&engine, &mut ticks, halted, |told| {
+            match engine::line(&told) {
+                Some(line) => errors(&line),
+                None => {
+                    let _ = standing.send(());
+                }
             }
         })
         .await;

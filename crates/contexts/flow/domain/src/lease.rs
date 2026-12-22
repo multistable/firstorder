@@ -8,7 +8,7 @@ use wire::Time;
 /// How many seconds a lease lasts after the time of the unit that claimed it or last renewed it.
 pub const LEASE_SECONDS: u32 = 45;
 
-/// How many seconds the engine waits between two renewals of its lease, each a beat of its loop: a lease outlasts four beats, so that an engine that misses three still holds it.
+/// How many seconds apart the engine's beats begin, each renewing its lease: an engine whose renewals fail three times in a row, each within its period, still holds its lease at the fourth.
 pub const RENEW_SECONDS: u32 = 10;
 
 /// The number of a lease, from 1: a lease claimed later has a greater number, and no number is given twice, so that a number names one engine's lease.

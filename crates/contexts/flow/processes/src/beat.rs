@@ -9,7 +9,7 @@ use wire::board::CardId;
 /// The most lines (of the log) that a beat follows. The rest wait for the next beat, as the follow says that it left more.
 pub const LINES_A_BEAT: NonZeroU16 = NonZeroU16::new(500).unwrap();
 
-/// The most cards that a beat advances, one step each, the earliest due first; the rest wait for the next beat. Each advance is one unit of a few statements on one card, so that this many end well within the renewal's period; and a beat that runs late writes nothing once its lease is another's, since each of its units is fenced for the lease.
+/// The most cards that a beat advances, one step each, the earliest due first, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late writes nothing once its lease is another's, since each of its units is fenced for the lease.
 pub const CARDS_A_BEAT: NonZeroU16 = NonZeroU16::new(50).unwrap();
 
 /// What one beat did.

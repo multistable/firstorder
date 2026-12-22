@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop: a beat each renewal's period, until it is stopped, and what a person reads of it.
+//! The engine's loop: a beat each tick that it is handed, until it is stopped, and what a person reads of it.
 
 use std::future::Future;
 use std::pin::pin;
-use std::time::Duration;
 
 use flow_application::{Engine, Failure};
 use wire::board::CardId;
 
 use crate::beat::{Beat, beat};
+use crate::ticks::Ticks;
 
 /// What the loop tells its caller, for a person to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,10 +26,10 @@ pub enum Told {
     Failed(Failure),
 }
 
-/// Beats for `engine` each `every`, until `stop` ends, and tells `tell` what a person reads of each beat. The first beat comes at once; a stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
+/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. Before each beat it waits for the next tick, which a stop cuts short; a stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
 pub async fn run<E: Engine>(
     engine: &E,
-    every: Duration,
+    ticks: &mut impl Ticks,
     stop: impl Future<Output = ()>,
     mut tell: impl FnMut(Told),
 ) {
@@ -37,6 +37,11 @@ pub async fn run<E: Engine>(
     let mut mine = None;
     let mut standing_by = false;
     loop {
+        tokio::select! {
+            biased;
+            () = &mut stop => return,
+            () = ticks.tick() => {}
+        }
         match beat(engine, &mut mine).await {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
@@ -57,11 +62,6 @@ pub async fn run<E: Engine>(
                 }
             }
             Err(failure) => tell(Told::Failed(failure)),
-        }
-        tokio::select! {
-            biased;
-            () = &mut stop => return,
-            () = tokio::time::sleep(every) => {}
         }
     }
 }

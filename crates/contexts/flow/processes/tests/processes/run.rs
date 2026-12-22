@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The loop: what it tells across beats, a failed beat among them, and its stop.
+//! The loop: one beat a tick, what it tells across beats, a failed beat among them, and its stop.
 
 use std::future::poll_fn;
 use std::task::Poll;
 use std::time::Duration;
 
+use tokio::time::timeout;
+
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
 use flow_application::Failure;
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, card, lease};
+use crate::stand_in::{BUSY, Call, StandIn, Step, Ticking, card, lease};
 
 /// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
 ///
-/// Scenario: an engine loops with no wait between beats; its holds answer none twice, then lease 2 ever after; card 1 is due, and its advance fails; the loop is stopped after its fourth beat.
+/// Scenario: an engine loops on ticks that come at once; its holds answer none twice, then lease 2 ever after; card 1 is due, and its advance fails; the loop is stopped after its fourth beat.
 ///
 /// Expected behavior:
 /// - the loop tells that it stands by, once, then the failed advance of card 1 twice, once a beat that holds, and nothing more;
@@ -29,7 +31,10 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
     });
     let mut told = Vec::new();
 
-    run(&engine, Duration::ZERO, stop, |said| told.push(said)).await;
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
 
     let not_advanced = Told::NotAdvanced {
         card: card(1),
@@ -54,7 +59,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
 
 /// A failure to hold the lease, to follow the log or to read the cards due ends its beat and is told, each time; the next beat tries again.
 ///
-/// Scenario: an engine loops with no wait between beats; its holds answer lease 1; card 1 is due; its first beat holds and advances, its second's hold fails, its third's follow, its fourth's read of the cards due; the loop is stopped after its fifth beat.
+/// Scenario: an engine loops on ticks that come at once; its holds answer lease 1; card 1 is due; its first beat holds and advances, its second's hold fails, its third's follow, its fourth's read of the cards due; the loop is stopped after its fifth beat.
 ///
 /// Expected behavior:
 /// - the loop tells each of the three failures, and nothing more;
@@ -76,7 +81,10 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
     });
     let mut told = Vec::new();
 
-    run(&engine, Duration::ZERO, stop, |said| told.push(said)).await;
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
 
     assert_eq!(
         told,
@@ -112,7 +120,7 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
 
 /// The loop tells that it stands by each time it begins to: a second time, after it held the lease between.
 ///
-/// Scenario: an engine loops with no wait between beats; its holds answer none, then lease 1, then none ever after; the loop is stopped after its fourth beat.
+/// Scenario: an engine loops on ticks that come at once; its holds answer none, then lease 1, then none ever after; the loop is stopped after its fourth beat.
 ///
 /// Expected behavior:
 /// - the loop tells that it stands by twice, and nothing more.
@@ -128,14 +136,17 @@ async fn the_loop_tells_each_time_that_it_begins_to_stand_by() {
     });
     let mut told = Vec::new();
 
-    run(&engine, Duration::ZERO, stop, |said| told.push(said)).await;
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
 
     assert_eq!(told, [Told::StandsBy, Told::StandsBy]);
 }
 
 /// A stop ends the loop after its beat in flight: the beat advances every card due, and no beat begins after it.
 ///
-/// Scenario: an engine holding lease 1 loops with no wait between beats; cards 1, 2 and 3 are due; the stop comes as soon as the first card is advanced.
+/// Scenario: an engine holding lease 1 loops on ticks that come at once; cards 1, 2 and 3 are due; the stop comes as soon as the first card is advanced.
 ///
 /// Expected behavior:
 /// - the loop ends having begun one beat, in which it advanced all three cards.
@@ -150,7 +161,7 @@ async fn a_stop_ends_the_loop_after_its_beat_in_flight() {
         }
     });
 
-    run(&engine, Duration::ZERO, stop, |_| {}).await;
+    run(&engine, &mut Ticking::always(), stop, |_| {}).await;
 
     let advanced: Vec<Call> = engine
         .calls()
@@ -166,4 +177,43 @@ async fn a_stop_ends_the_loop_after_its_beat_in_flight() {
             Call::Advance(lease(1).number, card(3)),
         ]
     );
+}
+
+/// The loop beats once a tick: it waits for a tick before each beat, the first among them.
+///
+/// Scenario: an engine holding lease 1 loops on three ticks that come at once, then one that never comes, whose wait the loop's stop ends.
+///
+/// Expected behavior:
+/// - the loop ends having begun three beats.
+#[tokio::test]
+async fn the_loop_beats_once_a_tick() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let mut ticks = Ticking::only(3);
+    let stop = ticks.stop();
+
+    run(&engine, &mut ticks, stop, |_| {}).await;
+
+    assert_eq!(engine.beats(), 3);
+}
+
+/// A stop that comes while the loop waits for its next tick ends the loop at once, and does not wait for the tick.
+///
+/// Scenario: on the runtime's paused clock, an engine holding lease 1 loops on one tick that comes at once, then one that never comes; the stop comes once the loop waits for it; the loop is given a minute.
+///
+/// Expected behavior:
+/// - the loop ends within the minute, having begun one beat.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_the_wait_for_the_next_tick_short() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let mut ticks = Ticking::only(1);
+    let stop = ticks.stop();
+
+    let ended = timeout(
+        Duration::from_secs(60),
+        run(&engine, &mut ticks, stop, |_| {}),
+    )
+    .await;
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!(engine.beats(), 1);
 }
