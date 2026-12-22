@@ -7,7 +7,7 @@ use firstorder_cli::{Forge, Judgements, Reading, Ruled, Rules, Serve, Serving, U
 use serde_json::Value;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
-use wire::{Code, Outcome, Raised, Refusal, Served};
+use wire::{Code, Outcome, Raised, Refusal, Saying, Served};
 
 /// Rules that know no rule.
 pub(crate) struct NoRules;
@@ -63,7 +63,11 @@ impl Serve for NoServer {
         self.reading.clone()
     }
 
-    fn serve(&self, _: Serving) -> Result<Served, Box<Unserved>> {
+    fn serve(
+        &self,
+        _: Serving,
+        _: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Served, Box<Unserved>> {
         Err(Box::new(Unserved {
             refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
             fix: "Read the policy in a test of the built program.".to_owned(),
