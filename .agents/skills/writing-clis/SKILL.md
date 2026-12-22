@@ -68,7 +68,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 ## Pointers
 
-- [`crates/cli/AGENTS.md`](../../../crates/cli/AGENTS.md): the hub of the command line, with the words command, census and effect (of a command)
+- [`crates/cli/cli/AGENTS.md`](../../../crates/cli/cli/AGENTS.md): the hub of the commands, with the words command, census and effect (of a command)
 - [`crates/wire/AGENTS.md`](../../../crates/wire/AGENTS.md): the hub of the published language, with the words envelope, refusal, code, next action and description
 - [`crates/wire/src/`](../../../crates/wire/src/lib.rs): the envelope, the refusal and its codes, the next action
 - [`crates/cli/cli/src/commands.rs`](../../../crates/cli/cli/src/commands.rs): the list of commands
