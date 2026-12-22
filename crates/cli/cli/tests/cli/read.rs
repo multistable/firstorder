@@ -141,6 +141,43 @@ fn each_pull_is_found_or_not_in_the_order_named() {
     );
 }
 
+/// The offers to ask again come in the order of the first pull that each holds, and not in the order of their sentences.
+///
+/// Scenario: a stand-in forge answers three pulls: the first unreachable, the second limited until 19 December 2026, 08:00 UTC, and the third missing, so that their sentences, sorted, would come the other way round.
+///
+/// Expected behavior:
+/// - three next actions: `dev read` of the first, later; of the second, after the limit's time; and of the third, missing.
+#[test]
+fn the_offers_to_ask_again_follow_the_first_pull_that_each_holds() {
+    let until: Time = serde_json::from_value(json!("2026-12-19T08:00:00Z")).unwrap();
+    let forge = Answering {
+        answers: Ok(vec![
+            Err(ForgeFailure::Unreachable),
+            Err(ForgeFailure::Limited { until }),
+            Err(ForgeFailure::Missing),
+        ]),
+        asked: RefCell::default(),
+    };
+    let named: Vec<String> = (1..=3).map(|n| pull(n).to_string()).collect();
+
+    let (_, said) = answered(&named.join(" "), &forge);
+
+    let commands: Vec<&Value> = said["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|action| &action["command"])
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "firstorder dev read multistable/firstorder#1",
+            "firstorder dev read multistable/firstorder#2",
+            "firstorder dev read multistable/firstorder#3",
+        ]
+    );
+}
+
 /// A line that names no pull is refused before the forge is asked, and a forge that cannot be asked is refused with its own refusal.
 ///
 /// Scenario: `dev read` is given no pull, a pull numbered 0, a repository with no owner, a repository with no number, a number with a sign, and two pulls of which one has no `#`; then one pull, of a forge that cannot be asked, which refuses `bug`.
