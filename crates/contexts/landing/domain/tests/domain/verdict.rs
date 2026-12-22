@@ -54,7 +54,7 @@ fn passed(repository: &str, at: u32) -> PullRead {
 fn may_merge(repository: &str, at: u32, unrequired: Vec<Unrequired>) -> Verdict {
     Verdict::MayMerge {
         pull: number(repository, at),
-        commit: COMMIT.parse::<Commit>().unwrap(),
+        latest: COMMIT.parse::<Commit>().unwrap(),
         unrequired,
     }
 }
@@ -194,7 +194,7 @@ fn a_change_may_merge_its_first_pull_at_the_commit_that_was_read() {
         judge(&[core, passed(SITE, 2)], &both(), &PLAIN),
         Verdict::MayMerge {
             pull: number(CORE, 1),
-            commit: commit.parse().unwrap(),
+            latest: commit.parse().unwrap(),
             unrequired: Vec::new(),
         }
     );

@@ -12,7 +12,7 @@ Owns:
 - **patch**: what one pull changes, apart from where it stands on its base. A pull that only caught up with its base carries the same patch.
 - **pin**: what ties a decision to the exact thing that was decided on: a merge to the commit that was judged, a sign-off to the patches that were seen.
 - **sign-off**: an engineer's go for a whole change, as they saw it.
-- **verdict**: what judging a change answers: it may merge one pull, at the commit that was read; or it waits, on each thing that keeps it, from a closed set; or its landing ended, merged, refused or out of time. Each says, beside it, the named statuses that failed and that nothing requires. `Verdict`, `Kept`, `Ended`.
+- **verdict**: what judging a change answers: it may merge one pull, at its latest commit as it was read; or it waits, on each thing that keeps it, from a closed set; or its landing ended, merged, refused or out of time. Each says, beside it, the named statuses that failed and that nothing requires. `Verdict`, `Kept`, `Ended`.
 - **mark**: a status that the program sets on a commit, which the forge, a queue and a release take as the program's decision on that commit. `prod-hold` is the mark that keeps a merged change from production.
 - **repository**: one repository that a change may touch, with what the policy says of it: its place in the order, the statuses it requires, how it merges and when it counts as landed.
 - **order**: the sequence in which the repositories of one change land.
