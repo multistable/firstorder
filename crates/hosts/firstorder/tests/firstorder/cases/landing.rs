@@ -230,7 +230,7 @@ fn open_cases() -> [(Value, Value); 3] {
                 AN_HOUR_IN,
             ),
             json!({
-                "verdict": "may_merge", "pull": pull, "commit": COMMIT,
+                "verdict": "may_merge", "pull": pull, "latest": COMMIT,
                 "unrequired": [{"pull": pull, "name": "lint"}],
             }),
         ),

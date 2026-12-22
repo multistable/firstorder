@@ -146,10 +146,10 @@ fn written(verdict: &Verdict) -> Value {
     match verdict {
         Verdict::MayMerge {
             pull,
-            commit,
+            latest,
             unrequired: _,
         } => json!({
-            "verdict": "may_merge", "pull": pull, "commit": commit, "unrequired": named,
+            "verdict": "may_merge", "pull": pull, "latest": latest, "unrequired": named,
         }),
         Verdict::Waits {
             kept,

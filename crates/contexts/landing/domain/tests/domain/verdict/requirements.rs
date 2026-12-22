@@ -112,7 +112,7 @@ fn a_failed_status_that_nothing_requires_keeps_nothing_and_the_verdict_names_it(
         judge(&[site, core.clone()], &site_first, &given),
         Verdict::MayMerge {
             pull: number(SITE, 2),
-            commit: COMMIT.parse().unwrap(),
+            latest: COMMIT.parse().unwrap(),
             unrequired: [
                 lint_and_flaky.clone(),
                 vec![named(number(SITE, 2), "spell")]

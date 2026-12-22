@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Landing, as one value over the forge that the host built it with.
+
+use std::pin::Pin;
+
+use landing_ports::Forge;
+use wire::board::LinkAdded;
+use wire::landing::{ForgeFailure, PullFound, PullRef};
+
+use crate::read::{Read, named};
+
+/// What one asking of the forge answers, as [`Forge::read`] gives it.
+type Answers = Vec<Result<PullFound, ForgeFailure>>;
+
+/// The forge, as [`Landing`] holds it: [`Forge`], its answer boxed, so that the value names no forge's type.
+trait Asking: Send + Sync {
+    /// Returns what the forge holds now of each of `pulls`, in their order.
+    fn ask<'a>(
+        &'a self,
+        pulls: &'a [PullRef],
+    ) -> Pin<Box<dyn Future<Output = Answers> + Send + 'a>>;
+}
+
+impl<F: Forge> Asking for F {
+    fn ask<'a>(
+        &'a self,
+        pulls: &'a [PullRef],
+    ) -> Pin<Box<dyn Future<Output = Answers> + Send + 'a>> {
+        Box::pin(self.read(pulls))
+    }
+}
+
+/// Landing, as a context above reaches it: its use cases over the forge that the host built it with.
+pub struct Landing {
+    /// The forge.
+    forge: Box<dyn Asking>,
+}
+
+impl Landing {
+    /// Returns landing over `forge`.
+    #[must_use]
+    pub fn new(forge: impl Forge + 'static) -> Self {
+        Self {
+            forge: Box::new(forge),
+        }
+    }
+
+    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none.
+    pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded>) -> Read {
+        let links = named(links);
+        let mut pulls: Vec<PullRef> = Vec::new();
+        for (_, pull) in &links {
+            if !pulls.contains(pull) {
+                pulls.push(pull.clone());
+            }
+        }
+        let answers = self.forge.ask(&pulls).await;
+        Read::new(links.into_iter().collect(), pulls.into_iter().zip(answers))
+    }
+}
