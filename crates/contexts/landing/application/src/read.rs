@@ -39,15 +39,15 @@ pub enum Failed {
 }
 
 impl Read {
-    /// Returns what was read of the pulls that `links` name, of `given`, the links that the reading was given, from each pull asked with the forge's answer of it, in the order asked. The first answer that the forge itself failed ends the reading: the pulls answered before it are kept, and those after it are not reached.
-    pub(crate) fn new(
-        given: BTreeSet<LinkId>,
-        links: BTreeMap<LinkId, PullRef>,
+    /// Returns what a reading of `links` found, from each pull asked with the forge's answer of it, in the order asked, as [`Landing::read`](crate::Landing::read) asks them. The first answer that the forge itself failed ends the reading: the pulls answered before it are kept, and those after it, or not answered, are not reached. A context above builds a reading so in its own tests, with the answers of a forge that it stands in for, and holds no port of landing's.
+    #[must_use]
+    pub fn answered<'a>(
+        links: impl IntoIterator<Item = &'a LinkAdded> + Clone,
         answers: impl IntoIterator<Item = (PullRef, Result<PullFound, ForgeFailure>)>,
     ) -> Self {
         let mut read = Self {
-            given,
-            links,
+            given: links.clone().into_iter().map(|link| link.link).collect(),
+            links: named(links).into_iter().collect(),
             found: BTreeMap::new(),
             answered: BTreeSet::new(),
             failed: None,

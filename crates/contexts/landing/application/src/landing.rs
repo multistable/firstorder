@@ -47,19 +47,19 @@ impl Landing {
 
     /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none; the first answer that the forge itself failed ends the reading, as [`Read::failed`] says.
     pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded> + Clone) -> Read {
-        let given = links.clone().into_iter().map(|link| link.link).collect();
-        let links = named(links);
-        let mut pulls: Vec<PullRef> = Vec::new();
-        for (_, pull) in &links {
-            if !pulls.contains(pull) {
-                pulls.push(pull.clone());
-            }
-        }
+        let pulls = asked(links.clone());
         let answers = self.forge.ask(&pulls).await;
-        Read::new(
-            given,
-            links.into_iter().collect(),
-            pulls.into_iter().zip(answers),
-        )
+        Read::answered(links, pulls.into_iter().zip(answers))
     }
+}
+
+/// Returns the pulls that `links` name, as [`Landing::read`] asks them: each once, in the order first named.
+fn asked<'a>(links: impl IntoIterator<Item = &'a LinkAdded>) -> Vec<PullRef> {
+    let mut pulls: Vec<PullRef> = Vec::new();
+    for (_, pull) in named(links) {
+        if !pulls.contains(&pull) {
+            pulls.push(pull);
+        }
+    }
+    pulls
 }
