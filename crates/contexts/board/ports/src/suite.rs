@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
+//! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. Beside it, [`Twisted`] wraps a store and twists one of its calls, for the tests of a store's callers. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
 mod facts;
 mod follow;
@@ -55,7 +55,7 @@ pub use receipts::{
     a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none,
     a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt,
 };
-pub use stores::{ByHand, Stores};
+pub use stores::{ByHand, Stores, Twist, Twisted};
 pub use time::{
     a_store_whose_clock_is_fixed_gives_each_unit_that_time,
     a_units_time_is_read_once_after_its_locks_and_every_line_carries_it,

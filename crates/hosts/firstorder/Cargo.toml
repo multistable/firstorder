@@ -47,8 +47,10 @@ wire.workspace = true
 # The tests read an address as access keeps it, and what its store finds of a token.
 access-domain.workspace = true
 access-ports.workspace = true
-# The tests hand the first token's step a board's store whose unit ends as they choose.
-board-ports.workspace = true
+# The tests hand the first token's step a board's store whose unit ends as they choose,
+# and the engine a board's store whose lock reads a newer program's line, as the
+# suite twists one.
+board-ports = { workspace = true, features = ["suite"] }
 # The engine's tests run its use cases on an empty database of the board's shape, which
 # the board's store gives under `testing`, holding the flow's store too.
 board-infrastructure = { workspace = true, features = ["testing"] }
