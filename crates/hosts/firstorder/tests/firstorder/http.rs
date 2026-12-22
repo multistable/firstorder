@@ -162,7 +162,7 @@ fn an_envelope_is_read_whatever_its_status() {
 ///
 /// Expected behavior:
 /// - each but the 502 is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers;
-/// - the 502 is `away`, with its status, and the fix to send the same line under the same key;
+/// - the 502 is `away`, with its status, and the fix to send the same line again;
 /// - the second listener is never called.
 #[test]
 fn what_is_no_envelope_is_refused_by_its_status() {
@@ -205,7 +205,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
                 "retryable": true,
                 "details": {"status": status},
             },
-            "fix": "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once.",
+            "fix": "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once.",
         });
         let expected = if status == 502 { away } else { usage };
         assert_eq!(said(&stop), expected, "{status}");
@@ -220,7 +220,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
 /// Scenario: the client reads a card at an address where nothing listens, and from a listener that reads the request and closes the connection with no answer.
 ///
 /// Expected behavior:
-/// - each is `away`, naming the address, with the fix to send the same line under the same key.
+/// - each is `away`, naming the address, with the fix to send the same line again.
 #[test]
 fn a_call_that_nothing_answers_is_away() {
     let gone = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -241,7 +241,7 @@ fn a_call_that_nothing_answers_is_away() {
         );
         assert_eq!(
             said["fix"],
-            "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once."
+            "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
         );
     }
     listener.asked();

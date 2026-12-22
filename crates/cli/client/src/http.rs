@@ -159,7 +159,7 @@ fn unanswered(error: &ureq::Error, server: &Server) -> Stop {
             ),
         )),
         fix: Some(
-            "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once."
+            "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
                 .to_owned(),
         ),
     }
@@ -181,7 +181,7 @@ fn unread(status: u16, server: &Server) -> Stop {
                 .with_details(details),
             ),
             fix: Some(
-                "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once."
+                "Send the same line again once the server answers: a command sent again under its key is answered from its receipt, and written once."
                     .to_owned(),
             ),
         };
