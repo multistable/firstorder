@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's shapes: the payloads of its events, the commands that a caller asks of a card, the ids, names and values that both refer to, what a line of the log names beside its event, and the receipt that a command's key keeps.
+//! The board's shapes: the payloads of its events, the commands that a caller asks of a card, the ids, names and values that both refer to, what a line of the log names beside its event, the receipt that a command's key keeps, and what a replay of the log answers.
 //!
 //! Each file holds one concept: its values, the payloads of its events, the arguments of its commands, and their samples.
 
@@ -18,6 +18,13 @@ mod moves;
 mod receipt;
 mod role;
 mod tag;
+
+/// What `doctor --replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
+mod replay {
+    mod replayed;
+
+    pub use replayed::{Drifted, Replayed, drifted};
+}
 
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.
 mod view {
@@ -56,6 +63,7 @@ pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use receipt::{Committed, Receipt};
+pub use replay::{Drifted, Replayed, drifted};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
