@@ -579,6 +579,8 @@ dependencies = [
  "firstorder-diffs",
  "firstorder-flow-application",
  "firstorder-flow-infrastructure",
+ "firstorder-flow-ports",
+ "firstorder-flow-processes",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
  "firstorder-landing-ports",
@@ -763,6 +765,17 @@ dependencies = [
  "firstorder-flow-domain",
  "firstorder-wire",
  "jiff",
+]
+
+[[package]]
+name = "firstorder-flow-processes"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-flow-application",
+ "firstorder-flow-ports",
+ "firstorder-wire",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

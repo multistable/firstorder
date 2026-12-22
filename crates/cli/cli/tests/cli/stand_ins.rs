@@ -5,10 +5,11 @@ use std::ffi::OsString;
 
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{
-    DevRead, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
+    DevRead, DoctorReplay, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked,
+    Unserved,
 };
 use serde_json::Value;
-use wire::board::CommandKey;
+use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Saying, Served};
@@ -112,5 +113,17 @@ pub(crate) struct OneKey;
 impl Keys for OneKey {
     fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
         Ok("k1".parse().unwrap())
+    }
+}
+
+/// A replay that no test of the command line reaches but those of `doctor --replay`, which give their own. Reached, it refuses with `bug`.
+pub(crate) struct NoReplay;
+
+impl DoctorReplay for NoReplay {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+        Err(Box::new(Unserved {
+            refusal: Refusal::new(Code::Bug, "No test of the command line replays."),
+            fix: "Replay with a stand-in of the test of `doctor --replay`.".to_owned(),
+        }))
     }
 }

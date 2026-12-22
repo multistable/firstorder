@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials, Refusal};
 
-use super::{bug, told, unstored, usage};
+use crate::refusals::{bug, told, unstored, usage};
 
 #[cfg(test)]
 mod tests;
@@ -39,12 +39,7 @@ where
     A: access_application::Store<Unit = S::Unit>,
 {
     let token = Token::made(TokenKind::Laptop, &random()?);
-    let id = ActorId::from_str(
-        &uuid::Builder::from_random_bytes(random()?)
-            .into_uuid()
-            .to_string(),
-    )
-    .map_err(|_| bug("A random id did not read as an actor's."))?;
+    let id = drawn()?;
     let credentials = Credentials {
         url: format!("http://{listened}"),
         token: token.written().to_owned(),
@@ -62,7 +57,12 @@ where
         }
         Err(Unkept::Failed(failure)) => {
             removed(file)?;
-            Err(unstored(failure, address, "The first token's keeping"))
+            Err(unstored(
+                failure,
+                address,
+                "The first token's keeping",
+                super::COMMAND,
+            ))
         }
         Err(Unkept::Unknown) => Err(unknown(file, address)),
     }
@@ -97,6 +97,20 @@ fn removed(file: &Path) -> Result<(), Box<Unserved>> {
             file.display()
         ))
     })
+}
+
+/// Returns an actor's id drawn at random.
+///
+/// # Errors
+///
+/// `bug` where the system gives no random bytes.
+pub(super) fn drawn() -> Result<ActorId, Box<Unserved>> {
+    ActorId::from_str(
+        &uuid::Builder::from_random_bytes(random()?)
+            .into_uuid()
+            .to_string(),
+    )
+    .map_err(|_| bug("A random id did not read as an actor's."))
 }
 
 /// Returns `N` bytes drawn at random by the system.

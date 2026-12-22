@@ -21,6 +21,7 @@ members = [
     "crates/contexts/flow/domain",
     "crates/contexts/flow/infrastructure",
     "crates/contexts/flow/ports",
+    "crates/contexts/flow/processes",
     "crates/contexts/landing/application",
     "crates/contexts/landing/domain",
     "crates/contexts/landing/infrastructure",
@@ -67,6 +68,7 @@ flow-application = { package = "firstorder-flow-application", path = "crates/con
 flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow/domain" }
 flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crates/contexts/flow/infrastructure" }
 flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
+flow-processes = { package = "firstorder-flow-processes", path = "crates/contexts/flow/processes" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
 landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/landing/ports" }

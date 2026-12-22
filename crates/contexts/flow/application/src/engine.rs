@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The engine's use cases as one value: what the engine's loop calls, each beat, and the value that fills it, bound to the stores and to the policy as its caller holds it.
+
+use std::future::Future;
+use std::num::NonZeroU16;
+
+use board_application::{Judging, Store};
+use flow_domain::{Lease, LeaseNumber};
+use wire::board::{ActorId, CardId};
+use wire::policy::Tags;
+
+use crate::{Advanced, Failure, Following, Platform, advance, cards_due, follow_once, hold_lease};
+
+/// The engine's use cases, as one value that holds what they run on: the loop calls it, and knows no store.
+pub trait Engine: Send + Sync {
+    /// Holds the engine's lease, as [`hold_lease`](crate::hold_lease) does: renews the lease numbered `mine` where it still stands, or claims one where the last ran out. None where another engine's lease stands.
+    ///
+    /// # Errors
+    ///
+    /// As [`hold_lease`](crate::hold_lease) fails.
+    fn hold(
+        &self,
+        mine: Option<LeaseNumber>,
+    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
+
+    /// Follows the log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`follow_once`](crate::follow_once) fails.
+    fn follow(
+        &self,
+        lease: LeaseNumber,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Following, Failure>> + Send;
+
+    /// Returns at most `limit` of the cards that are due by the store's time now, the earliest due first, as [`cards_due`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`cards_due`] fails.
+    fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
+
+    /// Advances `card` for the lease numbered `lease`, as [`advance`](crate::advance) does, under the policy in force.
+    ///
+    /// # Errors
+    ///
+    /// As [`advance`](crate::advance) fails.
+    fn advance(
+        &self,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
+}
+
+/// The engine's use cases bound to the board's store, the flow's, the platform's actor and the policy as its caller holds it: the value that the program hands its loop.
+pub struct Bound<B, F> {
+    /// The board's store.
+    pub board: B,
+    /// The flow's store, which writes in the board's units.
+    pub flow: F,
+    /// The platform's actor, which the platform's moves are made by.
+    pub actor: ActorId,
+    /// The policy that judges the platform's commands.
+    pub judging: Judging,
+    /// The policy's declared tags as written.
+    pub tags: Tags,
+}
+
+impl<B, F> Engine for Bound<B, F>
+where
+    B: Store,
+    F: flow_ports::Store<Unit = B::Unit>,
+{
+    fn hold(
+        &self,
+        mine: Option<LeaseNumber>,
+    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
+        hold_lease(&self.board, &self.flow, mine)
+    }
+
+    fn follow(
+        &self,
+        lease: LeaseNumber,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Following, Failure>> + Send {
+        follow_once(&self.board, &self.flow, lease, limit)
+    }
+
+    fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send {
+        cards_due(&self.board, &self.flow, limit)
+    }
+
+    fn advance(
+        &self,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
+        let platform = Platform {
+            actor: self.actor,
+            judging: &self.judging,
+            tags: &self.tags,
+        };
+        advance(&self.board, &self.flow, platform, lease, card)
+    }
+}

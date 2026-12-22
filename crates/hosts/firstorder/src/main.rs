@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, what `dev read` asks, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, what `dev read` asks, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
+mod doctor;
 mod policy;
 mod read;
+mod refusals;
 mod serve;
 
 use std::process::ExitCode;
@@ -18,6 +20,7 @@ fn main() -> std::io::Result<ExitCode> {
     let server = serve::Server {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
+        errors: said,
     };
     let dev_read = read::OnGitHub {
         address: landing_infrastructure::ADDRESS,
@@ -41,6 +44,9 @@ fn main() -> std::io::Result<ExitCode> {
         judgements: &policy::Contexts,
         serve: &server,
         dev_read: &dev_read,
+        doctor_replay: &doctor::Doctor {
+            timeouts: serve::SETTINGS.timeouts,
+        },
         transport: &called,
         keys: &card::Fresh,
     };
@@ -51,4 +57,14 @@ fn main() -> std::io::Result<ExitCode> {
         &mut std::io::stdout(),
     )?;
     Ok(ExitCode::from(exit))
+}
+
+/// Writes `line` to the program's standard error, as one line; a line that cannot be written is lost, since nothing else would read why.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this is the one place that opens the program's input and output"
+)]
+fn said(line: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
 }

@@ -210,6 +210,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::NotACase
         | Code::UnknownRule
         | Code::BadPolicy
+        | Code::Drifted
         | Code::Usage => NO_ENDPOINT,
     }
 }

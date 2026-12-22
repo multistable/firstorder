@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-application"
-description = "The flow's use cases: the engine holds its lease, and follows the log once, making the card of each line that it follows due, in a unit of the board's store."
+description = "The flow's use cases: the engine holds its lease, follows the log once, reads the cards due and advances one, each in a unit of the board's store, and offers them as one value, the trait `Engine`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

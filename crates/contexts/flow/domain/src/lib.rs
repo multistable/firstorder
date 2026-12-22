@@ -15,7 +15,7 @@ mod step;
 mod turn;
 
 pub use begin::Begin;
-pub use lease::{LEASE_SECONDS, Lease, LeaseNumber};
+pub use lease::{LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 pub use loss::{AfterLoss, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use run::{Follow, Follows, Owed, Run, fold};

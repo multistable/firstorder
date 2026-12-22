@@ -9,7 +9,7 @@ use wire::Saying;
 use crate::answers::{Answer, Program};
 use crate::card::{create, link, moves, show};
 use crate::words::{Form, Places};
-use crate::{cases, describe, policy, read, serve};
+use crate::{cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +54,7 @@ pub const COMMANDS: &[Command] = &[
     DESCRIBE,
     DEV_CASES,
     DEV_READ,
+    DOCTOR_REPLAY,
     POLICY_CHECK,
     SERVE,
     CARD_CREATE,
@@ -98,6 +99,22 @@ pub(crate) const DEV_READ: Command = Command {
     run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
 };
 
+/// The board's log replayed, and each card's fold compared with the card as kept.
+pub(crate) const DOCTOR_REPLAY: Command = Command {
+    words: "doctor --replay",
+    says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
+    effect: Effect::Reads,
+    given: "and at most `--database` with its address",
+    form: Form {
+        places: Places::Exactly(0),
+        names: &["--database"],
+    },
+    takes: |words| doctor::words(words).is_some(),
+    run: |program, words, _, _| {
+        Answer::of(&doctor::answer(program.doctor_replay, program.serve, words))
+    },
+};
+
 /// The policy in a folder, read and judged.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
@@ -115,7 +132,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
 /// The API, served until a signal stops it.
 pub(crate) const SERVE: Command = Command {
     words: "serve",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them, saying on a line of its own once it serves where it listens, until a signal stops it, waiting 10 s at most for the requests that it is answering, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     given: "and `--policy` with its folder",
     form: Form {
@@ -180,7 +197,7 @@ pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
     says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
-    given: "and one card, `--kind` and `--card` or `--address`",
+    given: "and one card with `--kind` and `--card` or `--address`",
     form: Form {
         places: Places::Exactly(1),
         names: &["--kind", "--card", "--address", "--key"],
