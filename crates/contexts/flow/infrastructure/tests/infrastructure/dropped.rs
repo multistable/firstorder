@@ -15,7 +15,7 @@ use crate::fresh::Fresh;
 /// Expected behavior:
 /// - the read is `Lost`.
 #[tokio::test]
-async fn a_database_dropped_since_the_store_opened_is_lost() {
+async fn a_database_dropped_since_the_flows_store_opened_is_lost() {
     let fresh = Fresh::create().await;
     let store = fresh.store();
     fresh.remove().await;
