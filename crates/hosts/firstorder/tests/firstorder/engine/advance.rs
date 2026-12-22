@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store and the flow's: the step that the flow decides of the card, taken where the program can take it, and when the card is next due.
+//! Advancing a card that is due, on one database that holds the board's store and the flow's: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
+
+mod clauses;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use board_application::{Card, Judging, Read, read_card};
+use board_application::{Card, Declared, Judging, Read, read_card};
 use board_ports::Line;
 use flow_application::{Advanced, Begin, Failure, LeaseNumber, Platform, Step, Unable, advance};
 use wire::access::Kind;
@@ -34,12 +36,31 @@ struct Held {
 impl Held {
     /// Returns the policy of the tests' database, the first that its store keeps.
     fn read() -> Self {
-        let policy = Policy::read(&policy()).unwrap();
+        Self::under(&policy())
+    }
+
+    /// Returns the policy that `files` state, numbered as the first, each of its tags declared with no effect that the board judges.
+    fn under(files: &BTreeMap<String, String>) -> Self {
+        let policy = Policy::read(files).unwrap();
+        let declared = Declared {
+            group: None,
+            setters: Vec::new(),
+            route: None,
+            card_type: None,
+            acceptance: None,
+            runner: None,
+            requires: Vec::new(),
+        };
         Self {
             judging: Judging {
                 policy: PolicyNumber::new(NonZeroU32::MIN),
                 boards: policy.boards.board,
-                tags: BTreeMap::new(),
+                tags: policy
+                    .tags
+                    .tag
+                    .keys()
+                    .map(|name| (name.clone(), declared.clone()))
+                    .collect(),
                 engineers: Vec::new(),
                 roles: BTreeMap::new(),
             },
@@ -112,6 +133,11 @@ fn duplicated(card: CardId) -> (Line, Line) {
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended done by the program.
 fn investigated(card: CardId) -> [Line; 2] {
+    investigation(card, Ending::Completed)
+}
+
+/// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
+fn investigation(card: CardId, how: Ending) -> [Line; 2] {
     let one = NonZeroU32::MIN;
     [
         engine_line(
@@ -128,7 +154,7 @@ fn investigated(card: CardId) -> [Line; 2] {
             Event::TurnEnded(TurnEnded {
                 turn: TurnNumber::new(one),
                 attempt: AttemptNumber::new(one),
-                how: Open::Known(Ending::Completed),
+                how: Open::Known(how),
                 spend: Spend {
                     usd_micros: UsdMicros::new(0).unwrap(),
                 },
@@ -140,12 +166,17 @@ fn investigated(card: CardId) -> [Line; 2] {
 
 /// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner runs.
 fn left_investigation() -> Advanced {
+    left_first(Kind::Investigate)
+}
+
+/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner runs.
+fn left_first(kind: Kind) -> Advanced {
     let one = NonZeroU32::MIN;
     Advanced::Left {
         step: Step::Begin(Begin {
             turn: TurnNumber::new(one),
             session: SessionNumber::new(one),
-            kind: Kind::Investigate,
+            kind,
             occasion: Occasion::First,
         }),
         why: Unable::NoRunner,

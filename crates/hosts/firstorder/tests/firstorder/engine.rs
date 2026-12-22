@@ -182,21 +182,29 @@ fn line(card: CardId, event: Event) -> Line {
     }
 }
 
-/// Returns the files of a policy of the board `fo`, a column for each role, whose people and tags are the fewest that read.
+/// Returns the files of a policy of the board `fo`, a column for each role, of no type, whose people are the fewest that read, and whose one tag holds turns, as [`typed`] says.
 fn policy() -> BTreeMap<String, String> {
+    typed("{}")
+}
+
+/// Returns the files of a policy of the board `fo`, a column for each role, whose types are `types` as `board.toml` writes them, whose people are the fewest that read, and whose one tag, `paused`, holds the turns of a card that carries it.
+fn typed(types: &str) -> BTreeMap<String, String> {
     let columns = ROLES
         .iter()
         .map(|role| format!("{{ name = \"{role}\", role = \"{role}\" }}"))
         .collect::<Vec<_>>()
         .join(", ");
     let board = format!(
-        "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {{}}\n"
+        "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {types}\n"
     );
     let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board),
         ("people.toml".to_owned(), people.to_owned()),
-        ("tags.toml".to_owned(), "[tag]\n".to_owned()),
+        (
+            "tags.toml".to_owned(),
+            "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n".to_owned(),
+        ),
     ])
 }
 

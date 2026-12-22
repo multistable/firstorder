@@ -97,27 +97,14 @@ where
         Err(Flow::Superseded) => return Ok(Advanced::Superseded),
         Err(failure) => return Err(Failure::Flow(failure)),
     };
-    let held = match read {
-        None => return Err(Failure::NoSuchCard(card)),
-        Some(Read::Newer { kind, v }) => {
-            let unit = flow
-                .keep_due(unit, card, None)
-                .await
-                .map_err(Failure::Flow)?;
-            finish(board, unit).await.map_err(Failure::Board)?;
-            return Ok(Advanced::Newer { kind, v });
-        }
-        Some(Read::Card(held)) => held,
+    let held = match locked(read, card)? {
+        Locked::Card(held) => held,
+        Locked::Left(advanced) => return left_alone(board, flow, unit, card, advanced).await,
     };
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
     let Some(situation) = situation(&held, platform) else {
-        let unit = flow
-            .keep_due(unit, card, None)
-            .await
-            .map_err(Failure::Flow)?;
-        finish(board, unit).await.map_err(Failure::Board)?;
-        return Ok(Advanced::Unjudged);
+        return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let step = next_step(&run, &situation, at);
@@ -145,6 +132,52 @@ where
     };
     let unit = flow
         .keep_due(unit, card, due)
+        .await
+        .map_err(Failure::Flow)?;
+    finish(board, unit).await.map_err(Failure::Board)?;
+    Ok(advanced)
+}
+
+/// The card that the lock read, or the answer of one that this program reads nothing of.
+#[derive(Debug, PartialEq)]
+enum Locked {
+    /// The card, as the board reads it.
+    Card(Box<Card>),
+    /// The answer of a card that holds a line of a newer program's.
+    Left(Advanced),
+}
+
+/// Returns what the lock of `card` read, `read`: the card, or the answer of a card that holds a line of a newer program's.
+///
+/// # Errors
+///
+/// [`Failure::NoSuchCard`] where the board holds no card `card`.
+fn locked(read: Option<Read>, card: CardId) -> Result<Locked, Failure> {
+    match read {
+        None => Err(Failure::NoSuchCard(card)),
+        Some(Read::Newer { kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
+        Some(Read::Card(held)) => Ok(Locked::Card(held)),
+    }
+}
+
+/// Leaves `card` alone in `unit`, due at no time, keeps the unit, and answers `advanced`.
+///
+/// # Errors
+///
+/// [`Failure::Board`] or [`Failure::Flow`] where a store fails.
+async fn left_alone<B, F>(
+    board: &B,
+    flow: &F,
+    unit: B::Unit,
+    card: CardId,
+    advanced: Advanced,
+) -> Result<Advanced, Failure>
+where
+    B: Store,
+    F: flow_ports::Store<Unit = B::Unit>,
+{
+    let unit = flow
+        .keep_due(unit, card, None)
         .await
         .map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
@@ -186,3 +219,6 @@ fn situation(card: &Card, platform: Platform<'_>) -> Option<Situation> {
         slot_free: false,
     })
 }
+
+#[cfg(test)]
+mod tests;
