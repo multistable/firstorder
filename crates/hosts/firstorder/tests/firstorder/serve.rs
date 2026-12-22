@@ -71,7 +71,7 @@ pub(crate) fn on(policy: &Path, listen: &str) -> [String; 4] {
 
 /// Starts `command`, which runs `serve`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for where it listens, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
 pub(crate) fn started(command: &mut Command) -> (Running, SocketAddr) {
-    let running = Running::reading(command);
+    let mut running = Running::reading(command);
     let line = running
         .line()
         .expect("the program says where it listens in time");
@@ -132,21 +132,24 @@ pub(crate) fn asked(address: SocketAddr, path: &str) -> u16 {
     status.unwrap_or_else(|| panic!("the program answers in time: {answer:?}"))
 }
 
-/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed that the test has not read, its answer, with nothing on standard error. Where a line stands between what the test read and the answer, it fails the test by the words for the answer.
+/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed after those that the test read, its answer, with nothing on standard error. Where a line stands between what the test read and the answer, it fails the test by the words for the answer.
 pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
+    let read = running.heard();
     let output = running.output();
     let printed = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(
-        printed.lines().count(),
-        1,
-        "the program answers on the line after what the test read, with no line between: {printed}"
-    );
-    (output.status.code(), line(&output).unwrap())
+    let after: Vec<&str> = printed.lines().skip(read).collect();
+    let [answer] = after.as_slice() else {
+        panic!(
+            "the program answers on the line after what the test read, with no line between: {printed}"
+        );
+    };
+    assert!(output.stderr.is_empty(), "{output:?}");
+    (output.status.code(), serde_json::from_str(answer).unwrap())
 }
 
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.

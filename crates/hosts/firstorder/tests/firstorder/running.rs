@@ -19,6 +19,8 @@ pub(crate) struct Running {
     child: Child,
     /// The lines of its standard output, as they come, until it closes, where the test reads them so.
     lines: Option<Receiver<String>>,
+    /// The lines of its standard output that the test has read one by one, in order.
+    heard: Vec<String>,
 }
 
 impl Running {
@@ -27,6 +29,7 @@ impl Running {
         Self {
             child: command.spawn().unwrap(),
             lines: None,
+            heard: Vec::new(),
         }
     }
 
@@ -45,12 +48,20 @@ impl Running {
         Self {
             child,
             lines: Some(lines),
+            heard: Vec::new(),
         }
     }
 
-    /// Returns the next line of its standard output, within [`WAIT`]; or why there is none: it did not say one in time, or its output closed.
-    pub(crate) fn line(&self) -> Result<String, RecvTimeoutError> {
-        self.lines.as_ref().unwrap().recv_timeout(WAIT)
+    /// Returns the next line of its standard output, within [`WAIT`], and keeps it for [`Self::output`]; or why there is none: it did not say one in time, or its output closed.
+    pub(crate) fn line(&mut self) -> Result<String, RecvTimeoutError> {
+        let line = self.lines.as_ref().unwrap().recv_timeout(WAIT)?;
+        self.heard.push(line.clone());
+        Ok(line)
+    }
+
+    /// Returns how many lines of its standard output the test has read one by one.
+    pub(crate) fn heard(&self) -> usize {
+        self.heard.len()
     }
 
     /// Returns its process's id.
@@ -63,7 +74,7 @@ impl Running {
         self.child.stdin.take().unwrap()
     }
 
-    /// Waits for it to end, within one [`WAIT`] from now, and returns its status and what it printed that the test has not read: its output closed, and its process ended. It fails the test where either is not done in time.
+    /// Waits for it to end, within one [`WAIT`] from now, and returns its status and all that it printed, the lines that the test has read one by one among it: its output closed, and its process ended. It fails the test where either is not done in time.
     #[expect(
         clippy::disallowed_methods,
         reason = "the program's end is waited for within one `WAIT` from the start, as every other wait on it is bounded by `WAIT`"
@@ -76,7 +87,11 @@ impl Running {
         thread::spawn(move || {
             let _ = sender.send((all(out), all(err)));
         });
-        let mut stdout = Vec::new();
+        let mut stdout: Vec<u8> = self
+            .heard
+            .iter()
+            .flat_map(|line| format!("{line}\n").into_bytes())
+            .collect();
         if let Some(lines) = self.lines.take() {
             loop {
                 match lines.recv_timeout(left()) {
