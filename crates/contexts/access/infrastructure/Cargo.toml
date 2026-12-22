@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-infrastructure"
-description = "Access's store on Postgres: the actors, each by their address, and the tokens of ours, each by its hash alone, written in a unit of the board's store."
+description = "Access's store on Postgres: the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, written in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

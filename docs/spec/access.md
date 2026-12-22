@@ -13,7 +13,7 @@ Owns:
 - **hash (of a token)**: the sha256 of a token's text, by which a store keeps the token, and which signs nobody in.
 - **address (of a person)**: a person's email address as access keeps it, its case folded, so that a person is one actor whatever case the policy writes it in. Utils owns **address (of a database)**.
 - **platform (an actor)**: the actor that is the program acting for itself, an actor of its own kind and no person: an install has one, which no address names, kept with the first id given for it (`platform`).
-- **store**: what keeps the actors, each by their address, and the tokens, each by its hash alone, and reads the actors of the addresses that it is asked, outside any unit (`actors`). In this page store alone means this one; board owns **store** for what keeps its log and its cards.
+- **store**: what keeps the actors, each person by their address and the platform by none, and the tokens, each by its hash alone, and reads the actors of the addresses that it is asked, outside any unit (`actors`). In this page store alone means this one; board owns **store** for what keeps its log and its cards.
 - **failure (of the store)**: why the store did not do what it was asked, as one of four cases: busy, lost, misused and corrupt, none of them a race.
 - **unit**: what the store writes in, which its caller begins and finishes: what is written in one is kept, or lost, whole.
 - **bearer (of a token)**: the actor whose live token a request shows, with the token's kind. A request that shows no token, a text that is no token of ours, or a token that the store does not keep has no bearer, and nor has one whose token has ended, which is told apart. `Bearer`, `NoBearer`.
