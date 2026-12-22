@@ -4,6 +4,8 @@
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
 
+use ureq::http::Uri;
+use ureq::http::uri::Scheme;
 use wire::{Code, Credentials, Refusal};
 
 use crate::call::Stop;
@@ -236,15 +238,17 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
     }
 }
 
-/// Returns `text` as a server's address, `http://` and a host with its port, with no `/` after it; none where it is not one, as an address with a user, a path or a query, or one of TLS, which the command line does not speak yet.
+/// Returns `text` as a server's address, `http://` and a host with its port, with no `/` after it, as the library of HTTP reads an address; none where it is not one: an address of another scheme, as one of TLS, which the command line does not speak yet; with no host; with no port, or one that is no port from 1 to 65535; with a user; or with a path but `/`, or a query.
 fn address(text: &str) -> Option<String> {
-    let host = text.strip_prefix("http://")?;
-    let host = host.strip_suffix('/').unwrap_or(host);
-    let plain = !host.is_empty()
-        && host
-            .chars()
-            .all(|letter| letter.is_ascii_alphanumeric() || ".-:[]".contains(letter));
-    plain.then(|| format!("http://{host}"))
+    let read: Uri = text.parse().ok()?;
+    let authority = read.authority()?;
+    let plain = read.scheme() == Some(&Scheme::HTTP)
+        && !authority.host().is_empty()
+        && !authority.as_str().contains('@')
+        && authority.port_u16().is_some_and(|port| port != 0)
+        && ["", "/"].contains(&read.path())
+        && read.query().is_none();
+    plain.then(|| format!("http://{authority}"))
 }
 
 /// Returns whether `token` can be carried in the header that each call sends it in, as the library of HTTP reads a header's value.
