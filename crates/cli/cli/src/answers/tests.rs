@@ -196,6 +196,34 @@ fn no_two_commands_words_open_one_another() {
     }
 }
 
+/// What each command of the program's list takes reads as one item of the list that the refusal of a line of no command gives, which parts its items by commas.
+///
+/// Scenario: a line of no command is answered by the program's list, and what each command takes is read.
+///
+/// Expected behavior:
+/// - no command's `given` holds a comma;
+/// - the refusal's fix holds one comma fewer than the list holds groups of commands side by side that take the same, so that each item is one command's or one group's.
+#[test]
+fn what_each_command_takes_reads_as_one_item_of_the_list() {
+    let groups = 1 + COMMANDS
+        .windows(2)
+        .filter(|pair| pair.first().map(|first| first.given) != pair.last().map(|last| last.given))
+        .count();
+
+    let fix = answer(COMMANDS, "nosuch").0["fix"].clone();
+
+    for command in COMMANDS {
+        assert!(
+            !command.given.contains(','),
+            "{}: {}",
+            command.words,
+            command.given
+        );
+    }
+    let commas = fix.as_str().unwrap_or_default().matches(',').count();
+    assert_eq!(commas + 1, groups, "{fix}");
+}
+
 /// An output that refuses every write and every flush with `0`.
 struct Refusing(ErrorKind);
 

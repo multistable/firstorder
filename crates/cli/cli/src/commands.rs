@@ -99,7 +99,7 @@ pub(crate) const DOCTOR_REPLAY: Command = Command {
     words: "doctor --replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
-    given: "and nothing, or `--database` with its address",
+    given: "and at most `--database` with its address",
     form: Form {
         places: Places::Exactly(0),
         names: &["--database"],
