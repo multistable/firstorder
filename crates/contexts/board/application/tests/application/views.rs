@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer and whom they are for alone.
+//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them.
 
 use std::str::FromStr;
 
-use firstorder_board_application::{card_named, commit, view};
+use firstorder_board_application::{Engineer, Presence, card_named, commit, view};
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, Addressee, Ask, CardView, Command, Comment};
+use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment};
 
 use crate::given::{self, comment_id, create, judging, kept, sent};
 
@@ -99,6 +99,93 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
         (&asked.to, asked.private, &asked.option),
         (&Addressee::Reporter.into(), true, &None)
     );
+}
+
+/// Private words for the card's engineer are that engineer's: the card's engineer reads them, and its reporter and a guest do not.
+///
+/// Scenario: the person of the tests creates the card 1, so that they are its reporter; an engineer, the writer, assigns the card to another engineer of the policy, and sends it a private comment for its engineer; then the card is read, and viewed by the card's engineer, by the reporter, and by a guest's laptop.
+///
+/// Expected behavior:
+/// - the card's engineer sees the comment's words;
+/// - the reporter and the guest see that it stands, for the engineer and private, and no words.
+#[tokio::test]
+async fn private_words_for_the_engineer_are_the_cards_engineers() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let engineer = ActorId::from_str("00000000-0000-0000-0000-00000000e004").unwrap();
+    let judging = {
+        let mut judging = judging(&["main"]);
+        judging.engineers = vec![Engineer {
+            actor: engineer,
+            presence: Presence::Present,
+        }];
+        judging
+    };
+    let by_writer = Caller::Person {
+        actor: ActorId::from_str("00000000-0000-0000-0000-00000000e002").unwrap(),
+        role: Role::Engineer,
+        surface: Surface::Page,
+    };
+    sent(&store, given::card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    for (key, command) in [
+        ("assign-1", Command::Assign(Assign { engineer })),
+        (
+            "comment-1",
+            Command::Comment(Comment {
+                comment: comment_id(1),
+                body: "For the engineer.".to_owned(),
+                to: Some(Addressee::Engineer),
+                private: Some(true),
+                reply_to: None,
+            }),
+        ),
+    ] {
+        commit(
+            &store,
+            &judging,
+            given::card(1),
+            &command,
+            &by_writer,
+            &given::key(key),
+            None,
+        )
+        .await
+        .unwrap();
+    }
+
+    let read = card_named(&store, &judging, &given::card(1).to_string())
+        .await
+        .unwrap();
+    let viewed = |caller: &Caller| view(read.clone(), &judging, caller).unwrap();
+    let views = [
+        viewed(&Caller::Laptop {
+            actor: engineer,
+            role: Role::Engineer,
+        }),
+        viewed(&given::caller()),
+        viewed(&Caller::Laptop {
+            actor: ActorId::from_str("00000000-0000-0000-0000-00000000e003").unwrap(),
+            role: Role::Guest,
+        }),
+    ];
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        views
+            .iter()
+            .map(|view| view.comments[0].body.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("For the engineer."), None, None]
+    );
+    for view in &views[1..] {
+        let comment = &view.comments[0];
+        assert_eq!(
+            (&comment.to, comment.private),
+            (&Addressee::Engineer.into(), true)
+        );
+    }
 }
 
 /// Returns what `view` shows of the card's words: the words of its first and second comments, and whether it shows its first ask as it was put.

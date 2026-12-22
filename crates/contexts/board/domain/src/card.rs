@@ -183,4 +183,15 @@ impl Card {
     pub const fn held_by_a_person(&self) -> bool {
         crate::moves::person_holds(&self.holder)
     }
+
+    /// Returns whether words or an ask addressed `to` are for `actor` on this card: words for everyone are for every actor, and those for the card's reporter or its engineer for that actor alone; no actor is named by the reporters of the cards closed as its duplicates, whom the card alone does not name, or by an addressee that this program does not know.
+    #[must_use]
+    pub fn addresses(&self, to: &Open<Addressee>, actor: ActorId) -> bool {
+        match to {
+            Open::Known(Addressee::Everyone) => true,
+            Open::Known(Addressee::Reporter) => self.reporter == actor,
+            Open::Known(Addressee::Engineer) => self.engineer == Some(actor),
+            Open::Known(Addressee::DuplicateReporters) | Open::Unknown(_) => false,
+        }
+    }
 }

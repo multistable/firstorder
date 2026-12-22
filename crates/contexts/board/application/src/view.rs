@@ -166,13 +166,7 @@ struct Said<'a> {
 impl Said<'_> {
     /// Returns whether `reader` is shown the words on `card`: words that are not private, to every reader; private words, to their author and whom they are for alone, and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
     fn read_by(&self, card: &Card, reader: ActorId) -> Words {
-        let theirs = match self.to {
-            Open::Known(Addressee::Everyone) => true,
-            Open::Known(Addressee::Reporter) => card.reporter == reader,
-            Open::Known(Addressee::Engineer) => card.engineer == Some(reader),
-            Open::Known(Addressee::DuplicateReporters) | Open::Unknown(_) => false,
-        };
-        if !self.private || self.author == reader || theirs {
+        if !self.private || self.author == reader || card.addresses(self.to, reader) {
             Words::Shown
         } else {
             Words::Withheld

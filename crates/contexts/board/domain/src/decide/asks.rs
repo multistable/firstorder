@@ -5,8 +5,7 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Addressee, Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey,
-    WithdrawAsk,
+    Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey, WithdrawAsk,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -95,15 +94,9 @@ pub(super) fn answer(
     })])
 }
 
-/// Returns whether the ask is addressed to `caller`: to everyone on the card, or to the card's reporter or engineer where the caller is that person.
+/// Returns whether the ask is addressed to `caller`, as [`Card::addresses`] reads its addressee.
 fn addressed(card: &Card, put: &Put, caller: &Caller) -> bool {
-    let me = actor(caller);
-    match put.put.to {
-        Open::Known(Addressee::Everyone) => true,
-        Open::Known(Addressee::Reporter) => card.reporter == me,
-        Open::Known(Addressee::Engineer) => card.engineer == Some(me),
-        Open::Known(Addressee::DuplicateReporters) | Open::Unknown(_) => false,
-    }
+    card.addresses(&put.put.to, actor(caller))
 }
 
 /// Decides an ask's withdrawal, by who asked or an engineer.
