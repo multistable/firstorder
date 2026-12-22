@@ -22,7 +22,7 @@ use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use wire::policy::Policy;
-use wire::{Code, Refusal, Served};
+use wire::{Code, Refusal, Saying, Served};
 
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,22 +66,27 @@ impl Serve for Server {
         }
     }
 
-    fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>> {
+    fn serve(
+        &self,
+        serving: Serving,
+        saying: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Served, Box<Unserved>> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving, self.settings, signals))
+        runtime.block_on(served(serving, self.settings, signals, saying))
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, then says to `saying` that it listens, and where, and serves until what `stops` gives ends, and answers where it listened and the number of the policy that it took. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. The policy was read and judged before it is handed here.
+/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
     stops: S,
+    saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Result<Served, Box<Unserved>>
 where
     S: FnOnce() -> Result<F, Box<Unserved>>,
@@ -130,6 +135,14 @@ where
         .with_state(database)
         .merge(board_api::endpoints(store, access));
     let stop = stops()?;
+    let said = saying(&Saying::Listening {
+        address: listened.to_string(),
+    });
+    if !said {
+        return Err(bug(
+            "The line that says where the server listens did not go out, so it does not serve.",
+        ));
+    }
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
         stop.await;

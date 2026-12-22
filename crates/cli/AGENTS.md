@@ -10,7 +10,7 @@ The row `cli`: `cli/`, the commands (`firstorder-cli`), and `client/`, the typed
 ## Map
 
 <!-- begin generated map -->
-- [`cli/`](cli/AGENTS.md): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, and with the status to exit with.
+- [`cli/`](cli/AGENTS.md): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 - [`client/`](client/AGENTS.md): the typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status.
 <!-- end generated map -->
 

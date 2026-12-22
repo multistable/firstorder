@@ -1,50 +1,119 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A program that a test started: killed and reaped on whatever path the test takes, and waited for within a bound, so that no test leaves one running.
 
-use std::io::Read;
+use std::io::{BufRead as _, BufReader, Read};
 use std::process::{Child, ChildStdin, Command, Output};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// How long a test waits at most for the program that it started, from the start of each wait: for it to end, or to connect, or to listen, take a request and answer it, which `asked` in `serve.rs` waits for together. It measures that the program answers at all, and not how fast. A program that hangs fails its test at that wait, within `WAIT`, by the helper's words, and the test then kills it; `WAIT` is half the runner's limit for these tests (`.config/nextest.toml`), so the runner does not end the test first.
+/// How long a test waits at most for the program that it started, from the start of each wait: for it to end, to say a line, to connect, or to take a request and answer it, which `asked` in `serve.rs` waits for together. It measures that the program answers at all, and not how fast. A program that hangs fails its test at that wait, within `WAIT`, by the helper's words, and the test then kills it; `WAIT` is half the runner's limit for these tests (`.config/nextest.toml`), so the runner does not end the test first.
 pub(crate) const WAIT: Duration = Duration::from_secs(15);
 
+/// How long a test waits before it looks again whether the program has ended.
+const PAUSE: Duration = Duration::from_millis(10);
+
 /// A program that a test started. Dropped on any path, a panic among them, it is killed and reaped.
-pub(crate) struct Running(Child);
+pub(crate) struct Running {
+    /// The program's process.
+    child: Child,
+    /// The lines of its standard output, as they come, until it closes, where the test reads them so.
+    lines: Option<Receiver<String>>,
+    /// The lines of its standard output that the test has read one by one, in order.
+    heard: Vec<String>,
+}
 
 impl Running {
     /// Starts `command`.
     pub(crate) fn spawn(command: &mut Command) -> Self {
-        Self(command.spawn().unwrap())
+        Self {
+            child: command.spawn().unwrap(),
+            lines: None,
+            heard: Vec::new(),
+        }
+    }
+
+    /// Starts `command`, whose standard output is piped, and reads its lines as they come.
+    pub(crate) fn reading(command: &mut Command) -> Self {
+        let mut child = command.spawn().unwrap();
+        let out = BufReader::new(child.stdout.take().unwrap());
+        let (tell, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in out.lines().map_while(Result::ok) {
+                if tell.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            lines: Some(lines),
+            heard: Vec::new(),
+        }
+    }
+
+    /// Returns the next line of its standard output, within [`WAIT`], and keeps it for [`Self::output`]; or why there is none: it did not say one in time, or its output closed.
+    pub(crate) fn line(&mut self) -> Result<String, RecvTimeoutError> {
+        let line = self.lines.as_ref().unwrap().recv_timeout(WAIT)?;
+        self.heard.push(line.clone());
+        Ok(line)
+    }
+
+    /// Returns how many lines of its standard output the test has read one by one.
+    pub(crate) fn heard(&self) -> usize {
+        self.heard.len()
     }
 
     /// Returns its process's id.
     pub(crate) fn id(&self) -> u32 {
-        self.0.id()
-    }
-
-    /// Returns whether it has ended.
-    pub(crate) fn ended(&mut self) -> bool {
-        self.0.try_wait().unwrap().is_some()
+        self.child.id()
     }
 
     /// Returns its standard input, which the test writes to and drops.
     pub(crate) fn input(&mut self) -> ChildStdin {
-        self.0.stdin.take().unwrap()
+        self.child.stdin.take().unwrap()
     }
 
-    /// Waits for it to end, within [`WAIT`], and returns its status and what it printed; it fails the test where it does not end in time.
+    /// Waits for it to end, within one [`WAIT`] from now, and returns its status and all that it printed, the lines that the test has read one by one among it: its output closed, and its process ended. It fails the test where either is not done in time.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the program's end is waited for within one `WAIT` from the start, as every other wait on it is bounded by `WAIT`"
+    )]
     pub(crate) fn output(mut self) -> Output {
-        let (out, err) = (self.0.stdout.take(), self.0.stderr.take());
+        let start = Instant::now();
+        let left = || WAIT.saturating_sub(start.elapsed());
+        let (out, err) = (self.child.stdout.take(), self.child.stderr.take());
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || {
             let _ = sender.send((all(out), all(err)));
         });
-        let (stdout, stderr) = receiver
-            .recv_timeout(WAIT)
+        let mut stdout: Vec<u8> = self
+            .heard
+            .iter()
+            .flat_map(|line| format!("{line}\n").into_bytes())
+            .collect();
+        if let Some(lines) = self.lines.take() {
+            loop {
+                match lines.recv_timeout(left()) {
+                    Ok(line) => stdout.extend_from_slice(format!("{line}\n").as_bytes()),
+                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(RecvTimeoutError::Timeout) => panic!("the program ends in time"),
+                }
+            }
+        }
+        let (rest, stderr) = receiver
+            .recv_timeout(left())
             .expect("the program ends in time");
-        let status = self.0.wait().unwrap();
+        stdout.extend(rest);
+        // A channel that nobody sends on paces the looks.
+        let (_tell, pace) = mpsc::channel::<()>();
+        let status = loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                break status;
+            }
+            assert!(start.elapsed() < WAIT, "the program ends in time");
+            let _ = pace.recv_timeout(PAUSE);
+        };
         Output {
             status,
             stdout,
@@ -55,8 +124,8 @@ impl Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 

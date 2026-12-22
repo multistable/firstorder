@@ -4,6 +4,8 @@
 use std::ffi::OsString;
 use std::io::{self, BufRead};
 
+use wire::Saying;
+
 use crate::answers::{Answer, Program};
 use crate::card::{create, link, moves, show};
 use crate::words::{Form, Places};
@@ -20,8 +22,13 @@ pub enum Effect {
     Destroys,
 }
 
-/// How a command is run: with the parts of the program, the words after its own and the program's input, it answers one line and the status to exit with.
-pub(crate) type Run = fn(&Program<'_>, &[OsString], &mut dyn BufRead) -> io::Result<Answer>;
+/// How a command is run: with the parts of the program, the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
+pub(crate) type Run = fn(
+    &Program<'_>,
+    &[OsString],
+    &mut dyn BufRead,
+    &mut dyn FnMut(&Saying) -> bool,
+) -> io::Result<Answer>;
 
 /// A command: what a caller types and reads of it, and its leaf, which reads the words after its own and answers.
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +70,7 @@ pub(crate) const DESCRIBE: Command = Command {
     given: "and nothing after it",
     form: Form::NOTHING,
     takes: <[OsString]>::is_empty,
-    run: |program, _, _| Answer::of(&describe::answer(program.version)),
+    run: |program, _, _, _| Answer::of(&describe::answer(program.version)),
 };
 
 /// The recorded cases, answered by the program's own rules.
@@ -74,7 +81,7 @@ pub(crate) const DEV_CASES: Command = Command {
     given: "and nothing after it",
     form: Form::NOTHING,
     takes: <[OsString]>::is_empty,
-    run: |program, _, input| Answer::of(&cases::answer(program.rules, input)?),
+    run: |program, _, input, _| Answer::of(&cases::answer(program.rules, input)?),
 };
 
 /// The pulls named, as the forge holds them.
@@ -88,7 +95,7 @@ pub(crate) const DEV_READ: Command = Command {
         names: &[],
     },
     takes: |words| read::pulls(words).is_some(),
-    run: |program, words, _| Answer::of(&read::answer(program.dev_read, words)),
+    run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
 };
 
 /// The policy in a folder, read and judged.
@@ -102,13 +109,13 @@ pub(crate) const POLICY_CHECK: Command = Command {
         names: &[],
     },
     takes: |words| policy::folder(words).is_some(),
-    run: |program, words, _| Answer::of(&policy::answer(program.judgements, words)),
+    run: |program, words, _, _| Answer::of(&policy::answer(program.judgements, words)),
 };
 
 /// The API, served until a signal stops it.
 pub(crate) const SERVE: Command = Command {
     words: "serve",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them until a signal stops it, waiting 10 s at most for the requests that it is answering, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them, saying on a line of its own once it serves where it listens, until a signal stops it, waiting 10 s at most for the requests that it is answering, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     given: "and `--policy` with its folder",
     form: Form {
@@ -116,7 +123,14 @@ pub(crate) const SERVE: Command = Command {
         names: &["--policy", "--database", "--listen", "--first-token"],
     },
     takes: |words| serve::words(words).is_some(),
-    run: |program, words, _| Answer::of(&serve::answer(program.serve, program.judgements, words)),
+    run: |program, words, _, say| {
+        Answer::of(&serve::answer(
+            program.serve,
+            program.judgements,
+            words,
+            say,
+        ))
+    },
 };
 
 /// A new card, made on the server.
@@ -130,7 +144,7 @@ pub(crate) const CARD_CREATE: Command = Command {
         names: &["--title", "--body", "--board", "--key"],
     },
     takes: |words| create::words(words).is_some(),
-    run: |program, words, _| Answer::of(&create::answer(program, words)),
+    run: |program, words, _, _| Answer::of(&create::answer(program, words)),
 };
 
 /// A card, as the server answers it.
@@ -144,7 +158,7 @@ pub(crate) const CARD_SHOW: Command = Command {
         names: &[],
     },
     takes: |words| show::card(words).is_some(),
-    run: |program, words, _| Answer::of(&show::answer(program, words)),
+    run: |program, words, _, _| Answer::of(&show::answer(program, words)),
 };
 
 /// A card moved to a role, on the server.
@@ -158,7 +172,7 @@ pub(crate) const CARD_MOVE: Command = Command {
         names: &["--cites", "--key"],
     },
     takes: |words| moves::words(words).is_some(),
-    run: |program, words, _| Answer::of(&moves::answer(program, words)),
+    run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
 };
 
 /// A card linked to another card or to a thing outside the board, on the server.
@@ -172,5 +186,5 @@ pub(crate) const CARD_LINK: Command = Command {
         names: &["--kind", "--card", "--address", "--key"],
     },
     takes: |words| link::words(words).is_some(),
-    run: |program, words, _| Answer::of(&link::answer(program, words)),
+    run: |program, words, _, _| Answer::of(&link::answer(program, words)),
 };

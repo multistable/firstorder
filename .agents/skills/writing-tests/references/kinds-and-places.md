@@ -45,7 +45,7 @@ Held by review.
 
 ## A host's tests run the built program
 
-**A host is a crate that is a program. Its tests run the built program, and hold what only a process shows, or a use case that runs over the stores of two contexts.** What only a process shows: that one line reaches standard output and nothing reaches standard error, the exit status, and what happens when the reader of the output goes away. What a command answers is held by the tests of the crate that answers.
+**A host is a crate that is a program. Its tests run the built program, and hold what only a process shows, or a use case that runs over the stores of two contexts.** What only a process shows: the lines that reach standard output, each for what it is, a saying or the answer, and that nothing reaches standard error; the exit status, and what happens when the reader of the output goes away. What a command answers is held by the tests of the crate that answers.
 
 Exemplar: `a_closed_output_ends_the_program_quietly` runs the program with an output whose reader is closed already.
 
