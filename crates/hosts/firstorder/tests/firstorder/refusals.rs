@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, the order in which a request's steps refuse it, and each refusal's own fix.
 
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
+
 use serde_json::{Value, json};
+use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, COMMITTED, First, OTHER, admitted, by, create, ended_token, http, pairs, read, served,
+    CARD, COMMITTED, First, OTHER, admitted, answer, by, create, ended_token, http, pairs, read,
+    served,
 };
 use crate::policy::folder;
+use crate::running::WAIT;
 use crate::serve::fresh;
 
 /// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it, and a path that no endpoint reads among them.
@@ -95,10 +101,10 @@ async fn each_refusal_answers_its_classs_status() {
 
 /// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the command's name, its key, its body, and then the board.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
+/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
 ///
 /// Expected behavior:
-/// - each is refused by its first step: `bad_request` that no endpoint reads the path; `bad_request` that the program knows no such command; `bad_key`; `bad_request` that the body is not the comment's arguments.
+/// - each is refused by its first step: `bad_request` that no endpoint reads the path; `not_signed_in` for each of the three with no token, so that a caller with no token learns nothing of which cards exist; `bad_request` that the program knows no such command; `bad_key`, three times, before any byte of the body is read; `bad_request` that the body is not the comment's arguments.
 #[tokio::test]
 async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
     let test = fresh().await;
@@ -109,6 +115,9 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
 
     let answers = [
         http(listen, "POST", "/v1/cards/%FF/comment", &[], "no JSON"),
+        http(listen, "GET", &format!("/v1/cards/{OTHER}"), &[], ""),
+        http(listen, "GET", "/v1/cards/not-a-card", &[], ""),
+        http(listen, "POST", "/v1/cards", &[], "no JSON"),
         http(
             listen,
             "POST",
@@ -123,6 +132,8 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
             &pairs(&by(&token, None)),
             "no JSON",
         ),
+        stated_past(listen, &token, "/v1/cards"),
+        stated_past(listen, &token, &format!("/v1/cards/{CARD}/comment")),
         http(
             listen,
             "POST",
@@ -139,8 +150,13 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
             "bad_request",
             "No endpoint reads `POST /v1/cards/%FF/comment`",
         ),
+        ("not_signed_in", SIGNED_OUT),
+        ("not_signed_in", SIGNED_OUT),
+        ("not_signed_in", SIGNED_OUT),
         ("bad_request", "This program knows no command `frobnicate`"),
-        ("bad_key", "The request holds no key for its command."),
+        ("bad_key", NO_KEY),
+        ("bad_key", NO_KEY),
+        ("bad_key", NO_KEY),
         ("bad_request", "The body is not the arguments of `comment`"),
     ];
     for ((_, answer), (code, opening)) in answers.iter().zip(expected) {
@@ -148,6 +164,25 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
         assert_eq!(self::code(answer), code, "{answer}");
         assert!(message.starts_with(opening), "{answer}");
     }
+}
+
+/// The message of a request that shows no token of ours.
+const SIGNED_OUT: &str = "The request shows no token of ours that the program keeps.";
+
+/// The message of a command's request that holds no key.
+const NO_KEY: &str = "The request holds no key for its command.";
+
+/// Sends by `token`, to `path`, a `POST` with no key whose stated length is one byte past the limit, and no byte of its body; returns what it answers, read while the connection stays open.
+fn stated_past(listen: SocketAddr, token: &str, path: &str) -> (u16, Value) {
+    let mut stream = TcpStream::connect(listen).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        LIMIT + 1
+    )
+    .unwrap();
+    answer(&mut stream)
 }
 
 /// Each refusal that a request meets today answers its own code's fix, true for the first owner's laptop that meets it, and a read's fix asks for no key.
