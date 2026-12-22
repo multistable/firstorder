@@ -173,11 +173,11 @@ fn an_envelope_is_read_whatever_its_status() {
 
 /// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
 ///
-/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, and a 502 with a gateway's page.
+/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
 ///
 /// Expected behavior:
-/// - each but the 502 is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers;
-/// - the 502 is `away`, with its status, and the fix to read the card again;
+/// - each but those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers, 499 and 600 among them;
+/// - 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
 /// - the second listener is never called.
 #[test]
 fn what_is_no_envelope_is_refused_by_its_status() {
@@ -193,7 +193,14 @@ fn what_is_no_envelope_is_refused_by_its_status() {
         (answer("431 Request Header Fields Too Large", ""), 431),
         (answer("200 OK", "<html>Welcome</html>"), 200),
         (&*Box::leak(moved.into_bytes().into_boxed_slice()), 302),
+        (answer("499 Client Closed", "<html>Closed</html>"), 499),
+        (
+            answer("500 Internal Server Error", "<html>Error</html>"),
+            500,
+        ),
         (answer("502 Bad Gateway", "<html>Bad gateway</html>"), 502),
+        (answer("599 Network Timeout", "<html>Timeout</html>"), 599),
+        (answer("600 Beyond", "<html>Beyond</html>"), 600),
     ];
 
     for (canned, status) in answers {
@@ -222,7 +229,11 @@ fn what_is_no_envelope_is_refused_by_its_status() {
             },
             "fix": "Read the card again once the server answers.",
         });
-        let expected = if status == 502 { away } else { usage };
+        let expected = if (500..=599).contains(&status) {
+            away
+        } else {
+            usage
+        };
         assert_eq!(said(&stop), expected, "{status}");
         listener.asked();
     }
