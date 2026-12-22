@@ -104,20 +104,31 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         describe,
     ))
     .unwrap();
-    let planted = |value: &Value, pointer: &str, by: Option<Value>| {
-        let mut planted = value.clone();
+    let changed = |value: &Value, pointer: &str, by: Value| {
+        let mut changed = value.clone();
+        *changed.pointer_mut(pointer).unwrap() = by;
+        changed
+    };
+    let without = |value: &Value, pointer: &str| {
+        let mut without = value.clone();
         let (parent, field) = pointer.rsplit_once('/').unwrap();
-        let parent = planted.pointer_mut(parent).unwrap();
-        match by {
-            Some(by) => match parent {
-                Value::Array(items) => items[field.parse::<usize>().unwrap()] = by,
-                _ => parent[field] = by,
-            },
-            None => {
-                parent.as_object_mut().unwrap().remove(field);
-            }
-        }
-        planted
+        without
+            .pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        without
+    };
+    let beside = |value: &Value, pointer: &str, field: &str, by: Value| {
+        let mut beside = value.clone();
+        beside
+            .pointer_mut(pointer)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .insert(field.to_owned(), by);
+        beside
     };
 
     assert!(admits(&contract, &answer), "{answer}");
@@ -127,18 +138,18 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         serde_json::to_value(Drifted::samples().remove(0)).unwrap()
     );
     for planting in [
-        planted(&answer, "/result/lines", None),
-        planted(&answer, "/result/cards", Some(json!(GREATEST_EXACT + 1))),
-        planted(&refused, "/error/details", None),
-        planted(&refused, "/error/details/drifted", Some(json!([]))),
-        planted(&refused, "/error/details/newer", None),
-        planted(&refused, "/error/details/drifted/0", Some(json!("FO-1"))),
+        without(&answer, "/result/lines"),
+        changed(&answer, "/result/cards", json!(GREATEST_EXACT + 1)),
+        without(&refused, "/error/details"),
+        changed(&refused, "/error/details/drifted", json!([])),
+        without(&refused, "/error/details/newer"),
+        changed(&refused, "/error/details/drifted/0", json!("no id")),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
     }
     for newer in [
-        planted(&answer, "/result/folded_twice", Some(json!(0))),
-        planted(&refused, "/error/details/differs", Some(json!({}))),
+        beside(&answer, "/result", "folded_twice", json!(0)),
+        beside(&refused, "/error/details", "differs", json!({})),
     ] {
         assert!(admits(&contract, &newer), "{newer}");
     }
