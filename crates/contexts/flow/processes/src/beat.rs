@@ -28,13 +28,15 @@ pub enum Beat {
     },
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none: holds the lease; where it holds one, follows the log, at most [`LINES_A_BEAT`] lines, then advances each card due, at most [`CARDS_A_BEAT`], one step each. A failed advance does not stop the others.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends; where it holds one, follows the log, at most [`LINES_A_BEAT`] lines, then advances each card due, at most [`CARDS_A_BEAT`], one step each. A failed advance does not stop the others.
 ///
 /// # Errors
 ///
-/// The failure of the hold, of the follow or of the read of the cards due, as it is: the beat ends there, and the next beat tries again.
-pub async fn beat<E: Engine>(engine: &E, mine: Option<LeaseNumber>) -> Result<Beat, Failure> {
-    let Some(lease) = engine.hold(mine).await? else {
+/// The failure of the hold, of the follow or of the read of the cards due, as it is: the beat ends there, and the next beat tries again, for the lease that `mine` keeps.
+pub async fn beat<E: Engine>(engine: &E, mine: &mut Option<LeaseNumber>) -> Result<Beat, Failure> {
+    let held = engine.hold(*mine).await?;
+    *mine = held.map(|lease| lease.number);
+    let Some(lease) = held else {
         return Ok(Beat::StandsBy);
     };
     let followed = engine.follow(lease.number, LINES_A_BEAT).await?;

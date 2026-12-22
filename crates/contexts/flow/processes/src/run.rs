@@ -37,21 +37,19 @@ pub async fn run<E: Engine>(
     let mut mine = None;
     let mut standing_by = false;
     loop {
-        match beat(engine, mine).await {
+        match beat(engine, &mut mine).await {
             Ok(Beat::StandsBy) => {
-                mine = None;
                 if !standing_by {
                     standing_by = true;
                     tell(Told::StandsBy);
                 }
             }
             Ok(Beat::Held {
-                lease,
+                lease: _,
                 followed: _,
                 advanced,
             }) => {
                 standing_by = false;
-                mine = Some(lease.number);
                 for (card, answer) in advanced {
                     if let Err(failure) = answer {
                         tell(Told::NotAdvanced { card, failure });

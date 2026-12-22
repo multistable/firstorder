@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One beat: its order, a failed advance among others, an advance that finds the lease another's, and standing by.
+//! One beat: its order, a failed advance among others, an advance that finds the lease another's, the lease kept by a beat that fails, and standing by.
 
 use firstorder_flow_processes::{Beat, CARDS_A_BEAT, LINES_A_BEAT, beat};
 use flow_application::{Advanced, Failure, Following};
 
-use crate::stand_in::{Call, StandIn, card, lease};
+use crate::stand_in::{BUSY, Call, StandIn, Step, card, lease};
 
 /// A beat holds the lease, then follows the log, then reads the cards due, then advances each, in the order read, for the lease that it holds.
 ///
@@ -17,7 +17,7 @@ use crate::stand_in::{Call, StandIn, card, lease};
 async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
 
-    let beaten = beat(&engine, None).await;
+    let beaten = beat(&engine, &mut None).await;
 
     let number = lease(1).number;
     assert_eq!(
@@ -62,7 +62,7 @@ async fn a_failed_advance_does_not_stop_the_others() {
         Some(card(2)),
     );
 
-    let beaten = beat(&engine, Some(lease(1).number)).await;
+    let beaten = beat(&engine, &mut Some(lease(1).number)).await;
 
     let advanced = match beaten {
         Ok(Beat::Held {
@@ -94,7 +94,7 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
     let engine =
         StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None).superseded_at(card(2));
 
-    let beaten = beat(&engine, Some(lease(1).number)).await;
+    let beaten = beat(&engine, &mut Some(lease(1).number)).await;
 
     let advanced = match beaten {
         Ok(Beat::Held {
@@ -114,6 +114,32 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
     );
 }
 
+/// A beat keeps the lease that its hold answered, though it fails after the hold, so that the next beat renews that lease and does not stand by against it.
+///
+/// Scenario: an engine with no lease beats twice; each hold claims or renews lease 1; the first beat's follow fails.
+///
+/// Expected behavior:
+/// - the first beat fails, and keeps lease 1 as the engine's;
+/// - the second beat's hold asks for lease 1.
+#[tokio::test]
+async fn a_beat_that_fails_after_its_hold_keeps_the_lease() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&[Some(Step::Follow)]);
+    let mut mine = None;
+
+    let failed = beat(&engine, &mut mine).await;
+    let kept = mine;
+    let _ = beat(&engine, &mut mine).await;
+
+    assert_eq!(failed, Err(BUSY));
+    assert_eq!(kept, Some(lease(1).number));
+    let holds: Vec<Call> = engine
+        .calls()
+        .into_iter()
+        .filter(|call| call.is_hold())
+        .collect();
+    assert_eq!(holds, [Call::Hold(None), Call::Hold(Some(lease(1).number))]);
+}
+
 /// An engine whose hold finds another's lease standing stands by, and does nothing more in its beat.
 ///
 /// Scenario: an engine that held lease 1 beats; its hold answers none, since another engine's lease stands; card 1 is due.
@@ -125,7 +151,7 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
 async fn an_engine_without_the_lease_stands_by_and_does_nothing_more() {
     let engine = StandIn::new(&[None], &[card(1)], None);
 
-    let beaten = beat(&engine, Some(lease(1).number)).await;
+    let beaten = beat(&engine, &mut Some(lease(1).number)).await;
 
     assert_eq!(beaten, Ok(Beat::StandsBy));
     assert_eq!(engine.calls(), [Call::Hold(Some(lease(1).number))]);
