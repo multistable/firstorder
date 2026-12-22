@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
-use crate::serve::{LOOPBACK, VARIABLE, asked, listening, on, serve};
+use crate::serve::{LOOPBACK, VARIABLE, asked, on, serve, started};
 
 /// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -67,7 +67,7 @@ pub(crate) fn served(
     }
     command.envs(environment.iter().copied());
     test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = listening(&mut command);
+    let (running, listen) = started(&mut command);
     assert_eq!(asked(listen, "/readyz"), 200);
     let token = (first == First::Token).then(|| {
         let credentials: Credentials = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();

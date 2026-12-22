@@ -88,7 +88,7 @@ fn connected(listen: SocketAddr) -> TcpStream {
 }
 
 /// Returns the address that `saying` says the server listens on.
-fn listening(saying: &Saying) -> SocketAddr {
+fn heard(saying: &Saying) -> SocketAddr {
     let Saying::Listening { address } = saying;
     address.parse().unwrap()
 }
@@ -179,7 +179,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
                     let _ = stopped.await;
                 })
             },
-            &mut |saying| tell.send(listening(saying)).unwrap(),
+            &mut |saying| tell.send(heard(saying)).unwrap(),
         ),
     )
     .await;
@@ -305,7 +305,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
         QUICK,
         || Ok(async {}),
         &mut |saying| {
-            said.push(listening(saying));
+            said.push(heard(saying));
         },
     )
     .await;

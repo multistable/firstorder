@@ -69,8 +69,8 @@ pub(crate) fn on(policy: &Path, listen: &str) -> [String; 4] {
     ]
 }
 
-/// Starts `command`, which runs `serve`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for the listening, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
-pub(crate) fn listening(command: &mut Command) -> (Running, SocketAddr) {
+/// Starts `command`, which runs `serve`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for where it listens, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
+pub(crate) fn started(command: &mut Command) -> (Running, SocketAddr) {
     let running = Running::reading(command);
     let line = running
         .line()
@@ -172,7 +172,7 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         test.hand_to(&mut command, VARIABLE);
-        let (running, listen) = listening(&mut command);
+        let (running, listen) = started(&mut command);
         let health = asked(listen, "/healthz");
         let ready = asked(listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
@@ -209,7 +209,7 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
     let policy = folder("served in order", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = listening(&mut command);
+    let (running, listen) = started(&mut command);
     let ready = asked(listen, "/readyz");
     let (exit, answer) = stopped(running, "TERM");
     let access = test.installed("access_migrations").await.unwrap();
@@ -274,7 +274,7 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     let policy = folder("served unready", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = listening(&mut command);
+    let (running, listen) = started(&mut command);
 
     let before = asked(listen, "/readyz");
     test.remove().await.unwrap();

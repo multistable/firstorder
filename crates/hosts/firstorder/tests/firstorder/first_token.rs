@@ -17,7 +17,7 @@ use wire::policy;
 
 use crate::policy::folder;
 use crate::serve::{
-    LOOPBACK, VARIABLE, admitted, asked, ended, fresh, listening, on, serve, stopped,
+    LOOPBACK, VARIABLE, admitted, asked, ended, fresh, on, serve, started, stopped,
 };
 
 /// Returns where the files of the test `name` go, emptied or not.
@@ -70,7 +70,7 @@ async fn serve_writes_the_first_token_once() {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         command.arg("--first-token").arg(file);
         test.hand_to(&mut command, VARIABLE);
-        let (running, listen) = listening(&mut command);
+        let (running, listen) = started(&mut command);
         let ready = asked(listen, "/readyz");
         runs.push((listen, ready, stopped(running, "TERM")));
     }
