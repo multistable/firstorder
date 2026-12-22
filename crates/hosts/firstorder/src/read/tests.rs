@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-use cli::Forge;
+use cli::Pulls;
 use serde_json::json;
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 

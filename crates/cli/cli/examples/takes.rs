@@ -39,6 +39,8 @@ fn answer(asked: impl BufRead, out: &mut impl Write) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use firstorder_cli::COMMANDS;
+
     use super::answer;
 
     /// Each line asked has one answer, in its order: a command of the list with what it takes is taken, and another line is not, with why.
@@ -46,7 +48,8 @@ mod tests {
     /// Scenario: `describe`, `dev cases`, `dev read` with a pull and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `dev read` with no pull, `policy check` with no folder and `policy check` with two.
     ///
     /// Expected behavior:
-    /// - one line for each line asked: `yes` for the first four, and `no` for the other five, naming the words and the commands.
+    /// - the list holds the five commands above;
+    /// - one line for each line asked: `yes` for the first four, and `no` for the other five, naming the words and each command of the list, so that a command listed later changes nothing here.
     #[test]
     fn each_line_has_one_answer() {
         let asked = [
@@ -67,9 +70,14 @@ mod tests {
         assert_eq!(lines.len(), asked.len(), "{said}");
         let (taken, refused) = lines.split_at(4);
         assert_eq!(taken, ["yes"; 4], "{said}");
+        let commands: Vec<&str> = COMMANDS.iter().map(|command| command.words).collect();
+        for command in ["describe", "dev cases", "dev read", "policy check", "serve"] {
+            assert!(commands.contains(&command), "{command}");
+        }
         for (line, words) in refused.iter().zip(&asked[4..]) {
             let why = format!(
-                "no `{words}` is no command, or gives one what it does not take: the commands are `describe`, `dev cases`, `dev read`, `policy check`, `serve`"
+                "no `{words}` is no command, or gives one what it does not take: the commands are `{}`",
+                commands.join("`, `")
             );
             assert_eq!(*line, why, "{said}");
         }

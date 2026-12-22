@@ -1,33 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The answer to a line of words: the command that the list names, run, or the refusal that says what to run instead.
+//! The answer to a line of words: the command of the list that the line names, run, or the refusal that says what to run instead. Nothing here names a command but `describe`, which a refusal offers: every other is read from the list.
 
 use std::ffi::OsString;
+use std::fmt::{self, Debug, Formatter};
 use std::io::{BufRead, ErrorKind, Write};
 
-use wire::{Code, Description, Envelope, NextAction, Refusal};
+use serde::Serialize;
+use wire::{Code, Envelope, NextAction, Refusal};
 
-use crate::cases::{self, Rules};
-use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE};
-use crate::policy::{self, Judgements};
-use crate::read::{self, Forge};
-use crate::serve::{self, Serve};
+use crate::cases::Rules;
+use crate::commands::{COMMANDS, Command, DESCRIBE};
+use crate::policy::Judgements;
+use crate::read::Pulls;
+use crate::serve::Serve;
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
 
-/// The parts of the program that the commands are answered with, which its host makes once.
-#[derive(Clone, Copy, Debug)]
-pub struct Program<'a, R, J, S, F> {
+/// The parts of the program that the commands are answered with, which its host makes once. A part enters here with the first command that needs it.
+#[derive(Clone, Copy)]
+pub struct Program<'a> {
     /// The program's version.
     pub version: &'static str,
     /// What answers the cases of `dev cases`.
-    pub rules: &'a R,
+    pub rules: &'a dyn Rules,
     /// What judges the policy that `policy check` and `serve` read.
-    pub judgements: &'a J,
+    pub judgements: &'a dyn Judgements,
     /// What serves.
-    pub serve: &'a S,
-    /// The forge that `dev read` asks.
-    pub forge: &'a F,
+    pub serve: &'a dyn Serve,
+    /// The forge that `dev read` asks, as the host reads its pulls.
+    pub forge: &'a dyn Pulls,
+}
+
+impl Debug for Program<'_> {
+    /// Writes the program's version, since its parts are the host's and say nothing of themselves.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Program")
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a command answers a line with: the line to write, and the status to exit with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Answer {
+    /// The envelope, as one line of JSON.
+    line: String,
+    /// The status to exit with, which the envelope's code gives.
+    exit: u8,
+}
+
+impl Answer {
+    /// Returns the answer that `envelope` writes.
+    ///
+    /// # Errors
+    ///
+    /// Where the envelope cannot be written as JSON.
+    pub(crate) fn of<R: Serialize>(envelope: &Envelope<R>) -> std::io::Result<Self> {
+        Ok(Self {
+            line: serde_json::to_string(envelope)?,
+            exit: envelope.exit(),
+        })
+    }
 }
 
 /// Answers the `words` that follow the program's name with the parts of `program`: writes one line to `output`, and returns the status to exit with.
@@ -55,7 +90,7 @@ pub struct Program<'a, R, J, S, F> {
 /// #     }
 /// # }
 /// # struct NoForge;
-/// # impl firstorder_cli::Forge for NoForge {
+/// # impl firstorder_cli::Pulls for NoForge {
 /// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
 /// #         Ok(Vec::new())
 /// #     }
@@ -79,30 +114,14 @@ pub struct Program<'a, R, J, S, F> {
 /// assert!(output.ends_with(b"\n"));
 /// # Ok::<(), std::io::Error>(())
 /// ```
-pub fn run<R: Rules, J: Judgements, S: Serve, F: Forge>(
-    program: &Program<'_, R, J, S, F>,
+pub fn run(
+    program: &Program<'_>,
     words: &[OsString],
-    input: impl BufRead,
+    mut input: impl BufRead,
     output: &mut impl Write,
 ) -> std::io::Result<u8> {
-    if words == DEV_CASES.words.split(' ').collect::<Vec<_>>().as_slice() {
-        let answer = cases::answer(program.rules, input)?;
-        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
-    }
-    if let Some(after) = after(&DEV_READ, words) {
-        let answer = read::answer(program.forge, after);
-        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
-    }
-    if let Some(after) = after(&POLICY_CHECK, words) {
-        let answer = policy::answer(program.judgements, after);
-        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
-    }
-    if let Some(after) = after(&SERVE, words) {
-        let answer = serve::answer(program.serve, program.judgements, after);
-        return written(&serde_json::to_string(&answer)?, answer.exit(), output);
-    }
-    let answer = answer(words, program.version);
-    written(&serde_json::to_string(&answer)?, answer.exit(), output)
+    let answer = answered(COMMANDS, program, words, &mut input)?;
+    written(&answer.line, answer.exit, output)
 }
 
 /// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them. A line that it takes may still be refused, as a folder that holds no policy is.
@@ -120,19 +139,37 @@ pub fn run<R: Rules, J: Judgements, S: Serve, F: Forge>(
 /// ```
 #[must_use]
 pub fn takes(words: &[OsString]) -> bool {
-    COMMANDS.iter().any(|command| {
-        after(command, words).is_some_and(|rest| {
-            if *command == POLICY_CHECK {
-                policy::folder(rest).is_some()
-            } else if *command == SERVE {
-                serve::words(rest).is_some()
-            } else if *command == DEV_READ {
-                read::pulls(rest).is_some()
-            } else {
-                rest.is_empty()
-            }
-        })
-    })
+    taken(COMMANDS, words)
+}
+
+/// Returns the answer of the command of `list` that `words` name, run with the parts of `program` and with `input`; or, where they name none, the refusal that says each command of `list` and what it takes.
+///
+/// # Errors
+///
+/// Where `input` cannot be read, or an answer cannot be written as JSON.
+pub(crate) fn answered(
+    list: &[Command],
+    program: &Program<'_>,
+    words: &[OsString],
+    input: &mut dyn BufRead,
+) -> std::io::Result<Answer> {
+    match named(list, words) {
+        Some((command, rest)) => (command.run)(program, rest, input),
+        None => Answer::of(&unnamed(list)),
+    }
+}
+
+/// Returns whether a command of `list` takes `words`, as [`takes`] says of the program's own list.
+pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
+    named(list, words).is_some_and(|(command, rest)| (command.takes)(rest))
+}
+
+/// Returns the command of `list` that `words` name, and the words after its own: the command whose words open the line, the longest where two do; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
+fn named<'a>(list: &[Command], words: &'a [OsString]) -> Option<(Command, &'a [OsString])> {
+    list.iter()
+        .filter_map(|command| Some((*command, after(command, words)?)))
+        .filter(|(command, rest)| rest.is_empty() || !command.form.takes_nothing())
+        .min_by_key(|(_, rest)| rest.len())
 }
 
 /// Returns the words of `line` after those of `command`, where the line opens with them.
@@ -154,23 +191,42 @@ fn written(line: &str, exit: u8, output: &mut impl Write) -> std::io::Result<u8>
     }
 }
 
-/// Returns the answer to `words`.
-fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
+/// Returns the refusal of a line that names no command of `list`, whose fix gives each command and what it takes, read from the list.
+fn unnamed(list: &[Command]) -> Envelope<()> {
     let describe = format!("{PROGRAM} {}", DESCRIBE.words);
-    // A command is found in the list before it is run, so none runs that the list lacks.
-    let listed = COMMANDS
-        .iter()
-        .find(|command| words == command.words.split(' ').collect::<Vec<_>>().as_slice());
-    if listed == Some(&DESCRIBE) {
-        return Envelope::answered(&describe, Description::of(version), Vec::new());
-    }
     Envelope::refused(
         PROGRAM,
         Refusal::new(
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
         ),
-        "Give `describe` or `dev cases` and nothing after it, `dev read` and one or more pulls, `policy check` and one folder, or `serve` and `--policy` with its folder.",
+        &format!("Give {}.", each(list)),
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }
+
+/// Returns each command of `list` with what it takes, as a sentence lists them: commands side by side that take the same are named together, as "`describe` or `dev cases` and nothing after it".
+fn each(list: &[Command]) -> String {
+    let mut groups: Vec<(Vec<&str>, &str)> = Vec::new();
+    for command in list {
+        match groups.last_mut() {
+            Some((words, given)) if *given == command.given => words.push(command.words),
+            Some(_) | None => groups.push((vec![command.words], command.given)),
+        }
+    }
+    let phrases: Vec<String> = groups
+        .iter()
+        .map(|(words, given)| {
+            let quoted: Vec<String> = words.iter().map(|each| format!("`{each}`")).collect();
+            format!("{} {given}", quoted.join(" or "))
+        })
+        .collect();
+    match phrases.split_last() {
+        Some((final_one, [])) => final_one.clone(),
+        Some((final_one, others)) => format!("{}, or {final_one}", others.join(", ")),
+        None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -26,14 +26,17 @@ pub(crate) const MEND: &str = "Mend each problem in `details`, then check the po
 
 /// Returns the folder that `words`, those after the command's own, name: one word, of UTF-8 text.
 pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
-    match words {
-        [folder] => folder.to_str(),
+    match crate::words::read(&POLICY_CHECK.form, words)?
+        .places
+        .as_slice()
+    {
+        [folder] => Some(folder),
         _ => None,
     }
 }
 
 /// Answers `policy check` with `words` after its own: the files read, where the policy holds, or the refusal that says each of its problems. A line that names no one folder is refused before anything is read.
-pub(crate) fn answer(judgements: &impl Judgements, words: &[OsString]) -> Envelope<Checked> {
+pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelope<Checked> {
     let command = format!("firstorder {}", POLICY_CHECK.words);
     let Some(folder) = folder(words) else {
         return Envelope::refused(
@@ -61,7 +64,7 @@ pub(crate) fn answer(judgements: &impl Judgements, words: &[OsString]) -> Envelo
 }
 
 /// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems, as [`held`] does.
-fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
+fn checked(judgements: &dyn Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
     let texts = held(judgements, folder)?;
     Ok(Checked {
         read: PolicyFile::ALL
@@ -74,7 +77,7 @@ fn checked(judgements: &impl Judgements, folder: &str) -> Result<Checked, Box<Re
 
 /// Returns the text of each policy file in `folder`, under its name, where the policy that they hold holds; or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
 pub(crate) fn held(
-    judgements: &impl Judgements,
+    judgements: &dyn Judgements,
     folder: &str,
 ) -> Result<BTreeMap<String, String>, Box<Refusal>> {
     let texts = texts(folder)?;

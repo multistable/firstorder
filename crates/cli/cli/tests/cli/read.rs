@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{COMMANDS, FORGE_TOKEN_VARIABLE, Forge, Program, Reading, Unasked, run};
+use firstorder_cli::{COMMANDS, FORGE_TOKEN_VARIABLE, Program, Pulls, Reading, Unasked, run};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Refusal, Time};
@@ -18,7 +18,7 @@ struct Answering {
     asked: RefCell<Vec<Vec<String>>>,
 }
 
-impl Forge for Answering {
+impl Pulls for Answering {
     fn read(
         &self,
         pulls: &[PullRef],
