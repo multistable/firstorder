@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `card create`: a new card, made under the run's key, and then read, as the server answers it.
+//! `card create`: a new card, made under the run's key, as the server answers it.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
 use client::{Client, Read, Stop};
 use serde_json::{Map, Value};
-use wire::board::{BoardId, CardView, Create};
+use wire::board::{BoardId, Committed, Create};
 use wire::{Envelope, NextAction, Param, Refusal};
 
 use crate::answers::Program;
@@ -38,8 +38,8 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
     })
 }
 
-/// Answers `card create` with `words` after its own: the new card, read once it is made, whole; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
-pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<CardView>> {
+/// Answers `card create` with `words` after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
+pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
     let command = format!("firstorder {}", CARD_CREATE.words);
     let Some(given) = self::words(words) else {
         return unread(
@@ -90,13 +90,9 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         ("key".to_owned(), Value::from(key.as_str())),
     ]);
     let id = card.to_string();
-    let client = Client::new(program.transport);
-    if let Err(stop) = client.create(&create, &key) {
-        let again = again(&given, Some(key.as_str()));
-        return answered(&command, Err(stop), args, Vec::new(), again);
-    }
-    let next = vec![show(&id), moving(&id)];
-    answered(&command, client.card(&id), args, next, show(&id))
+    let created = Client::new(program.transport).create(&create, &key);
+    let again = again(&given, Some(key.as_str()));
+    answered(&command, created, args, vec![show(&id), moving(&id)], again)
 }
 
 /// Returns `card create` as `given` ran it, under `key`, to be run again: its title and its body as placeholders that the caller fills with what it gave, since no line that the program writes holds a card's words.

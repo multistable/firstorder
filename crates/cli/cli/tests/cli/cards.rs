@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{Program, Reading, run};
 use serde_json::{Value, json};
-use wire::board::{CardView, Committed};
+use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
 use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer, OneKey};
@@ -76,32 +76,29 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
     (exit, serde_json::from_slice(&output).unwrap())
 }
 
-/// `card create` creates the card whose id its key makes, under that key, reads it, and prints it whole, as the server wrote it, with its id and its key.
+/// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
 ///
-/// Scenario: `card create --title Flaky` runs with a new key `k1`, against a server that answers the create and then the card of the samples, with a field `newer` that a newer server wrote.
+/// Scenario: `card create --title Flaky` runs with a new key `k1`, against a server that answers the create with what a command committed of the samples, with a field `newer` that a newer server wrote.
 ///
 /// Expected behavior:
-/// - the first call creates the card of the id that `k1` makes, titled `Flaky`, on no board named, under `k1`; the second reads that id;
-/// - the line printed is the card as written, `newer` with it, with the card's id and `k1` as its arguments, and `card show` and `card move` of it to run next; exit 0.
+/// - the one call creates the card of the id that `k1` makes, titled `Flaky`, on no board named, under `k1`;
+/// - the line printed is what the create wrote, `newer` with it, with the card's id and `k1` as its arguments, and `card show` of it to run first, then `card move`; exit 0.
 #[test]
 fn card_create_creates_the_card_of_its_key_and_prints_it() {
-    let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
-    view["newer"] = json!({"what": "a field of a newer server"});
-    let server = recording(vec![
-        Ok(answering(sample::<Committed>())),
-        Ok(answering(view.clone())),
-    ]);
+    let mut committed = serde_json::to_value(sample::<Committed>()).unwrap();
+    committed["newer"] = json!({"what": "a field of a newer server"});
+    let server = recording(vec![Ok(answering(committed.clone()))]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
 
     let (exit, said) = answered("card create --title Flaky", &server);
 
     let created = json!({"create": {"id": card, "title": "Flaky", "tags": []}, "key": "k1"});
-    assert_eq!(*server.calls.borrow(), [created, json!({"read": card})]);
+    assert_eq!(*server.calls.borrow(), [created]);
     assert_eq!(exit, 0);
     assert_eq!(said["ok"], true);
     assert_eq!(said["command"], "firstorder card create");
     assert_eq!(said["args"], json!({"card": card, "key": "k1"}));
-    assert_eq!(said["result"], view);
+    assert_eq!(said["result"], committed);
     let next: Vec<&str> = said["next_actions"]
         .as_array()
         .unwrap()
@@ -128,7 +125,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
     let server = recording(
-        (0..8)
+        (0..5)
             .map(|_| Ok(answering(sample::<Committed>())))
             .collect(),
     );

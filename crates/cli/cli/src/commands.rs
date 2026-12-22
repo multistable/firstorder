@@ -122,7 +122,7 @@ pub(crate) const SERVE: Command = Command {
 /// A new card, made on the server.
 pub(crate) const CARD_CREATE: Command = Command {
     words: "card create",
-    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give the card as the server answers it.",
+    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
     effect: Effect::Writes,
     given: "and `--title` with its title",
     form: Form {
