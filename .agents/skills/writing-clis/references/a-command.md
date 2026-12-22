@@ -63,9 +63,9 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 
 Exemplar: `DESCRIBE`, in the same file as the list.
 
-**A new command adds its entry and its leaf's file, and nothing else:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and the crate's root and `examples/takes.rs` read the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
+**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
 
-Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants a command in a list and sees it run, taken and told.
+Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants commands in a list of its own, naming none of the program's, and sees the planted one run, taken and told.
 
 ## What a command never does
 

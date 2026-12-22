@@ -10,7 +10,7 @@ use wire::{Code, Envelope, Refusal, Served};
 
 use super::{Answer, Program, answered, taken};
 use crate::cases::{Ruled, Rules};
-use crate::commands::{Command, DESCRIBE, DEV_CASES, Effect, POLICY_CHECK};
+use crate::commands::{Command, Effect};
 use crate::policy::Judgements;
 use crate::read::{Pulls, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
@@ -75,6 +75,22 @@ const PLANTED: Command = Command {
     },
 };
 
+/// Returns a command that no list of the program holds, of the words `words`, which takes nothing after them and answers nothing.
+const fn bare(words: &'static str) -> Command {
+    Command {
+        words,
+        says: "Answer nothing.",
+        effect: Effect::Reads,
+        given: "and nothing after it",
+        form: Form::NOTHING,
+        takes: <[OsString]>::is_empty,
+        run: |_, _, _| Answer::of(&Envelope::answered("firstorder bare", (), Vec::new())),
+    }
+}
+
+/// Two commands that no list of the program holds, side by side, which take the same: nothing.
+const BARE: [Command; 2] = [bare("planted first"), bare("planted second")];
+
 /// Returns the words of `line`, parted by a space.
 fn words(line: &str) -> Vec<OsString> {
     line.split_whitespace().map(OsString::from).collect()
@@ -93,19 +109,18 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
     (serde_json::from_str(&answer.line).unwrap(), answer.exit)
 }
 
-/// A command is run, taken and told by its entry in the list alone, so that a new command adds its entry and its leaf and nothing else.
+/// A command is run, taken and told by its entry in a list alone, so that a new command changes no code that reads the list.
 ///
-/// Scenario: `dev planted` is planted at the end of a list of three of the program's commands, `describe`, `dev cases` and `policy check`, and that list answers and takes a line of it, a line of it that gives no word, and a line of no command; the list of three alone is asked the same. No list here is the program's own, so a command listed there changes nothing here.
+/// Scenario: `dev planted` is planted at the end of a list of the test's own, `planted first` and `planted second`, which take nothing; that list answers and takes a line of it, a line of it that gives no word, and a line of no command; the list of two alone is asked the same. No command here is the program's, so a command listed there changes nothing here.
 ///
 /// Expected behavior:
 /// - the list with the planted command answers `dev planted card --flag on` with what the planted command answers: the word and the flag's value, exit 0; and takes the line;
 /// - it does not take `dev planted --flag on`, which gives no word;
-/// - a line of no command is refused with a fix that names each command of the list, the planted one last, with what it takes;
-/// - the list of three neither takes `dev planted card --flag on` nor answers it but with that refusal, whose fix names its three commands.
+/// - a line of no command is refused with a fix that names each command of the list, the two side by side that take the same together, and the planted one last, with what it takes;
+/// - the list of two neither takes `dev planted card --flag on` nor answers it but with that refusal, whose fix names its two commands.
 #[test]
 fn a_command_is_run_taken_and_told_by_its_entry_alone() {
-    let three = [DESCRIBE, DEV_CASES, POLICY_CHECK];
-    let planted = [three.as_slice(), &[PLANTED]].concat();
+    let planted = [BARE.as_slice(), &[PLANTED]].concat();
     let line = "dev planted card --flag on";
     let expected = json!({
         "ok": true,
@@ -116,10 +131,9 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     assert_eq!(answer(&planted, line), (expected, 0));
     assert!(taken(&planted, &words(line)));
     assert!(!taken(&planted, &words("dev planted --flag on")));
-    let fix = "Give `describe` or `dev cases` and nothing after it, `policy check` and one folder, or `dev planted` and one word.";
+    let fix = "Give `planted first` or `planted second` and nothing after it, or `dev planted` and one word.";
     assert_eq!(answer(&planted, "nosuch").0["fix"], fix);
-    assert!(!taken(&three, &words(line)));
-    let own = "Give `describe` or `dev cases` and nothing after it, or `policy check` and one folder.";
+    assert!(!taken(&BARE, &words(line)));
     let refused = json!({
         "ok": false,
         "command": "firstorder",
@@ -129,13 +143,13 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             "message": "This line names no command, or gives one more than it takes.",
             "retryable": false,
         },
-        "fix": own,
+        "fix": "Give `planted first` or `planted second` and nothing after it.",
         "next_actions": [{
             "command": "firstorder describe",
             "description": "Say what the program is, and the parts that it is made of.",
         }],
     });
-    assert_eq!(answer(&three, line), (refused, 2));
+    assert_eq!(answer(&BARE, line), (refused, 2));
 }
 
 /// The parts of the program are written by its version alone.
