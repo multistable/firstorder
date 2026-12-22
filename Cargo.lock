@@ -758,6 +758,7 @@ name = "firstorder-flow-processes"
 version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-flow-application",
+ "firstorder-flow-ports",
  "firstorder-wire",
  "serde_json",
  "tokio",

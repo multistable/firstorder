@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One beat: its order, a failed advance among others, and standing by.
+//! One beat: its order, a failed advance among others, an advance that finds the lease another's, and standing by.
 
 use firstorder_flow_processes::{Beat, CARDS_A_BEAT, LINES_A_BEAT, beat};
 use flow_application::{Advanced, Failure, Following};
@@ -79,6 +79,37 @@ async fn a_failed_advance_does_not_stop_the_others() {
             (card(1), Ok(Advanced::Retired)),
             (card(2), Err(Failure::NoSuchCard(card(2)))),
             (card(3), Ok(Advanced::Retired)),
+        ]
+    );
+}
+
+/// An advance that finds the lease another's ends the beat: no card after it is advanced.
+///
+/// Scenario: an engine holding lease 1 beats once; cards 1, 2 and 3 are due, and the advance of card 2 finds that another engine claimed the lease.
+///
+/// Expected behavior:
+/// - cards 1 and 2 are advanced, card 2's answered as superseded, and card 3 is not.
+#[tokio::test]
+async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
+    let engine =
+        StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None).superseded_at(card(2));
+
+    let beaten = beat(&engine, Some(lease(1).number)).await;
+
+    let advanced = match beaten {
+        Ok(Beat::Held {
+            lease: _,
+            followed: _,
+            advanced,
+        }) => advanced,
+        Ok(Beat::StandsBy) => panic!("the engine stood by"),
+        Err(failure) => panic!("the beat failed: {failure:?}"),
+    };
+    assert_eq!(
+        advanced,
+        [
+            (card(1), Ok(Advanced::Retired)),
+            (card(2), Ok(Advanced::Superseded)),
         ]
     );
 }

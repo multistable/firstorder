@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for the engine's use cases: it answers each call as the test scripts it, and keeps the calls in their order.
+//! A stand-in for the engine's use cases: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order.
 
 use std::collections::VecDeque;
 use std::future::{Future, ready};
@@ -25,6 +25,17 @@ pub(crate) enum Call {
     Advance(LeaseNumber, CardId),
 }
 
+/// A call of a beat that a script makes fail, before any advance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// `hold`.
+    Hold,
+    /// `follow`.
+    Follow,
+    /// `due`.
+    Due,
+}
+
 /// The stand-in: what each call answers, as scripted, and the calls made.
 pub(crate) struct StandIn {
     /// What each `hold` answers, in order; the last answers every later one.
@@ -33,6 +44,12 @@ pub(crate) struct StandIn {
     due: Vec<CardId>,
     /// The card whose advance fails, if one does.
     failing: Option<CardId>,
+    /// The card whose advance finds the lease another's, if one does.
+    superseding: Option<CardId>,
+    /// The call that fails in each beat, in order, or none; a beat past the script fails in none.
+    fails: Mutex<VecDeque<Option<Step>>>,
+    /// The call that fails in the beat in flight, or none.
+    failing_now: Mutex<Option<Step>>,
     /// The calls made, in order.
     calls: Mutex<Vec<Call>>,
 }
@@ -62,8 +79,23 @@ impl StandIn {
             holds: Mutex::new(holds.iter().copied().collect()),
             due: due.to_vec(),
             failing,
+            superseding: None,
+            fails: Mutex::new(VecDeque::new()),
+            failing_now: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Returns the stand-in whose advance of `card` finds the lease another's.
+    pub(crate) const fn superseded_at(mut self, card: CardId) -> Self {
+        self.superseding = Some(card);
+        self
+    }
+
+    /// Returns the stand-in whose beats fail, in order, each at the call that `fails` gives, or at none.
+    pub(crate) fn failing_in(self, fails: &[Option<Step>]) -> Self {
+        *self.fails.lock().unwrap() = fails.iter().copied().collect();
+        self
     }
 
     /// Returns the calls made, in order.
@@ -80,7 +112,15 @@ impl StandIn {
     fn called(&self, call: Call) {
         self.calls.lock().unwrap().push(call);
     }
+
+    /// Returns whether `step` fails in the beat in flight.
+    fn fails(&self, step: Step) -> bool {
+        *self.failing_now.lock().unwrap() == Some(step)
+    }
 }
+
+/// The failure that a scripted call answers: the flow's store busy.
+pub(crate) const BUSY: Failure = Failure::Flow(flow_ports::Failure::Busy);
 
 impl Engine for StandIn {
     fn hold(
@@ -88,6 +128,10 @@ impl Engine for StandIn {
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
         self.called(Call::Hold(mine));
+        *self.failing_now.lock().unwrap() = self.fails.lock().unwrap().pop_front().flatten();
+        if self.fails(Step::Hold) {
+            return ready(Err(BUSY));
+        }
         let mut holds = self.holds.lock().unwrap();
         let answer = if holds.len() > 1 {
             holds.pop_front()
@@ -103,6 +147,9 @@ impl Engine for StandIn {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Following, Failure>> + Send {
         self.called(Call::Follow(lease, limit));
+        if self.fails(Step::Follow) {
+            return ready(Err(BUSY));
+        }
         ready(Ok(Following::Followed {
             lines: 0,
             more: false,
@@ -111,6 +158,9 @@ impl Engine for StandIn {
 
     fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send {
         self.called(Call::Due(limit));
+        if self.fails(Step::Due) {
+            return ready(Err(BUSY));
+        }
         ready(Ok(self.due.clone()))
     }
 
@@ -122,6 +172,9 @@ impl Engine for StandIn {
         self.called(Call::Advance(lease, card));
         if self.failing == Some(card) {
             return ready(Err(Failure::NoSuchCard(card)));
+        }
+        if self.superseding == Some(card) {
+            return ready(Ok(Advanced::Superseded));
         }
         ready(Ok(Advanced::Retired))
     }
