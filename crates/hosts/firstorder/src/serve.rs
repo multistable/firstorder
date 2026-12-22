@@ -22,7 +22,7 @@ use tokio::sync::oneshot;
 use wire::policy::Policy;
 use wire::{Code, Refusal, Saying, Served};
 
-use crate::refusals::{bug, told, unkept, unopened, unstored, usage};
+use crate::refusals::{bug, told, unaddressed, unkept, unopened, unstored, usage};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
@@ -101,15 +101,7 @@ where
         listen,
         first_token,
     } = serving;
-    let address = Address::read(&database).map_err(|unread| {
-        usage(
-            &format!("The database's address does not read. {unread}"),
-            &format!(
-                "Name the database in `{}` as `postgresql://<user>:<password>@<host>:<port>/<database>`.",
-                cli::DATABASE_VARIABLE
-            ),
-        )
-    })?;
+    let address = Address::read(&database).map_err(unaddressed)?;
     let socket = TcpListener::bind(listen)
         .await
         .map_err(|error| unbound(&error, listen))?;

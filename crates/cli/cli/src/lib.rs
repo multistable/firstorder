@@ -6,6 +6,7 @@
 mod answers;
 mod cases;
 mod commands;
+mod database;
 mod describe;
 mod doctor;
 mod policy;
@@ -17,7 +18,8 @@ mod words;
 pub use answers::{Program, run, takes};
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, Effect};
+pub use database::DATABASE_VARIABLE;
 pub use doctor::DoctorReplay;
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE, Unasked};
-pub use serve::{DATABASE_VARIABLE, Reading, Serve, Serving, Unserved};
+pub use serve::{Reading, Serve, Serving, Unserved};

@@ -8,7 +8,7 @@ use pg::{Address, Database, Fit, Timeouts};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Replayed};
 
-use crate::refusals::{bug, unopened, unstored, usage};
+use crate::refusals::{bug, unaddressed, unopened, unstored, usage};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "doctor --replay";
@@ -38,15 +38,7 @@ pub(crate) async fn replayed(
     database: &str,
     timeouts: Timeouts,
 ) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
-    let address = Address::read(database).map_err(|unread| {
-        usage(
-            &format!("The database's address does not read. {unread}"),
-            &format!(
-                "Name the database in `{}` as `postgresql://<user>:<password>@<host>:<port>/<database>`.",
-                cli::DATABASE_VARIABLE
-            ),
-        )
-    })?;
+    let address = Address::read(database).map_err(unaddressed)?;
     let database = Database::open(&address, timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;

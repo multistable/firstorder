@@ -3,14 +3,14 @@
 //!
 //! This crate reads the command's words and the database's address, as `serve` reads them, and refuses what they get wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 
 use wire::board::{CardId, Replayed, drifted};
-use wire::{Code, Envelope, NextAction, Param, Refusal};
+use wire::{Code, Envelope, NextAction, Refusal};
 
 use crate::commands::{DESCRIBE, DOCTOR_REPLAY};
-use crate::serve::{Serve, Unserved, database};
+use crate::database::{self, database};
+use crate::serve::{Serve, Unserved};
 
 /// What to do first about a replay that found a card that drifted. No command mends one.
 const DRIFTED: &str = "Stop acting on the cards that `details.drifted` names, and report this refusal whole, with the line that ran it.";
@@ -69,32 +69,19 @@ pub(crate) fn answer(
         },
         Err(unserved) => {
             let next = if unserved.refusal.retryable() {
-                [vec![again(given.database)], describe].concat()
+                [
+                    vec![database::again(
+                        &command,
+                        DOCTOR_REPLAY.says,
+                        given.database,
+                    )],
+                    describe,
+                ]
+                .concat()
             } else {
                 describe
             };
             Envelope::refused(&command, unserved.refusal, &unserved.fix, next)
         }
-    }
-}
-
-/// Returns `doctor --replay` as it ran, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
-fn again(database: Option<&str>) -> NextAction {
-    let line = format!("firstorder {}", DOCTOR_REPLAY.words);
-    if database.is_none() {
-        return NextAction::literal(&line, DOCTOR_REPLAY.says);
-    }
-    let database = Param {
-        value: None,
-        default: None,
-        choices: None,
-        description: Some(
-            "The database's address that `--database` was given, which no line of the program holds."
-                .to_owned(),
-        ),
-    };
-    NextAction {
-        params: Some(BTreeMap::from([("database".to_owned(), database)])),
-        ..NextAction::literal(&format!("{line} --database <database>"), DOCTOR_REPLAY.says)
     }
 }
