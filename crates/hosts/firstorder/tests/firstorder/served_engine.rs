@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The engine that `serve` runs beside its routes: the migrations that it runs over, what it says while another program's holds the lease, and how its failures are told.
+
+use std::str::FromStr;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use access_application::Store as _;
+use board_application::Store as _;
+use board_infrastructure::PostgresStore;
+use flow_application::{LeaseNumber, Store as _, hold_lease};
+use flow_ports::Failure;
+use pg::TestDatabase;
+use serde_json::json;
+use wire::Time;
+use wire::board::{ActorId, CardId};
+
+use crate::policy::folder;
+use crate::running::WAIT;
+use crate::serve::{
+    LOOPBACK, VARIABLE, asked, fresh, on, serve, stands_by, started, stopped, stopped_with_errors,
+};
+
+/// How long the test waits before it looks again whether the first program's engine holds the lease.
+const PAUSE: Duration = Duration::from_millis(10);
+
+/// A time long past, in microseconds since the Unix epoch: the start of 2026.
+const LONG_AGO: i64 = 1_767_225_600_000_000;
+
+/// `serve` runs the flow's migrations after the board's, bottom-up, before the engine that runs over both stores begins.
+///
+/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
+///
+/// Expected behavior:
+/// - it was ready, and exits 0;
+/// - each history holds its migrations, and every migration of the board's was installed before any of the flow's.
+#[tokio::test]
+async fn serve_runs_the_flows_migrations_after_the_boards() {
+    let test = fresh().await;
+    let policy = folder("served after the board", "OPS", "grace@example.com");
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (running, listen) = started(&mut command);
+    let ready = asked(listen, "/readyz");
+    let (exit, answer) = stopped(running, "TERM");
+    let board = test.installed("board_migrations").await.unwrap();
+    let flow = test.installed("flow_migrations").await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(ready, 200);
+    assert_eq!(exit, Some(0), "{answer}");
+    let (Some(board), Some(flow)) = (board.iter().max(), flow.iter().min()) else {
+        panic!("a history holds no migration: {board:?}, {flow:?}");
+    };
+    assert!(board < flow, "the board's at {board}, the flow's at {flow}");
+}
+
+/// Of two programs that serve one database, the engine of the one that starts first holds the lease, and the other's stands by and says so, after where it listens; both serve and are ready, and both stop with their answer and nothing on standard error. They keep one platform's actor between them.
+///
+/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a second program serves the same policy on the same database; each is asked `/readyz`, then the second and the first are sent a request to end; last, the test asks access for the platform's actor with an id of its own.
+///
+/// Expected behavior:
+/// - the second program says, after where it listens, that its engine stands by, as the committed schema of what `serve` says admits;
+/// - both answer `/readyz` 200, and both exit 0 with their answer and nothing on standard error;
+/// - access answers the platform's actor that the programs kept, and not the test's id.
+#[tokio::test]
+async fn of_two_programs_on_one_database_the_second_stands_by() {
+    let test = fresh().await;
+    let policy = folder("served twice", "OPS", "grace@example.com");
+    let words = on(&policy, LOOPBACK);
+    let mut command = serve(&words.each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (first, first_at) = started(&mut command);
+    held(&test).await;
+    let mut command = serve(&words.each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (mut second, second_at) = started(&mut command);
+
+    stands_by(&mut second);
+    let ready = (asked(first_at, "/readyz"), asked(second_at, "/readyz"));
+    let (second_exit, second_answer) = stopped(second, "TERM");
+    let (first_exit, first_answer) = stopped(first, "TERM");
+    let mine = ActorId::from_str("00000000-0000-0000-0000-000000000099").unwrap();
+    let platform = platform(&test, mine).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(ready, (200, 200));
+    assert_eq!(second_exit, Some(0), "{second_answer}");
+    assert_eq!(first_exit, Some(0), "{first_answer}");
+    assert_ne!(platform, mine);
+}
+
+/// A card that the engine fails to advance is told on standard error, in one line that names the card and the failure's code, and nowhere else.
+///
+/// Scenario: a test database is brought to the program's tables, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold; then a program serves a made-up policy on it, and is sent a request to end once it listens.
+///
+/// Expected behavior:
+/// - its standard error holds one line: that the engine did not advance the card, by its id, with the code `no_such_card`, since its first beat claims the lease and advances the card due, which its stop waits for;
+/// - it exits 0 with its answer, with no line before it but sayings that the committed schema of what `serve` says admits.
+#[tokio::test]
+async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error() {
+    let test = fresh().await;
+    let card = CardId::from_str("00000000-0000-0000-0000-000000000099").unwrap();
+    due_long_ago(&test, card).await;
+    let policy = folder("served with a card due", "OPS", "grace@example.com");
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (running, _) = started(&mut command);
+    let (exit, answer, errors) = stopped_with_errors(running, "TERM");
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        errors,
+        [format!(
+            "The engine did not advance card {card}: no_such_card."
+        )]
+    );
+    assert_eq!(exit, Some(0), "{answer}");
+}
+
+/// Waits, within [`WAIT`], until a unit is fenced for the first lease: until an engine holds it. It fails the test where none does in time. Each look is a unit that keeps nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
+)]
+async fn held(test: &TestDatabase) {
+    let board = PostgresStore::new(test.database().clone());
+    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
+    let start = Instant::now();
+    // A channel that nobody sends on paces the looks.
+    let (_tell, pace) = mpsc::channel::<()>();
+    loop {
+        let unit = board.begin().await.unwrap();
+        match flow.fence(unit, LeaseNumber::FIRST).await {
+            Ok(unit) => {
+                drop(unit);
+                return;
+            }
+            Err(Failure::Superseded) => {}
+            Err(failure) => panic!("the fence failed: {failure:?}"),
+        }
+        assert!(
+            start.elapsed() < WAIT,
+            "the first program's engine holds the lease in time"
+        );
+        let _ = pace.recv_timeout(PAUSE);
+    }
+}
+
+/// Returns the platform's actor that access answers, in a unit of its own, asked with `id`.
+async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
+    let board = PostgresStore::new(test.database().clone());
+    let access = access_infrastructure::PostgresStore::new(test.database().clone());
+    let unit = board.begin().await.unwrap();
+    let (unit, platform) = access.platform(unit, id).await.unwrap();
+    board.finish(unit).await.unwrap();
+    platform
+}
+
+/// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.
+async fn due_long_ago(test: &TestDatabase, card: CardId) {
+    access_infrastructure::migrate(test.database())
+        .await
+        .unwrap();
+    board_infrastructure::migrate(test.database())
+        .await
+        .unwrap();
+    flow_infrastructure::migrate(test.database()).await.unwrap();
+    let board = PostgresStore::new(test.database().fixed(LONG_AGO));
+    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
+    let lease = hold_lease(&board, &flow, None).await.unwrap().unwrap();
+    let then: Time = serde_json::from_value(json!("2026-01-01T00:00:00Z")).unwrap();
+    let unit = board.begin().await.unwrap();
+    let unit = flow.fence(unit, lease.number).await.unwrap();
+    let unit = flow.keep_due(unit, card, Some(then)).await.unwrap();
+    board.finish(unit).await.unwrap();
+}

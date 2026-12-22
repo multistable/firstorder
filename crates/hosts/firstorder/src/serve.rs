@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
+use std::pin::pin;
 use std::time::Duration;
 
 use axum::Router;
@@ -22,9 +23,9 @@ use pg::{Address, Database, Timeouts};
 use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use wire::policy::Policy;
-use wire::{Code, Refusal, Served};
+use wire::{Code, Refusal, Saying, Served};
 
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,8 +51,8 @@ pub(crate) struct Server {
     pub(crate) variable: Option<OsString>,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
-    /// Writes a line to the program's standard error: what the engine tells.
-    pub(crate) said: fn(&str),
+    /// Writes a line to the program's standard error: a failure that the engine tells.
+    pub(crate) errors: fn(&str),
 }
 
 impl Serve for Server {
@@ -70,23 +71,28 @@ impl Serve for Server {
         }
     }
 
-    fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>> {
+    fn serve(
+        &self,
+        serving: Serving,
+        saying: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Served, Box<Unserved>> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving, self.settings, signals, self.said))
+        runtime.block_on(served(serving, self.settings, signals, saying, self.errors))
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats every `RENEW_SECONDS`, and `said` writes each line of what it tells. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats every `RENEW_SECONDS`; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. The policy was read and judged before it is handed here.
+/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
     stops: S,
-    said: fn(&str),
+    saying: &mut dyn FnMut(&Saying) -> bool,
+    errors: fn(&str),
 ) -> Result<Served, Box<Unserved>>
 where
     S: FnOnce() -> Result<F, Box<Unserved>>,
@@ -136,37 +142,78 @@ where
         .with_state(database)
         .merge(board_api::endpoints(store, access));
     let stop = stops()?;
+    let said = saying(&Saying::Listening {
+        address: listened.to_string(),
+    });
+    if !said {
+        return Err(bug(
+            "The line that says where the server listens did not go out, so it does not serve.",
+        ));
+    }
     let (stopping, begun) = oneshot::channel();
+    let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
+        stop.await;
+        let _ = stopping.send(());
+    });
+    beside(
+        server.into_future(),
+        cut(begun, settings.stop),
+        engine,
+        saying,
+        errors,
+        settings.stop,
+    )
+    .await?;
+    Ok(Served {
+        listened: listened.to_string(),
+        policy,
+    })
+}
+
+/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells with `errors`; then ends the loop after its beat in flight, which it waits for `bound` at most. Taking the lease is not said.
+///
+/// # Errors
+///
+/// `bug` where the server stopped of itself.
+async fn beside(
+    server: impl Future<Output = io::Result<()>>,
+    cut: impl Future<Output = ()>,
+    engine: engine::Engine,
+    saying: &mut dyn FnMut(&Saying) -> bool,
+    errors: fn(&str),
+    bound: Duration,
+) -> Result<(), Box<Unserved>> {
     let (halt, halted) = oneshot::channel::<()>();
+    let (standing, mut stands) = mpsc::unbounded_channel::<()>();
     let beating = tokio::spawn(async move {
         let every = Duration::from_secs(RENEW_SECONDS.into());
         let halted = async move {
             let _ = halted.await;
         };
-        flow_processes::run(&engine, every, halted, |told| {
-            if let Some(line) = engine::line(&told) {
-                said(&line);
+        flow_processes::run(&engine, every, halted, |told| match engine::line(&told) {
+            Some(line) => errors(&line),
+            None => {
+                let _ = standing.send(());
             }
         })
         .await;
     });
-    let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
-        stop.await;
-        let _ = stopping.send(());
-    });
-    tokio::select! {
-        ended = server.into_future() => {
-            drop(halt);
-            ended.map_err(|error| bug(&format!("The server stopped: {error}.")))?;
+    let mut server = pin!(server);
+    let mut cut = pin!(cut);
+    let ended = loop {
+        tokio::select! {
+            ended = &mut server => break ended.map_err(|error| bug(&format!("The server stopped: {error}."))),
+            () = &mut cut => break Ok(()),
+            Some(()) = stands.recv() => {
+                // A line that did not go out is not said again: the next stand-by says it.
+                let _ = saying(&Saying::StandingBy);
+            }
         }
-        () = cut(begun, settings.stop) => drop(halt),
-    }
+    };
+    drop(halt);
     // The loop ends after its beat in flight, and is ended where that beat runs past the bound.
-    let _ = tokio::time::timeout(settings.stop, beating).await;
-    Ok(Served {
-        listened: listened.to_string(),
-        policy,
-    })
+    let _ = tokio::time::timeout(bound, beating).await;
+    ended
 }
 
 /// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.

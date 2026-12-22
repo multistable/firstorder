@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands. Each line of words is answered with one line of JSON, the envelope of the published language, and with the status to exit with.
+//! The commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 //!
 //! The commands are `describe`, `dev cases`, `dev read`, `policy check` and `serve`. A line that is not a command is answered too: the refusal says what to run instead.
 

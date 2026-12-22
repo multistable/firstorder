@@ -358,7 +358,7 @@ async fn a_store_that_went_away_answers_busy() {
         read(listen, &token, CARD),
         create(listen, &token, "create-1", CARD, "fo", "Export the log"),
     ];
-    let (exit, line, errors) = stopped_with_errors(server.running);
+    let (exit, line, errors) = stopped_with_errors(server.running, "TERM");
 
     for (status, answer) in &answers {
         assert_eq!(*status, 503, "{answer}");

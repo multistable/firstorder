@@ -15,7 +15,7 @@ use crate::serve::fresh;
 ///
 /// Expected behavior:
 /// - neither stream holds the first token, the made-up one, the ended one, or any marked word;
-/// - standard output holds the program's one line, and standard error nothing.
+/// - standard output holds the program's two lines, where it listens and its answer, and standard error nothing.
 #[tokio::test]
 async fn the_server_prints_no_token_and_no_words() {
     let test = fresh().await;
@@ -82,7 +82,7 @@ async fn the_server_prints_no_token_and_no_words() {
     }
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().count(),
-        1,
+        2,
         "{printed}"
     );
     assert!(output.stderr.is_empty(), "{printed}");

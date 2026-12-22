@@ -23,6 +23,8 @@ mod refusals;
 mod running;
 #[cfg(test)]
 mod serve;
+#[cfg(test)]
+mod served_engine;
 
 use std::process::{Command, Output, Stdio};
 

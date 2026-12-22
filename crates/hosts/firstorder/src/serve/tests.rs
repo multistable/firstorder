@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::process::Command;
 use std::str::FromStr;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::Failure;
@@ -14,7 +16,7 @@ use flow_processes::Told;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
 use wire::board::CardId;
-use wire::{Code, Open};
+use wire::{Code, Open, Saying};
 
 use super::{SETTINGS, Settings, served, unopened, unstored};
 
@@ -48,13 +50,8 @@ fn address(test: &TestDatabase) -> String {
     given.flatten().unwrap().to_str().unwrap().to_owned()
 }
 
-/// Returns an address of the loopback that no program held a moment ago.
-fn free() -> SocketAddr {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-}
+/// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
+const LOOPBACK: &str = "127.0.0.1:0";
 
 /// Returns what `serve` is asked to serve: the test database, under a policy of one board, listening on `listen`.
 fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
@@ -87,16 +84,21 @@ fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
     }
 }
 
-/// Returns a connection to `listen`, once the server accepts one: each refused connection is the event that it tries again on.
+/// Returns a connection to `listen`, where the server said that it listens.
 fn connected(listen: SocketAddr) -> TcpStream {
-    let stream = loop {
-        if let Ok(stream) = TcpStream::connect(listen) {
-            break stream;
-        }
-        std::thread::yield_now();
-    };
+    let stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     stream
+}
+
+/// Returns the address that `saying` says the server listens on.
+fn heard(saying: &Saying) -> SocketAddr {
+    match saying {
+        Saying::Listening { address } => address.parse().unwrap(),
+        Saying::StandingBy => {
+            panic!("the server said that its engine stands by, not where it listens")
+        }
+    }
 }
 
 /// Asks `path` of the server at `listen`, and returns the status that it answers.
@@ -156,39 +158,44 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
 
 /// A stop ends within its bound, whatever a client holds open, and the program answers where it listened.
 ///
-/// Scenario: the server serves a test database under settings whose stop waits 300 ms; a client connects and sends part of a request's head, `GET /he`, and holds the connection open; `/healthz` is asked on another, so that both were accepted; then the server is told to stop.
+/// Scenario: the server serves a test database under settings whose stop waits 300 ms, on a port that the system chooses; once it says where it listens, a client connects there and sends part of a request's head, `GET /he`, and holds the connection open; `/healthz` is asked on another, so that both were accepted; then the server is told to stop.
 ///
 /// Expected behavior:
 /// - `/healthz` answers 200;
-/// - the server ends within the test's wait, though the client still holds its connection, and answers the address that it listened on.
+/// - the server ends within the test's wait, though the client still holds its connection, and answers the address that it said it listens on.
 #[tokio::test]
 async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     let test = fresh().await;
-    let listen = free();
     let (stop, stopped) = oneshot::channel::<()>();
+    let (tell, told) = mpsc::channel();
     let client = std::thread::spawn(move || {
+        let listen = told.recv_timeout(WAIT).unwrap();
         let mut held = connected(listen);
         held.write_all(b"GET /he").unwrap();
         let health = asked(listen, "/healthz");
         stop.send(()).unwrap();
-        (held, health)
+        (listen, held, health)
     });
 
     let ended = tokio::time::timeout(
         WAIT,
         served(
-            serving(&test, listen),
+            serving(&test, LOOPBACK.parse().unwrap()),
             QUICK,
             move || {
                 Ok(async move {
                     let _ = stopped.await;
                 })
             },
+            &mut |saying| {
+                tell.send(heard(saying)).unwrap();
+                true
+            },
             |_| {},
         ),
     )
     .await;
-    let (held, health) = client.join().unwrap();
+    let (listen, held, health) = client.join().unwrap();
     drop(held);
     test.remove().await.unwrap();
 
@@ -202,7 +209,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
 /// Scenario: a test holds the lock that a run of the board's migrations takes first, on a test database whose own connections wait 10 s; the server starts on it under settings whose connections wait 200 ms for a lock.
 ///
 /// Expected behavior:
-/// - the server does not serve: the refusal is `busy`;
+/// - the server does not serve: it says nothing, and the refusal is `busy`;
 /// - its message says that another program holds the lock, and its fix says to run `serve` again;
 /// - its details give the database by its host and its name, under `database`.
 #[tokio::test]
@@ -224,16 +231,22 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
         stop: QUICK.stop,
     };
 
+    let mut said = Vec::new();
     let ended = served(
-        serving(&test, free()),
+        serving(&test, LOOPBACK.parse().unwrap()),
         settings,
         || Ok(std::future::pending::<()>()),
+        &mut |saying| {
+            said.push(saying.clone());
+            true
+        },
         |_| {},
     )
     .await;
     holding.finish().await.unwrap();
     test.remove().await.unwrap();
 
+    assert_eq!(said, []);
     let unserved = ended.err().unwrap();
     let (code, message, fix) = refused(&unserved);
     assert_eq!(code, Code::Busy, "{message}");
@@ -290,21 +303,34 @@ fn a_failure_of_the_database_reads_as_its_case() {
     assert_eq!(stored, [[Code::Busy, Code::Away], [Code::Busy, Code::Away]]);
 }
 
-/// A server told to listen on port 0 answers the port that the system chose, not the one that it was given.
+/// A server told to listen on port 0 says, and answers, the port that the system chose, not the one that it was given.
 ///
 /// Scenario: the server serves a test database on `127.0.0.1:0`, and is told to stop as soon as it serves.
 ///
 /// Expected behavior:
-/// - it answers that it listened on `127.0.0.1`, on a port that is not 0.
+/// - it says once, before it answers, that it listens on `127.0.0.1`, on a port that is not 0;
+/// - it answers that it listened on that address.
 #[tokio::test]
 async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let test = fresh().await;
-    let listen: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let listen: SocketAddr = LOOPBACK.parse().unwrap();
 
-    let ended = served(serving(&test, listen), QUICK, || Ok(async {}), |_| {}).await;
+    let mut said = Vec::new();
+    let ended = served(
+        serving(&test, listen),
+        QUICK,
+        || Ok(async {}),
+        &mut |saying| {
+            said.push(heard(saying));
+            true
+        },
+        |_| {},
+    )
+    .await;
     test.remove().await.unwrap();
 
     let listened: SocketAddr = ended.ok().unwrap().listened.parse().unwrap();
+    assert_eq!(said, [listened]);
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
 }
@@ -341,4 +367,73 @@ fn the_engines_line_names_the_failures_code_alone() {
             None,
         ]
     );
+}
+
+/// The server says where it listens only once it has taken its signals, so that a stop sent on seeing the line is taken.
+///
+/// Scenario: the server serves a test database on a port that the system chooses; what takes its signals marks that it was called, and stops the server at once; each line that the server says records whether the mark was set.
+///
+/// Expected behavior:
+/// - it says one line, and its signals were taken before it;
+/// - it answers.
+#[tokio::test]
+async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
+    let test = fresh().await;
+    let taken = Cell::new(false);
+
+    let mut said = Vec::new();
+    let ended = served(
+        serving(&test, LOOPBACK.parse().unwrap()),
+        QUICK,
+        || {
+            taken.set(true);
+            Ok(async {})
+        },
+        &mut |_| {
+            said.push(taken.get());
+            true
+        },
+        |_| {},
+    )
+    .await;
+    test.remove().await.unwrap();
+
+    assert_eq!(said, [true]);
+    assert!(ended.is_ok());
+}
+
+/// A server whose line that it listens did not go out ends at once, before it serves, since nobody would know where.
+///
+/// Scenario: the server serves a test database on a port that the system chooses, under signals that never come; the line that it says does not go out.
+///
+/// Expected behavior:
+/// - it says one line;
+/// - it ends within the test's wait, refusing, and nothing is served at the address that it said.
+#[tokio::test]
+async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
+    let test = fresh().await;
+
+    let mut said = Vec::new();
+    let ended = tokio::time::timeout(
+        WAIT,
+        served(
+            serving(&test, LOOPBACK.parse().unwrap()),
+            QUICK,
+            || Ok(std::future::pending::<()>()),
+            &mut |saying| {
+                said.push(heard(saying));
+                false
+            },
+            |_| {},
+        ),
+    )
+    .await;
+    test.remove().await.unwrap();
+
+    let [listen] = said.as_slice() else {
+        panic!("the server says one line: {said:?}");
+    };
+    let ended = ended.expect("the server ends at once");
+    assert!(ended.is_err());
+    assert!(TcpStream::connect(listen).is_err());
 }

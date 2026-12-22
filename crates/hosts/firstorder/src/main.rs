@@ -17,7 +17,7 @@ fn main() -> std::io::Result<ExitCode> {
     let server = serve::Server {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
-        said,
+        errors: said,
     };
     let forge = read::OnGitHub {
         address: landing_infrastructure::ADDRESS,

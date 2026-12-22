@@ -207,7 +207,7 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
     let server = crate::serve::Server {
         variable: None,
         settings: crate::serve::SETTINGS,
-        said: |_| {},
+        errors: |_| {},
     };
     let program = cli::Program {
         version: "1.2.3",

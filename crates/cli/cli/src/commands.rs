@@ -57,6 +57,6 @@ pub(crate) const POLICY_CHECK: Command = Command {
 /// The API, served until a signal stops it.
 pub(crate) const SERVE: Command = Command {
     words: "serve",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them until a signal stops it, waiting 10 s at most for the requests that it is answering, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
 };
