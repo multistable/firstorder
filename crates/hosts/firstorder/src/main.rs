@@ -27,11 +27,14 @@ fn main() -> std::io::Result<ExitCode> {
         std::env::var_os("XDG_CONFIG_HOME"),
         std::env::var_os("HOME"),
     );
-    let called = client::Http::new(client::found(
-        std::env::var_os(client::URL_VARIABLE),
-        std::env::var_os(client::TOKEN_VARIABLE),
-        || card::filed(credentials.as_deref()),
-    ));
+    let called = client::Http::new(
+        client::found(
+            std::env::var_os(client::URL_VARIABLE),
+            std::env::var_os(client::TOKEN_VARIABLE),
+            || card::filed(credentials.as_deref()),
+        ),
+        client::CALL,
+    );
     let program = cli::Program {
         version: env!("CARGO_PKG_VERSION"),
         rules: &cases::Recorded,

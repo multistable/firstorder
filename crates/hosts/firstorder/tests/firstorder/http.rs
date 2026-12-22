@@ -4,9 +4,9 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use client::{Client, Filed, Http, Stop, found};
+use client::{CALL, Client, Filed, Http, Stop, found};
 use serde_json::{Value, json};
 use wire::board::{CardView, CommandKey, Create};
 use wire::{Code, Envelope, Refusal, Sample};
@@ -72,11 +72,19 @@ fn request(connection: &mut impl Read) -> Vec<u8> {
     }
 }
 
-/// Returns the transport to the server at `address`, from the environment, with the token of these tests.
+/// Returns the transport to the server at `address`, from the environment, with the token of these tests, and the program's bound on a call.
 fn http(address: &str) -> Http {
-    Http::new(found(Some(address.into()), Some(TOKEN.into()), || {
-        Filed::Missing(None)
-    }))
+    bounded(address, CALL)
+}
+
+/// Returns the transport to the server at `address`, from the environment, with the token of these tests, each of whose calls takes `bound` at most.
+fn bounded(address: &str, bound: Duration) -> Http {
+    Http::new(
+        found(Some(address.into()), Some(TOKEN.into()), || {
+            Filed::Missing(None)
+        }),
+        bound,
+    )
 }
 
 /// Returns an address where nothing listens: a port that the system gave, and then took back.
@@ -339,4 +347,34 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
             "fix": "Give `FIRSTORDER_URL` the address that `serve` answers once it serves.",
         })
     );
+}
+
+/// A call is bounded: where a listener takes the connection and never answers, the call ends at the transport's bound, and is `away`.
+///
+/// Scenario: the client, with a bound of 200 ms, reads a card from a listener that takes connections and never answers.
+///
+/// Expected behavior:
+/// - the call is `away`, with the fix to read the card again;
+/// - it ends within 5 s, far under the runner's limit, where no bound would wait on.
+#[test]
+fn a_call_is_bounded_where_a_listener_never_answers() {
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", silent.local_addr().unwrap());
+    let started = Instant::now();
+
+    let stop = Client::new(&bounded(&address, Duration::from_millis(200)))
+        .card("ABC-1")
+        .unwrap_err();
+
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(said(&stop)["error"]["code"], "away", "{}", said(&stop));
+    assert_eq!(
+        stop.fix.as_deref(),
+        Some("Read the card again once the server answers.")
+    );
+    drop(silent);
 }

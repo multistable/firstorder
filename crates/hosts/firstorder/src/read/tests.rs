@@ -214,7 +214,10 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         judgements: &crate::policy::Contexts,
         serve: &server,
         dev_read: &forge,
-        transport: &client::Http::new(client::found(None, None, || client::Filed::Missing(None))),
+        transport: &client::Http::new(
+            client::found(None, None, || client::Filed::Missing(None)),
+            client::CALL,
+        ),
         keys: &crate::card::Fresh,
     };
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);

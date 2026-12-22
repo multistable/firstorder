@@ -2,7 +2,7 @@
 //! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
@@ -24,15 +24,29 @@ fn home(test: &str) -> PathBuf {
     home
 }
 
-/// Runs the program with `words`, with `home` as its home and no other folder of settings, and with `url` and `token` as its variables where they are given.
+/// Runs the program with `words`, with `home` as its home and no other folder of settings, no list of addresses that no proxy serves, and with `url` and `token` as its variables where they are given.
 fn run(words: &[&str], home: &PathBuf, url: Option<&str>, token: Option<&str>) -> Output {
+    run_with(words, home, url, token, &[])
+}
+
+/// Runs the program as [`run`] does, with the variables of `more` besides.
+fn run_with(
+    words: &[&str],
+    home: &PathBuf,
+    url: Option<&str>,
+    token: Option<&str>,
+    more: &[(&str, &str)],
+) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
     command
         .args(words)
+        .envs(more.iter().copied())
         .env("HOME", home)
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("FIRSTORDER_URL")
         .env_remove("FIRSTORDER_TOKEN")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -158,5 +172,41 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
         asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")),
         "{asked}"
     );
+    fs::remove_dir_all(&home).unwrap();
+}
+
+/// The program takes no proxy from the environment: a call goes to the server's address alone, whatever the variables of a proxy name.
+///
+/// Scenario: `card show` runs with `FIRSTORDER_URL` naming a listener, and `HTTP_PROXY`, `http_proxy`, `ALL_PROXY` and `all_proxy` naming a second listener, with no `NO_PROXY`.
+///
+/// Expected behavior:
+/// - the first listener is asked for the card;
+/// - the second is never called.
+#[test]
+fn no_proxy_is_taken_from_the_environment() {
+    let home = home("proxy");
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let through = format!("http://{}", proxy.local_addr().unwrap());
+    let listener =
+        Canned::answering(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
+    let variables =
+        ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].map(|name| (name, through.as_str()));
+
+    run_with(
+        &["card", "show", "ABC-1"],
+        &home,
+        Some(&listener.address),
+        Some(TOKEN),
+        &variables,
+    );
+    let asked = listener.asked();
+
+    assert!(
+        asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"),
+        "{asked}"
+    );
+    let called = proxy.accept().map(|_| ()).map_err(|error| error.kind());
+    assert_eq!(called, Err(ErrorKind::WouldBlock));
     fs::remove_dir_all(&home).unwrap();
 }

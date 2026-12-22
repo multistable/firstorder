@@ -14,7 +14,7 @@ use crate::credentials::{Server, Source, URL_VARIABLE};
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
 const BODY: u64 = 10 * 1024 * 1024;
 
-/// The longest that one call may take, from opening its connection to the last byte of its answer. Past it, nothing answered.
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`]. Past it, nothing answered.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
@@ -26,14 +26,14 @@ pub struct Http {
 }
 
 impl Http {
-    /// Returns the transport to `server`; or the one that refuses each call as `server` says, where no server was found.
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`].
     #[must_use]
-    pub fn new(server: Result<Server, Box<Stop>>) -> Self {
+    pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
             .proxy(None)
-            .timeout_global(Some(CALL))
+            .timeout_global(Some(bound))
             .build()
             .into();
         Self { server, agent }
