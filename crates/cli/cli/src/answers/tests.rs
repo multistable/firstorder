@@ -4,13 +4,15 @@
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
+use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::board::{CardId, Replayed};
+use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Envelope, Refusal, Saying, Served};
 
 use super::{Answer, Program, after, answered, sayer, taken};
+use crate::card::Keys;
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
 use crate::doctor::DoctorReplay;
@@ -37,6 +39,24 @@ impl Judgements for Nothing {
 impl DevRead for Nothing {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Ok(Vec::new())
+    }
+}
+
+impl Transport for Nothing {
+    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Bug, "No test here calls a server.")),
+            fix: None,
+        }))
+    }
+}
+
+impl Keys for Nothing {
+    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Bug, "No test here makes a key.")),
+            fix: None,
+        }))
     }
 }
 
@@ -120,6 +140,8 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         serve: &Nothing,
         dev_read: &Nothing,
         doctor_replay: &Nothing,
+        transport: &Nothing,
+        keys: &Nothing,
     };
     let answer = answered(
         list,
