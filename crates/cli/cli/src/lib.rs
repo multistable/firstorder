@@ -4,6 +4,7 @@
 //! The commands are those of [`COMMANDS`], each one entry of the list and one leaf's file. A line that is not a command is answered too: the refusal says what to run instead.
 
 mod answers;
+mod card;
 mod cases;
 mod commands;
 mod describe;
@@ -14,6 +15,7 @@ mod shell;
 mod words;
 
 pub use answers::{Program, run, takes};
+pub use card::Keys;
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, Effect};
 pub use policy::Judgements;

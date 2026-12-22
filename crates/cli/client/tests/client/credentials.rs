@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Where the server is and the token that calls it, from the program's environment or from the credentials file, and never one of each.
+
+use std::cell::Cell;
+use std::ffi::OsString;
+
+use firstorder_client::{Filed, Source, Stop, found};
+use wire::{Code, Credentials};
+
+/// Returns the credentials file at `/home/ada/.config/firstorder/credentials.toml`, read, naming the server at port 7171 and the token `fo_laptop_file`.
+fn read() -> Filed {
+    Filed::Read {
+        path: "/home/ada/.config/firstorder/credentials.toml".to_owned(),
+        credentials: Credentials {
+            url: "http://127.0.0.1:7171".to_owned(),
+            token: "fo_laptop_file".to_owned(),
+        },
+    }
+}
+
+/// Returns the code and the sentence of `stop`.
+fn said(stop: &Stop) -> (Code, String) {
+    let code = serde_json::from_value(serde_json::to_value(stop.refusal.code()).unwrap()).unwrap();
+    (code, stop.refusal.to_string())
+}
+
+/// The address and the token come both from the environment, where its address is set, and else both from the credentials file: never one of each, so that a token goes only to the address that it came with.
+///
+/// Scenario: the server is found with both variables set; with the address set and the token only in the file; with no variable and the file read; and with the token alone set and the file read.
+///
+/// Expected behavior:
+/// - both variables give their address and token, from the variables, and the file is not read;
+/// - the address alone gives no token, and the file is not read;
+/// - the file alone gives its address and its token, from the file;
+/// - a token set alone does not go with the file's address: the file's own does.
+#[test]
+fn the_address_and_the_token_come_from_one_place() {
+    let asked = Cell::new(0);
+    let file = || {
+        asked.set(asked.get() + 1);
+        read()
+    };
+    let variable = |text: &str| Some(OsString::from(text));
+
+    let both = found(variable("http://10.0.0.1:7000/"), variable("fo_laptop_env"), file).unwrap();
+    let address = found(variable("http://10.0.0.1:7000"), None, file).unwrap();
+
+    assert_eq!(asked.get(), 0);
+    assert_eq!(
+        (both.url(), both.token(), both.source()),
+        ("http://10.0.0.1:7000", Some("fo_laptop_env"), &Source::Variables)
+    );
+    assert_eq!(
+        (address.url(), address.token(), address.source()),
+        ("http://10.0.0.1:7000", None, &Source::Variables)
+    );
+
+    let filed = found(None, None, file).unwrap();
+    let token_alone = found(None, variable("fo_laptop_env"), file).unwrap();
+
+    let from_file = Source::File("/home/ada/.config/firstorder/credentials.toml".to_owned());
+    for server in [filed, token_alone] {
+        assert_eq!(
+            (server.url(), server.token(), server.source()),
+            ("http://127.0.0.1:7171", Some("fo_laptop_file"), &from_file)
+        );
+    }
+}
+
+/// No server is named, or the file is not read, is `not_signed_in`; an address that is no `http://<host>:<port>` is `usage`, naming where it came from.
+///
+/// Scenario: the server is found with no variable and no file, no file where the environment names no folder, a file open to others, a file that is not read, an address of TLS in the variable, one with a user in it, and an address in the file with a path.
+///
+/// Expected behavior:
+/// - the first four are `not_signed_in`, each with its sentence;
+/// - the three addresses are `usage`, each naming its variable or its file.
+#[test]
+fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let variable = |text: &str| Some(OsString::from(text));
+    let refused = [
+        found(None, None, || Filed::Missing(Some(path.to_owned()))),
+        found(None, None, || Filed::Missing(None)),
+        found(None, None, || Filed::Open(path.to_owned())),
+        found(None, None, || Filed::Unread {
+            path: path.to_owned(),
+            why: "it is a folder.".to_owned(),
+        }),
+        found(variable("https://10.0.0.1:7000"), None, read),
+        found(variable("http://user@10.0.0.1:7000"), None, read),
+        found(None, None, || Filed::Read {
+            path: path.to_owned(),
+            credentials: Credentials {
+                url: "http://127.0.0.1:7171/v1".to_owned(),
+                token: "fo_laptop_file".to_owned(),
+            },
+        }),
+    ];
+    let said: Vec<(Code, String)> = refused.iter().map(|found| said(found.as_ref().unwrap_err())).collect();
+
+    assert_eq!(
+        said,
+        [
+            (Code::NotSignedIn, format!("No server is named: `FIRSTORDER_URL` is not set, and no credentials file is at `{path}`.")),
+            (Code::NotSignedIn, "No server is named: `FIRSTORDER_URL` is not set, and the environment names no folder to look for a credentials file in.".to_owned()),
+            (Code::NotSignedIn, format!("The credentials file at `{path}` may be read or written by others than its owner, so it is not read.")),
+            (Code::NotSignedIn, format!("The credentials file at `{path}` is not read: it is a folder.")),
+            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
+            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
+            (Code::Usage, format!("The address that the credentials file at `{path}` holds is no `http://<host>:<port>`.")),
+        ]
+    );
+}

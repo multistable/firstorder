@@ -3,8 +3,12 @@
 
 use std::ffi::OsString;
 
-use firstorder_cli::{Judgements, Pulls, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved};
+use firstorder_cli::{
+    Judgements, Keys, Pulls, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
+};
+use client::{Call, Reply, Stop, Transport};
 use serde_json::Value;
+use wire::board::CommandKey;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Served};
@@ -80,5 +84,26 @@ impl Pulls for NoForge {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
             fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
         }))
+    }
+}
+
+/// A server that no test of the command line calls but those of the card commands, which give their own. Called, it refuses with `bug`.
+pub(crate) struct NoCalls;
+
+impl Transport for NoCalls {
+    fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Bug, "No test of the command line calls a server.")),
+            fix: Some("Call a stand-in server of the tests of the card commands.".to_owned()),
+        }))
+    }
+}
+
+/// Keys that make `k1` each time.
+pub(crate) struct OneKey;
+
+impl Keys for OneKey {
+    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
+        Ok("k1".parse().unwrap())
     }
 }

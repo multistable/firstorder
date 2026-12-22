@@ -4,7 +4,7 @@
 use firstorder_cli::{Program, Reading, run};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{EchoRules, NoForge, NoJudgements, NoServer};
+use crate::stand_ins::{EchoRules, NoCalls, NoForge, NoJudgements, NoServer, OneKey};
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
@@ -19,6 +19,8 @@ fn answered(input: &str) -> (u8, Value) {
             reading: Reading::Address,
         },
         forge: &NoForge,
+        server: &NoCalls,
+        keys: &OneKey,
     };
     let exit = run(&program, &words, input.as_bytes(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();

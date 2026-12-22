@@ -4,7 +4,7 @@
 use firstorder_cli::{Program, Reading, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoCalls, NoForge, NoJudgements, NoRules, NoServer, OneKey};
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
@@ -19,6 +19,8 @@ fn answered(line: &str) -> (u8, Value) {
             reading: Reading::Address,
         },
         forge: &NoForge,
+        server: &NoCalls,
+        keys: &OneKey,
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();

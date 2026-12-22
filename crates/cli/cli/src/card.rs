@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the four card commands share: the key that each run makes or is given, the answer of a call, whole whether the server did what was asked or refused it, and what each offers to run next.
+//!
+//! Each leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
+
+pub(crate) mod create;
+pub(crate) mod link;
+pub(crate) mod moves;
+pub(crate) mod show;
+
+use std::collections::BTreeMap;
+
+use client::Stop;
+use serde_json::{Map, Value};
+use wire::board::{CommandKey, Role};
+use wire::{Envelope, NextAction, Param, Refusal};
+
+use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
+use crate::shell::quoted;
+
+/// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
+pub trait Keys {
+    /// Returns a new key, which no other command was given.
+    ///
+    /// # Errors
+    ///
+    /// Where the system gives no randomness, `bug`, with what to do about it.
+    fn fresh(&self) -> Result<CommandKey, Box<Stop>>;
+}
+
+/// What to do about a key that `--key` gives and that is no key.
+const KEY: &str =
+    "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
+
+/// Returns the key that `given`, the value of `--key`, names; else a new one that `keys` makes.
+///
+/// # Errors
+///
+/// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
+pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
+    match given {
+        Some(given) => given.parse().map_err(|refusal: Refusal| {
+            Box::new(Stop {
+                refusal: Box::new(refusal),
+                fix: Some(KEY.to_owned()),
+            })
+        }),
+        None => keys.fresh(),
+    }
+}
+
+/// Returns the envelope of `command`, which ran with `args`, as the server answered it: `result`, with `next`; or the refusal whole, with `again`, the same line, first where running it again may mend it, and then `describe`.
+pub(crate) fn answered<R>(
+    command: &str,
+    result: Result<R, Box<Stop>>,
+    args: Map<String, Value>,
+    next: Vec<NextAction>,
+    again: NextAction,
+) -> Envelope<R> {
+    match result {
+        Ok(result) => Envelope::answered(command, result, next).with_args(args),
+        Err(stop) => {
+            let Stop { refusal, fix } = *stop;
+            let next = if refusal.retryable() {
+                vec![again, describe()]
+            } else {
+                vec![describe()]
+            };
+            Envelope::passed(command, refusal, fix, next).with_args(args)
+        }
+    }
+}
+
+/// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.
+pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> {
+    Envelope::refused(
+        command,
+        Refusal::new(wire::Code::Usage, message),
+        fix,
+        vec![describe()],
+    )
+}
+
+/// Returns `describe`, as a next action.
+pub(crate) fn describe() -> NextAction {
+    NextAction::literal(&format!("firstorder {}", DESCRIBE.words), DESCRIBE.says)
+}
+
+/// Returns `card show` of `card`, as a next action.
+pub(crate) fn show(card: &str) -> NextAction {
+    NextAction::literal(
+        &format!("firstorder {} {}", CARD_SHOW.words, quoted(card)),
+        CARD_SHOW.says,
+    )
+}
+
+/// Returns `card move` of `card` to a role that its caller chooses among the roles, as a next action.
+pub(crate) fn moving(card: &str) -> NextAction {
+    let role = Param {
+        choices: Some(roles()),
+        description: Some("The role to move the card to.".to_owned()),
+        ..Param::default()
+    };
+    NextAction {
+        params: Some(BTreeMap::from([("role".to_owned(), role)])),
+        ..NextAction::literal(
+            &format!("firstorder {} {} <role>", CARD_MOVE.words, quoted(card)),
+            CARD_MOVE.says,
+        )
+    }
+}
+
+/// Returns `card link` of `card` to a pull request, by its address, as a next action.
+pub(crate) fn linking(card: &str) -> NextAction {
+    let address = Param {
+        description: Some(
+            "The pull request's address, written `owner/name#number`.".to_owned(),
+        ),
+        ..Param::default()
+    };
+    NextAction {
+        params: Some(BTreeMap::from([("address".to_owned(), address)])),
+        ..NextAction::literal(
+            &format!(
+                "firstorder {} {} --kind pull --address <address>",
+                CARD_LINK.words,
+                quoted(card)
+            ),
+            CARD_LINK.says,
+        )
+    }
+}
+
+/// Returns each role's name, as the published language writes it, in the order of the board's columns.
+pub(crate) fn roles() -> Vec<String> {
+    Role::ALL.into_iter().map(role).collect()
+}
+
+/// Returns the name of `role`, as the published language writes it.
+pub(crate) fn role(role: Role) -> String {
+    match serde_json::to_value(role) {
+        Ok(Value::String(name)) => name,
+        Ok(_) | Err(_) => format!("{role:?}"),
+    }
+}

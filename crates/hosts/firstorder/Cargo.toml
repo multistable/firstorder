@@ -24,8 +24,10 @@ board-application.workspace = true
 board-domain.workspace = true
 board-infrastructure.workspace = true
 cli.workspace = true
+# The card commands' transport, which the program hands the commands with what it found.
+client.workspace = true
 diffs.workspace = true
-# The random bytes of the first token, and of its actor's id.
+# The random bytes of the first token, of its actor's id, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
@@ -37,8 +39,8 @@ serde_json.workspace = true
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
-# The credentials file that `serve` writes the first token to.
-toml = { version = "1.2.3", default-features = false, features = ["display", "serde"] }
+# The credentials file that `serve` writes the first token to, and that the card commands read.
+toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 # The id of the first token's actor, drawn at random.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true

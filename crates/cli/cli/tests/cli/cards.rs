@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+
+use std::cell::RefCell;
+
+use firstorder_cli::{Program, Reading, run};
+use client::{Call, Reply, Stop, Transport};
+use serde_json::{Value, json};
+use wire::board::{CardView, Committed};
+use wire::{Code, Envelope, Refusal, Sample};
+
+use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer, OneKey};
+
+/// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
+struct Recording {
+    /// What it answers, in order.
+    answers: RefCell<Vec<Result<Vec<u8>, Box<Stop>>>>,
+    /// Each call, as JSON.
+    calls: RefCell<Vec<Value>>,
+}
+
+impl Transport for Recording {
+    fn call(&self, call: &Call<'_>) -> Result<Reply, Box<Stop>> {
+        let written = match *call {
+            Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
+            Call::Send { card, command, key } => {
+                json!({"card": card, "command": command, "key": key.as_str()})
+            }
+            Call::Read { card } => json!({"read": card}),
+        };
+        self.calls.borrow_mut().push(written);
+        let unread = Stop {
+            refusal: Box::new(Refusal::new(Code::Usage, "No envelope.")),
+            fix: Some("Mend the address.".to_owned()),
+        };
+        let body = self.answers.borrow_mut().remove(0)?;
+        Ok(Reply { body, unread })
+    }
+}
+
+/// Returns the server that answers `answers`, in their order.
+fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Recording {
+    Recording {
+        answers: RefCell::new(answers),
+        calls: RefCell::new(Vec::new()),
+    }
+}
+
+/// Returns the first of the samples of `T`.
+fn sample<T: Sample>() -> T {
+    T::samples().remove(0)
+}
+
+/// Returns the server's envelope that answers `result`.
+fn answering<R: serde::Serialize>(result: R) -> Result<Vec<u8>, Box<Stop>> {
+    Ok(serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap())
+}
+
+/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
+fn answered(line: &str, server: &Recording) -> (u8, Value) {
+    let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
+    let mut output = Vec::new();
+    let program = Program {
+        version: "1.2.3",
+        rules: &NoRules,
+        judgements: &NoJudgements,
+        serve: &NoServer {
+            variable: None,
+            reading: Reading::Address,
+        },
+        forge: &NoForge,
+        server,
+        keys: &OneKey,
+    };
+    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
+    (exit, serde_json::from_slice(&output).unwrap())
+}
+
+/// `card create` creates the card whose id its key makes, under that key, reads it, and prints it whole, as the server wrote it, with its id and its key.
+///
+/// Scenario: `card create --title Flaky` runs with a new key `k1`, against a server that answers the create and then the card of the samples, with a field `newer` that a newer server wrote.
+///
+/// Expected behavior:
+/// - the first call creates the card of the id that `k1` makes, titled `Flaky`, on no board named, under `k1`; the second reads that id;
+/// - the line printed is the card as written, `newer` with it, with the card's id and `k1` as its arguments, and `card show` and `card move` of it to run next; exit 0.
+#[test]
+fn card_create_creates_the_card_of_its_key_and_prints_it() {
+    let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
+    view["newer"] = json!({"what": "a field of a newer server"});
+    let server = recording(vec![answering(sample::<Committed>()), answering(view.clone())]);
+    let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
+
+    let (exit, said) = answered("card create --title Flaky", &server);
+
+    let created = json!({"create": {"id": card, "title": "Flaky", "tags": []}, "key": "k1"});
+    assert_eq!(*server.calls.borrow(), [created, json!({"read": card})]);
+    assert_eq!(exit, 0);
+    assert_eq!(said["ok"], true);
+    assert_eq!(said["command"], "firstorder card create");
+    assert_eq!(said["args"], json!({"card": card, "key": "k1"}));
+    assert_eq!(said["result"], view);
+    let next: Vec<&str> = said["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|action| action["command"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        next,
+        [
+            format!("firstorder card show {card}"),
+            format!("firstorder card move {card} <role>")
+        ]
+    );
+}
+
+/// The same line sent again under the key that a run printed is the same command, byte for byte, and another key makes another.
+///
+/// Scenario: `card create --title Flaky --key k9` runs twice, and then with `--key k8`; and `card link` of a card to a pull runs under `k9` twice.
+///
+/// Expected behavior:
+/// - the two creates under `k9` are the same command, under the same key;
+/// - the create under `k8` names another card;
+/// - the two links under `k9` are the same command.
+#[test]
+fn the_same_line_under_the_same_key_is_the_same_command() {
+    let server = recording((0..8).map(|_| answering(sample::<Committed>())).collect());
+    let create = "card create --title Flaky --key k9";
+    let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
+
+    for line in [create, create, "card create --title Flaky --key k8", linking, linking] {
+        answered(line, &server);
+    }
+
+    let calls = server.calls.borrow();
+    let creates: Vec<&Value> = calls.iter().filter(|call| call.get("create").is_some()).collect();
+    let links: Vec<&Value> = calls.iter().filter(|call| call.get("command").is_some()).collect();
+    assert_eq!(creates.len(), 3);
+    assert_eq!(creates[0].to_string(), creates[1].to_string());
+    assert_ne!(creates[0]["create"]["id"], creates[2]["create"]["id"]);
+    assert_eq!(links.len(), 2);
+    assert_eq!(links[0].to_string(), links[1].to_string());
+}
+
+/// A line whose words do not read is refused before any call: a role that is none is `usage`, and a key that is none `bad_key`.
+///
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card and `card link ABC-1 --kind pull` with no target run against a server that answers nothing.
+///
+/// Expected behavior:
+/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2;
+/// - no call is made.
+#[test]
+fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
+    let server = recording(Vec::new());
+    let lines = [
+        ("card move ABC-1 sideways", "usage", 2),
+        ("card move ABC-1 working --key café", "bad_key", 6),
+        ("card show", "usage", 2),
+        ("card link ABC-1 --kind pull", "usage", 2),
+    ];
+
+    for (line, code, status) in lines {
+        let (exit, said) = answered(line, &server);
+
+        assert_eq!((exit, said["error"]["code"].as_str()), (status, Some(code)), "{line}");
+    }
+    assert!(server.calls.borrow().is_empty());
+}
+
+/// A refusal is printed whole, with the same line under its key to run first where trying again may help.
+///
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`.
+///
+/// Expected behavior:
+/// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
+/// - the second is the server's refusal, its sentence and its fix, exit 4, with `describe` alone to run next.
+#[test]
+fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
+    let away = Stop {
+        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+        fix: Some("Send it again under the same key.".to_owned()),
+    };
+    let refused = Envelope::<()>::refused(
+        "move",
+        Refusal::new(Code::NoSuchMove, "The server's sentence."),
+        "The server's fix.",
+        Vec::new(),
+    );
+    let server = recording(vec![Err(Box::new(away)), Ok(serde_json::to_vec(&refused).unwrap())]);
+    let describe = json!({
+        "command": "firstorder describe",
+        "description": "Say what the program is, and the parts that it is made of.",
+    });
+    let again = json!({
+        "command": "firstorder card move ABC-1 working --key k1",
+        "description": "Move the card named after these words, by its id or its key, to the role named after it, citing the comment of `--cites` where it is given, under the key of `--key` or a new one that it prints, and give what the move wrote.",
+    });
+    let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
+
+    let (exit, said) = answered("card move ABC-1 working", &server);
+
+    let expected = json!({
+        "ok": false,
+        "command": "firstorder card move",
+        "args": args,
+        "error": {"code": "away", "class": "transient", "message": "Nothing answered.", "retryable": true},
+        "fix": "Send it again under the same key.",
+        "next_actions": [again, describe],
+    });
+    assert_eq!((exit, said), (7, expected));
+
+    let (exit, said) = answered("card move ABC-1 working", &server);
+
+    let expected = json!({
+        "ok": false,
+        "command": "firstorder card move",
+        "args": args,
+        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false},
+        "fix": "The server's fix.",
+        "next_actions": [describe],
+    });
+    assert_eq!((exit, said), (4, expected));
+}

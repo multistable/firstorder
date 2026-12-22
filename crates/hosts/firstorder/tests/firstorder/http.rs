@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The client's transport over HTTP, against a listener of the test's own that answers one call as the test writes it, and starts no program. They stand here because a test of the command line's row may open no socket: the client's own crate holds the client over a stand-in transport.
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::TcpListener;
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use client::{Client, Filed, Http, Stop, found};
+use serde_json::{Value, json};
+use wire::board::{CardView, CommandKey, Create};
+use wire::{Code, Envelope, Refusal, Sample};
+
+/// The token that every call of these tests carries.
+const TOKEN: &str = "fo_laptop_xxxx";
+
+/// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, then closes it.
+pub(crate) struct Canned {
+    /// Its address, as `http://127.0.0.1:<port>`.
+    pub(crate) address: String,
+    /// The request that it read, once it has answered.
+    asked: JoinHandle<Vec<u8>>,
+}
+
+impl Canned {
+    /// Returns the listener that answers `answer`, nothing where it is empty.
+    pub(crate) fn answering(answer: &'static [u8]) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let asked = thread::spawn(move || {
+            let (mut connection, _) = listener.accept().unwrap();
+            connection
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let asked = request(&mut connection);
+            connection.write_all(answer).unwrap();
+            asked
+        });
+        Self { address, asked }
+    }
+
+    /// Returns the request that the listener read, lowered to small letters.
+    pub(crate) fn asked(self) -> String {
+        String::from_utf8(self.asked.join().unwrap())
+            .unwrap()
+            .to_lowercase()
+    }
+}
+
+/// Returns the request that `connection` sends, its head and a body as long as its `content-length` says.
+fn request(connection: &mut impl Read) -> Vec<u8> {
+    let mut read = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        let head = read.windows(4).position(|four| four == b"\r\n\r\n");
+        if let Some(end) = head {
+            let text = String::from_utf8_lossy(&read[..end]).to_lowercase();
+            let length = text
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .map_or(0, |length| length.trim().parse::<usize>().unwrap());
+            if read.len() >= end + 4 + length {
+                return read;
+            }
+        }
+        let count = connection.read(&mut chunk).unwrap();
+        if count == 0 {
+            return read;
+        }
+        read.extend_from_slice(&chunk[..count]);
+    }
+}
+
+/// Returns the transport to the server at `address`, from the environment, with the token of these tests.
+fn http(address: &str) -> Http {
+    Http::new(found(
+        Some(address.into()),
+        Some(TOKEN.into()),
+        || Filed::Missing(None),
+    ))
+}
+
+/// Returns `stop`'s refusal and its fix, written as JSON, as the command line prints them.
+fn said(stop: &Stop) -> Value {
+    json!({"error": serde_json::to_value(&stop.refusal).unwrap(), "fix": stop.fix})
+}
+
+/// Returns an answer of `status`, its reason `reason`, holding `body`.
+fn answer(status: &str, body: &str) -> &'static [u8] {
+    let written = format!(
+        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    Box::leak(written.into_bytes().into_boxed_slice())
+}
+
+/// An envelope is read whatever its status: a card at 200, and a refusal at 409, whole. A read is a `GET` of the card with the token, and a create a `POST` of the card with the token and its key.
+///
+/// Scenario: the client reads a card from a listener that answers the card view of the samples at 200; then creates a card, which a listener refuses at 409 with `duplicate`, its sentence and its fix.
+///
+/// Expected behavior:
+/// - the card read is the card answered, and the request was `GET /v1/cards/ABC-1` with the token;
+/// - the create is refused with that refusal and that fix, and the request was `POST /v1/cards` with the token, the key and the card as JSON.
+#[test]
+fn an_envelope_is_read_whatever_its_status() {
+    let card = CardView::samples().remove(0);
+    let envelope = Envelope::answered("card", card.clone(), Vec::new());
+    let listener = Canned::answering(answer("200 OK", &serde_json::to_string(&envelope).unwrap()));
+
+    let read = Client::new(&http(&listener.address)).card("ABC-1").unwrap();
+
+    assert_eq!(read.value, card);
+    let asked = listener.asked();
+    assert!(asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"), "{asked}");
+    assert!(asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")), "{asked}");
+
+    let refusal = Refusal::new(Code::Duplicate, "Another key's card holds this id.");
+    let refused = Envelope::<()>::refused("create", refusal.clone(), "Make the card under a key of its own.", Vec::new());
+    let listener = Canned::answering(answer("409 Conflict", &serde_json::to_string(&refused).unwrap()));
+    let key: CommandKey = "k1".parse().unwrap();
+    let create: Create = serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []})).unwrap();
+
+    let stop = Client::new(&http(&listener.address)).create(&create, &key).unwrap_err();
+
+    let expected = Stop {
+        refusal: Box::new(refusal),
+        fix: Some("Make the card under a key of its own.".to_owned()),
+    };
+    assert_eq!(*stop, expected);
+    let asked = listener.asked();
+    assert!(asked.starts_with("post /v1/cards http/1.1\r\n"), "{asked}");
+    assert!(asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")), "{asked}");
+    assert!(asked.contains("\r\nidempotency-key: k1\r\n"), "{asked}");
+    assert!(asked.ends_with(&serde_json::to_string(&create).unwrap().to_lowercase()), "{asked}");
+}
+
+/// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
+///
+/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, and a 502 with a gateway's page.
+///
+/// Expected behavior:
+/// - each but the 502 is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers;
+/// - the 502 is `away`, with its status, and the fix to send the same line under the same key;
+/// - the second listener is never called.
+#[test]
+fn what_is_no_envelope_is_refused_by_its_status() {
+    let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
+    elsewhere.set_nonblocking(true).unwrap();
+    let moved = format!(
+        "HTTP/1.1 302 Found\r\nlocation: http://{}/v1/cards/ABC-1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+        elsewhere.local_addr().unwrap()
+    );
+    let answers = [
+        (answer("400 Bad Request", ""), 400),
+        (answer("414 URI Too Long", ""), 414),
+        (answer("431 Request Header Fields Too Large", ""), 431),
+        (answer("200 OK", "<html>Welcome</html>"), 200),
+        (&*Box::leak(moved.into_bytes().into_boxed_slice()), 302),
+        (answer("502 Bad Gateway", "<html>Bad gateway</html>"), 502),
+    ];
+
+    for (canned, status) in answers {
+        let listener = Canned::answering(canned);
+        let address = listener.address.clone();
+
+        let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
+
+        let usage = json!({
+            "error": {
+                "code": "usage",
+                "class": "usage",
+                "message": format!("What answered at `{address}`, the address that `FIRSTORDER_URL` holds, answered {status}, and not as the server does."),
+                "retryable": false,
+                "details": {"status": status},
+            },
+            "fix": "Give `FIRSTORDER_URL` the address that `serve` answers once it serves.",
+        });
+        let away = json!({
+            "error": {
+                "code": "away",
+                "class": "transient",
+                "message": format!("What answered at `{address}` answered {status}, and not as the server does."),
+                "retryable": true,
+                "details": {"status": status},
+            },
+            "fix": "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once.",
+        });
+        let expected = if status == 502 { away } else { usage };
+        assert_eq!(said(&stop), expected, "{status}");
+        listener.asked();
+    }
+    let called = elsewhere.accept().map(|_| ()).map_err(|error| error.kind());
+    assert_eq!(called, Err(ErrorKind::WouldBlock));
+}
+
+/// A call that nothing answers is `away`: where nothing listens, and where the connection ends before any answer.
+///
+/// Scenario: the client reads a card at an address where nothing listens, and from a listener that reads the request and closes the connection with no answer.
+///
+/// Expected behavior:
+/// - each is `away`, naming the address, with the fix to send the same line under the same key.
+#[test]
+fn a_call_that_nothing_answers_is_away() {
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+    let nowhere = format!("http://{}", gone.local_addr().unwrap());
+    drop(gone);
+    let listener = Canned::answering(b"");
+    let ended = listener.address.clone();
+
+    for address in [nowhere, ended] {
+        let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
+
+        let said = said(&stop);
+        assert_eq!(said["error"]["code"], "away", "{said}");
+        let message = said["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("The server at `{address}` did not answer: ")), "{said}");
+        assert_eq!(
+            said["fix"],
+            "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once."
+        );
+    }
+    listener.asked();
+}

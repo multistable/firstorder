@@ -56,7 +56,7 @@ const CODES: [Code; 48] = [
     Code::Usage,
 ];
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; `stale`, of a command sent with what it expects, which no endpoint takes yet; and `away`, which `serve` alone refuses with, as it starts.
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; `stale`, of a command sent with what it expects, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: [Code; 24] = [
     Code::Stale,
     Code::Taken,
@@ -148,6 +148,35 @@ fn a_reads_fix_asks_for_no_key() {
             [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code),
             "{code:?}: {sent}"
         );
+    }
+}
+
+/// A fix is true at both doors, the command line's and HTTP's, so no fix names what one door alone has: a header, a method or a path.
+///
+/// Scenario: the fix of each code that this program knows is read at each endpoint.
+///
+/// Expected behavior:
+/// - no fix names `Idempotency-Key`, `Authorization`, `Bearer`, a header, `GET`, `POST` or a path of `/v1/`.
+#[test]
+fn no_fix_names_a_header_a_method_or_a_path() {
+    let doors = [
+        "Idempotency-Key",
+        "Authorization",
+        "Bearer",
+        "header",
+        "GET ",
+        "POST ",
+        "/v1/",
+    ];
+
+    for code in CODES {
+        for endpoint in ENDPOINTS {
+            let said = fix(&Open::Known(code), endpoint);
+
+            for door in doors {
+                assert!(!said.contains(door), "{code:?} {endpoint:?}: {said}");
+            }
+        }
     }
 }
 

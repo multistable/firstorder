@@ -4,11 +4,14 @@
 use std::ffi::OsString;
 
 use serde_json::{Value, json};
+use client::{Call, Reply, Stop, Transport};
+use wire::board::CommandKey;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Envelope, Refusal, Served};
 
 use super::{Answer, Program, answered, taken};
+use crate::card::Keys;
 use crate::cases::{Ruled, Rules};
 use crate::commands::{Command, DESCRIBE, DEV_CASES, Effect, POLICY_CHECK};
 use crate::policy::Judgements;
@@ -34,6 +37,24 @@ impl Judgements for Nothing {
 impl Pulls for Nothing {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Ok(Vec::new())
+    }
+}
+
+impl Transport for Nothing {
+    fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Bug, "No test here calls a server.")),
+            fix: None,
+        }))
+    }
+}
+
+impl Keys for Nothing {
+    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Bug, "No test here makes a key.")),
+            fix: None,
+        }))
     }
 }
 
@@ -88,6 +109,8 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         judgements: &Nothing,
         serve: &Nothing,
         forge: &Nothing,
+        server: &Nothing,
+        keys: &Nothing,
     };
     let answer = answered(list, &program, &words(line), &mut std::io::empty()).unwrap();
     (serde_json::from_str(&answer.line).unwrap(), answer.exit)
@@ -152,6 +175,8 @@ fn a_program_is_written_by_its_version_alone() {
         judgements: &Nothing,
         serve: &Nothing,
         forge: &Nothing,
+        server: &Nothing,
+        keys: &Nothing,
     };
     assert_eq!(
         format!("{program:?}"),

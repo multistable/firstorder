@@ -5,9 +5,11 @@ use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
 use std::io::{BufRead, ErrorKind, Write};
 
+use client::Transport;
 use serde::Serialize;
 use wire::{Code, Envelope, NextAction, Refusal};
 
+use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command, DESCRIBE};
 use crate::policy::Judgements;
@@ -30,6 +32,10 @@ pub struct Program<'a> {
     pub serve: &'a dyn Serve,
     /// The forge that `dev read` asks, as the host reads its pulls.
     pub forge: &'a dyn Pulls,
+    /// What carries the card commands' calls to the server.
+    pub server: &'a dyn Transport,
+    /// What makes the card commands' keys.
+    pub keys: &'a dyn Keys,
 }
 
 impl Debug for Program<'_> {

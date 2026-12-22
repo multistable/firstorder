@@ -6,6 +6,7 @@ use std::io::{self, BufRead};
 
 use crate::answers::{Answer, Program};
 use crate::words::{Form, Places};
+use crate::card::{create, link, moves, show};
 use crate::{cases, describe, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
@@ -42,7 +43,17 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE];
+pub const COMMANDS: &[Command] = &[
+    DESCRIBE,
+    DEV_CASES,
+    DEV_READ,
+    POLICY_CHECK,
+    SERVE,
+    CARD_CREATE,
+    CARD_SHOW,
+    CARD_MOVE,
+    CARD_LINK,
+];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -106,4 +117,60 @@ pub(crate) const SERVE: Command = Command {
     },
     takes: |words| serve::words(words).is_some(),
     run: |program, words, _| Answer::of(&serve::answer(program.serve, program.judgements, words)),
+};
+
+/// A new card, made on the server.
+pub(crate) const CARD_CREATE: Command = Command {
+    words: "card create",
+    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give the card as the server answers it.",
+    effect: Effect::Writes,
+    given: "and `--title` with its title",
+    form: Form {
+        places: Places::Exactly(0),
+        names: &["--title", "--body", "--board", "--key"],
+    },
+    takes: |words| create::words(words).is_some(),
+    run: |program, words, _| Answer::of(&create::answer(program, words)),
+};
+
+/// A card, as the server answers it.
+pub(crate) const CARD_SHOW: Command = Command {
+    words: "card show",
+    says: "Give the card named after these words, by its id or its key, as the server answers it.",
+    effect: Effect::Reads,
+    given: "and one card",
+    form: Form {
+        places: Places::Exactly(1),
+        names: &[],
+    },
+    takes: |words| show::card(words).is_some(),
+    run: |program, words, _| Answer::of(&show::answer(program, words)),
+};
+
+/// A card moved to a role, on the server.
+pub(crate) const CARD_MOVE: Command = Command {
+    words: "card move",
+    says: "Move the card named after these words, by its id or its key, to the role named after it, citing the comment of `--cites` where it is given, under the key of `--key` or a new one that it prints, and give what the move wrote.",
+    effect: Effect::Writes,
+    given: "and one card and a role",
+    form: Form {
+        places: Places::Exactly(2),
+        names: &["--cites", "--key"],
+    },
+    takes: |words| moves::words(words).is_some(),
+    run: |program, words, _| Answer::of(&moves::answer(program, words)),
+};
+
+/// A card linked to another card or to a thing outside the board, on the server.
+pub(crate) const CARD_LINK: Command = Command {
+    words: "card link",
+    says: "Link the card named after these words, by its id or its key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, under the key of `--key` or a new one that it prints, and give what the link wrote.",
+    effect: Effect::Writes,
+    given: "and one card, `--kind` and `--card` or `--address`",
+    form: Form {
+        places: Places::Exactly(1),
+        names: &["--kind", "--card", "--address", "--key"],
+    },
+    takes: |words| link::words(words).is_some(),
+    run: |program, words, _| Answer::of(&link::answer(program, words)),
 };

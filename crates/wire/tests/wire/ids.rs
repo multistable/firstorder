@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::num::NonZeroU32;
 
-use firstorder_wire::Code;
+use firstorder_wire::{Code, Refusal};
 use firstorder_wire::board::{
     CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
 };
@@ -57,7 +57,7 @@ fn a_name_is_any_text_but_the_empty_one() {
 ///
 /// Expected behavior:
 /// - each of the first four is read, and written as it was;
-/// - each of the others is refused, by the sentence that says what a key is.
+/// - each of the others is refused `bad_key`, by the sentence that says what a key is.
 #[test]
 fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
     let longest = "k".repeat(255);
@@ -72,7 +72,10 @@ fn a_commands_key_is_1_to_255_characters_of_visible_ascii() {
     for text in refused {
         assert_eq!(
             text.parse::<CommandKey>(),
-            Err("A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`."),
+            Err(Refusal::new(
+                Code::BadKey,
+                "A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`."
+            )),
             "{text:?}"
         );
     }

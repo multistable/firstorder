@@ -97,7 +97,7 @@ pub enum Code {
     BadRef,
     /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
     BadRequest,
-    /// The request gives no command's key, or one that is not a key: 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`.
+    /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
@@ -107,7 +107,7 @@ pub enum Code {
     BadPolicy,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.
+    /// Something that the program needs in order to answer cannot be reached now, or did not answer in time; a refusal names it by its host and its name at most, never by its whole address.
     Away,
     /// The program failed, and its trace says where.
     Bug,

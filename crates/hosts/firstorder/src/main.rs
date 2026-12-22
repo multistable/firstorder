@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server and its forge, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, its forge, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
+mod card;
 mod cases;
 mod policy;
 mod read;
@@ -22,12 +23,23 @@ fn main() -> std::io::Result<ExitCode> {
         address: landing_infrastructure::ADDRESS,
         token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
     };
+    let credentials = card::place(
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
+    );
+    let called = client::Http::new(client::found(
+        std::env::var_os(client::URL_VARIABLE),
+        std::env::var_os(client::TOKEN_VARIABLE),
+        || card::filed(credentials.as_deref()),
+    ));
     let program = cli::Program {
         version: env!("CARGO_PKG_VERSION"),
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
         forge: &forge,
+        server: &called,
+        keys: &card::Fresh,
     };
     let exit = cli::run(
         &program,
