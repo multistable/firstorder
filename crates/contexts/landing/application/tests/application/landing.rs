@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pulls read in one asking, and what each link's pull owes the card's log, over a stand-in forge.
+//! A card's pulls read in one asking, what each link's pull owes the card's log, and a reading that the forge failed, over a stand-in forge.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use firstorder_landing_application::Landing;
+use firstorder_landing_application::{Failed, Landing};
 use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
@@ -174,19 +174,16 @@ async fn a_link_of_another_kind_names_no_pull_of_the_card() {
 
 /// A pull not found owes nothing, and leaves the others found.
 ///
-/// Scenario: a card's links to pulls 1, 2 and 3; the stand-in holds no pull 1, which is missing, answers pull 2 limited until 19 December 2026, 08:00 UTC, and holds pull 3 closed, so that the pull found comes after the two not found.
+/// Scenario: a card's links to pulls 1, 2 and 3; the stand-in holds no pull 1 and no pull 2, which are missing, and holds pull 3 closed, so that the pull found comes after the two not found.
 ///
 /// Expected behavior:
 /// - the forge was asked once, for the three;
 /// - the links to pulls 1 and 2 owe nothing, whatever the last line holds;
-/// - the link to pull 3 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed.
+/// - the link to pull 3 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed;
+/// - the reading reached each link, and did not fail.
 #[tokio::test]
 async fn a_pull_not_found_leaves_the_others_found() {
-    let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
-    let (landing, asked) = over(vec![
-        (pull(2), Err(ForgeFailure::Limited { until })),
-        (pull(3), Ok(found(3, PullState::Closed))),
-    ]);
+    let (landing, asked) = over(vec![(pull(3), Ok(found(3, PullState::Closed)))]);
     let links = (1..=3)
         .map(|n| link(n, &pull(n).to_string()))
         .collect::<Vec<_>>();
@@ -204,4 +201,70 @@ async fn a_pull_not_found_leaves_the_others_found() {
         Some(PullState::Closed)
     );
     assert_eq!(read.owed(&id(3), Some(&PullState::Closed)), None);
+    assert!((1..=3).all(|n| read.reached(&id(n))));
+    assert_eq!(read.failed(), None);
+}
+
+/// The first answer that the forge itself failed ends the reading: the pulls answered before it owe what they owe, and those after it, found or not, are not reached.
+///
+/// Scenario: a card's links to pulls 1, 2, 3 and 4, and the link 5, of the kind `related`, which names no pull; the stand-in holds pull 1 open, no pull 2, which is missing, answers pull 3 limited until 19 December 2026, 08:00 UTC, and holds pull 4 merged. The link 6 is not among those read.
+///
+/// Expected behavior:
+/// - the reading failed limited until that time;
+/// - the link to pull 1 owes it open; the links to pulls 2, 3 and 4 owe nothing;
+/// - the reading reached the links 1, 2 and 5, and not 3, 4 or 6.
+#[tokio::test]
+async fn a_failure_of_the_forge_ends_the_reading() {
+    let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
+    let merged = PullState::Merged {
+        commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
+    };
+    let (landing, _) = over(vec![
+        (pull(1), Ok(found(1, PullState::Open))),
+        (pull(3), Err(ForgeFailure::Limited { until })),
+        (pull(4), Ok(found(4, merged))),
+    ]);
+    let mut links = (1..=4)
+        .map(|n| link(n, &pull(n).to_string()))
+        .collect::<Vec<_>>();
+    links.push(LinkAdded {
+        kind: "related".parse().unwrap(),
+        ..link(5, "multistable/firstorder#5")
+    });
+
+    let read = landing.read(&links).await;
+
+    assert_eq!(read.failed(), Some(Failed::Limited { until }));
+    let owed: Vec<Option<PullState>> = (1..=4).map(|n| read.owed(&id(n), None)).collect();
+    assert_eq!(owed, [Some(PullState::Open), None, None, None]);
+    let reached: Vec<bool> = (1..=6).map(|n| read.reached(&id(n))).collect();
+    assert_eq!(reached, [true, true, false, false, true, false]);
+}
+
+/// Each failure (of the forge) but a missing pull is the reading's failure of the same name.
+///
+/// Scenario: for each failure of the forge, a card's link to pull 1, which the stand-in answers with it.
+///
+/// Expected behavior:
+/// - missing fails nothing; refused, limited until a time, unreachable and unreadable each fail the reading as the same, limited until the same time.
+#[tokio::test]
+async fn each_failure_of_the_forge_but_a_missing_pull_fails_the_reading() {
+    let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
+    let table = [
+        (ForgeFailure::Missing, None),
+        (ForgeFailure::Refused, Some(Failed::Refused)),
+        (
+            ForgeFailure::Limited { until },
+            Some(Failed::Limited { until }),
+        ),
+        (ForgeFailure::Unreachable, Some(Failed::Unreachable)),
+        (ForgeFailure::Unreadable, Some(Failed::Unreadable)),
+    ];
+
+    for (failure, failed) in table {
+        let (landing, _) = over(vec![(pull(1), Err(failure.clone()))]);
+        let read = landing.read(&[link(1, "multistable/firstorder#1")]).await;
+
+        assert_eq!(read.failed(), failed, "{failure:?}");
+    }
 }

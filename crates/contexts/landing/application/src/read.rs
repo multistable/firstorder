@@ -1,32 +1,92 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What one reading of a card's pulls found, which its caller keeps until its unit, and what each link's pull owes the card's log.
+//! What one reading of a card's pulls found, which its caller keeps until its unit: what each link's pull owes the card's log, whether the reading reached it, and why the reading failed, where the forge itself failed it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use wire::Open;
 use wire::board::{LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
+use wire::{Open, Time};
 
-/// What one reading of a card's pulls found: the pull that each link names, and each pull as found. Its caller keeps it, and reads nothing of it but what [`Read::owed`] answers.
+/// What one reading of a card's pulls found: the links that it was given, the pull that each names, each pull as found, each pull that it reached, and why it failed, where it did. Its caller keeps it, and reads nothing of it but what [`Read::owed`], [`Read::reached`] and [`Read::failed`] answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Read {
+    /// The links that the reading was given, whether or not each names a pull.
+    given: BTreeSet<LinkId>,
     /// The pull that each link names, of the links that name one.
     links: BTreeMap<LinkId, PullRef>,
     /// Each pull as found; a pull not found is not here.
     found: BTreeMap<PullRef, PullFound>,
+    /// Each pull that the forge answered, found or missing, before any failure of its own.
+    answered: BTreeSet<PullRef>,
+    /// Why the reading failed, where the forge itself failed it.
+    failed: Option<Failed>,
+}
+
+/// Why a reading of a card's pulls failed: the forge itself failed it, as against a pull that is missing, which is that pull's own answer. A closed set: each says whether asking again may answer, as the failure (of the forge) of the same name says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failed {
+    /// The forge refused the program's credentials.
+    Refused,
+    /// The forge takes no more of the program's questions until `until`.
+    Limited {
+        /// When the forge takes the program's questions again.
+        until: Time,
+    },
+    /// The forge did not answer in time, failed as it answered, or limited the program's questions without saying until when.
+    Unreachable,
+    /// The forge answered in a form that the program cannot read.
+    Unreadable,
 }
 
 impl Read {
-    /// Returns what was read of the pulls that `links` name, from each pull asked with the forge's answer of it.
+    /// Returns what was read of the pulls that `links` name, of `given`, the links that the reading was given, from each pull asked with the forge's answer of it, in the order asked. The first answer that the forge itself failed ends the reading: the pulls answered before it are kept, and those after it are not reached.
     pub(crate) fn new(
+        given: BTreeSet<LinkId>,
         links: BTreeMap<LinkId, PullRef>,
         answers: impl IntoIterator<Item = (PullRef, Result<PullFound, ForgeFailure>)>,
     ) -> Self {
-        let found = answers
-            .into_iter()
-            .filter_map(|(pull, answer)| Some((pull, answer.ok()?)))
-            .collect();
-        Self { links, found }
+        let mut read = Self {
+            given,
+            links,
+            found: BTreeMap::new(),
+            answered: BTreeSet::new(),
+            failed: None,
+        };
+        for (pull, answer) in answers {
+            let failed = match answer {
+                Ok(found) => {
+                    read.found.insert(pull.clone(), found);
+                    None
+                }
+                Err(ForgeFailure::Missing) => None,
+                Err(ForgeFailure::Refused) => Some(Failed::Refused),
+                Err(ForgeFailure::Limited { until }) => Some(Failed::Limited { until }),
+                Err(ForgeFailure::Unreachable) => Some(Failed::Unreachable),
+                Err(ForgeFailure::Unreadable) => Some(Failed::Unreadable),
+            };
+            if failed.is_some() {
+                read.failed = failed;
+                break;
+            }
+            read.answered.insert(pull);
+        }
+        read
+    }
+
+    /// Returns whether the reading reached all that `link` may owe: the link was among those given, and names no pull, or names one that the forge answered, found or missing, before any failure of its own. A link added since the reading, or whose pull came after the forge failed, was not reached.
+    #[must_use]
+    pub fn reached(&self, link: &LinkId) -> bool {
+        self.given.contains(link)
+            && self
+                .links
+                .get(link)
+                .is_none_or(|pull| self.answered.contains(pull))
+    }
+
+    /// Returns why the reading failed, where the forge itself failed it; none where every pull asked was answered, found or missing.
+    #[must_use]
+    pub const fn failed(&self) -> Option<Failed> {
+        self.failed
     }
 
     /// Returns the state (of a pull) that the card's log is owed of the pull that `link` names, given the state that the log's last line of that pull holds, `last`, where it has one, as law 12 says; none where they agree, where the link names no pull, or where the pull was not found.
