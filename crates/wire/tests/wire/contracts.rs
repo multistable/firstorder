@@ -9,6 +9,9 @@ pub(crate) const DESCRIBE: &str = include_str!("../../../../contracts/describe.j
 /// The schema of `dev cases`, as the repository holds it.
 pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 
+/// The schema of `dev read`, as the repository holds it.
+pub(crate) const DEV_READ: &str = include_str!("../../../../contracts/dev-read.json");
+
 /// The schema of the log's entries, as the repository holds it.
 pub(crate) const EVENTS: &str = include_str!("../../../../contracts/events.json");
 

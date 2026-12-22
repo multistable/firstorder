@@ -256,7 +256,7 @@ fn each_board_rule_answers_a_case_made_by_hand() {
 
 /// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, or that names one pull twice; each refusal names the line and what is wrong.
 ///
-/// Scenario: `board.citable` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no commit; `landing.statuses` of a merged pull; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
+/// Scenario: `board.citable` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no latest commit; `landing.statuses` of a merged pull; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
 ///
 /// Expected behavior:
 /// - each is the refusal `not_a_case`, and the exit is 6;
@@ -303,7 +303,7 @@ fn a_case_that_a_rule_cannot_read_is_refused() {
                 "author": {"bot": "firstorder"}, "draft": false, "fork": false, "base": "main", "main": "main",
                 "behind": 0, "conflict": false, "statuses": [], "threads": [], "reviews": [],
             }]), &json!([]), AN_HOUR_IN)}),
-            "`commit`",
+            "`latest`",
         ),
     ];
     let whole = [

@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A word of a next action, written so that a shell that runs the line as it is written reads it back as that one word.
+
+/// Returns `word` as a shell reads it back as one word: as it is where it holds only letters, digits and `-_./:@%+,=`, and `#` after its first letter, since a shell reads a `#` that begins a word as a comment; and between single quotes otherwise.
+pub(crate) fn quoted(word: &str) -> String {
+    let plain = !word.is_empty()
+        && !word.starts_with('#')
+        && word
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "-_./:@%+,=#".contains(letter));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}

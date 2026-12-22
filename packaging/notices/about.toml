@@ -4,7 +4,7 @@
 # `deny.toml`, the workspace's licence policy, and `targets` are the targets of
 # `packaging/release.toml`; the producer's cases hold each pair to be the same.
 # `packaging/package.py notices` runs it, and nothing else does.
-accepted = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
+accepted = ["Apache-2.0", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 targets = [
     "aarch64-apple-darwin",
     "aarch64-unknown-linux-musl",

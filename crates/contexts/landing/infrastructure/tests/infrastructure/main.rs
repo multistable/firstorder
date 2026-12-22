@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer.
+
+#[cfg(test)]
+mod failures;
+#[cfg(test)]
+mod pulls;
+#[cfg(test)]
+mod recorded;
+#[cfg(test)]
+mod token;
+
+#[cfg(test)]
+pub(crate) mod stand_in {
+    //! The stand-in for GitHub, and what the tests ask it.
+
+    use firstorder_landing_infrastructure::GitHub;
+    use landing_ports::Forge;
+    use serde_json::{Value, json};
+    use wire::landing::{ForgeFailure, PullFound, PullRef};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    /// Returns the pull `n` of `multistable/firstorder`.
+    pub(crate) fn pull(n: u32) -> PullRef {
+        serde_json::from_value(json!({"repository": "multistable/firstorder", "number": n}))
+            .unwrap()
+    }
+
+    /// Returns the path of the pull `n` of `multistable/firstorder` on GitHub's REST API.
+    pub(crate) fn path_of(n: u32) -> String {
+        format!("/repos/multistable/firstorder/pulls/{n}")
+    }
+
+    /// Returns a stand-in that gives each answer at its path once, and fails the test where it is asked more.
+    pub(crate) async fn answering(answers: Vec<(String, ResponseTemplate)>) -> MockServer {
+        let server = MockServer::start().await;
+        for (at, answer) in answers {
+            Mock::given(method("GET"))
+                .and(path(at))
+                .respond_with(answer)
+                .expect(0..=1)
+                .mount(&server)
+                .await;
+        }
+        server
+    }
+
+    /// Returns what the forge at `server` answers of `pulls`, asked by no account.
+    pub(crate) async fn read(
+        server: &MockServer,
+        pulls: &[PullRef],
+    ) -> Vec<Result<PullFound, ForgeFailure>> {
+        GitHub::new(&server.uri(), None).unwrap().read(pulls).await
+    }
+
+    /// Returns the answer that the recorded file `name` holds: its status, its headers and its body.
+    pub(crate) fn recorded(name: &str) -> ResponseTemplate {
+        let file = format!(
+            "{}/tests/infrastructure/recorded/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let recorded: Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let mut answer =
+            ResponseTemplate::new(u16::try_from(recorded["status"].as_u64().unwrap()).unwrap())
+                .set_body_raw(recorded["body"].to_string(), "application/json");
+        for (name, value) in recorded["headers"].as_object().unwrap() {
+            answer = answer.insert_header(name.as_str(), value.as_str().unwrap());
+        }
+        answer
+    }
+
+    /// Returns the recorded body of the open pull, to plant faults in.
+    pub(crate) fn open_body() -> Value {
+        let file = format!(
+            "{}/tests/infrastructure/recorded/pull-18.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let recorded: Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        recorded["body"].clone()
+    }
+
+    /// Returns an answer of `status` whose body is `body`.
+    pub(crate) fn answer(status: u16, body: &Value) -> ResponseTemplate {
+        ResponseTemplate::new(status).set_body_raw(body.to_string(), "application/json")
+    }
+}
