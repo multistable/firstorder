@@ -16,6 +16,7 @@ The context `flow`, which holds five crates today: `domain/`, its rules, in the 
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
 - [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
+- [`processes/`](processes/): long coordination that keeps state.
 <!-- end generated map -->
 
 ## Language

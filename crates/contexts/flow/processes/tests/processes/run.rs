@@ -39,7 +39,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
     let holds: Vec<Call> = engine
         .calls()
         .into_iter()
-        .filter(|call| matches!(call, Call::Hold(_)))
+        .filter(|call| call.is_hold())
         .collect();
     assert_eq!(
         holds,
@@ -62,11 +62,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
 async fn a_stop_ends_the_loop_after_its_beat_in_flight() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
     let stop = poll_fn(|_| {
-        if engine
-            .calls()
-            .iter()
-            .any(|call| matches!(call, Call::Advance(_, _)))
-        {
+        if engine.calls().iter().any(|call| call.is_advance()) {
             Poll::Ready(())
         } else {
             Poll::Pending
@@ -78,7 +74,7 @@ async fn a_stop_ends_the_loop_after_its_beat_in_flight() {
     let advanced: Vec<Call> = engine
         .calls()
         .into_iter()
-        .filter(|call| matches!(call, Call::Advance(_, _)))
+        .filter(|call| call.is_advance())
         .collect();
     assert_eq!(engine.beats(), 1);
     assert_eq!(

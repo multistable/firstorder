@@ -64,13 +64,14 @@ async fn a_failed_advance_does_not_stop_the_others() {
 
     let beaten = beat(&engine, Some(lease(1).number)).await;
 
-    let Ok(Beat::Held {
-        lease: _,
-        followed: _,
-        advanced,
-    }) = beaten
-    else {
-        panic!("not held: {beaten:?}")
+    let advanced = match beaten {
+        Ok(Beat::Held {
+            lease: _,
+            followed: _,
+            advanced,
+        }) => advanced,
+        Ok(Beat::StandsBy) => panic!("the engine stood by"),
+        Err(failure) => panic!("the beat failed: {failure:?}"),
     };
     assert_eq!(
         advanced,

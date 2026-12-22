@@ -37,6 +37,24 @@ pub(crate) struct StandIn {
     calls: Mutex<Vec<Call>>,
 }
 
+impl Call {
+    /// Returns whether the call is a `hold`.
+    pub(crate) const fn is_hold(self) -> bool {
+        match self {
+            Self::Hold(_) => true,
+            Self::Follow(_, _) | Self::Due(_) | Self::Advance(_, _) => false,
+        }
+    }
+
+    /// Returns whether the call is an `advance`.
+    pub(crate) const fn is_advance(self) -> bool {
+        match self {
+            Self::Advance(_, _) => true,
+            Self::Hold(_) | Self::Follow(_, _) | Self::Due(_) => false,
+        }
+    }
+}
+
 impl StandIn {
     /// Returns a stand-in whose holds answer `holds`, in order, whose cards due are `due`, and whose advance of `failing` fails.
     pub(crate) fn new(holds: &[Option<Lease>], due: &[CardId], failing: Option<CardId>) -> Self {
@@ -55,10 +73,7 @@ impl StandIn {
 
     /// Returns how many beats began: how many holds were asked.
     pub(crate) fn beats(&self) -> usize {
-        self.calls()
-            .iter()
-            .filter(|call| matches!(call, Call::Hold(_)))
-            .count()
+        self.calls().iter().filter(|call| call.is_hold()).count()
     }
 
     /// Keeps `call`.
