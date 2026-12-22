@@ -68,7 +68,7 @@ pub enum Fit {
     },
 }
 
-/// Reads whether the history `history` that `database` keeps fits `migrations`, in a transaction that only reads, and writes nothing: no migration, and no history where the database keeps none. It judges as [`migrate`] does before it runs anything: a migration that ran and has since changed does not fit, nor does one that failed partway, and later migrations, which a newer release ran, do.
+/// Reads whether the history `history` that `database` keeps fits `migrations`, in a transaction that only reads, and writes nothing: no migration, and no history where the database keeps none. It judges as [`migrate`] does before it runs anything, of a history that stands where a run keeps it, in the first schema of the search path, since the reading finds one anywhere on the path: a migration that ran and has since changed does not fit, nor does one that failed partway, and later migrations, which a newer release ran, do.
 ///
 /// The history is read by the driver's own reading, which takes its name and makes no table. Whether the database keeps it at all is read by hand first, since the driver's only way to ask is to make the table.
 ///
