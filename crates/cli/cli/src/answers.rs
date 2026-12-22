@@ -11,7 +11,7 @@ use wire::{Code, Envelope, NextAction, Refusal};
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command, DESCRIBE};
 use crate::policy::Judgements;
-use crate::read::Pulls;
+use crate::read::DevRead;
 use crate::serve::Serve;
 
 /// The program's name, as a caller types it.
@@ -28,8 +28,8 @@ pub struct Program<'a> {
     pub judgements: &'a dyn Judgements,
     /// What serves.
     pub serve: &'a dyn Serve,
-    /// The forge that `dev read` asks, as the host reads its pulls.
-    pub forge: &'a dyn Pulls,
+    /// What `dev read` asks for the pulls that it names.
+    pub dev_read: &'a dyn DevRead,
 }
 
 impl Debug for Program<'_> {
@@ -90,7 +90,7 @@ impl Answer {
 /// #     }
 /// # }
 /// # struct NoForge;
-/// # impl firstorder_cli::Pulls for NoForge {
+/// # impl firstorder_cli::DevRead for NoForge {
 /// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
 /// #         Ok(Vec::new())
 /// #     }
@@ -108,7 +108,7 @@ impl Answer {
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, forge: &NoForge };
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

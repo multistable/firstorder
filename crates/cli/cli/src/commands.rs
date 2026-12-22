@@ -77,7 +77,7 @@ pub(crate) const DEV_READ: Command = Command {
         names: &[],
     },
     takes: |words| read::pulls(words).is_some(),
-    run: |program, words, _| Answer::of(&read::answer(program.forge, words)),
+    run: |program, words, _| Answer::of(&read::answer(program.dev_read, words)),
 };
 
 /// The policy in a folder, read and judged.

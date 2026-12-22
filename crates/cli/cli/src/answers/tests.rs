@@ -12,7 +12,7 @@ use super::{Answer, Program, after, answered, taken};
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
 use crate::policy::Judgements;
-use crate::read::{Pulls, Unasked};
+use crate::read::{DevRead, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
 use crate::words::{Form, Places, read};
 
@@ -31,7 +31,7 @@ impl Judgements for Nothing {
     }
 }
 
-impl Pulls for Nothing {
+impl DevRead for Nothing {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Ok(Vec::new())
     }
@@ -103,7 +103,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         rules: &Nothing,
         judgements: &Nothing,
         serve: &Nothing,
-        forge: &Nothing,
+        dev_read: &Nothing,
     };
     let answer = answered(list, &program, &words(line), &mut std::io::empty()).unwrap();
     (serde_json::from_str(&answer.line).unwrap(), answer.exit)
@@ -186,7 +186,7 @@ fn a_program_is_written_by_its_version_alone() {
         rules: &Nothing,
         judgements: &Nothing,
         serve: &Nothing,
-        forge: &Nothing,
+        dev_read: &Nothing,
     };
     assert_eq!(
         format!("{program:?}"),

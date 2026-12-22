@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use cli::{FORGE_TOKEN_VARIABLE, Pulls, Unasked};
+use cli::{DevRead, FORGE_TOKEN_VARIABLE, Unasked};
 use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
@@ -16,7 +16,7 @@ pub(crate) struct OnGitHub<'a> {
     pub(crate) token: Option<OsString>,
 }
 
-impl Pulls for OnGitHub<'_> {
+impl DevRead for OnGitHub<'_> {
     fn read(
         &self,
         pulls: &[PullRef],
