@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Failure, Fed, Followed, Read, Replayed};
+use board_ports::{Failure, Fed, Followed, Read, Replay};
 use pg::{Database, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
@@ -129,7 +129,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn replay(database: &Database) -> Result<Replayed, Failure> {
+pub(crate) async fn replay(database: &Database) -> Result<Replay, Failure> {
     let mut reading = snapshot(database).await?;
     let cards = sqlx::query_as!(
         Kept,
@@ -152,7 +152,7 @@ pub(crate) async fn replay(database: &Database) -> Result<Replayed, Failure> {
         .await
         .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
-    let mut replayed = Replayed {
+    let mut replayed = Replay {
         cards: 0,
         newer: 0,
         lines: u64::try_from(rows.len()).unwrap_or(u64::MAX),
@@ -179,7 +179,7 @@ pub(crate) async fn replay(database: &Database) -> Result<Replayed, Failure> {
 
 /// Counts `read`, the fold of `kept`'s lines, in `replayed`: a card folded, which drifted where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links, in its links; a card left unfolded, since it holds a line that a newer program wrote; or no card, which drifted.
 fn compare(
-    replayed: &mut Replayed,
+    replayed: &mut Replay,
     kept: &Kept,
     held: &BTreeSet<KeptLink>,
     read: Option<Read>,

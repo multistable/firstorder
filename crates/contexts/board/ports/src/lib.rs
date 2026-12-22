@@ -14,7 +14,7 @@ pub mod suite;
 
 pub use facts::{Facts, Wanted};
 pub use failure::Failure;
-pub use lines::{Fed, Followed, Line, Read, Replayed};
+pub use lines::{Fed, Followed, Line, Read, Replay};
 pub use policies::KeptPolicy;
 pub use receipts::KeptReceipt;
 pub use store::Store;

@@ -9,7 +9,7 @@ use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
 
-use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Wanted};
+use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Wanted};
 
 /// The board's store: what keeps the log, the cards, the policies and the receipts of the commands' keys.
 ///
@@ -191,5 +191,5 @@ pub trait Store: Send + Sync {
     /// # Errors
     ///
     /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn replay(&self) -> impl Future<Output = Result<Replayed, Failure>> + Send;
+    fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
 }

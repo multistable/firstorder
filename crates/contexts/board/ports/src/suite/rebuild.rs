@@ -11,7 +11,7 @@ use crate::suite::given::{
     board, card, created, fed, followed, kept_policy, line, policy, read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Line, Read, Replayed, Store};
+use crate::{Line, Read, Replay, Store};
 
 /// The log holds each line as `append` returned it, each card reads as the fold of the lines that `append` returned for it, and a replay finds no drift until a card as kept is moved off its lines, in its revision, its board or its number.
 ///
@@ -77,7 +77,7 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
     let lines = u64::try_from(entries.len()).unwrap_or(u64::MAX);
     assert_eq!(
         replayed,
-        Replayed {
+        Replay {
             cards: 3,
             newer: 0,
             lines,
@@ -86,7 +86,7 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
     );
     assert_eq!(
         moved,
-        Replayed {
+        Replay {
             cards: 3,
             newer: 0,
             lines,
