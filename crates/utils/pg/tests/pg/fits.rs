@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Fit, TestDatabase, Timeouts, Unmigrated, fits, migrate};
+use firstorder_pg::{Database, Failure, Fit, TestDatabase, Timeouts, Unmigrated, fits, migrate};
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
@@ -162,6 +162,42 @@ async fn a_history_whose_migration_changed_or_failed_partway_is_unfit() {
                 .to_owned()
         ))
     );
+}
+
+/// A failure of Postgres inside the reading is `Failed`, with Postgres's code, as a run of the migrations reads one: a relation of the history's name that is no history, a sequence, has no column of a history.
+///
+/// Scenario: an empty database keeps a sequence named as the tests' history; whether the history fits the tests' migrations is read.
+///
+/// Expected behavior:
+/// - it is `Failed`, with the code of a column that does not exist, `42703`.
+#[tokio::test]
+async fn a_relation_of_the_historys_name_that_is_no_history_is_failed_with_its_code() {
+    let test = empty().await;
+    kept(test.database(), "CREATE SEQUENCE tests_migrations")
+        .await
+        .unwrap();
+
+    let fit = fits(test.database(), HISTORY, migrations()).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(reported(fit), Some("42703".to_owned()));
+}
+
+/// Returns the code that Postgres reported, where `fit` is `Failed` with one; none otherwise.
+fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
+    match fit {
+        Err(Unmigrated::Failed(Failure::Reported { code, words: _ })) => code,
+        Err(
+            Unmigrated::Failed(
+                Failure::Busy
+                | Failure::Lost
+                | Failure::Unique { constraint: _ }
+                | Failure::OutOfOrder,
+            )
+            | Unmigrated::Unfit(_),
+        )
+        | Ok(_) => None,
+    }
 }
 
 /// The reading needs no write: it answers on a database whose every transaction only reads, where making a table would fail.
