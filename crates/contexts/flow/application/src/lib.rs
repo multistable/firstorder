@@ -10,7 +10,7 @@ mod lease;
 
 pub use advance::{Advanced, Platform, Unable, advance};
 pub use failure::Failure;
-pub use flow_domain::{LEASE_SECONDS, Lease, LeaseNumber, Step};
+pub use flow_domain::{Begin, LEASE_SECONDS, Lease, LeaseNumber, Step};
 pub use flow_ports::Store;
 pub use follow::{Following, follow_once};
 pub use lease::hold_lease;

@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use board_application::{Card, Judging, Read, read_card};
 use board_ports::Line;
-use flow_application::{Advanced, Failure, LeaseNumber, Platform, Step, Unable, advance};
+use flow_application::{Advanced, Begin, Failure, LeaseNumber, Platform, Step, Unable, advance};
 use wire::access::Kind;
 use wire::board::{
     ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, PolicyNumber,
@@ -138,15 +138,31 @@ fn investigated(card: CardId) -> [Line; 2] {
     ]
 }
 
-/// Returns whether `advanced` leaves the beginning of a turn, which no runner takes.
-const fn left_begin(advanced: &Advanced) -> bool {
-    matches!(
-        advanced,
-        Advanced::Left {
-            step: Step::Begin(_),
-            why: Unable::NoRunner,
-        }
-    )
+/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner runs.
+fn left_investigation() -> Advanced {
+    let one = NonZeroU32::MIN;
+    Advanced::Left {
+        step: Step::Begin(Begin {
+            turn: TurnNumber::new(one),
+            session: SessionNumber::new(one),
+            kind: Kind::Investigate,
+            occasion: Occasion::First,
+        }),
+        why: Unable::NoRunner,
+    }
+}
+
+/// Returns the time that `advanced` waits until, where it is a wait for a time.
+fn waits_until(advanced: &Advanced) -> Option<Time> {
+    match advanced {
+        Advanced::Waits { until } => *until,
+        Advanced::Moved { to: _, why: _ }
+        | Advanced::Retired
+        | Advanced::Left { step: _, why: _ }
+        | Advanced::Newer { kind: _, v: _ }
+        | Advanced::Unjudged
+        | Advanced::Superseded => None,
+    }
 }
 
 /// A due card that a person accepted moves by the platform's move that the yes calls for, sent as the platform's command in the advance's unit, and is then due at no time.
@@ -205,7 +221,7 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
     let advanced = both.advance(10, lease, made, &held).await.unwrap();
     let after = both.read(made).await;
 
-    assert!(left_begin(&advanced), "{advanced:?}");
+    assert_eq!(advanced, left_investigation());
     assert_eq!(after.role, Open::Known(Role::Intake));
     assert_eq!(after.revision.get(), 3);
     both.remove().await;
@@ -234,7 +250,7 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     let after = both.read(made).await;
 
     assert_eq!(due, [made]);
-    assert!(left_begin(&advanced), "{advanced:?}");
+    assert_eq!(advanced, left_investigation());
     assert_eq!(after.role, Open::Known(Role::Intake));
     assert_eq!(after.revision.get(), 1);
     assert_eq!(both.due(1_000).await, []);
@@ -264,9 +280,7 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
 
     let advanced = both.advance(21, lease, made, &held).await.unwrap();
 
-    let Advanced::Waits { until: Some(until) } = advanced else {
-        panic!("not a wait for a time: {advanced:?}")
-    };
+    let until = waits_until(&advanced).unwrap();
     let seconds = seconds(until);
     assert!(seconds > 20, "{seconds}");
     assert_eq!(both.due(seconds - 1).await, []);
