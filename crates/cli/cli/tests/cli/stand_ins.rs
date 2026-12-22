@@ -80,9 +80,9 @@ impl Serve for NoServer {
 }
 
 /// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
-pub(crate) struct NoForge;
+pub(crate) struct NoDevRead;
 
-impl DevRead for NoForge {
+impl DevRead for NoDevRead {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Err(Box::new(Unasked {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),

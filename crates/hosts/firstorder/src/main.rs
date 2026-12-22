@@ -19,7 +19,7 @@ fn main() -> std::io::Result<ExitCode> {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
     };
-    let forge = read::OnGitHub {
+    let dev_read = read::OnGitHub {
         address: landing_infrastructure::ADDRESS,
         token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
     };
@@ -40,7 +40,7 @@ fn main() -> std::io::Result<ExitCode> {
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
-        dev_read: &forge,
+        dev_read: &dev_read,
         transport: &called,
         keys: &card::Fresh,
     };

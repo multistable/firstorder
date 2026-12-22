@@ -84,8 +84,8 @@ impl Answer {
 /// #         Vec::new()
 /// #     }
 /// # }
-/// # struct NoForge;
-/// # impl firstorder_cli::DevRead for NoForge {
+/// # struct NoDevRead;
+/// # impl firstorder_cli::DevRead for NoDevRead {
 /// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
 /// #         Ok(Vec::new())
 /// #     }
@@ -117,7 +117,7 @@ impl Answer {
 /// #         Err(Box::new(client::Stop { refusal, fix: None }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge, transport: &NoCalls, keys: &NoKeys };
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoDevRead, transport: &NoCalls, keys: &NoKeys };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

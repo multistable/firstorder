@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
-use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer, OneKey};
+use crate::stand_ins::{NoDevRead, NoJudgements, NoRules, NoServer, OneKey};
 
 /// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
 struct Recording {
@@ -68,7 +68,7 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
             variable: None,
             reading: Reading::Address,
         },
-        dev_read: &NoForge,
+        dev_read: &NoDevRead,
         transport: server,
         keys: &OneKey,
     };

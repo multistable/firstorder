@@ -4,7 +4,7 @@
 use firstorder_cli::{COMMANDS, Program, Reading, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoCalls, NoForge, NoJudgements, NoRules, NoServer, OneKey};
+use crate::stand_ins::{NoCalls, NoDevRead, NoJudgements, NoRules, NoServer, OneKey};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
@@ -18,7 +18,7 @@ fn answered(line: &str) -> (u8, String) {
             variable: None,
             reading: Reading::Address,
         },
-        dev_read: &NoForge,
+        dev_read: &NoDevRead,
         transport: &NoCalls,
         keys: &OneKey,
     };
