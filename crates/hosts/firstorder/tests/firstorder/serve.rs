@@ -132,6 +132,35 @@ pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     (output.status.code(), line(&output).unwrap())
 }
 
+/// The lines that the engine writes to standard error of a beat that met its store lost: the board's store's, or the flow's.
+pub(crate) const LOST: [&str; 2] = [
+    "The engine's beat failed: board_lost.",
+    "The engine's beat failed: flow_lost.",
+];
+
+/// Sends the running program a request to end, and returns the status that it exits with, the one line that it printed, and each line of its standard error.
+pub(crate) fn stopped_with_errors(running: Running) -> (Option<i32>, Value, Vec<String>) {
+    let sent = Command::new("kill")
+        .args(["-TERM".to_owned(), running.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let output = running.output();
+    let text = std::str::from_utf8(&output.stdout).unwrap();
+    let one = text.strip_suffix('\n').unwrap();
+    assert!(!one.contains('\n'), "{text}");
+    let errors = std::str::from_utf8(&output.stderr)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (
+        output.status.code(),
+        serde_json::from_str(one).unwrap(),
+        errors,
+    )
+}
+
 /// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
 pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
     let output = Running::spawn(command).output();
@@ -231,7 +260,7 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
 #[tokio::test]
 async fn serve_runs_the_flows_migrations_after_the_boards() {
     let test = fresh().await;
-    let policy = folder("served in order", "OPS", "grace@example.com");
+    let policy = folder("served after the board", "OPS", "grace@example.com");
     let listen = free();
     let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
@@ -290,7 +319,8 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
-/// - it still stops on a request to end, with exit 0.
+/// - it still stops on a request to end, with exit 0, and its one line;
+/// - each line of its standard error is the engine's for a beat that met the store lost.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -304,10 +334,14 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     test.remove().await.unwrap();
     let after = asked(&mut running, listen, "/readyz");
     let health = asked(&mut running, listen, "/healthz");
-    let (exit, answer) = stopped(running, "TERM");
+    let (exit, answer, errors) = stopped_with_errors(running);
 
     assert_eq!((before, after, health), (Some(200), Some(503), Some(200)));
     assert_eq!(exit, Some(0), "{answer}");
+    assert!(
+        errors.iter().all(|error| LOST.contains(&error.as_str())),
+        "{errors:?}"
+    );
 }
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.

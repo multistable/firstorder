@@ -5,12 +5,15 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::Command;
+use std::str::FromStr;
 use std::time::Duration;
 
 use board_application::Failure;
 use cli::{Serving, Unserved};
+use flow_processes::Told;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
+use wire::board::CardId;
 use wire::{Code, Open};
 
 use super::{SETTINGS, Settings, served, unopened, unstored};
@@ -304,4 +307,38 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let listened: SocketAddr = ended.ok().unwrap().listened.parse().unwrap();
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
+}
+
+/// The engine's line of standard error names a failure by its code, and a card by its id, and nothing of the install; standing by is no line of it.
+///
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
+///
+/// Expected behavior:
+/// - the first two are a line each, of the failure's code, and of the card's id;
+/// - standing by is no line.
+#[test]
+fn the_engines_line_names_the_failures_code_alone() {
+    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let told = [
+        Told::Failed(flow_application::Failure::Board(Failure::Lost)),
+        Told::NotAdvanced {
+            card,
+            failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
+        },
+        Told::StandsBy,
+    ];
+
+    let lines = told.each_ref().map(super::engine::line);
+
+    assert_eq!(
+        lines,
+        [
+            Some("The engine's beat failed: board_lost.".to_owned()),
+            Some(
+                "The engine did not advance card 00000000-0000-0000-0000-000000000001: flow_busy."
+                    .to_owned()
+            ),
+            None,
+        ]
+    );
 }
