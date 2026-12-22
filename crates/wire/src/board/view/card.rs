@@ -9,9 +9,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::board::{
-    ActorId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet, CheckState,
-    Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority, Role,
-    TagAdded, Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet,
+    CheckState, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
+    Role, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -105,7 +105,7 @@ pub struct ClosedView {
     pub how: Option<Open<Closing>>,
 }
 
-/// A comment on a card, as last written.
+/// A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct CommentView {
     /// Its id.
@@ -119,8 +119,13 @@ pub struct CommentView {
     /// The comment that it answers. Absent where it answers none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<CommentId>,
-    /// Its words, as last written.
-    pub body: String,
+    /// Whom it is for.
+    pub to: Open<Addressee>,
+    /// Whether it is for that person alone.
+    pub private: bool,
+    /// Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
     /// How many times it was written, from 1.
     pub revision: NonZeroU32,
     /// Whether it stands or was withdrawn.
@@ -140,11 +145,18 @@ pub enum Standing {
 
 impl Grows for Standing {}
 
-/// An ask on a card: as it was put, and where it stands.
+/// An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct AskView {
-    /// The ask, as it was put.
-    pub put: AskPut,
+    /// Its id.
+    pub ask: AskId,
+    /// Whom it is for.
+    pub to: Open<Addressee>,
+    /// Whether it is for that person alone.
+    pub private: bool,
+    /// The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub put: Option<AskPut>,
     /// Who asked.
     pub asker: ActorId,
     /// When it reached its addressee. Absent until then.
@@ -153,7 +165,7 @@ pub struct AskView {
     /// How it was settled. Absent while it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled: Option<Open<Settling>>,
-    /// The option that answered it. Absent where words alone answered it, or it is not answered.
+    /// The option that answered it. Absent where words alone answered it, it is not answered, or the ask as it was put is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option: Option<OptionKey>,
 }
@@ -234,28 +246,9 @@ impl Sample for CardView {
             pieces: vec![CardId::numbered(11)],
             tags: TagAdded::samples(),
             links: LinkAdded::samples(),
-            comments: vec![CommentView {
-                comment: CommentId::numbered(30),
-                author: ActorId::numbered(4),
-                via: Via::Cli.into(),
-                at: Time::sample(),
-                reply_to: Some(CommentId::numbered(29)),
-                body: "The export writes every line.".to_owned(),
-                revision: NonZeroU32::MIN,
-                standing: Standing::Stands.into(),
-            }],
+            comments: comments(),
             files: FileAttached::samples(),
-            asks: vec![AskView {
-                put: AskPut::samples().remove(0),
-                asker: ActorId::numbered(5),
-                shown: Some(Time::sample()),
-                settled: Some(Settling::Answered.into()),
-                option: AskPut::samples()
-                    .remove(0)
-                    .options
-                    .first()
-                    .map(|option| option.key.clone()),
-            }],
+            asks: asks(),
             checks: CheckSet::samples()
                 .into_iter()
                 .map(|set| CheckView {
@@ -273,4 +266,64 @@ impl Sample for CardView {
         };
         vec![closed, open]
     }
+}
+
+/// Returns the samples' comments: one for everyone, with its words, and one private, without them.
+fn comments() -> Vec<CommentView> {
+    vec![
+        CommentView {
+            comment: CommentId::numbered(30),
+            author: ActorId::numbered(4),
+            via: Via::Cli.into(),
+            at: Time::sample(),
+            reply_to: Some(CommentId::numbered(29)),
+            to: Addressee::Everyone.into(),
+            private: false,
+            body: Some("The export writes every line.".to_owned()),
+            revision: NonZeroU32::MIN,
+            standing: Standing::Stands.into(),
+        },
+        CommentView {
+            comment: CommentId::numbered(31),
+            author: ActorId::numbered(4),
+            via: Via::Cli.into(),
+            at: Time::sample(),
+            reply_to: None,
+            to: Addressee::Reporter.into(),
+            private: true,
+            body: None,
+            revision: NonZeroU32::MIN,
+            standing: Standing::Stands.into(),
+        },
+    ]
+}
+
+/// Returns the samples' asks: one answered, as it was put, and one private, without it.
+fn asks() -> Vec<AskView> {
+    vec![
+        AskView {
+            ask: AskPut::samples().remove(0).ask,
+            to: AskPut::samples().remove(0).to,
+            private: AskPut::samples().remove(0).private,
+            put: Some(AskPut::samples().remove(0)),
+            asker: ActorId::numbered(5),
+            shown: Some(Time::sample()),
+            settled: Some(Settling::Answered.into()),
+            option: AskPut::samples()
+                .remove(0)
+                .options
+                .first()
+                .map(|option| option.key.clone()),
+        },
+        AskView {
+            ask: AskId::numbered(53),
+            to: Addressee::Engineer.into(),
+            private: true,
+            put: None,
+            asker: ActorId::numbered(5),
+            shown: None,
+            settled: None,
+            option: None,
+        },
+    ]
 }

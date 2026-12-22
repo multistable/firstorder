@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use wire::board::{
-    ActorId, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId, FileAttached,
-    FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName, Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId,
+    FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName,
+    Via,
 };
 use wire::{Open, Time};
 
@@ -101,6 +102,10 @@ pub struct Comment {
     pub at: Time,
     /// The comment that it answers.
     pub reply_to: Option<CommentId>,
+    /// Whom it is for.
+    pub to: Open<Addressee>,
+    /// Whether it is for that person alone.
+    pub private: bool,
     /// Its words, as last written.
     pub body: String,
     /// How many times it was written, from 1.

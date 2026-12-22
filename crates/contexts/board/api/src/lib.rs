@@ -156,10 +156,11 @@ async fn shown<S: Store, A: access::Store>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        bearer(&stores.access, token(&headers)).await?;
+        let bearer = bearer(&stores.access, token(&headers)).await?;
         let judging = judging(&stores.board, &stores.access).await?;
+        let caller = caller(bearer, &judging);
         let read = card_named(&stores.board, &judging, &card).await?;
-        Ok::<_, Stop>(view(read, &judging)?)
+        Ok::<_, Stop>(view(read, &judging, &caller)?)
     };
     match work.await {
         Ok(view) => answered("card", view),

@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, Grounds, Holder,
-    Role,
+    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, CommentAdded,
+    Grounds, Holder, Role,
 };
 use wire::log::{Entry, Event};
 
@@ -225,22 +225,26 @@ fn fold_check(card: &mut Card, set: CheckSet, by: ActorId) {
     }
 }
 
+/// Returns the comment that `added`, the payload of `entry`, writes, as first written.
+fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
+    Comment {
+        author: entry.actor,
+        via: entry.via.clone(),
+        at: entry.at,
+        reply_to: added.reply_to,
+        to: added.to.clone(),
+        private: added.private,
+        body: added.body.clone(),
+        revision: NonZeroU32::MIN,
+        standing: Standing::Stands,
+    }
+}
+
 /// Folds a comment's or an ask's line.
 fn fold_words(card: &mut Card, entry: &Entry) {
     match &entry.event {
         Event::CommentAdded(added) => {
-            card.comments.insert(
-                added.comment,
-                Comment {
-                    author: entry.actor,
-                    via: entry.via.clone(),
-                    at: entry.at,
-                    reply_to: added.reply_to,
-                    body: added.body.clone(),
-                    revision: NonZeroU32::MIN,
-                    standing: Standing::Stands,
-                },
-            );
+            card.comments.insert(added.comment, comment(added, entry));
         }
         Event::CommentEdited(edited) => {
             if let Some(comment) = card.comments.get_mut(&edited.comment) {

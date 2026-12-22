@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's application against its store on Postgres, on the server that `cargo xtask verify` starts: a command committed under its key, what a failure of the store answers, cited words judged by their door, what a context above acts in its own unit, a race for a card's id, a store's call twisted to bring about an order or a failure, a process killed inside a unit, the policy files that the store keeps as a program starts, the cards that a door finds, and who a token's bearer is.
+//! The board's application against its store on Postgres, on the server that `cargo xtask verify` starts: a command committed under its key, what a failure of the store answers, cited words judged by their door, what a context above acts in its own unit, a race for a card's id, a store's call twisted to bring about an order or a failure, a process killed inside a unit, the policy files that the store keeps as a program starts, the cards that a door finds, who a token's bearer is, and a card's view as each caller reads it.
 
 #[cfg(test)]
 mod act;
@@ -23,3 +23,5 @@ mod policy;
 mod races;
 #[cfg(test)]
 mod twisted;
+#[cfg(test)]
+mod views;
