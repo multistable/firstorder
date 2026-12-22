@@ -184,3 +184,53 @@ fn a_token_that_no_header_can_carry_is_refused_before_the_forge_is_asked() {
     assert!(!message.contains("made-up"), "{message}");
     assert_eq!(asked, Vec::<String>::new());
 }
+
+/// The program's refusal of a pull that it could not ask for, with the pull under `args`, is one that the committed contract of `dev read` admits.
+///
+/// Scenario: the commands, composed as the program composes them, with the forge at the stand-in's address and the token of the one byte `0xff`, answer `dev read multistable/firstorder#1`.
+///
+/// Expected behavior:
+/// - exit 2, refused `usage`, with the pull under `args`, as `pulls`;
+/// - the committed schema of `dev read` admits the line;
+/// - the stand-in was asked nothing.
+#[test]
+fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../contracts/dev-read.json")).unwrap();
+    let stand_in = StandIn::start();
+    let forge = OnGitHub {
+        address: &stand_in.address,
+        token: Some(OsString::from_vec(vec![0xff])),
+    };
+    let server = crate::serve::Server {
+        variable: None,
+        settings: crate::serve::SETTINGS,
+    };
+    let program = cli::Program {
+        version: "1.2.3",
+        rules: &crate::cases::Recorded,
+        judgements: &crate::policy::Contexts,
+        serve: &server,
+        forge: &forge,
+    };
+    let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
+    let mut output = Vec::new();
+
+    let exit = cli::run(&program, &words, std::io::empty(), &mut output).unwrap();
+
+    let answer: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!((exit, &answer["error"]["code"]), (2, &json!("usage")));
+    assert_eq!(
+        answer["args"],
+        json!({"pulls": ["multistable/firstorder#1"]})
+    );
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&answer),
+        "{answer}"
+    );
+    assert_eq!(stand_in.asked(), Vec::<String>::new());
+}
