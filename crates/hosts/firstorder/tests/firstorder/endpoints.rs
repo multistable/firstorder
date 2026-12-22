@@ -3,6 +3,7 @@
 
 use std::io::Write;
 use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::thread;
 
 use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
@@ -123,12 +124,13 @@ async fn a_card_reads_alike_by_its_id_and_its_key() {
 
 /// A command sent again under its key writes once, and is answered as it was the first time, though the first answer was lost.
 ///
-/// Scenario: the program serves on an empty test database; the card 1 is created; the comment 1 is sent to it under the key `comment-1`, twice; the comment 2 is written under the key `comment-2` on a connection that is shut once the request is written, before any answer, then sent again under that key; last, the card is read.
+/// Scenario: the program serves on an empty test database; the card 1 is created; the comment 1 is sent to it under the key `comment-1`, twice; the comment 2 is written under the key `comment-2`, with `Expect: 100-continue`, on a connection that is shut once the request is written, before any answer, so that the server, which reads no body until the request's work asks for it, meets the shut connection while the work runs; the card is read until it holds the comment 2, 200 times at most; then the comment 2 is sent again under its key; last, the card is read.
 ///
 /// Expected behavior:
 /// - the two answers of the comment 1 are one, 200, and the contract admits it;
-/// - the comment 2, sent again, is answered 200;
-/// - the card holds two comments, and its revision is 3: one line for its creation and one for each comment.
+/// - the card holds the comment 2 before it is sent again, at the revision 3, within 200 reads: the request whose caller went ran to its end;
+/// - the comment 2, sent again, is answered 200 as kept at that revision;
+/// - the card still holds two comments, at its revision 3: one line for its creation and one for each comment.
 #[tokio::test]
 async fn a_command_sent_again_under_its_key_writes_once() {
     let test = fresh().await;
@@ -158,19 +160,13 @@ async fn a_command_sent_again_under_its_key_writes_once() {
         &comment(1),
     );
     let mut lost = TcpStream::connect(listen).unwrap();
-    write!(
-        lost,
-        "{}",
-        request(
-            "POST",
-            &path,
-            &pairs(&by(&token, Some("comment-2"))),
-            &comment(2)
-        )
-    )
-    .unwrap();
+    let sent = by(&token, Some("comment-2"));
+    let mut headers = pairs(&sent);
+    headers.push(("Expect", "100-continue"));
+    write!(lost, "{}", request("POST", &path, &headers, &comment(2))).unwrap();
     lost.shutdown(Shutdown::Both).unwrap();
     drop(lost);
+    let before = written(listen, &token, 3);
     let resent = http(
         listen,
         "POST",
@@ -185,13 +181,31 @@ async fn a_command_sent_again_under_its_key_writes_once() {
     assert_eq!(first.0, 200, "{}", first.1);
     assert_eq!(first, again);
     assert!(admitted(COMMITTED, &first.1), "{}", first.1);
+    assert_eq!(before["result"]["revision"], 3, "{before}");
     assert_eq!(resent.0, 200, "{}", resent.1);
+    assert_eq!(resent.1["result"]["revision"], 3, "{}", resent.1);
     assert_eq!(
         card["result"]["comments"].as_array().map(Vec::len),
         Some(2),
         "{card}"
     );
     assert_eq!(card["result"]["revision"], 3, "{card}");
+}
+
+/// How many times the card is read, at most, while a test waits for a write to it.
+const READS: u32 = 200;
+
+/// Reads the card 1 by `token` until its revision is `revision`, [`READS`] times at most, and returns the last answer.
+fn written(listen: SocketAddr, token: &str, revision: u32) -> Value {
+    let mut card = Value::Null;
+    for _ in 0..READS {
+        card = read(listen, token, CARD).1;
+        if card["result"]["revision"] == revision {
+            break;
+        }
+        thread::yield_now();
+    }
+    card
 }
 
 /// The server prints no token and no words of a request, at its most talkative level.
