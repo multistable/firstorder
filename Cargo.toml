@@ -93,6 +93,9 @@ tokio = { version = "1.54.1", default-features = false, features = ["macros", "r
 # compiler's own warnings, such as an unused variable, which only CI denies. A
 # suppression is `#[expect(lint, reason = "…")]`, in place. The thresholds and
 # the disallowed methods are in `clippy.toml`.
+# Each lint below has a planted fault under `tools/xtask/planted/`, or a reason for none, and the
+# tool's own tests fail where a fault is no longer refused: a lint is not taken away or switched
+# off here alone.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"

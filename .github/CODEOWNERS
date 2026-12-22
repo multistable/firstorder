@@ -8,7 +8,6 @@
 /.claude/settings.local.json @raufer
 /.config/ @raufer
 /.github/ @raufer
-/Cargo.toml @raufer
 /GOVERNANCE.md @raufer
 /LICENSE @raufer
 /LICENSES/ @raufer
@@ -19,7 +18,7 @@
 /crates/cli/cli/examples/takes.rs @raufer
 /crates/map.toml @raufer
 /deny.toml @raufer
-/docs/spec/ @raufer
+/docs/spec/contexts.md @raufer
 /known.toml @raufer
 /members.toml @raufer
 /rust-toolchain.toml @raufer
