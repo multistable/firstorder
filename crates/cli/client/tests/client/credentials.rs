@@ -123,3 +123,49 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
         ]
     );
 }
+
+/// A token that no header can carry is `usage` as the server is found, before any call, naming its variable or its file; the library of HTTP reads what a header may carry.
+///
+/// Scenario: the server is found with a token holding a line break in `FIRSTORDER_TOKEN`, and with one holding a carriage return and one holding a byte of nothing in the credentials file.
+///
+/// Expected behavior:
+/// - each is `usage`, saying that the token cannot be carried in a header, naming `FIRSTORDER_TOKEN` or the file.
+#[test]
+fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let filed = |token: &str| Filed::Read {
+        path: path.to_owned(),
+        credentials: Credentials {
+            url: "http://127.0.0.1:7171".to_owned(),
+            token: token.to_owned(),
+        },
+    };
+    let refused = [
+        found(
+            Some("http://10.0.0.1:7000".into()),
+            Some("fo_laptop\nxxxx".into()),
+            read,
+        ),
+        found(None, None, || filed("fo_laptop\rxxxx")),
+        found(None, None, || filed("fo_laptop\0xxxx")),
+    ];
+    let said: Vec<(Code, String)> = refused
+        .iter()
+        .map(|found| said(found.as_ref().unwrap_err()))
+        .collect();
+
+    let file = (
+        Code::Usage,
+        format!(
+            "The token that the credentials file at `{path}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
+        ),
+    );
+    assert_eq!(
+        said,
+        [
+            (Code::Usage, "The token that `FIRSTORDER_TOKEN` holds cannot be carried in a header: it holds a line break, or another character that no header may.".to_owned()),
+            file.clone(),
+            file,
+        ]
+    );
+}

@@ -114,7 +114,7 @@ impl Debug for Filed {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where neither names a server, or the file is not read; `usage` where an address or a token is not one, naming its variable or its file.
+/// `not_signed_in` where neither names a server, or the file is not read; `usage` where an address or a token is not one, or a token that no header can carry, naming its variable or its file.
 pub fn found(
     url: Option<OsString>,
     token: Option<OsString>,
@@ -141,16 +141,28 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
                 ),
             )
         })?;
+    let fix = format!(
+        "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, on one line."
+    );
     let token = match token.filter(|token| !token.is_empty()) {
         None => None,
         Some(token) => Some(token.into_string().map_err(|_| {
             stop(
                 Code::Usage,
                 &format!("`{TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
-                &format!("Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote."),
+                &fix,
             )
         })?),
     };
+    if !token.as_deref().is_none_or(carried) {
+        return Err(stop(
+            Code::Usage,
+            &format!(
+                "The token that `{TOKEN_VARIABLE}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
+            ),
+            &fix,
+        ));
+    }
     Ok(Server {
         url,
         token,
@@ -197,6 +209,15 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
             &write(&path),
         )),
         Filed::Read { path, credentials } => {
+            if !carried(&credentials.token) {
+                return Err(stop(
+                    Code::Usage,
+                    &format!(
+                        "The token that the credentials file at `{path}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
+                    ),
+                    &write(&path),
+                ));
+            }
             let url = address(&credentials.url).ok_or_else(|| {
                 stop(
                     Code::Usage,
@@ -224,6 +245,11 @@ fn address(text: &str) -> Option<String> {
             .chars()
             .all(|letter| letter.is_ascii_alphanumeric() || ".-:[]".contains(letter));
     plain.then(|| format!("http://{host}"))
+}
+
+/// Returns whether `token` can be carried in the header that each call sends it in, as the library of HTTP reads a header's value.
+fn carried(token: &str) -> bool {
+    ureq::http::HeaderValue::try_from(format!("Bearer {token}")).is_ok()
 }
 
 /// Returns the client's refusal of `code` that `message` words, with `fix`.
