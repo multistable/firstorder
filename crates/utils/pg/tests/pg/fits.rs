@@ -192,10 +192,7 @@ async fn the_reading_answers_where_every_transaction_only_reads() {
             lock: Duration::from_secs(1),
             idle: Duration::from_secs(10),
         };
-        let reading = test
-            .connected(NonZeroU32::MIN, timeouts)
-            .await
-            .unwrap();
+        let reading = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
         fit.push(fits(&reading, HISTORY, migrations()).await);
     }
     migrated.remove().await.unwrap();
