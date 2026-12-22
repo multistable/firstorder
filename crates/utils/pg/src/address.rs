@@ -92,6 +92,15 @@ fn host(host: &str) -> bool {
     numbers || (!host.is_empty() && host.chars().all(plain))
 }
 
+/// Writes `host` as it is, but an IPv6 address whose text gave no brackets in them.
+fn bracketed(host: &str, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    if host.parse::<Ipv6Addr>().is_ok() {
+        write!(formatter, "[{host}]")
+    } else {
+        formatter.write_str(host)
+    }
+}
+
 /// Returns whether `folder` is a socket's folder that a line may write: a path that begins with `/`, of plain characters and `/`.
 fn folder(folder: &Path) -> bool {
     folder.to_str().is_some_and(|folder| {
@@ -108,14 +117,7 @@ impl fmt::Display for Address {
         let options = &self.options;
         match options.get_socket() {
             Some(folder) => write!(formatter, "{}", folder.display())?,
-            None => {
-                let host = options.get_host();
-                if host.parse::<Ipv6Addr>().is_ok() {
-                    write!(formatter, "[{host}]")?;
-                } else {
-                    formatter.write_str(host)?;
-                }
-            }
+            None => bracketed(options.get_host(), formatter)?,
         }
         match options.get_database() {
             Some(database) => write!(formatter, "/{database}"),
