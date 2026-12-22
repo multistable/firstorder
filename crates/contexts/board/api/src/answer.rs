@@ -184,8 +184,9 @@ const NOT_CITABLE: &str = "Send the move again without a citation, under a new k
 /// Returns what to do about a refusal of `code` that `endpoint` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
-    let Open::Known(code) = code else {
-        return REPORT;
+    let code = match code {
+        Open::Known(code) => code,
+        Open::Unknown(_) => return REPORT,
     };
     match *code {
         Code::NoCard => by_endpoint(
