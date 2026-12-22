@@ -26,7 +26,7 @@ async fn tables(fresh: &Fresh) -> Vec<String> {
 /// - it is unkept, behind the migrations 1, 2 and 3;
 /// - the database holds no table, before and after.
 #[tokio::test]
-async fn an_empty_database_is_unkept_behind_each_of_the_boards_migrations_and_nothing_is_made() {
+async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_is_made() {
     let fresh = Fresh::unshaped().await;
 
     let before = tables(&fresh).await;

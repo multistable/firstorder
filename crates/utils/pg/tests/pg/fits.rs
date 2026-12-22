@@ -44,7 +44,7 @@ async fn tables(database: &Database) -> Vec<String> {
 /// - it is unkept, behind the migrations 1 and 2;
 /// - the database holds no table, before and after.
 #[tokio::test]
-async fn a_database_that_keeps_no_history_is_unkept_and_nothing_is_made() {
+async fn a_database_that_keeps_no_history_is_behind_every_migration_and_nothing_is_made() {
     let test = empty().await;
     let database = test.database();
 
