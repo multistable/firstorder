@@ -12,7 +12,8 @@ use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Param, Refusal, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
-use crate::policy::{self, Judgements, MEND, quoted};
+use crate::policy::{self, Judgements, MEND};
+use crate::shell::quoted;
 
 /// The variable of the program's environment that names the database to serve on, where `--database` does not.
 pub const DATABASE_VARIABLE: &str = "FIRSTORDER_DATABASE";

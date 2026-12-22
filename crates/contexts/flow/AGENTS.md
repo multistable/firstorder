@@ -1,6 +1,6 @@
 What happens next to a piece of work.
 
-The context `flow`, which holds three crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; and `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`. This hub speaks for each. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
+The context `flow`, which holds four crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`; and `application/`, the engine's use cases, in `firstorder-flow-application`. This hub speaks for each. The use cases' tests stand in the host's (`crates/hosts/firstorder/tests/firstorder/engine.rs`), since they run over the board's store and the flow's on one database, and a test of `application/` may take its own context's store alone. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
 
 ## Rules
 
@@ -12,6 +12,7 @@ The context `flow`, which holds three crates today: `domain/`, its rules, in the
 ## Map
 
 <!-- begin generated map -->
+- [`application/`](application/): the use cases: they apply what the domain decides, and talk to ports.
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
 - [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
@@ -30,8 +31,9 @@ Never says: lane; ledger.
 ```sh
 cargo test --package firstorder-flow-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's tests alone (the server: `../../utils/AGENTS.md`):
+# The store's tests alone, then the use cases' (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-flow-infrastructure
+FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder -E 'test(/^engine::/)'
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-flow-infrastructure
 SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/flow/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-flow-infrastructure --all-targets

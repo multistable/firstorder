@@ -13,7 +13,7 @@ pub(super) fn open_pull(repository: &str, number: u32, changes: &Value) -> Value
     let mut pull = json!({
         "pull": {"repository": repository, "number": number}, "state": "open",
         "author": {"bot": "firstorder"}, "draft": false, "fork": false, "base": "main", "main": "main",
-        "behind": 0, "conflict": false, "commit": COMMIT, "statuses": [], "threads": [], "reviews": [],
+        "behind": 0, "conflict": false, "latest": COMMIT, "statuses": [], "threads": [], "reviews": [],
     });
     for (key, value) in changes.as_object().unwrap() {
         pull[key] = value.clone();

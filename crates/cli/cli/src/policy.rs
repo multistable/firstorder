@@ -13,6 +13,7 @@ use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
 use wire::{Code, Envelope, NextAction, Refusal};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK};
+use crate::shell::quoted;
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
 pub trait Judgements {
@@ -129,17 +130,4 @@ fn texts(folder: &str) -> Result<BTreeMap<String, String>, Box<Refusal>> {
         problems.push(Problem::new(name, Location::Whole, &message));
     }
     refusal(&problems).map_or(Ok(texts), |refused| Err(Box::new(refused)))
-}
-
-/// Returns `word` as a shell reads it back as one word: as it is where it holds only letters, digits and `-_./:@%+,=`, and between single quotes otherwise.
-pub(crate) fn quoted(word: &str) -> String {
-    let plain = !word.is_empty()
-        && word
-            .chars()
-            .all(|letter| letter.is_ascii_alphanumeric() || "-_./:@%+,=".contains(letter));
-    if plain {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
-    }
 }
