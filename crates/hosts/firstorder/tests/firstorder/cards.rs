@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started.
+//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started. Beneath them, in `http`, the transport that carries their calls.
+
+#[cfg(test)]
+mod http;
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -10,7 +13,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 
-use crate::http::Canned;
+use self::http::Canned;
 use crate::running::Running;
 
 /// The token that these tests hand the program, which no byte of what it prints may hold.

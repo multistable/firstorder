@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program, run as a caller runs it; and in `http`, the client's transport against a listener of the test's own.
+//! The built program, run as a caller runs it; and in `cards::http`, the client's transport against a listener of the test's own.
 
 #[cfg(test)]
 mod calls;
@@ -14,8 +14,6 @@ mod doctor;
 mod endpoints;
 #[cfg(test)]
 mod first_token;
-#[cfg(test)]
-mod http;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]

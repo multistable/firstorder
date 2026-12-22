@@ -53,7 +53,7 @@ Two kinds of test stand in a host's tests and run no program. The first is a use
 
 Exemplar: [`engine.rs`](../../../../crates/hosts/firstorder/tests/engine/engine.rs) holds the engine's use cases, which run over the board's store and the flow's.
 
-The second is a transport's, over a socket of the test's own, since a row below the hosts may open none: [`http.rs`](../../../../crates/hosts/firstorder/tests/firstorder/http.rs) holds the client's transport against listeners that answer as each test writes.
+The second is a transport's, over a socket of the test's own, since a row below the hosts may open none: [`http.rs`](../../../../crates/hosts/firstorder/tests/firstorder/cards/http.rs) holds the client's transport against listeners that answer as each test writes.
 
 Held by review.
 
