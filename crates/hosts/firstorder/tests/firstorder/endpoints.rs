@@ -2,9 +2,9 @@
 //! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote.
 
 use std::io::Write;
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
@@ -310,14 +310,14 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
     assert_eq!(by_first, by_second);
 }
 
-/// A body past its endpoint's limit is refused before it is read: one whose stated length is past it before any byte comes, and one whose length is not stated at its first byte past it.
+/// A body past its endpoint's limit is refused before it is read: one whose stated length is past it before any byte comes, and one whose length is not stated at its first byte past it, though it is a create that would be kept were it read whole.
 ///
-/// Scenario: the program serves on an empty test database; a create states a length one byte past the limit and sends no byte of its body, and the answer is read while the connection stays open; then a create sends its body in chunks, past the limit.
+/// Scenario: the program serves on an empty test database; a create states a length one byte past the limit and sends no byte of its body, and the answer is read while the connection stays open; then a create of the card 1 sends its body in chunks, JSON whose title runs past the limit.
 ///
 /// Expected behavior:
-/// - the first is answered within the test's wait, though no byte of the body came: 422 `bad_request`;
-/// - the second is answered 422 `bad_request`;
-/// - neither card exists.
+/// - the first is answered within the test's wait, though no byte of the body came: 422 `bad_request`, that its body is past the limit;
+/// - the second is answered 422 `bad_request`, that its body was not read whole, past the limit;
+/// - the card 1 does not exist.
 #[tokio::test]
 async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     let test = fresh().await;
@@ -335,38 +335,63 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     )
     .unwrap();
     let unread = answer(&mut stated);
-    let mut chunked = TcpStream::connect(listen).unwrap();
-    chunked.set_read_timeout(Some(WAIT)).unwrap();
-    write!(
-        chunked,
-        "POST /v1/cards HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-2\r\nTransfer-Encoding: chunked\r\n\r\n"
-    )
-    .unwrap();
-    let chunk = " ".repeat(64 * 1024);
-    for _ in 0..=LIMIT / chunk.len() {
-        if write!(chunked, "{:x}\r\n{chunk}\r\n", chunk.len()).is_err() {
-            break;
-        }
-    }
-    let _ = write!(chunked, "0\r\n\r\n");
-    let streamed = answer(&mut chunked);
+    let streamed = chunked(listen, &token);
     let card = read(listen, &token, CARD);
     drop(server);
     test.remove().await.unwrap();
 
+    let said = |answer: &Value| {
+        (
+            answer["error"]["code"].clone(),
+            answer["error"]["message"]
+                .as_str()
+                .unwrap_or_default()
+                .split(':')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        )
+    };
+    assert_eq!(unread.0, 422, "{}", unread.1);
     assert_eq!(
-        (unread.0, &unread.1["error"]["code"]),
-        (422, &json!("bad_request")),
-        "{}",
-        unread.1
+        said(&unread.1),
+        (
+            json!("bad_request"),
+            format!("The body holds more than {LIMIT} bytes, the most that this endpoint reads.")
+        )
     );
+    assert_eq!(streamed.0, 422, "{}", streamed.1);
     assert_eq!(
-        (streamed.0, &streamed.1["error"]["code"]),
-        (422, &json!("bad_request")),
-        "{}",
-        streamed.1
+        said(&streamed.1),
+        (
+            json!("bad_request"),
+            "The body was not read whole".to_owned()
+        )
     );
     assert_eq!(card.0, 404, "{}", card.1);
+}
+
+/// Sends by `token` a create of the card 1 in chunks, with no stated length: JSON whose title runs past the limit; returns what it answers.
+fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
+    let mut stream = TcpStream::connect(listen).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        stream,
+        "POST /v1/cards HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+    )
+    .unwrap();
+    let title = "a".repeat(64 * 1024);
+    let opening = format!(r#"{{"id": "{CARD}", "board": "fo", "tags": [], "title": ""#);
+    let pieces = std::iter::once(opening)
+        .chain((0..=LIMIT / title.len()).map(|_| title.clone()))
+        .chain(std::iter::once(r#""}"#.to_owned()));
+    for piece in pieces {
+        if write!(stream, "{:x}\r\n{piece}\r\n", piece.len()).is_err() {
+            break;
+        }
+    }
+    let _ = write!(stream, "0\r\n\r\n");
+    answer(&mut stream)
 }
 
 /// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.
