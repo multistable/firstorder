@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind, Write};
 
-use wire::{Code, Description, Envelope, NextAction, Refusal};
+use wire::{Code, Description, Envelope, NextAction, Refusal, Saying};
 
 use crate::cases::{self, Rules};
 use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE};
@@ -68,7 +68,7 @@ pub struct Program<'a, R, J, S, F> {
 /// #     fn read(&self, _: &str) -> firstorder_cli::Reading {
 /// #         firstorder_cli::Reading::Address
 /// #     }
-/// #     fn serve(&self, _: firstorder_cli::Serving) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
+/// #     fn serve(&self, _: firstorder_cli::Serving, _: &mut dyn FnMut(&wire::Saying) -> bool) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
 /// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
@@ -98,7 +98,16 @@ pub fn run<R: Rules, J: Judgements, S: Serve, F: Forge>(
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&SERVE, words) {
-        let answer = serve::answer(program.serve, program.judgements, after);
+        let mut unwritten = None;
+        let answer = serve::answer(
+            program.serve,
+            program.judgements,
+            after,
+            &mut sayer(output, &mut unwritten),
+        );
+        if let Some(error) = unwritten {
+            return Err(error);
+        }
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     let answer = answer(words, program.version);
@@ -154,6 +163,25 @@ fn written(line: &str, exit: u8, output: &mut impl Write) -> std::io::Result<u8>
     }
 }
 
+/// Returns what writes each line that a command says before its answer to `output`, and answers whether it went out: a reader that went away is no fault, and the line counts as gone out. It keeps the first failure of any other kind in `unwritten`, which the command ends with.
+fn sayer<'a, W: Write>(
+    output: &'a mut W,
+    unwritten: &'a mut Option<std::io::Error>,
+) -> impl FnMut(&Saying) -> bool + 'a {
+    move |saying| match said(saying, output) {
+        Ok(()) => true,
+        Err(error) => {
+            unwritten.get_or_insert(error);
+            false
+        }
+    }
+}
+
+/// Writes the line `saying`, which a command says before its answer, and its newline to `output`, as [`written`] writes the answer: a reader that went away is no fault.
+fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
+    written(&serde_json::to_string(saying)?, 0, output).map(|_| ())
+}
+
 /// Returns the answer to `words`.
 fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
     let describe = format!("{PROGRAM} {}", DESCRIBE.words);
@@ -174,3 +202,6 @@ fn answer(words: &[OsString], version: &'static str) -> Envelope<Description> {
         vec![NextAction::literal(&describe, DESCRIBE.says)],
     )
 }
+
+#[cfg(test)]
+mod tests;

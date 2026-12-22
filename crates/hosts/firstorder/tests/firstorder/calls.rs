@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
-use crate::serve::{VARIABLE, asked, free, on, serve};
+use crate::serve::{LOOPBACK, VARIABLE, asked, on, serve, started};
 
 /// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -52,7 +52,7 @@ pub(crate) enum First {
     Nothing,
 }
 
-/// Starts `serve` of `policy` on `test`, with `--first-token` where `first` says so and `environment` besides, and returns it once it is ready.
+/// Starts `serve` of `policy` on `test`, on a port of the loopback that the system chooses, with `--first-token` where `first` says so and `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
 pub(crate) fn served(
     test: &TestDatabase,
     policy: &Path,
@@ -60,16 +60,15 @@ pub(crate) fn served(
     first: First,
     environment: &[(&str, &str)],
 ) -> Served {
-    let listen = free();
-    let mut command = serve(&on(policy, listen).each_ref().map(String::as_str));
+    let mut command = serve(&on(policy, LOOPBACK).each_ref().map(String::as_str));
     let file = place(name).join("credentials.toml");
     if first == First::Token {
         command.arg("--first-token").arg(&file);
     }
     command.envs(environment.iter().copied());
     test.hand_to(&mut command, VARIABLE);
-    let mut running = Running::spawn(&mut command);
-    assert_eq!(asked(&mut running, listen, "/readyz"), Some(200));
+    let (running, listen) = started(&mut command);
+    assert_eq!(asked(listen, "/readyz"), 200);
     let token = (first == First::Token).then(|| {
         let credentials: Credentials = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         credentials.token
