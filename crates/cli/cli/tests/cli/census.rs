@@ -4,7 +4,7 @@
 use firstorder_cli::{COMMANDS, Program, Reading, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoForge, NoJudgements, NoReplay, NoRules, NoServer};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
@@ -19,6 +19,7 @@ fn answered(line: &str) -> (u8, String) {
             reading: Reading::Address,
         },
         dev_read: &NoForge,
+        doctor_replay: &NoReplay,
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     (exit, String::from_utf8(output).unwrap())

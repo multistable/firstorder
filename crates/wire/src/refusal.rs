@@ -105,6 +105,8 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
+    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its id, beside the replay's counts.
+    Drifted,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.
@@ -162,7 +164,8 @@ impl Code {
             | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule
-            | Self::BadPolicy => Class::Invalid,
+            | Self::BadPolicy
+            | Self::Drifted => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
@@ -195,7 +198,7 @@ pub enum Class {
     Forbidden,
     /// The caller is not signed in.
     Unauthenticated,
-    /// What was given is malformed.
+    /// What was given, or what the command was given to examine, does not hold: it is malformed, or it breaks a rule that it must keep.
     Invalid,
     /// The program cannot answer now, and may later.
     Transient,

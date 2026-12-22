@@ -5,7 +5,7 @@ use firstorder_board_api::{Endpoint, fix};
 use wire::{Code, Open};
 
 /// Every code that this program knows.
-const CODES: [Code; 48] = [
+const CODES: [Code; 49] = [
     Code::NoCard,
     Code::NoComment,
     Code::NoAsk,
@@ -50,6 +50,7 @@ const CODES: [Code; 48] = [
     Code::NotACase,
     Code::UnknownRule,
     Code::BadPolicy,
+    Code::Drifted,
     Code::Busy,
     Code::Away,
     Code::Bug,
@@ -57,7 +58,7 @@ const CODES: [Code; 48] = [
 ];
 
 /// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; `stale`, of a command sent with what it expects, which no endpoint takes yet; and `away`, which `serve` alone refuses with, as it starts.
-const UNMET: [Code; 24] = [
+const UNMET: [Code; 25] = [
     Code::Stale,
     Code::Taken,
     Code::NoBrief,
@@ -81,6 +82,7 @@ const UNMET: [Code; 24] = [
     Code::NotACase,
     Code::UnknownRule,
     Code::BadPolicy,
+    Code::Drifted,
     Code::Usage,
 ];
 

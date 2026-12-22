@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Store, Wanted,
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted,
 };
 use pg::{Database, Transaction};
 use wire::Time;
@@ -203,7 +203,7 @@ impl Store for PostgresStore {
         reads::follow(&self.database, after, limit).await
     }
 
-    async fn replay(&self) -> Result<Replayed, Failure> {
+    async fn replay(&self) -> Result<Replay, Failure> {
         reads::replay(&self.database).await
     }
 }

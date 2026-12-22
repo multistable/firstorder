@@ -6,6 +6,8 @@ mod cases;
 #[cfg(test)]
 mod census;
 #[cfg(test)]
+mod doctor;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod read;

@@ -11,7 +11,7 @@ use crate::suite::given::{
     board, card, created, incompressible, kept_policy, line, policy, read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Line, Read, Replayed, Store};
+use crate::{Line, Read, Replay, Store};
 
 /// A card is read by its board and its number, as `read_card` reads it, and none is read where the store holds no card of that number on that board.
 ///
@@ -165,7 +165,7 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
     let lines = u64::try_from(entries.len()).unwrap_or(u64::MAX);
     assert_eq!(
         replayed,
-        Replayed {
+        Replay {
             cards: 2,
             newer: 0,
             lines,
@@ -175,7 +175,7 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
     assert_eq!(retargeted, [card(1)]);
     assert_eq!(
         moved,
-        Replayed {
+        Replay {
             cards: 2,
             newer: 0,
             lines,
@@ -217,7 +217,7 @@ pub async fn a_replay_finds_a_card_whose_kept_links_are_all_gone<S: Stores>(stor
     let found = linked(&store, "a").await;
 
     let lines = u64::try_from(entries.len()).unwrap_or(u64::MAX);
-    let replay = |drifted| Replayed {
+    let replay = |drifted| Replay {
         cards: 2,
         newer: 0,
         lines,
@@ -269,7 +269,7 @@ pub async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters
     assert_eq!(unheld, vec![Vec::<CardId>::new(); 4]);
     assert_eq!(
         replayed,
-        Replayed {
+        Replay {
             cards: 2,
             newer: 0,
             lines: u64::try_from(entries.len()).unwrap_or(u64::MAX),

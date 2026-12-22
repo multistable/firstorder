@@ -55,6 +55,16 @@ impl Fresh {
     pub(crate) const fn database(&self) -> &pg::Database {
         self.empty.database()
     }
+
+    /// Begins a transaction that passes the tables' references, since a write by hand stands for what a store that lost a row would hold.
+    async fn by_hand(&self) -> pg::Transaction {
+        let mut transaction = self.database().begin().await.unwrap();
+        sqlx::raw_sql("SET LOCAL session_replication_role = replica")
+            .execute(transaction.connection())
+            .await
+            .unwrap();
+        transaction
+    }
 }
 
 impl Stores for Fresh {
@@ -82,8 +92,9 @@ impl Stores for Fresh {
         );
     }
 
+    /// Writes `row` in a transaction that passes the tables' references, as [`Fresh::by_hand`] begins it.
     async fn write_by_hand(&self, row: ByHand) {
-        let mut transaction = self.database().begin().await.unwrap();
+        let mut transaction = self.by_hand().await;
         let connection = transaction.connection();
         match row {
             ByHand::Head(seq) => sqlx::query("UPDATE head SET seq = $1")
@@ -122,6 +133,12 @@ impl Stores for Fresh {
             ByHand::Unlinked(card) => sqlx::query("DELETE FROM links WHERE card = $1::uuid")
                 .bind(card.to_string())
                 .execute(connection),
+            ByHand::Unkept(card) => sqlx::query(
+                "WITH unlinked AS (DELETE FROM links WHERE card = $1::uuid)
+                DELETE FROM cards WHERE id = $1::uuid",
+            )
+            .bind(card.to_string())
+            .execute(connection),
             ByHand::Kept {
                 actor,
                 key,

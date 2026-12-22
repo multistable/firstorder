@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
+use wire::board::{CardId, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Envelope, Refusal, Saying, Served};
@@ -12,6 +13,7 @@ use wire::{Code, Envelope, Refusal, Saying, Served};
 use super::{Answer, Program, after, answered, sayer, taken};
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
+use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::{DevRead, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
@@ -54,6 +56,14 @@ impl Serve for Nothing {
     ) -> Result<Served, Box<Unserved>> {
         let refusal = Refusal::new(Code::Bug, "No planted command serves.");
         let fix = "Serve in a test of the built program.".to_owned();
+        Err(Box::new(Unserved { refusal, fix }))
+    }
+}
+
+impl DoctorReplay for Nothing {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+        let refusal = Refusal::new(Code::Bug, "No planted command replays.");
+        let fix = "Replay in a test of the built program.".to_owned();
         Err(Box::new(Unserved { refusal, fix }))
     }
 }
@@ -109,6 +119,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         judgements: &Nothing,
         serve: &Nothing,
         dev_read: &Nothing,
+        doctor_replay: &Nothing,
     };
     let answer = answered(
         list,
@@ -183,6 +194,34 @@ fn no_two_commands_words_open_one_another() {
 
         assert_eq!(opening, Vec::<&str>::new(), "{}", command.words);
     }
+}
+
+/// What each command of the program's list takes reads as one item of the list that the refusal of a line of no command gives, which parts its items by commas.
+///
+/// Scenario: a line of no command is answered by the program's list, and what each command takes is read.
+///
+/// Expected behavior:
+/// - no command's `given` holds a comma;
+/// - the refusal's fix holds one comma fewer than the list holds groups of commands side by side that take the same, so that each item is one command's or one group's.
+#[test]
+fn what_each_command_takes_reads_as_one_item_of_the_list() {
+    let groups = 1 + COMMANDS
+        .windows(2)
+        .filter(|pair| pair.first().map(|first| first.given) != pair.last().map(|last| last.given))
+        .count();
+
+    let fix = answer(COMMANDS, "nosuch").0["fix"].clone();
+
+    for command in COMMANDS {
+        assert!(
+            !command.given.contains(','),
+            "{}: {}",
+            command.words,
+            command.given
+        );
+    }
+    let commas = fix.as_str().unwrap_or_default().matches(',').count();
+    assert_eq!(commas + 1, groups, "{fix}");
 }
 
 /// An output that refuses every write and every flush with `0`.
