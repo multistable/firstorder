@@ -121,6 +121,25 @@ impl Empty {
         PostgresStore::new(self.test.database().clone())
     }
 
+    /// Gives `command` the database's whole address as the variable `variable` of the program's environment, as [`TestDatabase::hand_to`] does, so that a program that a test starts opens it.
+    pub fn hand_to(&self, command: &mut Command, variable: &str) {
+        self.test.hand_to(command, variable);
+    }
+
+    /// Runs `statements`, the test's own, in one transaction, and keeps it: what a test writes by hand that no unit of the store writes.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where a statement failed or the transaction was not kept.
+    pub async fn kept(&self, statements: &'static str) -> Result<(), Postgres> {
+        let mut transaction = self.test.database().begin().await?;
+        sqlx::raw_sql(statements)
+            .execute(transaction.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        transaction.finish().await
+    }
+
     /// Drops the database from the server.
     ///
     /// # Errors
