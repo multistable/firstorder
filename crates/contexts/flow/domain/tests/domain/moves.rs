@@ -269,15 +269,29 @@ fn a_lost_turn_hands_its_card_on_once() {
     );
 }
 
-/// Returns the case of a move that the board offers into another role than waiting to start for `accepted`: it is sent as offered.
-fn as_offered() -> [Case; 1] {
-    [(
-        "accepted, offered into the role that the board says",
-        investigated().person(0, sample("card.accepted")),
-        Situation {
-            offered: vec![into(Role::Landing, Why::Accepted)],
-            ..situation(Role::WaitingForYes)
-        },
-        moving(Role::Landing, Why::Accepted),
-    )]
+/// Returns the cases of an accepted card in working, on which the board offers moves other than the yes's, and of one on which the board offers its move for `accepted` into another role than waiting to start: that move is sent as offered.
+fn as_offered() -> [Case; 2] {
+    [
+        (
+            "past the gate",
+            investigated().person(0, sample("card.accepted")),
+            Situation {
+                offered: vec![
+                    into(Role::AwaitingSignoff, Why::SignoffNeeded),
+                    into(Role::NeedsPerson, Why::HandedOn),
+                ],
+                ..situation(Role::Working)
+            },
+            second(2, Kind::Build, Occasion::First),
+        ),
+        (
+            "accepted, offered into the role that the board says",
+            investigated().person(0, sample("card.accepted")),
+            Situation {
+                offered: vec![into(Role::Landing, Why::Accepted)],
+                ..situation(Role::WaitingForYes)
+            },
+            moving(Role::Landing, Why::Accepted),
+        ),
+    ]
 }
