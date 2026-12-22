@@ -164,12 +164,12 @@ pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
     named(list, words).is_some_and(|(command, rest)| (command.takes)(rest))
 }
 
-/// Returns the command of `list` that `words` name, and the words after its own: the command whose words open the line, the longest where two do; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
+/// Returns the command of `list` that `words` name, and the words after its own: the one command whose words open the line, since no two commands' words open one another; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
 fn named<'a>(list: &[Command], words: &'a [OsString]) -> Option<(Command, &'a [OsString])> {
-    list.iter()
-        .filter_map(|command| Some((*command, after(command, words)?)))
-        .filter(|(command, rest)| rest.is_empty() || !command.form.takes_nothing())
-        .min_by_key(|(_, rest)| rest.len())
+    let (command, rest) = list
+        .iter()
+        .find_map(|command| Some((*command, after(command, words)?)))?;
+    (rest.is_empty() || !command.form.takes_nothing()).then_some((command, rest))
 }
 
 /// Returns the words of `line` after those of `command`, where the line opens with them.

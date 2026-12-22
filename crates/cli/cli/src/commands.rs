@@ -41,7 +41,7 @@ pub struct Command {
     pub(crate) run: Run,
 }
 
-/// Every command, in the order in which they are told.
+/// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
 pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE];
 
 /// The program, described.

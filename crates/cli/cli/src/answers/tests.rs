@@ -8,9 +8,9 @@ use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Envelope, Refusal, Served};
 
-use super::{Answer, Program, answered, taken};
+use super::{Answer, Program, after, answered, taken};
 use crate::cases::{Ruled, Rules};
-use crate::commands::{Command, Effect};
+use crate::commands::{COMMANDS, Command, Effect};
 use crate::policy::Judgements;
 use crate::read::{Pulls, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
@@ -150,6 +150,27 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
         }],
     });
     assert_eq!(answer(&BARE, line), (refused, 2));
+}
+
+/// No two commands of the program's list have words of which one's open the other's, by whole words, so that a line names one command at most.
+///
+/// Scenario: the words of each command of the program's list are read as a line, and each other entry of the list, the same words listed twice among them, is asked whether its words open that line.
+///
+/// Expected behavior:
+/// - none does.
+#[test]
+fn no_two_commands_words_open_one_another() {
+    for (place, command) in COMMANDS.iter().enumerate() {
+        let line = words(command.words);
+        let opening: Vec<&str> = COMMANDS
+            .iter()
+            .enumerate()
+            .filter(|(other, opens)| *other != place && after(opens, &line).is_some())
+            .map(|(_, opens)| opens.words)
+            .collect();
+
+        assert_eq!(opening, Vec::<&str>::new(), "{}", command.words);
+    }
 }
 
 /// The parts of the program are written by its version alone.
