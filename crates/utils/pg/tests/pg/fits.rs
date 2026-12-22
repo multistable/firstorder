@@ -200,6 +200,39 @@ fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
     }
 }
 
+/// The reading only reads: a history's name that names a view whose reading would write is refused, and nothing moves, though a write of a sequence is one that no ending of a transaction takes back.
+///
+/// Scenario: an empty database keeps a sequence `moved`, and a view named as the tests' history whose every reading takes the sequence's next value; whether the history fits the tests' migrations is read, and then whether the sequence has given a value.
+///
+/// Expected behavior:
+/// - it is `Failed`, with the code of a statement that a transaction that only reads refuses, `25006`;
+/// - the sequence has given no value.
+#[tokio::test]
+async fn a_history_whose_reading_would_write_is_refused_and_nothing_moves() {
+    let test = empty().await;
+    kept(
+        test.database(),
+        "CREATE SEQUENCE moved;
+        CREATE VIEW tests_migrations AS
+        SELECT 1::bigint AS version, true AS success, '\\x00'::bytea AS checksum
+        WHERE nextval('moved') > 0",
+    )
+    .await
+    .unwrap();
+
+    let fit = fits(test.database(), HISTORY, migrations()).await;
+    let mut reading = test.database().begin().await.unwrap();
+    let moved: bool = sqlx::query_scalar("SELECT is_called FROM moved")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    test.remove().await.unwrap();
+
+    assert_eq!(reported(fit), Some("25006".to_owned()));
+    assert!(!moved);
+}
+
 /// The reading needs no write: it answers on a database whose every transaction only reads, where making a table would fail.
 ///
 /// Scenario: the tests' migrations run on one empty database, and none on another; each database is then set so that every transaction of a new session only reads, and whether each history fits the migrations is read through new sessions.
