@@ -9,12 +9,12 @@ use crate::calls::{
 use crate::policy::folder;
 use crate::serve::fresh;
 
-/// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it.
+/// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it, and a path that no endpoint reads among them.
 ///
-/// Scenario: the program serves on an empty test database and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take.
+/// Scenario: the program serves on an empty test database and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take; a read and a comment whose `{card}` is no text of UTF-8 once its percent-encoding is read.
 ///
 /// Expected behavior:
-/// - they answer 401 `not_signed_in`, 404 `no_card`, 422 `bad_request`, 422 `bad_key`, 409 `key_reused`, 422 `bad_request` and 422 `bad_request`, each with a fix;
+/// - they answer 401 `not_signed_in`, 404 `no_card`, 422 `bad_request`, 422 `bad_key`, 409 `key_reused`, and 422 `bad_request` for each of the last four, each with a fix;
 /// - the contract admits each.
 #[tokio::test]
 async fn each_refusal_answers_its_classs_status() {
@@ -61,6 +61,14 @@ async fn each_refusal_answers_its_classs_status() {
             &pairs(&signed),
             "",
         ),
+        http(listen, "GET", "/v1/cards/%FF", &pairs(&signed), ""),
+        http(
+            listen,
+            "POST",
+            "/v1/cards/%FF/comment",
+            &pairs(&by(&token, Some("comment-1"))),
+            &comment,
+        ),
     ];
     drop(server);
     test.remove().await.unwrap();
@@ -73,6 +81,8 @@ async fn each_refusal_answers_its_classs_status() {
             (422, "bad_request".to_owned()),
             (422, "bad_key".to_owned()),
             (409, "key_reused".to_owned()),
+            (422, "bad_request".to_owned()),
+            (422, "bad_request".to_owned()),
             (422, "bad_request".to_owned()),
             (422, "bad_request".to_owned()),
         ]

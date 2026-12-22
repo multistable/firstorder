@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints over HTTP, as `wire::endpoints` names them: a card created, a command sent to a card, and a card read, by its id or its key.
 //!
-//! Each request is read in one order: the token that it shows, before the board is touched; then what it asks, the command's name, its key and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, before the board is touched; then what it asks, the command's name, its key and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request};
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
@@ -57,25 +58,44 @@ where
         .route(
             COMMAND,
             post(
-                move |Path((card, name)): Path<(String, String)>, request: Request| {
+                move |path: Result<Path<(String, String)>, PathRejection>, request: Request| {
                     let (head, body) = request.into_parts();
-                    whole(
-                        name.clone(),
-                        Endpoint::Command,
-                        sent(sending, card, name, head.headers, body),
-                    )
+                    async move {
+                        match path {
+                            Ok(Path((card, name))) => {
+                                whole(
+                                    name.clone(),
+                                    Endpoint::Command,
+                                    sent(sending, card, name, head.headers, body),
+                                )
+                                .await
+                            }
+                            Err(_) => unread(&head.method, &head.uri),
+                        }
+                    }
                 },
             ),
         )
         .route(
             CARD,
-            get(move |Path(card): Path<String>, headers: HeaderMap| {
-                whole(
-                    "card".to_owned(),
-                    Endpoint::Read,
-                    shown(reading, card, headers),
-                )
-            }),
+            get(
+                move |path: Result<Path<String>, PathRejection>,
+                      method: Method,
+                      uri: Uri,
+                      headers: HeaderMap| async move {
+                    match path {
+                        Ok(Path(card)) => {
+                            whole(
+                                "card".to_owned(),
+                                Endpoint::Read,
+                                shown(reading, card, headers),
+                            )
+                            .await
+                        }
+                        Err(_) => unread(&method, &uri),
+                    }
+                },
+            ),
         )
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
@@ -180,6 +200,23 @@ async fn shown<S: Store, A: access::Store>(
         Ok(view) => answered("card", view),
         Err(stop) => refused("card", Endpoint::Read, stop),
     }
+}
+
+/// Answers a path that an endpoint holds, whose `{card}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+fn unread(method: &Method, uri: &Uri) -> Response {
+    let asked = format!("{method} {}", uri.path());
+    refused(
+        &asked,
+        Endpoint::Read,
+        bad_request(
+            &format!(
+                "No endpoint reads `{asked}`: a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
+            ),
+            &format!(
+                "Name the card by its id or its key, and the command by its name, as `POST {COMMAND}` and `GET {CARD}` take them."
+            ),
+        ),
+    )
 }
 
 /// Answers a path or a method that no endpoint holds: `bad_request`, with the endpoints.
