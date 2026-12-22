@@ -15,7 +15,8 @@ use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
 use wire::{Code, Open, Saying};
 
-use super::{SETTINGS, Settings, served, unopened, unstored};
+use super::{SETTINGS, Settings, served};
+use crate::refusals::{unopened, unstored};
 
 /// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
 const BOARDS_HISTORY: &str = "board_migrations";

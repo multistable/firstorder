@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials, Refusal};
 
-use super::{bug, told, unstored, usage};
+use crate::refusals::{bug, told, unstored, usage};
 
 #[cfg(test)]
 mod tests;

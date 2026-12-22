@@ -4,6 +4,7 @@
 mod cases;
 mod policy;
 mod read;
+mod refusals;
 mod serve;
 
 use std::process::ExitCode;
