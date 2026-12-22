@@ -71,10 +71,10 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. Each refused connection is the event that it tries again on, until the program listens, ends, or [`WAIT`] runs out; its write and its read are each bounded by [`WAIT`] too. It fails the test, saying what it waited for, where the program does not listen, take the request or answer within it.
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. Each refused connection is the event that it tries again on. The listening, the request and the answer are waited for together, within one [`WAIT`] from the start: where the program does not listen, take the request or answer within it, the test fails, saying which of them it waited for. Where the program never listens and two tests try to connect at once, their tries can connect to each other, and the test then fails at the answer in place of the listening, within the same bound.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the wait for the program to listen is bounded by `WAIT`, as every other wait on it is"
+    reason = "what the program is asked is waited for within one `WAIT` from the start, as every other wait on it is bounded by `WAIT`"
 )]
 pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
     let start = Instant::now();
@@ -88,17 +88,32 @@ pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Op
         assert!(start.elapsed() < WAIT, "the program listens in time");
         std::thread::yield_now();
     };
-    stream.set_read_timeout(Some(WAIT)).unwrap();
-    stream.set_write_timeout(Some(WAIT)).unwrap();
+    let left = |what: &str| {
+        WAIT.checked_sub(start.elapsed())
+            .filter(|left| !left.is_zero())
+            .expect(what)
+    };
+    stream
+        .set_write_timeout(Some(left("the program takes the request in time")))
+        .unwrap();
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
     )
     .expect("the program takes the request in time");
-    let mut answer = String::new();
-    stream
-        .read_to_string(&mut answer)
-        .expect("the program answers in time");
+    let mut answer = Vec::new();
+    let mut part = [0; 4096];
+    loop {
+        stream
+            .set_read_timeout(Some(left("the program answers in time")))
+            .unwrap();
+        let read = stream.read(&mut part).expect("the program answers in time");
+        if read == 0 {
+            break;
+        }
+        answer.extend_from_slice(&part[..read]);
+    }
+    let answer = String::from_utf8(answer).unwrap();
     answer.split(' ').nth(1)?.parse().ok()
 }
 
