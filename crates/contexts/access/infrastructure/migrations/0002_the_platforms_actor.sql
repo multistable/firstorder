@@ -8,7 +8,8 @@ ALTER TABLE actors
     ALTER COLUMN email DROP NOT NULL,
     ADD CONSTRAINT actors_a_person_has_an_address CHECK ((kind = 'person') = (email IS NOT NULL));
 
-ALTER TABLE actors ALTER COLUMN kind DROP DEFAULT;
+-- The default stays, so that the release before this one, whose insert names no kind,
+-- still keeps a person on a database that this one migrated; a later release drops it.
 
 -- The one platform of the install.
 CREATE UNIQUE INDEX actors_one_platform ON actors (kind) WHERE kind = 'platform';
