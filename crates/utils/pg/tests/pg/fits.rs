@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whether a database's history fits a context's migrations, read and never written: the tests' two migrations, in the folder `history` beside this file.
+//! Whether a database's history fits a context's migrations, read and never written: the tests' two migrations, in the folder `history` beside this file, and their pair that runs both ways, in the folder `both_ways`.
 
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -231,6 +231,32 @@ async fn a_history_whose_reading_would_write_is_refused_and_nothing_moves() {
 
     assert_eq!(reported(fit), Some("25006".to_owned()));
     assert!(!moved);
+}
+
+/// A pair of migrations that runs both ways is read by its migration up alone, as a run of the migrations reads it: the migration down is never run forward.
+///
+/// Scenario: the tests' pair that runs both ways, in the folder `both_ways` beside this file, under a history of its own; whether the history fits it is read on an empty database, then the pair runs, and it is read again.
+///
+/// Expected behavior:
+/// - the empty database is behind the version 1, once;
+/// - once the pair has run, the history fits it.
+#[tokio::test]
+async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
+    const BOTH_WAYS: &str = "both_ways_migrations";
+    let test = empty().await;
+    let database = test.database();
+
+    let empty_fit = fits(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways")).await;
+    migrate(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways"))
+        .await
+        .unwrap();
+    let ran_fit = fits(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways")).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        (empty_fit, ran_fit),
+        (Ok(Fit::Behind { versions: vec![1] }), Ok(Fit::Fits))
+    );
 }
 
 /// The reading needs no write: it answers on a database whose every transaction only reads, where making a table would fail.
