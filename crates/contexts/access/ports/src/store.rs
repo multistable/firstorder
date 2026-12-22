@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, outside one.
+//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 
 use access_domain::{Email, Hash, TokenKind};
@@ -8,13 +9,13 @@ use wire::board::ActorId;
 
 use crate::Failure;
 
-/// Access's store: what keeps the actors, each by their address, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
+/// Access's store: what keeps the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
 ///
 /// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
-/// [`Store::token`], which needs no unit, takes a connection of its own.
+/// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
@@ -42,6 +43,17 @@ pub trait Store: Send + Sync {
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
+    /// Returns the platform's actor, the install's own, keeping `id` for it where the store keeps none: the install has one, which keeps the first id that was given for it, and which no address names, so that [`Store::actor`] never answers it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a person holds `id`, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn platform(
+        &self,
+        unit: Self::Unit,
+        id: ActorId,
+    ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
+
     /// Keeps a token by its `hash` alone, of `actor` and of `kind`: made at the unit's time, and ending as long after it as its kind lasts.
     ///
     /// # Errors
@@ -61,6 +73,16 @@ pub trait Store: Send + Sync {
     ///
     /// [`Failure::Corrupt`] where its row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn token(&self, hash: &Hash) -> impl Future<Output = Result<Found, Failure>> + Send;
+
+    /// Returns the actor of each of `emails` that the store keeps one of, by its address, outside any unit; an address that has none is left out. It reads only what a unit kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn actors(
+        &self,
+        emails: &[Email],
+    ) -> impl Future<Output = Result<BTreeMap<Email, ActorId>, Failure>> + Send;
 }
 
 /// What a store keeps of a token, as [`Store::token`] reads it.

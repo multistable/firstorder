@@ -13,7 +13,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The suite that every store is held to. Only a store's tests turn it on.
+# The suite that every store is held to, and the store that twists one call of
+# another. Only tests turn it on: a store's, and those of a store's callers.
 suite = ["dep:jiff", "dep:serde_json"]
 
 [dependencies]

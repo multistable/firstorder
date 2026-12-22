@@ -67,7 +67,7 @@ Held by review. Once the crate exists, MAP-001 holds what it imports, which is w
 
 ## A command touches three places
 
-A new command is a type in `wire`, a line of `COMMANDS` with its `Effect`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs), and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A context's first command also brings the layers that it needs: the count is of what a command adds once they stand. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
+A new command is a type in `wire`, an entry of `COMMANDS` with its `Effect` and its leaf, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs) and the leaf's own file, and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A context's first command also brings the layers that it needs: the count is of what a command adds once they stand. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
 
 Held by the test `each_command_answers_as_every_command_must`, for a command that is listed; by review, for the count.
 

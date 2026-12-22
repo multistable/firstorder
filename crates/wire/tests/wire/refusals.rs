@@ -2,6 +2,8 @@
 //! The codes and the classes of a refusal against the brief's table of them, and a refusal read back, a newer program's among them.
 
 #[cfg(test)]
+mod drifted;
+#[cfg(test)]
 mod receipts;
 
 use firstorder_wire::{Class, Code, Open, Refusal};
@@ -10,7 +12,7 @@ use serde_json::{Value, json};
 use crate::contracts::{DESCRIBE, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
-const CODES: [(Code, &str, &str); 44] = [
+const CODES: [(Code, &str, &str); 49] = [
     (Code::NoCard, "no_card", "not_found"),
     (Code::NoComment, "no_comment", "not_found"),
     (Code::NoAsk, "no_ask", "not_found"),
@@ -48,9 +50,14 @@ const CODES: [(Code, &str, &str); 44] = [
     (Code::TooLong, "too_long", "invalid"),
     (Code::BadRef, "bad_ref", "invalid"),
     (Code::BadRequest, "bad_request", "invalid"),
+    (Code::BadKey, "bad_key", "invalid"),
+    (Code::NewerCard, "newer_card", "conflict"),
+    (Code::NotSignedIn, "not_signed_in", "unauthenticated"),
+    (Code::TokenEnded, "token_ended", "unauthenticated"),
     (Code::NotACase, "not_a_case", "invalid"),
     (Code::UnknownRule, "unknown_rule", "invalid"),
     (Code::BadPolicy, "bad_policy", "invalid"),
+    (Code::Drifted, "drifted", "invalid"),
     (Code::Busy, "busy", "transient"),
     (Code::Away, "away", "transient"),
     (Code::Bug, "bug", "bug"),
@@ -58,21 +65,15 @@ const CODES: [(Code, &str, &str); 44] = [
 ];
 
 /// Each class, as it is written, with the exit status, the HTTP status and whether to retry that the brief's table gives it.
-const CLASSES: [(Class, &str, u8, Option<u16>, bool); 8] = [
-    (Class::NotFound, "not_found", 3, Some(404), false),
-    (Class::Conflict, "conflict", 4, Some(409), false),
-    (Class::Forbidden, "forbidden", 4, Some(403), false),
-    (
-        Class::Unauthenticated,
-        "unauthenticated",
-        5,
-        Some(401),
-        false,
-    ),
-    (Class::Invalid, "invalid", 6, Some(422), false),
-    (Class::Transient, "transient", 7, Some(503), true),
-    (Class::Bug, "bug", 1, Some(500), false),
-    (Class::Usage, "usage", 2, None, false),
+const CLASSES: [(Class, &str, u8, u16, bool); 8] = [
+    (Class::NotFound, "not_found", 3, 404, false),
+    (Class::Conflict, "conflict", 4, 409, false),
+    (Class::Forbidden, "forbidden", 4, 403, false),
+    (Class::Unauthenticated, "unauthenticated", 5, 401, false),
+    (Class::Invalid, "invalid", 6, 422, false),
+    (Class::Transient, "transient", 7, 503, true),
+    (Class::Bug, "bug", 1, 500, false),
+    (Class::Usage, "usage", 2, 400, false),
 ];
 
 /// Each code is written as the brief writes it, a refusal of it says the class that the brief gives it, and the schema knows each code and no other.
@@ -110,7 +111,7 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
 ///
 /// Expected behavior:
 /// - each class answers as the table says, and is written as it says;
-/// - each code exits and retries as its class does;
+/// - each code exits and retries as its class does, and a refusal of it answers its class's HTTP status;
 /// - the schema knows the table's classes, in its order.
 #[test]
 fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
@@ -133,8 +134,12 @@ fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
     for (code, written, _) in CODES {
         let class = code.class();
         assert_eq!(
-            (code.exit(), code.retryable()),
-            (class.exit(), class.retryable()),
+            (
+                code.exit(),
+                code.retryable(),
+                Refusal::new(code, "Refused.").status()
+            ),
+            (class.exit(), class.retryable(), class.status()),
             "{written}"
         );
     }

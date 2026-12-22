@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The calls of the cards, each answered with the type that it asks for or with the refusal whole.
+
+use serde::de::DeserializeOwned;
+use serde::{Serialize, Serializer};
+use serde_json::Value;
+use wire::Envelope;
+use wire::board::{CardView, Command, CommandKey, Committed, Create};
+
+use crate::call::{Call, Response, Stop, Transport};
+
+/// A result as the server wrote it, read as the type that the call asks for: what a newer server wrote that this program does not know, a field, a kind or a value of a set that grows, is kept in what it wrote, and is written again as it came.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Read<R> {
+    /// The result, read as its type.
+    pub value: R,
+    /// The result, as the server wrote it.
+    pub written: Value,
+}
+
+impl<R> Serialize for Read<R> {
+    /// Writes the result as the server wrote it.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.written.serialize(serializer)
+    }
+}
+
+/// The client of the server, over one transport.
+#[derive(Clone, Copy)]
+pub struct Client<'a> {
+    /// What carries each call.
+    transport: &'a dyn Transport,
+}
+
+impl<'a> Client<'a> {
+    /// Returns the client that calls the server over `transport`.
+    #[must_use]
+    pub fn new(transport: &'a dyn Transport) -> Self {
+        Self { transport }
+    }
+
+    /// Creates the card that `create` names, under `key`, and returns what the command wrote.
+    ///
+    /// # Errors
+    ///
+    /// The server's refusal, whole; or what the transport says of a call that nothing answered, or of an answer that is no envelope.
+    pub fn create(&self, create: &Create, key: &CommandKey) -> Result<Read<Committed>, Box<Stop>> {
+        self.called(&Call::Create { create, key })
+    }
+
+    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key, and returns what the command wrote.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn send(
+        &self,
+        card: &str,
+        command: &Command,
+        key: &CommandKey,
+    ) -> Result<Read<Committed>, Box<Stop>> {
+        self.called(&Call::Send { card, command, key })
+    }
+
+    /// Returns the card that `card` names, by its id or its key, as the caller sees it.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
+        self.called(&Call::Read { card })
+    }
+
+    /// Returns what the server answered `call` with: its result, read as `R` and as written, or its refusal whole. An envelope whose result does not read as `R` is no answer to the call, as a body that is no envelope is not.
+    fn called<R: DeserializeOwned>(&self, call: &Call<'_>) -> Result<Read<R>, Box<Stop>> {
+        let Response { body, unread } = self.transport.call(call)?;
+        let Ok(envelope) = serde_json::from_slice::<Envelope<Value>>(&body) else {
+            return Err(Box::new(unread));
+        };
+        let written = envelope
+            .into_result()
+            .map_err(|(refusal, fix)| Box::new(Stop { refusal, fix }))?;
+        match R::deserialize(&written) {
+            Ok(value) => Ok(Read { value, written }),
+            Err(_) => Err(Box::new(unread)),
+        }
+    }
+}

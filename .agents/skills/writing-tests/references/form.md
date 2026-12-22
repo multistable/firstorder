@@ -77,7 +77,7 @@ Held by `disallowed_methods`, whose list is in [`clippy.toml`](../../../../clipp
 
 **A test runs for less than 4 seconds,** so that a slow test is found in the change that brings it. One that runs longer is ended, and is a finding. A test that repeats costly work does it once, and none waits on real time.
 
-Held by TEST-027, through the setting of [`.config/nextest.toml`](../../../../.config/nextest.toml). The tests of the repository's own tool run the real tools, and that file gives them longer.
+Held by TEST-027, through the setting of [`.config/nextest.toml`](../../../../.config/nextest.toml). The tests of the repository's own tool run the real tools, and that file gives them longer. It gives longer too to the tests of the program's own binary but the engine's, of which those that start a program wait on it; `cargo xtask explain TEST-027` says what the rule then does not find.
 
 ## Seen to fail
 

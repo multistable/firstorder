@@ -1,0 +1,33 @@
+The typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status.
+
+The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [hub](../AGENTS.md) its rules join.
+
+## Rules
+
+- **A call is carried once:** no second try, no redirect followed, no proxy taken from the environment, and one bound, which `Http` is made with and the program gives as `CALL`, from its connection to its answer's last byte; past it, or where no connection is made or it ends before an answer, and there alone, the call is `away`, whose fix the call words: a read is read again, and a create or a send is sent again under the same key, which the fix names, so that it is written once. Held by the host's tests of `Http`, in [`http.rs`](../../hosts/firstorder/tests/firstorder/cards/http.rs), since a test of this row opens no socket, the bound by `a_call_is_bounded_where_a_listener_never_answers`; and by the program's `no_proxy_is_taken_from_the_environment`.
+- **What answers is read as an envelope, whatever its status, and what is no envelope is the transport's to say:** `away` for a status of the 5xx kind, else `usage`, with its status in `details` and naming where the address came from; a body past `BODY`, 10 MiB, is no envelope, and what answers in no HTTP is `usage`. The client reads no status. Held by `what_is_no_envelope_is_what_the_transport_says` here, and by the host's `what_is_no_envelope_is_refused_by_its_status` and `what_answers_in_no_http_or_past_the_bound_is_no_envelope`.
+- **A result is read as its type and kept as the server wrote it,** so that what a newer server wrote, a field, a kind or a code, is printed as it came. Held by `a_reader_keeps_what_it_does_not_know`.
+- **The address and the token come both from the environment, where `FIRSTORDER_URL` is set, or both from the credentials file, never one of each, and an address from the environment with no token is refused `not_signed_in` before any call,** so that a token goes only to the address that it came with, and no call goes without one. The host's `main` reads the variables and the file and hands them to `found`; this crate reads no environment. Held by `the_address_and_the_token_come_from_one_place`, and by the program's `an_address_from_the_environment_goes_with_no_token_from_the_file`.
+- **No byte of the token leaves but in its header:** not in a refusal, its details or its fix, and not in a `Debug`: only `Server`, `Filed` and wire's `Credentials` have one that holds it, each written by hand. Held by the program's `no_byte_of_the_token_is_printed`; for a `Debug`, by `no_debug_writes_the_token` here and wire's `the_debug_of_credentials_writes_the_address_alone`.
+
+## Map
+
+<!-- begin generated map -->
+<!-- end generated map -->
+- [`src/call.rs`](src/call.rs): `Call`, `Transport`, and what a transport answers.
+- [`src/client.rs`](src/client.rs): `Client`, and `Read`, a result as read and as written.
+- [`src/credentials.rs`](src/credentials.rs): `found`, where the server is and who calls it.
+- [`src/http.rs`](src/http.rs): `Http`, the transport, and `CALL`.
+- [`src/ids.rs`](src/ids.rs): the ids made from a key.
+
+## Language
+
+Owns:
+
+- **client**: what makes each call of the card commands, `Client`, and reads its answer: the result, as read and as written, or the refusal whole.
+- **call**: one asking of the server, `Call`: a create, a send or a read, at its endpoint, with what it carries.
+- **response**: what answered a call, `Response`: its body as it came, and what the client says where that body is no envelope.
+- **transport**: what carries one call to the server once, `Transport`, and says what answered it where that is no envelope; `Http` is the one. Another sense than `api`'s transport, which an endpoint adapts.
+- **id from a key**: the id of the card that `card create` makes, or of the link that `card link` makes: a UUID of version 8, the name-based form over SHA-256 that RFC 9562 shows, over the namespace of URLs and the name `card <key>` or `link <key>`. It is the command line's rule, not wire's.
+
+Reads from below: from `wire`, envelope, refusal, code and credentials (file); from the board's page, card view, committed (of a command), key (of a command) and key (of a card), each of which `wire` publishes. Each keeps its owner's sense.

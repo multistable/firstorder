@@ -7,7 +7,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use board_ports::suite::{Stores, board, card, created, incompressible};
-use board_ports::{Failure, Line, Replayed, Store};
+use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::migrate;
 use firstorder_board_infrastructure::testing::TIMEOUTS;
 use pg::Timeouts;
@@ -190,7 +190,7 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     assert_eq!((lineless, unread), (Some(no_line.clone()), Some(no_line)));
     assert_eq!(
         replayed,
-        Ok(Replayed {
+        Ok(Replay {
             cards: 0,
             newer: 0,
             lines: 0,
@@ -319,7 +319,7 @@ async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
 
     assert_eq!(
         replayed,
-        Ok(Replayed {
+        Ok(Replay {
             cards: 1,
             newer: 0,
             lines: 1,
@@ -399,7 +399,7 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
     );
     assert_eq!(
         replayed,
-        Ok(Replayed {
+        Ok(Replay {
             cards: 1,
             newer: 0,
             lines: 2,

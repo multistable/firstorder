@@ -7,7 +7,8 @@ use firstorder_wire::{Generated, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    COMMANDS, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT, SERVE, admits, schema,
+    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY, EVENTS,
+    POLICY_CHECK, RECEIPT, SERVE, SERVE_SAYINGS, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -55,7 +56,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the eight contracts, at their paths;
+/// - the crate generates the twelve contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -68,6 +69,10 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/policy-check.json", POLICY_CHECK),
         ("contracts/receipt.json", RECEIPT),
         ("contracts/serve.json", SERVE),
+        ("contracts/serve-sayings.json", SERVE_SAYINGS),
+        ("contracts/card-view.json", CARD_VIEW),
+        ("contracts/committed.json", COMMITTED),
+        ("contracts/doctor-replay.json", DOCTOR_REPLAY),
     ];
     let files = generated();
 
@@ -123,13 +128,13 @@ fn past_exact(root: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Each whole number in a contract is bounded as its type reads it, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and `policy check` and `serve` hold as they do.
+/// Each whole number in a contract is bounded as its type reads it, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and the other envelopes hold as they do.
 ///
 /// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
-/// - in the events', the commands' and the receipt's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check` and `serve`, only the scalar's number has neither;
+/// - in the events', the commands', the receipt's and `serve`'s sayings' contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' two and `doctor --replay`, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
@@ -144,6 +149,10 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         POLICY_CHECK,
         RECEIPT,
         SERVE,
+        SERVE_SAYINGS,
+        CARD_VIEW,
+        COMMITTED,
+        DOCTOR_REPLAY,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -172,12 +181,20 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
         ]
     );
     assert_eq!(
         contracts.iter().map(past_exact).collect::<Vec<_>>(),
         [
             Vec::<String>::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),

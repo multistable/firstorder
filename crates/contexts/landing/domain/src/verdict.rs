@@ -38,7 +38,7 @@ pub enum Verdict {
         /// The pull.
         pull: PullRef,
         /// Its latest commit, as read, which the merge is pinned to.
-        commit: Commit,
+        latest: Commit,
         /// The named statuses that failed and that nothing requires.
         unrequired: Vec<Unrequired>,
     },
@@ -65,7 +65,7 @@ impl Verdict {
         match self {
             Self::MayMerge {
                 pull: _,
-                commit: _,
+                latest: _,
                 unrequired,
             }
             | Self::Waits {
@@ -178,7 +178,7 @@ pub fn verdict(
                 if keeping.is_empty() {
                     return Verdict::MayMerge {
                         pull: pull.pull.clone(),
-                        commit: pull.latest.clone(),
+                        latest: pull.latest.clone(),
                         unrequired,
                     };
                 }

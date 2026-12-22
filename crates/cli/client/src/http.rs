@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, as `wire::endpoints` publishes them.
+
+use std::time::Duration;
+
+use serde_json::{Map, Value};
+use ureq::Agent;
+use wire::endpoints::{CARD, COMMAND, CREATE, KEY, TOKEN};
+use wire::{Code, Refusal};
+
+use crate::call::{Call, Response, Stop, Transport};
+use crate::credentials::{Server, Source, URL_VARIABLE};
+
+/// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
+const BODY: u64 = 10 * 1024 * 1024;
+
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`]. Past it, nothing answered.
+pub const CALL: Duration = Duration::from_secs(30);
+
+/// The transport over HTTP, to the server that was found, or carrying why none was.
+pub struct Http {
+    /// The server and the token, or why none was found.
+    server: Result<Server, Box<Stop>>,
+    /// The client of HTTP, which follows no answer elsewhere, takes no proxy from the environment, takes any status as an answer and never tries twice.
+    agent: Agent,
+}
+
+impl Http {
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`].
+    #[must_use]
+    pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
+        let agent = Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .proxy(None)
+            .timeout_global(Some(bound))
+            .build()
+            .into();
+        Self { server, agent }
+    }
+}
+
+impl Transport for Http {
+    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
+        let server = self.server.as_ref().map_err(Clone::clone)?;
+        let (path, key, body) = match *call {
+            Call::Create { create, key } => (CREATE.to_owned(), Some(key), Some(json(create)?)),
+            Call::Send { card, command, key } => {
+                let (name, args) = named(command)?;
+                let path = COMMAND
+                    .replace("{card}", &segment(card))
+                    .replace("{command}", &segment(&name));
+                (path, Some(key), Some(args))
+            }
+            Call::Read { card } => (CARD.replace("{card}", &segment(card)), None, None),
+        };
+        let url = format!("{}{path}", server.url());
+        let token = format!("Bearer {}", server.token());
+        let answered = if let Some(body) = body {
+            let mut request = self
+                .agent
+                .post(&url)
+                .header("content-type", "application/json")
+                .header(TOKEN, &token);
+            if let Some(key) = key {
+                request = request.header(KEY, key.as_str());
+            }
+            request.send(&body[..])
+        } else {
+            self.agent.get(&url).header(TOKEN, &token).call()
+        };
+        let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
+        let status = response.status().as_u16();
+        let body = match response.into_body().with_config().limit(BODY).read_to_vec() {
+            Ok(body) => body,
+            Err(ureq::Error::BodyExceedsLimit(_)) => {
+                return Err(Box::new(unread(status, call, server)));
+            }
+            Err(error) => return Err(Box::new(unanswered(&error, call, server))),
+        };
+        Ok(Response {
+            body,
+            unread: unread(status, call, server),
+        })
+    }
+}
+
+/// Returns `value` written as JSON.
+fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, Box<Stop>> {
+    serde_json::to_vec(value).map_err(|error| Box::new(bug(&error.to_string())))
+}
+
+/// Returns the name of `command` and its arguments written as JSON, as its endpoint takes them.
+fn named(command: &wire::board::Command) -> Result<(String, Vec<u8>), Box<Stop>> {
+    let written =
+        serde_json::to_value(command).map_err(|error| Box::new(bug(&error.to_string())))?;
+    let mut written: Map<String, Value> = match written {
+        Value::Object(written) => written,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            return Err(Box::new(bug("A command is written as no object.")));
+        }
+    };
+    let name = match written.remove("command") {
+        Some(Value::String(name)) => name,
+        Some(
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_),
+        )
+        | None => return Err(Box::new(bug("A command is written with no name."))),
+    };
+    let args = written.remove("args").unwrap_or(Value::Object(Map::new()));
+    Ok((name, json(&args)?))
+}
+
+/// Returns `text` as one segment of a path: each byte but a letter, a digit, `-`, `.`, `_` and `~` written as `%` and its two hex digits.
+fn segment(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+/// Returns where the address came from, as a refusal names it.
+fn whence(server: &Server) -> String {
+    match server.source() {
+        Source::Variables => format!("`{URL_VARIABLE}`"),
+        Source::File(path) => format!("the credentials file at `{path}`"),
+    }
+}
+
+/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, or an address that does not read; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
+fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
+    match error {
+        ureq::Error::Io(_)
+        | ureq::Error::Timeout(_)
+        | ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Away,
+                &format!("The server at `{}` did not answer: {error}.", server.url()),
+            )),
+            fix: Some(call.again()),
+        },
+        ureq::Error::BadUri(_) => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Usage,
+                &format!(
+                    "The address that {} holds, `{}`, does not read as one.",
+                    whence(server),
+                    server.url()
+                ),
+            )),
+            fix: Some(format!(
+                "Give {} the server's address, as `http://127.0.0.1:7171`.",
+                whence(server)
+            )),
+        },
+        ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Usage,
+                &format!(
+                    "What answered at `{}`, the address that {} holds, does not answer as the server does: {error}.",
+                    server.url(),
+                    whence(server)
+                ),
+            )),
+            fix: Some(serving(server)),
+        },
+        ureq::Error::StatusCode(_)
+        | ureq::Error::Http(_)
+        | ureq::Error::RedirectFailed
+        | ureq::Error::InvalidProxyUrl
+        | ureq::Error::BodyExceedsLimit(_)
+        | ureq::Error::TooManyRedirects
+        | ureq::Error::Tls(_)
+        | ureq::Error::RequireHttpsOnly(_)
+        | ureq::Error::ConnectProxyFailed(_)
+        | ureq::Error::TlsRequired
+        | ureq::Error::Other(_)
+        | ureq::Error::BodyStalled => bug(&format!("The call could not be made: {error}.")),
+        // What the library adds later, and this match does not name yet.
+        _ => bug(&format!(
+            "The library of HTTP failed the call in a way that this program does not know: {error}."
+        )),
+    }
+}
+
+/// Returns what to do about an answer at `server`'s address that is not the server's: name the address that `serve` answers.
+fn serving(server: &Server) -> String {
+    format!(
+        "Give {} the address that `serve` answers once it serves.",
+        whence(server)
+    )
+}
+
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
+    let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
+    if (500..600).contains(&status) {
+        return Stop {
+            refusal: Box::new(
+                Refusal::new(
+                    Code::Away,
+                    &format!(
+                        "What answered at `{}` answered {status}, and not as the server does.",
+                        server.url()
+                    ),
+                )
+                .with_details(details),
+            ),
+            fix: Some(call.again()),
+        };
+    }
+    Stop {
+        refusal: Box::new(
+            Refusal::new(
+                Code::Usage,
+                &format!(
+                    "What answered at `{}`, the address that {} holds, answered {status}, and not as the server does.",
+                    server.url(),
+                    whence(server)
+                ),
+            )
+            .with_details(details),
+        ),
+        fix: Some(serving(server)),
+    }
+}
+
+/// Returns the client's refusal of a fault of its own, `bug`.
+fn bug(message: &str) -> Stop {
+    Stop {
+        refusal: Box::new(Refusal::new(Code::Bug, message)),
+        fix: Some("Report the refusal, with the line that met it.".to_owned()),
+    }
+}

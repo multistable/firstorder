@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-board-api"
+description = "The board's endpoints over HTTP: a card created, a command sent to a card, and a card read, each by the caller whose token it shows, under the policy in force."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The endpoints, as `serve` mounts them.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+board-application.workspace = true
+# The answers, written as JSON.
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
+# A request's work runs to its end in a task of its own, though its caller goes.
+tokio = { workspace = true, features = ["rt"] }
+wire.workspace = true

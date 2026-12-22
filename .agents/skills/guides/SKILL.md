@@ -68,7 +68,7 @@ Held by GUIDE-002 and GUIDE-003. What a section's lines say is held by review.
 - **A context's word enters its page of `docs/spec/` first,** and a word of any other part its hub: [`writing-the-specification`](../writing-the-specification/SKILL.md) is how.
 - **A code name in a code span there is the code's,** spelled as the code spells it. A word that names no code is written without the code span.
 
-Exemplar: the hub of [`crates/wire/`](../../../crates/wire/AGENTS.md) owns its words in a list, and the hub of [`crates/cli/`](../../../crates/cli/AGENTS.md) reads some of them from below.
+Exemplar: the hub of [`crates/wire/`](../../../crates/wire/AGENTS.md) owns its words in a list, and the hub of [`crates/cli/cli/`](../../../crates/cli/cli/AGENTS.md) reads some of them from below.
 
 Held by WORD-003 and WORD-002, and by the fifth question of [`REVIEW.md`](../../../REVIEW.md), for a public name with no home.
 

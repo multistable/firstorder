@@ -1,13 +1,13 @@
 What happens next to a piece of work.
 
-The context `flow`, which holds four crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`; and `application/`, the engine's use cases, in `firstorder-flow-application`. This hub speaks for each. The use cases' tests stand in the host's (`crates/hosts/firstorder/tests/firstorder/engine.rs`), since they run over the board's store and the flow's on one database, and a test of `application/` may take its own context's store alone. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
+The context `flow`, which holds five crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`; `application/`, the engine's use cases, and the trait `Engine` that offers them as one value, in `firstorder-flow-application`; and `processes/`, the engine's loop over that value, in `firstorder-flow-processes`, whose tests give it a stand-in and no database. This hub speaks for each. The use cases' tests stand in the host's, a test target of their own (`crates/hosts/firstorder/tests/engine/`), since they run over the board's store and the flow's on one database, and a test of `application/` may take its own context's store alone; two stand beside their use case, in `application/src/advance/tests.rs` and `application/src/follow/tests.rs`, for what no store can show: the answer for what a card's lock read, and a line about the install, which no store keeps yet. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
 
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is flow as it runs. Held by review.
 - **The run is folded from the log alone; each match that reads a line (of the log), for what it says to the run and whether it is news, names every kind, and a turn's line (of the log) is matched by the turn's state first,** so that a kind added to the log stops the build until the run says what that kind does to it. Held by SUM-001.
 - **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
-- **The step reads its card through its run and its situation alone,** so that flow keeps no copy of a fact that board says but what it restates: the reading of a move as a no, which `declines` restates from board's table of yes and no for law 8; and, for the five codes of law 10, the roles and the holder from which board's table of the platform's moves (`PLATFORM_MOVES`) opens each move, which the step's row 4 restates. A change to one of those rows of board's tables changes law 8 or law 10 with it. Held by the signature of `next_step`.
+- **The step reads its card through its run and its situation alone,** so that flow keeps no copy of a fact that board says but one: the reading of a move as a no, which `declines` restates from board's table of yes and no for law 8, since it reads a line and not a card. Whether a platform's move stands, and where it goes, is board's offer, which the situation carries and the engine sends as offered; which owed move a line takes the place of, one of a decision's lines or one of a pull's, is flow's reading of the lines. A change to board's table of yes and no changes law 8 with it. Held by the signature of `next_step`.
 
 ## Map
 
@@ -16,6 +16,7 @@ The context `flow`, which holds four crates today: `domain/`, its rules, in the 
 - [`domain/`](domain/): the pure core: no clock, no network, no file and no randomness.
 - [`infrastructure/`](infrastructure/): the adapters: they implement the ports, and speak to outside systems.
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
+- [`processes/`](processes/): long coordination that keeps state.
 <!-- end generated map -->
 
 ## Language
@@ -30,10 +31,11 @@ Never says: lane; ledger.
 
 ```sh
 cargo test --package firstorder-flow-domain  # the crate's tests
+cargo test --package firstorder-flow-processes  # the loop's, on its stand-in
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
 # The store's tests alone, then the use cases' (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-flow-infrastructure
-FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder -E 'test(/^engine::/)'
+FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder --test engine
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-flow-infrastructure
 SQLX_OFFLINE=false SQLX_OFFLINE_DIR=crates/contexts/flow/infrastructure/.sqlx DATABASE_URL=<its address> cargo check --package firstorder-flow-infrastructure --all-targets

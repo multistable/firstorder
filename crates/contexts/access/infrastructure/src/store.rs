@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres: the tokens' lock, the actors and the tokens.
+//! The store on Postgres: the tokens' lock, the actors, each a person or the platform, and the tokens.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use access_domain::{Email, Hash, TokenKind};
@@ -72,7 +73,8 @@ impl Store for PostgresStore {
         id: ActorId,
     ) -> Result<(Transaction, ActorId), Failure> {
         sqlx::query!(
-            "INSERT INTO actors (id, email) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING",
+            "INSERT INTO actors (id, kind, email) VALUES ($1, 'person', $2)
+            ON CONFLICT (email) DO NOTHING",
             uuid(id)?,
             email.as_str()
         )
@@ -81,17 +83,58 @@ impl Store for PostgresStore {
         .map_err(|error| of(&error))?;
         // A second statement, so that a unit that waited for another's row of the same
         // address reads it once the other is kept.
-        let kept = sqlx::query_scalar!("SELECT id FROM actors WHERE email = $1", email.as_str())
+        let kept = sqlx::query!(
+            "SELECT id, kind, email FROM actors WHERE email = $1",
+            email.as_str()
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?
+        .ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "The store keeps no actor of `{}`, which it was just given.",
+                email.as_str()
+            ))
+        })?;
+        match row(kept.id, &kept.kind, kept.email.as_deref())? {
+            Row::Person { id, address: _ } => Ok((unit, id)),
+            Row::Platform(id) => Err(Failure::Corrupt(format!(
+                "The actor of `{}` is the platform, {id}, which has no address.",
+                email.as_str()
+            ))),
+        }
+    }
+
+    async fn platform(
+        &self,
+        mut unit: Transaction,
+        id: ActorId,
+    ) -> Result<(Transaction, ActorId), Failure> {
+        sqlx::query!(
+            "INSERT INTO actors (id, kind) VALUES ($1, 'platform')
+            ON CONFLICT (kind) WHERE kind = 'platform' DO NOTHING",
+            uuid(id)?
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        // A second statement, as for a person's, so that a unit that waited for another's
+        // platform reads it once the other is kept.
+        let kept = sqlx::query!("SELECT id, kind, email FROM actors WHERE kind = 'platform'")
             .fetch_optional(unit.connection())
             .await
             .map_err(|error| of(&error))?
             .ok_or_else(|| {
-                Failure::Corrupt(format!(
-                    "The store keeps no actor of `{}`, which it was just given.",
-                    email.as_str()
-                ))
+                Failure::Corrupt(
+                    "The store keeps no platform's actor, which it was just given.".to_owned(),
+                )
             })?;
-        Ok((unit, actor(kept)?))
+        match row(kept.id, &kept.kind, kept.email.as_deref())? {
+            Row::Platform(id) => Ok((unit, id)),
+            Row::Person { id, address: _ } => Err(Failure::Corrupt(format!(
+                "The platform's actor, {id}, reads as a person."
+            ))),
+        }
     }
 
     async fn keep_token(
@@ -156,6 +199,75 @@ impl Store for PostgresStore {
             actor: actor(row.actor)?,
             kind,
         })
+    }
+
+    async fn actors(&self, emails: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
+        let mut reading = self
+            .database
+            .begin()
+            .await
+            .map_err(|failure| read(&failure))?;
+        let asked: Vec<String> = emails
+            .iter()
+            .map(|email| email.as_str().to_owned())
+            .collect();
+        let rows = sqlx::query!(
+            "SELECT id, kind, email FROM actors WHERE email = ANY($1)",
+            &asked
+        )
+        .fetch_all(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        reading.finish().await.map_err(|failure| read(&failure))?;
+        let mut kept = BTreeMap::new();
+        for found in rows {
+            let (id, address) = match row(found.id, &found.kind, found.email.as_deref())? {
+                Row::Person { id, address } => (id, address),
+                Row::Platform(id) => {
+                    return Err(Failure::Corrupt(format!(
+                        "The store answered the platform, {id}, for an address."
+                    )));
+                }
+            };
+            let Some(email) = emails.iter().find(|email| email.as_str() == address) else {
+                return Err(Failure::Corrupt(format!(
+                    "The store answered the address `{address}`, which it was not asked."
+                )));
+            };
+            kept.insert(email.clone(), id);
+        }
+        Ok(kept)
+    }
+}
+
+/// An actor's row, as the store reads it: a person, who has an address, or the platform, which has none.
+enum Row {
+    /// A person, by this id, of this address.
+    Person {
+        /// The person's actor.
+        id: ActorId,
+        /// The person's address, as the store keeps it.
+        address: String,
+    },
+    /// The platform, by this id.
+    Platform(ActorId),
+}
+
+/// Returns the actor's row of `id`, of the kind whose word is `kind`, with the address `email`.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where `kind` is no kind's word, a person has no address or the platform has one, which the table's checks keep out, or `id` is no actor's.
+fn row(id: Uuid, kind: &str, email: Option<&str>) -> Result<Row, Failure> {
+    match (kind, email) {
+        ("person", Some(address)) => Ok(Row::Person {
+            id: actor(id)?,
+            address: address.to_owned(),
+        }),
+        ("platform", None) => Ok(Row::Platform(actor(id)?)),
+        (kind, email) => Err(Failure::Corrupt(format!(
+            "The actor {id} is of the kind `{kind}` with the address {email:?}: a person has an address and the platform none."
+        ))),
     }
 }
 

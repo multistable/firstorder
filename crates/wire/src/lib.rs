@@ -44,12 +44,21 @@ pub mod landing {
     };
 }
 
-/// What `serve` answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers for the cards: each one's path, the headers that it reads, and the most bytes of body that it reads; and the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+pub mod endpoints {
+    mod cards;
+
+    pub use cards::{CARD, COMMAND, CREATE, KEY, LIMIT, TOKEN, commands, create, read};
+}
+
+/// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
+    mod saying;
     mod served;
 
     pub use credentials::Credentials;
+    pub use saying::Saying;
     pub use served::Served;
 }
 
@@ -62,5 +71,5 @@ pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, Served};
+pub use serve::{Credentials, Saying, Served};
 pub use time::Time;

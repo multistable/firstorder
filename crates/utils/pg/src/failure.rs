@@ -27,6 +27,9 @@ const GONE: [&str; 12] = [
     "57P04", "57P05",
 ];
 
+/// The code by which Postgres says that the database named is not there (`3D000`, invalid catalog name): no connection to it was made.
+const NO_DATABASE: &str = "3D000";
+
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
@@ -80,6 +83,24 @@ impl Failure {
                 code: None,
                 words: error.to_string(),
             }
+        }
+    }
+}
+
+impl Failure {
+    /// Returns the failure as a caller reads it on a database that it opened before: one that is not there now (`3D000`) was there when it was opened, so it was dropped since, and is [`Failure::Lost`]; every other failure is itself. A caller that opens a database reads `3D000` as it came, an address that names no database.
+    #[must_use]
+    pub fn since_opened(self) -> Self {
+        match self {
+            Self::Reported {
+                code: Some(code),
+                words: _,
+            } if code == NO_DATABASE => Self::Lost,
+            failure @ (Self::Busy
+            | Self::Lost
+            | Self::Unique { constraint: _ }
+            | Self::OutOfOrder
+            | Self::Reported { code: _, words: _ }) => failure,
         }
     }
 }

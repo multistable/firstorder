@@ -12,6 +12,9 @@ pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases
 /// The schema of `dev read`, as the repository holds it.
 pub(crate) const DEV_READ: &str = include_str!("../../../../contracts/dev-read.json");
 
+/// The schema of `doctor --replay`, as the repository holds it.
+pub(crate) const DOCTOR_REPLAY: &str = include_str!("../../../../contracts/doctor-replay.json");
+
 /// The schema of the log's entries, as the repository holds it.
 pub(crate) const EVENTS: &str = include_str!("../../../../contracts/events.json");
 
@@ -26,6 +29,15 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
+
+/// The schema of a line that `serve` says before its answer, as the repository holds it.
+pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
+
+/// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
+pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view.json");
+
+/// The schema of what an endpoint that sends a command answers, as the repository holds it.
+pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed.json");
 
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {

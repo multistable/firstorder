@@ -6,13 +6,17 @@ How a command enters the program, and what holds every command. Open this before
 
 **Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. Nothing lists the commands to a caller today: `describe` says what the program is, and a refusal offers `describe` alone.
 
-The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`:
+The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that reads the words after its own and answers, kept in a file of its own.
 
 | Field | What it is |
 |---|---|
 | `words` | what a caller types after the program's name, parted by a space |
 | `says` | what running the command does, in one sentence |
 | `effect` | what the command does to what it reaches |
+| `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder` |
+| `form` | what it takes after its words, as the one reader of words reads them: how many words by place, then the closed list of its `--name value` pairs, each once |
+| `takes` | whether it takes the words after its own, as its leaf reads them when it runs |
+| `run` | its leaf's answer, given the program's parts, the words after its own, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
 
 - **A line is found in the list before it is run,** so that no command runs that the list lacks.
 - **What the program says of a command, it reads from the command's entry:** the next action of a refusal is made of the entry's `words` and its `says`, and neither is typed a second time.
@@ -50,20 +54,18 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 
 ## Adding a command
 
-1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/AGENTS.md`](../../../../crates/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
+1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/cli/AGENTS.md`](../../../../crates/cli/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
 2. **Give its result a type,** in `crates/wire`: [`the-answer.md`](the-answer.md#the-result-is-a-type-of-the-published-language).
-3. **List it:** one entry of `COMMANDS`, with its words, its sentence and its effect.
-4. **Answer it where the list is read:** return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).
+3. **List it:** one entry of `COMMANDS`, with its words, its sentence, its effect, what it takes and its leaf.
+4. **Answer it in its leaf's file:** where it takes words after its own, read them through the one reader, `crate::words::read`, by the entry's form; where it takes none, its form is `Form::NOTHING`, which refuses a line that gives it more before it runs. Return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).
 5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says. The census holds the rest.
 6. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
 
-Exemplar: `DESCRIBE`, in the same file as the list.
+Exemplar: `POLICY_CHECK`, in the same file as the list, and its leaf, [`policy.rs`](../../../../crates/cli/cli/src/policy.rs).
 
-A new command changes the places that name the commands there are, all in the crate of the list:
+**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
 
-- the fix of the `usage` refusal, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), whose text names each command that a caller may give;
-- `run`, in the same file, which hands each command the answer of its own result's type;
-- the first lines of the crate's root, which name the commands.
+Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants commands in a list of its own, naming none of the program's, and sees the planted one run, taken and told.
 
 ## What a command never does
 

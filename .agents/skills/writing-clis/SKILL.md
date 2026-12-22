@@ -1,6 +1,6 @@
 ---
 name: writing-clis
-description: "How a command of the program is written for its first reader, an agent that runs it and parses what it prints: one envelope of JSON on one line, standard output as the answer alone, a refusal that is whole, the exit status from the refusal's code, what to run next, one list of commands that each declare their effect, a stream as lines, and the census that holds every command. Use when you add or change a command, its answer or a refusal that a caller reads, or when the census fails."
+description: "How a command of the program is written for its first reader, an agent that runs it and parses what it prints: one envelope of JSON on the last line, standard output as what a command answers and nothing else, a refusal that is whole, the exit status from the refusal's code, what to run next, one list of commands that each declare their effect, a stream as lines, and the census that holds every command. Use when you add or change a command, its answer or a refusal that a caller reads, or when the census fails."
 ---
 
 # Writing commands
@@ -29,7 +29,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 | You are about to | Open |
 |---|---|
-| shape what a command answers; give a result its type; offer a command to run next; print anything; write a command that follows something as it happens | [`the-answer.md`](references/the-answer.md) |
+| shape what a command answers; give a result its type; offer a command to run next; print anything; write a command that goes on | [`the-answer.md`](references/the-answer.md) |
 | refuse; word a message or a fix; add a code; decide an exit status; handle a wrong command line | [`refusals-and-exits.md`](references/refusals-and-exits.md) |
 | add a command; change its words, its sentence or its effect; add a rule that every command owes; meet a failing census | [`a-command.md`](references/a-command.md) |
 | write a command that destroys, or that acts on an outside system | [`look-before-you-act.md`](../../patterns/look-before-you-act.md) |
@@ -41,11 +41,12 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 | Rule | Held by |
 |---|---|
-| Every command answers with one JSON object on one line of standard output, whether it did what was asked or not | the census; the tests `the_schema_refuses_a_planted_answer` and `the_schema_refuses_a_null` |
+| Every command answers with one JSON object on the last line of standard output, whether it did what was asked or not | the census; the tests `the_schema_refuses_a_planted_answer` and `the_schema_refuses_a_null` |
 | What a command answers is a type of `crates/wire`, and its schema is a file that the type writes | the check `gen`; OUT-003; review |
-| Nothing reaches standard output but the envelope | OUT-001; `disallowed_methods`; the test `describe_says_what_the_program_is` |
+| Standard output holds what a command answers: its answer, and before it only sayings; what is no part of it goes to standard error, through one writer | OUT-001; `disallowed_methods`; the tests `describe_says_what_the_program_is` and `serve_migrates_answers_and_stops_on_a_signal` |
 | Every envelope holds the commands that can be run next, each a command of the list, and a refusal offers at least one | the census; the test `another_line_is_refused_with_what_to_run` |
-| A command that follows something as it happens prints one whole JSON object on each line, stops at a bound that its caller gives, and says how it ended | review |
+| A command that follows something as it happens writes each line whole, stops at a bound that its caller gives, and says how it ended | review |
+| A command that serves says where it listens once it serves, and ends before it serves where that line does not go out | the tests `the_server_says_where_it_listens_once_its_signals_are_taken` and `a_server_whose_line_did_not_go_out_ends_before_it_serves` |
 
 [`refusals-and-exits.md`](references/refusals-and-exits.md):
 
@@ -68,7 +69,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 
 ## Pointers
 
-- [`crates/cli/AGENTS.md`](../../../crates/cli/AGENTS.md): the hub of the command line, with the words command, census and effect (of a command)
+- [`crates/cli/cli/AGENTS.md`](../../../crates/cli/cli/AGENTS.md): the hub of the commands, with the words command, census and effect (of a command)
 - [`crates/wire/AGENTS.md`](../../../crates/wire/AGENTS.md): the hub of the published language, with the words envelope, refusal, code, next action and description
 - [`crates/wire/src/`](../../../crates/wire/src/lib.rs): the envelope, the refusal and its codes, the next action
 - [`crates/cli/cli/src/commands.rs`](../../../crates/cli/cli/src/commands.rs): the list of commands

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-flow-processes"
+description = "The engine's loop: each beat it holds its lease, follows the log, and advances the cards that are due, until it is stopped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flow-application.workspace = true
+# The ticks of the runtime's interval, which the loop waits on between two beats.
+tokio = { workspace = true, features = ["time"] }
+wire.workspace = true
+
+[dev-dependencies]
+# The stand-in's scripted failure is the flow's store's.
+flow-ports.workspace = true
+# The tests read the stand-in's lease's end from its JSON form, as the flow's do.
+serde_json.workspace = true
+# The ticks' test runs on the runtime's paused clock.
+tokio = { workspace = true, features = ["test-util"] }

@@ -65,6 +65,16 @@ pub struct CardKey {
 }
 
 impl CardKey {
+    /// Returns the key of the card numbered `number` on the board of `prefix`.
+    #[must_use]
+    pub fn of(prefix: &Prefix, number: NonZeroU32) -> Self {
+        Self {
+            text: format!("{}-{number}", prefix.as_str()),
+            prefix: prefix.clone(),
+            number,
+        }
+    }
+
     /// Returns the key as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {

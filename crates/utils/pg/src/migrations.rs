@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A context's history of migrations: each context runs its own through one function, and keeps their history in a table of its own, so that each numbers its migrations from 1.
 
-use sqlx::migrate::{MigrateError, Migrator};
+use std::collections::BTreeMap;
+
+use sqlx::migrate::{Migrate, MigrateError, Migrator};
 
 use crate::{Database, Failure, Transaction};
 
-/// Why a context's migrations did not run, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
+/// Why a context's migrations did not run, or why [`fits`] could not say whether they fit, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unmigrated {
     /// Postgres failed, as [`Failure`] tells its cases apart: a migration's statement, the lock that a run takes first, or the connection.
@@ -52,6 +54,90 @@ pub async fn migrate(
         .await
         .map_err(|error| unmigrated(&error))?;
     transaction.finish().await.map_err(Unmigrated::Failed)
+}
+
+/// What a database's history of migrations says of a context's migrations, as [`fits`] reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// Each of them ran, as it is now. The history may hold later ones, which a newer release ran.
+    Fits,
+    /// Some of them have not run, though the database keeps the history: its tables are older than the migrations, and a run of them would bring them there.
+    Behind {
+        /// The versions of the migrations that have not run, in order.
+        versions: Vec<i64>,
+    },
+    /// The database keeps no such history, so none of them has run: no run of them ever reached it.
+    Unkept {
+        /// The versions of the migrations, each of which has not run, in order.
+        versions: Vec<i64>,
+    },
+}
+
+/// Reads whether the history `history` that `database` keeps fits `migrations`, in a transaction that only reads, and writes nothing: no migration, and no history where the database keeps none. It judges as [`migrate`] does before it runs anything, of a history that stands where a run keeps it, in the first schema of the search path, since the reading finds one anywhere on the path: a migration that ran and has since changed does not fit, nor does one that failed partway, and later migrations, which a newer release ran, do.
+///
+/// The history is read by the driver's own reading, which takes its name and makes no table. Whether the database keeps it at all is read by hand first, since the driver's only way to ask is to make the table.
+///
+/// # Errors
+///
+/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where one of `migrations` ran and has since changed, or failed partway, in the driver's words.
+pub async fn fits(
+    database: &Database,
+    history: &'static str,
+    migrations: Migrator,
+) -> Result<Fit, Unmigrated> {
+    let failed = |error: sqlx::Error| Unmigrated::Failed(Failure::of(&error));
+    let mut reading = database.begin().await.map_err(Unmigrated::Failed)?;
+    sqlx::raw_sql("SET TRANSACTION READ ONLY")
+        .execute(reading.connection())
+        .await
+        .map_err(failed)?;
+    let kept: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
+        .bind(history)
+        .fetch_one(reading.connection())
+        .await
+        .map_err(failed)?;
+    let mut applied = BTreeMap::new();
+    if kept {
+        let connection = reading.connection();
+        let dirty = connection
+            .dirty_version(history)
+            .await
+            .map_err(|error| unmigrated(&error))?;
+        if let Some(version) = dirty {
+            return Err(unmigrated(&MigrateError::Dirty(version)));
+        }
+        for ran in connection
+            .list_applied_migrations(history)
+            .await
+            .map_err(|error| unmigrated(&error))?
+        {
+            applied.insert(ran.version, ran.checksum);
+        }
+    }
+    // Dropped, the transaction ends, and keeps nothing.
+    drop(reading);
+    let mut versions = Vec::new();
+    for migration in migrations.iter() {
+        if migration.migration_type.is_down_migration() {
+            continue;
+        }
+        match applied.get(&migration.version) {
+            Some(checksum) if *checksum != migration.checksum => {
+                return Err(unmigrated(&MigrateError::VersionMismatch(
+                    migration.version,
+                )));
+            }
+            Some(_) => {}
+            None => versions.push(migration.version),
+        }
+    }
+    if !kept {
+        return Ok(Fit::Unkept { versions });
+    }
+    if versions.is_empty() {
+        return Ok(Fit::Fits);
+    }
+    Ok(Fit::Behind { versions })
 }
 
 /// Takes, in `transaction`, the lock that a run of the migrations of `history` takes first, and holds it until the transaction ends, waiting for it as long as the connection's wait for a lock.

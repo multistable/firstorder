@@ -70,6 +70,19 @@ async fn an_address_keeps_the_first_id_given_for_it() {
     fresh.remove().await;
 }
 
+/// The platform's actor keeps the first id given for it, and the actor of an address is never the platform.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of access's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_platform_keeps_the_first_id_given_for_it() {
+    let fresh = Fresh::create().await;
+    suite::the_platform_keeps_the_first_id_given_for_it(&fresh).await;
+    fresh.remove().await;
+}
+
 /// Whether an owner holds a live token is answered for any actor whose address is among the owners asked.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of access's shape.
@@ -106,5 +119,18 @@ async fn a_token_kept_twice_is_corrupt() {
 async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt() {
     let fresh = Fresh::create().await;
     suite::a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt(&fresh).await;
+    fresh.remove().await;
+}
+
+/// The actors of the addresses asked are those that a unit kept, and an address that has none is left out.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of access's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_actors_asked_are_those_that_a_unit_kept() {
+    let fresh = Fresh::create().await;
+    suite::the_actors_asked_are_those_that_a_unit_kept(&fresh).await;
     fresh.remove().await;
 }

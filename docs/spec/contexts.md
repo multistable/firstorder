@@ -40,7 +40,7 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | role | the context access, on [`access.md`](access.md) | **role (of a person)** |
 | effect | the context board, on [`board.md`](board.md) | **effect (of a tag)** |
 | effect | the context flow, on [`flow.md`](flow.md) | **effect (an act owed outside)** |
-| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | **effect (of a command)** |
+| effect | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **effect (of a command)** |
 | check | the context board, on [`board.md`](board.md) | **check** |
 | check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | check, which it reads from [`members.toml`](../../members.toml) |
 | status | the context landing, on [`landing.md`](landing.md) | **status**, said where the forge says check |
@@ -52,12 +52,12 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | kind | the context board, on [`board.md`](board.md) | **kind (of an entry, an ask or a link)** |
 | type | the context board, on [`board.md`](board.md) | **type (of a card)**, said where another might say kind |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | **rule** |
-| rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | **rule** |
+| rule | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **rule** |
 | driver | the context flow, on [`flow.md`](flow.md) | **driver (of the engine)** |
 | driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | **driver (of an outside system)** |
 | record | the repository, in [`AGENTS.md`](../../AGENTS.md) | **record (of a review)** |
 | record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | **record** |
-| command | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | **command (of the command line)** |
+| command | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **command (of the command line)** |
 | command | the context board, on [`board.md`](board.md) | **command (to the board)** |
 | reporter | the context access, on [`access.md`](access.md) | **reporter (a role)** |
 | reporter | the context board, on [`board.md`](board.md) | **reporter (of a card)** |

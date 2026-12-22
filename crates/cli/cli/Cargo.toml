@@ -13,6 +13,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+client.workspace = true
+# Each command's answer, written as JSON whatever its result's type.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
 wire.workspace = true
 
