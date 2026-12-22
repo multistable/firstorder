@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::calls::{
-    CARD, COMMITTED, First, OTHER, admitted, by, create, http, pairs, read, served,
+    CARD, COMMITTED, First, OTHER, admitted, by, create, ended_token, http, pairs, read, served,
 };
 use crate::policy::folder;
 use crate::serve::fresh;
@@ -85,7 +85,7 @@ async fn each_refusal_answers_its_classs_status() {
 
 /// Each refusal that a request meets today answers its own code's fix, true for the first owner's laptop that meets it, and a read's fix asks for no key.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; then the requests of [`met`] are sent, the first by no token, the rest by the first token.
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; a token of the reporter's that has ended is kept; then the requests of [`met`] are sent, the first by no token and the second by the ended one, the rest by the first token.
 ///
 /// Expected behavior:
 /// - each answers the code and the fix that [`met`] gives it.
@@ -96,6 +96,7 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
     let server = served(&test, &policy, "fixes", First::Token, &[]);
     let token = server.token.clone().unwrap();
     let listen = server.listen;
+    let ended = ended_token(&test).await;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     for (n, command, args) in [(1, "ask", ask()), (2, "withdraw-ask", withdrawal())] {
         let keyed = by(&token, Some(&format!("ask-{n}")));
@@ -105,7 +106,11 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 
     let mut answers = Vec::new();
     for (n, (code, method, path, args, _)) in met().iter().enumerate() {
-        let shown = (n != 0).then_some(token.as_str());
+        let shown = match n {
+            0 => None,
+            1 => Some(ended.as_str()),
+            _ => Some(token.as_str()),
+        };
         let mut headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
         if *method == "POST" {
             headers.push(("Idempotency-Key", format!("met-{n}")));
@@ -139,6 +144,13 @@ fn read_and_create() -> Vec<Met> {
             card.clone(),
             String::new(),
             "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner.",
+        ),
+        (
+            "token_ended",
+            "GET",
+            card.clone(),
+            String::new(),
+            "Send the request with a token of ours that has not ended, as `Authorization: Bearer <token>`: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.",
         ),
         (
             "bad_ref",

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves with its first token, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves with its first token, a token that has ended, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
+use std::slice;
+use std::str::FromStr;
 
+use access_application::{Store, Token, TokenKind};
+use access_domain::Email;
 use pg::TestDatabase;
 use serde_json::{Value, json};
-use wire::Credentials;
+use wire::board::ActorId;
+use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
 use crate::serve::{VARIABLE, asked, free, on, serve};
@@ -24,6 +29,9 @@ pub(crate) const CARD: &str = "00000000-0000-4000-8000-000000000001";
 
 /// Another card's id, made by its caller.
 pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
+
+/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
+const LONG_AGO: i64 = 978_307_200_000_000;
 
 /// A program that serves, with where it listens and the token that it wrote.
 pub(crate) struct Served {
@@ -71,6 +79,23 @@ pub(crate) fn served(
         listen,
         token,
     }
+}
+
+/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
+pub(crate) async fn ended_token(test: &TestDatabase) -> String {
+    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let address = Email::read(&policy::Email::from_str("alan@example.com").unwrap());
+    let token = Token::made(TokenKind::Laptop, &[9; 32]);
+    let unit = test.database().fixed(LONG_AGO).begin().await.unwrap();
+    let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
+    let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
+    let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
+    let unit = store
+        .keep_token(unit, &token.hash(), actor, TokenKind::Laptop)
+        .await
+        .unwrap();
+    unit.finish().await.unwrap();
+    token.written().to_owned()
 }
 
 /// Returns an empty folder of its own for the files of the test `name`.
