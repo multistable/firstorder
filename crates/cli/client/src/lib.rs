@@ -9,7 +9,7 @@ mod credentials;
 mod http;
 mod ids;
 
-pub use call::{Call, Reply, Stop, Transport};
+pub use call::{Call, Response, Stop, Transport};
 pub use client::{Client, Read};
 pub use credentials::{Filed, Server, Source, TOKEN_VARIABLE, URL_VARIABLE, found};
 pub use http::{CALL, Http};

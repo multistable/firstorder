@@ -105,7 +105,7 @@ impl Answer {
 /// # }
 /// # struct NoCalls;
 /// # impl client::Transport for NoCalls {
-/// #     fn call(&self, _: &client::Call<'_>) -> Result<client::Reply, Box<client::Stop>> {
+/// #     fn call(&self, _: &client::Call<'_>) -> Result<client::Response, Box<client::Stop>> {
 /// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example calls a server."));
 /// #         Err(Box::new(client::Stop { refusal, fix: None }))
 /// #     }

@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use client::{Call, Reply, Stop, Transport};
+use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{
     DevRead, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
 };
@@ -91,7 +91,7 @@ impl DevRead for NoForge {
 pub(crate) struct NoCalls;
 
 impl Transport for NoCalls {
-    fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
+    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
         Err(Box::new(Stop {
             refusal: Box::new(Refusal::new(
                 Code::Bug,

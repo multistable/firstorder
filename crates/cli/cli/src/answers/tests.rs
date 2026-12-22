@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use client::{Call, Reply, Stop, Transport};
+use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
 use wire::board::CommandKey;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -41,7 +41,7 @@ impl DevRead for Nothing {
 }
 
 impl Transport for Nothing {
-    fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
+    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
         Err(Box::new(Stop {
             refusal: Box::new(Refusal::new(Code::Bug, "No test here calls a server.")),
             fix: None,

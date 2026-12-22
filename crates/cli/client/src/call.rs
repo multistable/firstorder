@@ -41,7 +41,7 @@ pub struct Stop {
 
 /// What answered a call: its body, and what the client says where that body is no envelope, which the transport alone can word, since it knows its door.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Reply {
+pub struct Response {
     /// The body of the answer, as it came.
     pub body: Vec<u8>,
     /// What the client says where the body is no envelope: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
@@ -55,5 +55,5 @@ pub trait Transport {
     /// # Errors
     ///
     /// Where nothing answered the call, `away`: no connection, a connection that ended before an answer, or no answer within its time. Where the call could not be made, as where no server is named, the refusal that says why.
-    fn call(&self, call: &Call<'_>) -> Result<Reply, Box<Stop>>;
+    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>>;
 }

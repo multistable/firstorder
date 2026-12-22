@@ -7,7 +7,7 @@ use serde_json::Value;
 use wire::Envelope;
 use wire::board::{CardView, Command, CommandKey, Committed, Create};
 
-use crate::call::{Call, Reply, Stop, Transport};
+use crate::call::{Call, Response, Stop, Transport};
 
 /// A result as the server wrote it, read as the type that the call asks for: what a newer server wrote that this program does not know, a field, a kind or a value of a set that grows, is kept in what it wrote, and is written again as it came.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,7 +73,7 @@ impl<'a> Client<'a> {
 
     /// Returns what the server answered `call` with: its result, read as `R` and as written, or its refusal whole. An envelope whose result does not read as `R` is no answer to the call, as a body that is no envelope is not.
     fn called<R: DeserializeOwned>(&self, call: &Call<'_>) -> Result<Read<R>, Box<Stop>> {
-        let Reply { body, unread } = self.transport.call(call)?;
+        let Response { body, unread } = self.transport.call(call)?;
         let Ok(envelope) = serde_json::from_slice::<Envelope<Value>>(&body) else {
             return Err(Box::new(unread));
         };

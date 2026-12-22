@@ -8,7 +8,7 @@ use ureq::Agent;
 use wire::endpoints::{CARD, COMMAND, CREATE, KEY, TOKEN};
 use wire::{Code, Refusal};
 
-use crate::call::{Call, Reply, Stop, Transport};
+use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
 
 /// The longest that one call may take, from opening its connection to the last byte of its answer. Past it, nothing answered.
@@ -38,7 +38,7 @@ impl Http {
 }
 
 impl Transport for Http {
-    fn call(&self, call: &Call<'_>) -> Result<Reply, Box<Stop>> {
+    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let server = self.server.as_ref().map_err(Clone::clone)?;
         let (path, key, body) = match *call {
             Call::Create { create, key } => (CREATE.to_owned(), Some(key), Some(json(create)?)),
@@ -78,7 +78,7 @@ impl Transport for Http {
             .into_body()
             .read_to_vec()
             .map_err(|error| Box::new(unanswered(&error, server)))?;
-        Ok(Reply {
+        Ok(Response {
             body,
             unread: unread(status, server),
         })

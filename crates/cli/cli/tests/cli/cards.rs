@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use client::{Call, Reply, Stop, Transport};
+use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{Program, Reading, run};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
@@ -20,7 +20,7 @@ struct Recording {
 }
 
 impl Transport for Recording {
-    fn call(&self, call: &Call<'_>) -> Result<Reply, Box<Stop>> {
+    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let written = match *call {
             Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
             Call::Send { card, command, key } => {
@@ -34,7 +34,7 @@ impl Transport for Recording {
             fix: Some("Mend the address.".to_owned()),
         };
         let body = self.answers.borrow_mut().remove(0)?;
-        Ok(Reply { body, unread })
+        Ok(Response { body, unread })
     }
 }
 

@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use firstorder_client::{Call, Client, Reply, Stop, Transport};
+use firstorder_client::{Call, Client, Response, Stop, Transport};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
 use wire::{Code, Envelope, Open, Refusal, Sample};
@@ -11,13 +11,13 @@ use wire::{Code, Envelope, Open, Refusal, Sample};
 /// A transport that answers each call with what it was given, and keeps how many calls it carried.
 struct Answering {
     /// What it answers.
-    answer: Result<Reply, Box<Stop>>,
+    answer: Result<Response, Box<Stop>>,
     /// How many calls it carried.
     calls: RefCell<usize>,
 }
 
 impl Transport for Answering {
-    fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
+    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
         *self.calls.borrow_mut() += 1;
         self.answer.clone()
     }
@@ -26,7 +26,7 @@ impl Transport for Answering {
 /// Returns the transport that answers `body`, with `unread` as what the client says where it is no envelope.
 fn answering(body: &[u8], unread: &Stop) -> Answering {
     Answering {
-        answer: Ok(Reply {
+        answer: Ok(Response {
             body: body.to_vec(),
             unread: unread.clone(),
         }),
