@@ -16,7 +16,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder` |
 | `form` | what it takes after its words, as the one reader of words reads them: how many words by place, then the closed list of its `--name value` pairs, each once |
 | `takes` | whether it takes the words after its own, as its leaf reads them when it runs |
-| `run` | its leaf's answer, given the program's parts, the words after its own and the program's input |
+| `run` | its leaf's answer, given the program's parts, the words after its own, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
 
 - **A line is found in the list before it is run,** so that no command runs that the list lacks.
 - **What the program says of a command, it reads from the command's entry:** the next action of a refusal is made of the entry's `words` and its `says`, and neither is typed a second time.
