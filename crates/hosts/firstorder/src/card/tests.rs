@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where the program looks for the credentials file, and how it finds the file there.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 use client::Filed;
@@ -20,7 +20,7 @@ fn folder(test: &str) -> PathBuf {
     folder
 }
 
-/// Writes `text` to the new file `name` of `folder`, with the permissions of `mode`, and returns its path.
+/// Writes `text` to the new file `name` of `folder`, with the permissions of `mode`, whatever the process's mask takes from a new file, and returns its path.
 fn written(folder: &std::path::Path, name: &str, text: &str, mode: u32) -> PathBuf {
     let path = folder.join(name);
     let mut file = OpenOptions::new()
@@ -30,6 +30,7 @@ fn written(folder: &std::path::Path, name: &str, text: &str, mode: u32) -> PathB
         .open(&path)
         .unwrap();
     file.write_all(text.as_bytes()).unwrap();
+    fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
     path
 }
 
@@ -58,19 +59,23 @@ fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
 
 /// A credentials file is read only where its owner alone may read and write it, and only where it holds an address and a token.
 ///
-/// Scenario: a file written as `serve --first-token` writes one, readable by its owner alone; the same, readable by everyone; a file of its owner alone that holds no token; a path where no file is; and no path.
+/// Scenario: a file written as `serve --first-token` writes one, readable by its owner alone; the same, readable by everyone, readable by its group, and writable by its group; a file of its owner alone that holds no token; a path where no file is; and no path.
 ///
 /// Expected behavior:
 /// - the first is read, with its address and its token;
-/// - the second is open to others, and is not read;
-/// - the third is not read, with why, which holds nothing of the file;
+/// - the second, the third and the fourth are open to others, and are not read;
+/// - the fifth is not read, with why, which holds nothing of the file;
 /// - the path where no file is is missing, with its path, and no path is missing with none.
 #[test]
 fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
     let folder = folder("filed");
     let text = "url = \"http://127.0.0.1:7171\"\ntoken = \"fo_laptop_xxxx\"\n";
     let private = written(&folder, "private.toml", text, 0o600);
-    let open = written(&folder, "open.toml", text, 0o644);
+    let open = [
+        written(&folder, "open.toml", text, 0o644),
+        written(&folder, "group-reads.toml", text, 0o640),
+        written(&folder, "group-writes.toml", text, 0o620),
+    ];
     let tokenless = written(
         &folder,
         "tokenless.toml",
@@ -91,7 +96,9 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
             credentials
         }
     );
-    assert_eq!(filed(Some(&open)), Filed::Open(shown(&open)));
+    for open in &open {
+        assert_eq!(filed(Some(open)), Filed::Open(shown(open)));
+    }
     assert_eq!(
         filed(Some(&tokenless)),
         Filed::Unread {
