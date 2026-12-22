@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: the store keeps a token by its hash alone.
+//! What only Postgres shows: the store keeps a token by its hash alone, and reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
 
 use access_domain::TokenKind;
-use access_ports::Store;
 use access_ports::suite::{Stores, actor, at, email, token};
+use access_ports::{Failure, Store};
 
 use crate::fresh::Fresh;
 
@@ -55,4 +55,21 @@ fn hexadecimal(bytes: &[u8]) -> String {
         write!(text, "{byte:02x}").unwrap();
         text
     })
+}
+
+/// A database dropped since the store opened it reads as a connection gone.
+///
+/// Scenario: the store's database is dropped, and a token is then read.
+///
+/// Expected behavior:
+/// - the read is `Lost`.
+#[tokio::test]
+async fn a_database_dropped_since_the_store_opened_is_lost() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    fresh.remove().await;
+
+    let read = store.token(&token(1).hash()).await.err();
+
+    assert_eq!(read, Some(Failure::Lost));
 }

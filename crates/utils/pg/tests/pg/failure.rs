@@ -129,6 +129,29 @@ async fn a_transaction_whose_session_the_server_ended_is_lost_and_keeps_nothing(
     assert_eq!(rows, Vec::<i32>::new());
 }
 
+/// A database dropped since its handle was opened is reported as no database, `3D000`, at the next transaction begun on it, and read as lost by a caller that opened it.
+///
+/// Scenario: a test database is opened, and a handle on it kept; the database is then dropped, and a transaction is begun on the kept handle; its failure is read as it came, and since the database was opened.
+///
+/// Expected behavior:
+/// - the transaction is not begun: `Failure::Reported` with the code `3D000`;
+/// - read since the database was opened, it is `Failure::Lost`.
+#[tokio::test]
+async fn a_database_dropped_since_it_was_opened_is_lost() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let database = test.database().clone();
+
+    test.remove().await.unwrap();
+    let begun = database.begin().await.err().unwrap();
+
+    assert!(
+        matches!(&begun, Failure::Reported { code: Some(code), words: _ } if code == "3D000"),
+        "{begun:?}"
+    );
+    assert_eq!(begun.since_opened(), Failure::Lost);
+}
+
 /// A row whose unique key is kept already fails as unique, under the constraint's name.
 ///
 /// Scenario: a table whose one column is unique holds the row 1, and a transaction writes the row 1 again.

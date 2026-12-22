@@ -294,13 +294,13 @@ fn a_command_refuses_a_value_that_it_does_not_know() {
     assert_eq!(taken, ["link.kind"]);
 }
 
-/// A link of a kind that no rule judges is taken, as its definition says, and the one judged kind is told.
+/// A link of a kind that no rule judges is taken, as its definition says, and the kinds that a rule reads are told.
 ///
 /// Scenario: the sample `link` is given a kind that no program knows, and read; the definition of a link's kind is read for its known values.
 ///
 /// Expected behavior:
 /// - the definition of `link` admits the kind, and the type reads it as written;
-/// - the kind's definition says that a kind the program does not know is taken, and gives `duplicate` as its one known value.
+/// - the kind's definition says that a kind the program does not know is taken, and gives `duplicate` and `pull` as its known values.
 #[test]
 fn a_link_of_a_kind_that_no_rule_judges_is_taken() {
     let root = schema(COMMANDS);
@@ -319,7 +319,7 @@ fn a_link_of_a_kind_that_no_rule_judges_is_taken() {
             .unwrap()
             .contains("A kind that the program does not know is taken and kept")
     );
-    assert_eq!(kind["examples"], json!(["duplicate"]));
+    assert_eq!(kind["examples"], json!(["duplicate", "pull"]));
 }
 
 /// A link's target of a form that the program does not know is refused by `link`, which its definition admits.

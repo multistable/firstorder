@@ -4,11 +4,12 @@
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    COMMANDS, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT, SERVE, admits, schema,
+    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT,
+    SERVE, admits, schema,
 };
 
 /// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, and an account is a person's or a bot's.
-const CONTRACTS: [(&str, &str, &[&str]); 8] = [
+const CONTRACTS: [(&str, &str, &[&str]); 10] = [
     ("describe", DESCRIBE, &[]),
     ("dev cases", DEV_CASES, &["CaseAnswer"]),
     (
@@ -21,6 +22,8 @@ const CONTRACTS: [(&str, &str, &[&str]); 8] = [
     ("policy check", POLICY_CHECK, &[]),
     ("receipt", RECEIPT, &["Receipt"]),
     ("serve", SERVE, &[]),
+    ("card view", CARD_VIEW, &[]),
+    ("committed", COMMITTED, &[]),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one.
@@ -61,7 +64,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, and the receipt and `serve` 2 each, a refusal's code and class.
+/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, and the card view's answer 17.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -105,7 +108,9 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("commands", 10),
             ("policy check", 5),
             ("receipt", 2),
-            ("serve", 2)
+            ("serve", 2),
+            ("card view", 17),
+            ("committed", 2)
         ]
     );
 }

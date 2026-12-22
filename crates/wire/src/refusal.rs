@@ -63,8 +63,14 @@ pub enum Code {
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
+    /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know, so this program neither shows the card nor decides anything on it.
+    NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
+    /// The request shows no token of ours that the program keeps: none, one that does not read as a token, or one that it does not know.
+    NotSignedIn,
+    /// The token that the request shows has ended.
+    TokenEnded,
     /// The card, or what was asked of it, is another's.
     NotYours,
     /// Only a person may ask this, never an agent.
@@ -89,8 +95,10 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, or a `split` with no piece. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
     BadRequest,
+    /// The request gives no command's key, or one that is not a key: 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`.
+    BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
     /// A case names a rule that this program does not know.
@@ -135,7 +143,9 @@ impl Code {
             | Self::NoSuchMove
             | Self::Stale
             | Self::KeyReused
+            | Self::NewerCard
             | Self::AddressTaken => Class::Conflict,
+            Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
             | Self::NeverWaivable
@@ -149,6 +159,7 @@ impl Code {
             | Self::TooLong
             | Self::BadRef
             | Self::BadRequest
+            | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy => Class::Invalid,
@@ -223,18 +234,18 @@ impl Class {
         }
     }
 
-    /// Returns the HTTP status that a server answers with, or none for a class that no server sends.
+    /// Returns the HTTP status that a server answers with. `usage`'s, 400, is a wrong command line's, which no endpoint answers: a wrong request that HTTP carries is `bad_request`, of the class of invalid requests.
     #[must_use]
-    pub const fn status(self) -> Option<u16> {
+    pub const fn status(self) -> u16 {
         match self {
-            Self::NotFound => Some(404),
-            Self::Conflict => Some(409),
-            Self::Forbidden => Some(403),
-            Self::Unauthenticated => Some(401),
-            Self::Invalid => Some(422),
-            Self::Transient => Some(503),
-            Self::Bug => Some(500),
-            Self::Usage => None,
+            Self::NotFound => 404,
+            Self::Conflict => 409,
+            Self::Forbidden => 403,
+            Self::Unauthenticated => 401,
+            Self::Invalid => 422,
+            Self::Transient => 503,
+            Self::Bug => 500,
+            Self::Usage => 400,
         }
     }
 
@@ -303,6 +314,15 @@ impl Refusal {
     #[must_use]
     pub fn code(&self) -> Open<Code> {
         self.code.clone()
+    }
+
+    /// Returns the HTTP status that an endpoint answers it with: its class's, or 500, as for a bug, for a class that this program does not know or a refusal of a newer code that says none.
+    #[must_use]
+    pub const fn status(&self) -> u16 {
+        match &self.class {
+            Some(Open::Known(class)) => class.status(),
+            Some(Open::Unknown(_)) | None => 500,
+        }
     }
 
     /// Returns whether the same command, run again unchanged, may succeed: as its code says, or as a newer program wrote it.

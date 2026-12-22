@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store on Postgres: the tokens' lock, the actors, each a person or the platform, and the tokens.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use access_domain::{Email, Hash, TokenKind};
@@ -96,7 +97,7 @@ impl Store for PostgresStore {
             ))
         })?;
         match row(kept.id, &kept.kind, kept.email.as_deref())? {
-            Row::Person(id) => Ok((unit, id)),
+            Row::Person { id, address: _ } => Ok((unit, id)),
             Row::Platform(id) => Err(Failure::Corrupt(format!(
                 "The actor of `{}` is the platform, {id}, which has no address.",
                 email.as_str()
@@ -130,7 +131,7 @@ impl Store for PostgresStore {
             })?;
         match row(kept.id, &kept.kind, kept.email.as_deref())? {
             Row::Platform(id) => Ok((unit, id)),
-            Row::Person(id) => Err(Failure::Corrupt(format!(
+            Row::Person { id, address: _ } => Err(Failure::Corrupt(format!(
                 "The platform's actor, {id}, reads as a person."
             ))),
         }
@@ -199,12 +200,55 @@ impl Store for PostgresStore {
             kind,
         })
     }
+
+    async fn actors(&self, emails: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
+        let mut reading = self
+            .database
+            .begin()
+            .await
+            .map_err(|failure| read(&failure))?;
+        let asked: Vec<String> = emails
+            .iter()
+            .map(|email| email.as_str().to_owned())
+            .collect();
+        let rows = sqlx::query!(
+            "SELECT id, kind, email FROM actors WHERE email = ANY($1)",
+            &asked
+        )
+        .fetch_all(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        reading.finish().await.map_err(|failure| read(&failure))?;
+        let mut kept = BTreeMap::new();
+        for found in rows {
+            let (id, address) = match row(found.id, &found.kind, found.email.as_deref())? {
+                Row::Person { id, address } => (id, address),
+                Row::Platform(id) => {
+                    return Err(Failure::Corrupt(format!(
+                        "The store answered the platform, {id}, for an address."
+                    )));
+                }
+            };
+            let Some(email) = emails.iter().find(|email| email.as_str() == address) else {
+                return Err(Failure::Corrupt(format!(
+                    "The store answered the address `{address}`, which it was not asked."
+                )));
+            };
+            kept.insert(email.clone(), id);
+        }
+        Ok(kept)
+    }
 }
 
 /// An actor's row, as the store reads it: a person, who has an address, or the platform, which has none.
 enum Row {
-    /// A person, by this id.
-    Person(ActorId),
+    /// A person, by this id, of this address.
+    Person {
+        /// The person's actor.
+        id: ActorId,
+        /// The person's address, as the store keeps it.
+        address: String,
+    },
     /// The platform, by this id.
     Platform(ActorId),
 }
@@ -216,7 +260,10 @@ enum Row {
 /// [`Failure::Corrupt`] where `kind` is no kind's word, a person has no address or the platform has one, which the table's checks keep out, or `id` is no actor's.
 fn row(id: Uuid, kind: &str, email: Option<&str>) -> Result<Row, Failure> {
     match (kind, email) {
-        ("person", Some(_)) => Ok(Row::Person(actor(id)?)),
+        ("person", Some(address)) => Ok(Row::Person {
+            id: actor(id)?,
+            address: address.to_owned(),
+        }),
         ("platform", None) => Ok(Row::Platform(actor(id)?)),
         (kind, email) => Err(Failure::Corrupt(format!(
             "The actor {id} is of the kind `{kind}` with the address {email:?}: a person has an address and the platform none."

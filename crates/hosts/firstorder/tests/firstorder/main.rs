@@ -2,15 +2,23 @@
 //! The built program, run as a caller runs it.
 
 #[cfg(test)]
+mod calls;
+#[cfg(test)]
 mod cases;
 #[cfg(test)]
 mod database;
+#[cfg(test)]
+mod endpoints;
 #[cfg(test)]
 mod first_token;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod quiet;
+#[cfg(test)]
 mod read;
+#[cfg(test)]
+mod refusals;
 #[cfg(test)]
 mod running;
 #[cfg(test)]

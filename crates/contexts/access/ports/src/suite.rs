@@ -7,7 +7,9 @@ mod platform;
 mod stores;
 mod tokens;
 
-pub use actors::an_address_keeps_the_first_id_given_for_it;
+pub use actors::{
+    an_address_keeps_the_first_id_given_for_it, the_actors_asked_are_those_that_a_unit_kept,
+};
 pub use given::{actor, at, email, token};
 pub use platform::the_platform_keeps_the_first_id_given_for_it;
 pub use stores::Stores;

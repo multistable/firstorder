@@ -15,9 +15,11 @@ workspace = true
 [dependencies]
 access-application.workspace = true
 access-infrastructure.workspace = true
-# The routes that `serve` answers.
+# The health and the readiness that `serve` answers, beside the board's endpoints.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64.workspace = true
+# The board's endpoints, which `serve` mounts.
+board-api.workspace = true
 board-application.workspace = true
 board-domain.workspace = true
 board-infrastructure.workspace = true
