@@ -54,7 +54,7 @@ Owns:
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
-Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`docs/spec/board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
+Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
 
 Never says: lane; ledger.
 
@@ -68,4 +68,4 @@ cargo test --package firstorder-wire  # the crate's tests
 
 ## Pointers
 
-- [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md), how a command fills these shapes: [`the-answer.md`](../../.agents/skills/writing-clis/references/the-answer.md) and [`refusals-and-exits.md`](../../.agents/skills/writing-clis/references/refusals-and-exits.md)
+- [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md): how a command fills these shapes, as its answer and its refusal.
