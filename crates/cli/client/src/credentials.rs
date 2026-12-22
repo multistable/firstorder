@@ -130,9 +130,11 @@ pub fn found(
 
 /// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`], where it is set.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
+    let url = url.into_string().ok();
+    if url.as_deref().is_some_and(secure) {
+        return Err(unspoken(&format!("`{URL_VARIABLE}`")));
+    }
     let url = url
-        .into_string()
-        .ok()
         .and_then(|url| address(&url))
         .ok_or_else(|| {
             stop(
@@ -220,6 +222,9 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                     &write(&path),
                 ));
             }
+            if secure(&credentials.url) {
+                return Err(unspoken(&format!("the credentials file at `{path}`")));
+            }
             let url = address(&credentials.url).ok_or_else(|| {
                 stop(
                     Code::Usage,
@@ -249,6 +254,23 @@ fn address(text: &str) -> Option<String> {
         && ["", "/"].contains(&read.path())
         && read.query().is_none();
     plain.then(|| format!("http://{authority}"))
+}
+
+/// Returns whether `text` is an address of TLS, `https://`, as the library of HTTP reads an address.
+fn secure(text: &str) -> bool {
+    text.parse::<Uri>()
+        .is_ok_and(|read| read.scheme() == Some(&Scheme::HTTPS))
+}
+
+/// Returns the refusal of an address of TLS that `whence` holds: the command line speaks no TLS yet, and the fix offers no other scheme, since the same server over plain HTTP would carry the token in the clear.
+fn unspoken(whence: &str) -> Stop {
+    stop(
+        Code::Usage,
+        &format!(
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+        ),
+        "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.",
+    )
 }
 
 /// Returns whether `token` can be carried in the header that each call sends it in, as the library of HTTP reads a header's value.

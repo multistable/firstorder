@@ -78,7 +78,7 @@ fn the_address_and_the_token_come_from_one_place() {
 
 /// No server is named, or the file is not read, is `not_signed_in`; an address that is no `http://<host>:<port>` is `usage`, naming where it came from.
 ///
-/// Scenario: the server is found with no variable and no file, no file where the environment names no folder, a file open to others, a file that is not read; in the variable, an address of TLS, one with a user in it, ones whose port is past 65535, no number, empty, missing or 0, and one with a query; and an address in the file with a path.
+/// Scenario: the server is found with no variable and no file, no file where the environment names no folder, a file open to others, a file that is not read; in the variable, an address with a user in it, ones whose port is past 65535, no number, empty, missing or 0, and one with a query; and an address in the file with a path.
 ///
 /// Expected behavior:
 /// - the first four are `not_signed_in`, each with its sentence;
@@ -95,7 +95,6 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             path: path.to_owned(),
             why: "it is a folder.".to_owned(),
         }),
-        found(variable("https://10.0.0.1:7000"), None, read),
         found(variable("http://user@10.0.0.1:7000"), None, read),
         found(variable("http://127.0.0.1:99999"), None, read),
         found(variable("http://host:abc"), None, read),
@@ -123,7 +122,6 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             (Code::NotSignedIn, "No server is named: `FIRSTORDER_URL` is not set, and the environment names no folder to look for a credentials file in.".to_owned()),
             (Code::NotSignedIn, format!("The credentials file at `{path}` may be read or written by others than its owner, so it is not read.")),
             (Code::NotSignedIn, format!("The credentials file at `{path}` is not read: it is a folder.")),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
@@ -180,4 +178,41 @@ fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
             file,
         ]
     );
+}
+
+/// An address of TLS is told apart, in the variable and in the file: the command line speaks no TLS yet, and its fix offers no other scheme, which would carry the token in the clear.
+///
+/// Scenario: the server is found with `https://board.example.com` in `FIRSTORDER_URL`, and with `HTTPS://board.example.com:7443` in the credentials file.
+///
+/// Expected behavior:
+/// - each is `usage`, saying that the command line speaks no TLS yet and calls a server over plain HTTP alone, naming its variable or its file;
+/// - neither fix names a scheme.
+#[test]
+fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let refused = [
+        found(Some("https://board.example.com".into()), None, read),
+        found(None, None, || Filed::Read {
+            path: path.to_owned(),
+            credentials: Credentials {
+                url: "HTTPS://board.example.com:7443".to_owned(),
+                token: "fo_laptop_file".to_owned(),
+            },
+        }),
+    ];
+
+    let sentence = |whence: &str| {
+        format!(
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+        )
+    };
+    for (found, whence) in refused.iter().zip([
+        "`FIRSTORDER_URL`".to_owned(),
+        format!("the credentials file at `{path}`"),
+    ]) {
+        let stop = found.as_ref().unwrap_err();
+        assert_eq!(said(stop), (Code::Usage, sentence(&whence)));
+        let fix = stop.fix.as_deref().unwrap();
+        assert!(!fix.contains("http:") && !fix.contains("https:"), "{fix}");
+    }
 }
