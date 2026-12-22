@@ -124,7 +124,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
     }
 }
 
-/// Folds every card from its lines, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot.
+/// Folds every card that the log holds lines of or that the store keeps, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot.
 ///
 /// # Errors
 ///
@@ -169,38 +169,47 @@ pub(crate) async fn replay(database: &Database) -> Result<Replay, Failure> {
             .or_default()
             .insert((row.link, row.form, row.locator));
     }
-    for kept in cards {
-        let rows = lines.remove(&kept.id).unwrap_or_default();
-        let held = kept_links.remove(&kept.id).unwrap_or_default();
-        compare(&mut replayed, &kept, &held, folded(rows)?)?;
+    let mut kept: BTreeMap<Uuid, Kept> = cards.into_iter().map(|card| (card.id, card)).collect();
+    let every: BTreeSet<Uuid> = kept.keys().chain(lines.keys()).copied().collect();
+    for id in every {
+        let rows = lines.remove(&id).unwrap_or_default();
+        let held = kept_links.remove(&id).unwrap_or_default();
+        let kept = kept.remove(&id);
+        compare(&mut replayed, id, kept.as_ref(), &held, folded(rows)?)?;
     }
     Ok(replayed)
 }
 
-/// Counts `read`, the fold of `kept`'s lines, in `replayed`: a card folded, which drifted where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links, in its links; a card left unfolded, since it holds a line that a newer program wrote; or no card, which drifted.
+/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links, in its links; a card left unfolded, since it holds a line that a newer program wrote, which drifted where the store keeps no row of it; or no card, which drifted.
 fn compare(
     replayed: &mut Replay,
-    kept: &Kept,
+    id: Uuid,
+    kept: Option<&Kept>,
     held: &BTreeSet<KeptLink>,
     read: Option<Read>,
 ) -> Result<(), Failure> {
     let same = match read {
         Some(Read::Card(card)) => {
             replayed.cards = replayed.cards.saturating_add(1);
-            uuid(&card.id)? == kept.id
-                && card.board.as_str() == kept.board
-                && i64::from(card.number.get()) == kept.number
-                && i64::from(card.revision.get()) == kept.revision
-                && links::rows(card.links.values())? == *held
+            match kept {
+                Some(kept) => {
+                    uuid(&card.id)? == kept.id
+                        && card.board.as_str() == kept.board
+                        && i64::from(card.number.get()) == kept.number
+                        && i64::from(card.revision.get()) == kept.revision
+                        && links::rows(card.links.values())? == *held
+                }
+                None => false,
+            }
         }
         Some(Read::Newer { kind: _, v: _ }) => {
             replayed.newer = replayed.newer.saturating_add(1);
-            true
+            kept.is_some()
         }
         None => false,
     };
     if !same {
-        replayed.drifted.push(card_id(kept.id)?);
+        replayed.drifted.push(card_id(id)?);
     }
     Ok(())
 }

@@ -200,6 +200,20 @@ async fn the_log_holds_what_append_returned_and_rebuilds_each_card() {
     fresh.remove().await;
 }
 
+/// A replay folds every card that the log holds lines of, and finds one whose row the store lost as drifted.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone() {
+    let fresh = Fresh::create().await;
+    suite::a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone(&fresh)
+        .await;
+    fresh.remove().await;
+}
+
 /// A capped tag's count is the cards that a create brought on the board on the UTC day of the unit's time with the tag among the tags that it gave: a tag removed since still counts, and neither a tag added since nor a split's pieces do.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

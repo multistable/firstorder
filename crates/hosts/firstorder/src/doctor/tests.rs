@@ -102,6 +102,32 @@ async fn a_card_changed_by_hand_is_named_by_its_id() {
     );
 }
 
+/// A card whose row the store lost, its lines left, is folded and named by its id.
+///
+/// Scenario: two cards are created, one line each; what the store keeps of the first is removed by hand, in a transaction that passes the tables' references, and its line is left; the database is replayed.
+///
+/// Expected behavior:
+/// - it answers 2 cards and 2 lines, none newer, and names the first card alone as drifted.
+#[tokio::test]
+async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
+    let empty = two_cards().await;
+    empty
+        .kept(
+            "SET LOCAL session_replication_role = replica;
+            DELETE FROM cards WHERE id = '00000000-0000-0000-0000-000000000001'",
+        )
+        .await
+        .unwrap();
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        found.ok(),
+        Some((Replayed::new(2, 2, 0).unwrap(), vec![card(1)]))
+    );
+}
+
 /// A newer program's history fits, and a card that holds its line is counted newer and refuses nothing.
 ///
 /// Scenario: two cards are created, one line each; a later migration, 4, is written by hand into the board's history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.

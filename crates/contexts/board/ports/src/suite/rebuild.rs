@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of the log as the source of each card: what `append` returned is what the log holds, each card reads as the fold of its lines, and a replay finds each card as kept that differs from its fold.
+//! The clauses of the log as the source of each card: what `append` returned is what the log holds, each card reads as the fold of its lines, and a replay folds every card that the log holds and finds each card as kept that differs from its fold, or that the store lost.
 
 use std::collections::BTreeSet;
 
@@ -91,6 +91,48 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
             newer: 0,
             lines,
             drifted: vec![card(1), card(2), card(3)]
+        }
+    );
+}
+
+/// A replay folds every card that the log holds lines of, and finds one whose row the store lost, its lines left, as drifted, in the order of the cards' ids.
+///
+/// Scenario: a policy keeps the board `main`, and the cards 1, 2 and 3 are created on it, a line each. By hand, what the store keeps of the card 2 is lost, its lines left, and the revision that it keeps of the card 3 is moved; the log is replayed.
+///
+/// Expected behavior:
+/// - the replay folds the three cards, none newer, and reads the three lines;
+/// - it finds the cards 2 and 3 drifted, in that order.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone<
+    S: Stores,
+>(
+    stores: &S,
+) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main"])).await;
+    let cards = [card(1), card(2), card(3)];
+    let made: Vec<_> = cards
+        .iter()
+        .zip(1..)
+        .map(|(each, number)| created(*each, &main, number))
+        .collect();
+    written(&store, Some(&main), &cards, &made).await;
+    stores.write_by_hand(ByHand::Unkept(card(2))).await;
+    stores.write_by_hand(ByHand::Revision(card(3), 1000)).await;
+
+    let replayed = sure(store.replay().await, "replay");
+
+    assert_eq!(
+        replayed,
+        Replay {
+            cards: 3,
+            newer: 0,
+            lines: 3,
+            drifted: vec![card(2), card(3)]
         }
     );
 }
