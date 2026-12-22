@@ -18,12 +18,12 @@ async fn tables(fresh: &Fresh) -> Vec<String> {
     .unwrap()
 }
 
-/// A database that keeps no history of the board's is behind each of its migrations, and the reading makes no table.
+/// A database that keeps no history of the board's is unkept, behind each of its migrations, and the reading makes no table.
 ///
 /// Scenario: on an empty database, whether its history fits the board's migrations is read, and its tables are listed before and after.
 ///
 /// Expected behavior:
-/// - it is behind the migrations 1, 2 and 3;
+/// - it is unkept, behind the migrations 1, 2 and 3;
 /// - the database holds no table, before and after.
 #[tokio::test]
 async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_is_made() {
@@ -36,7 +36,7 @@ async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_i
 
     assert_eq!(
         fit,
-        Ok(Fit::Behind {
+        Ok(Fit::Unkept {
             versions: vec![1, 2, 3]
         })
     );

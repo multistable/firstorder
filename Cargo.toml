@@ -7,6 +7,7 @@
 resolver = "3"
 members = [
     "crates/cli/cli",
+    "crates/cli/client",
     "crates/contexts/access/application",
     "crates/contexts/access/domain",
     "crates/contexts/access/infrastructure",
@@ -61,6 +62,7 @@ board-domain = { package = "firstorder-board-domain", path = "crates/contexts/bo
 board-infrastructure = { package = "firstorder-board-infrastructure", path = "crates/contexts/board/infrastructure" }
 board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
+client = { package = "firstorder-client", path = "crates/cli/client" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 flow-application = { package = "firstorder-flow-application", path = "crates/contexts/flow/application" }
 flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow/domain" }

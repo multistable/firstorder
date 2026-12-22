@@ -69,7 +69,7 @@ pub enum Fed {
 
 /// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Replayed {
+pub struct Replay {
     /// How many cards it folded.
     pub cards: u64,
     /// How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.

@@ -4,11 +4,14 @@
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind, Write};
 
+use client::Transport;
 use serde::Serialize;
 use wire::{Code, Envelope, NextAction, Refusal, Saying};
 
+use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command, DESCRIBE};
+use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
@@ -29,6 +32,12 @@ pub struct Program<'a> {
     pub serve: &'a dyn Serve,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
+    /// What `doctor --replay` replays the board's log with.
+    pub doctor_replay: &'a dyn DoctorReplay,
+    /// What carries the card commands' calls to the server.
+    pub transport: &'a dyn Transport,
+    /// What makes the card commands' keys.
+    pub keys: &'a dyn Keys,
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.
@@ -78,8 +87,8 @@ impl Answer {
 /// #         Vec::new()
 /// #     }
 /// # }
-/// # struct NoForge;
-/// # impl firstorder_cli::DevRead for NoForge {
+/// # struct NoDevRead;
+/// # impl firstorder_cli::DevRead for NoDevRead {
 /// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
 /// #         Ok(Vec::new())
 /// #     }
@@ -97,7 +106,28 @@ impl Answer {
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge };
+/// # struct NoReplay;
+/// # impl firstorder_cli::DoctorReplay for NoReplay {
+/// #     fn replay(&self, _: &str) -> Result<(wire::board::Replayed, Vec<wire::board::CardId>), Box<firstorder_cli::Unserved>> {
+/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example replays.");
+/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
+/// #     }
+/// # }
+/// # struct NoCalls;
+/// # impl client::Transport for NoCalls {
+/// #     fn call(&self, _: &client::Call<'_>) -> Result<client::Response, Box<client::Stop>> {
+/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example calls a server."));
+/// #         Err(Box::new(client::Stop { refusal, fix: None }))
+/// #     }
+/// # }
+/// # struct NoKeys;
+/// # impl firstorder_cli::Keys for NoKeys {
+/// #     fn fresh(&self) -> Result<wire::board::CommandKey, Box<client::Stop>> {
+/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example makes a key."));
+/// #         Err(Box::new(client::Stop { refusal, fix: None }))
+/// #     }
+/// # }
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoDevRead, doctor_replay: &NoReplay, transport: &NoCalls, keys: &NoKeys };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

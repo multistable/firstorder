@@ -12,7 +12,7 @@ use wire::board::ActorId;
 use wire::policy::Policy;
 
 use super::first_token::drawn;
-use super::{bug, unkept, unstored};
+use crate::refusals::{bug, unkept, unstored};
 
 /// The engine's value that the program runs: its use cases on the program's database.
 pub(super) type Engine = Bound<PostgresStore, flow_infrastructure::PostgresStore>;
@@ -61,13 +61,13 @@ async fn platform(
     let id = drawn()?;
     let unit = board_application::begin(board)
         .await
-        .map_err(|failure| unstored(failure, address, doing))?;
+        .map_err(|failure| unstored(failure, address, doing, super::COMMAND))?;
     let (unit, actor) = access_application::Store::platform(access, unit, id)
         .await
-        .map_err(|failure| unkept(failure, address, doing))?;
+        .map_err(|failure| unkept(failure, address, doing, super::COMMAND))?;
     board_application::finish(board, unit)
         .await
-        .map_err(|failure| unstored(failure, address, doing))?;
+        .map_err(|failure| unstored(failure, address, doing, super::COMMAND))?;
     Ok(actor)
 }
 

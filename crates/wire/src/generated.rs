@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::board::{CardView, Command, Committed, Receipt};
+use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -79,6 +79,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/committed.json",
             text: written(answered::<Committed>()),
+        },
+        Generated {
+            path: "contracts/doctor-replay.json",
+            text: written(replayed()),
         },
     ]
 }
@@ -174,26 +178,7 @@ fn found() -> Map<String, Value> {
 /// Its envelope holds the same scalar as `describe` and `dev cases`, whose whole number is any 64-bit one and is left unbounded, since its bounds would pass 2^53 − 1; the definitions of the problems are bounded.
 fn checked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Checked>>();
-    let mut problems = schema::<Problems>();
-    let below = problems.shift_remove("$defs");
-    problems.shift_remove("$schema");
-    problems.shift_remove("title");
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        if let Some(Value::Object(below)) = below {
-            definitions.extend(below);
-        }
-        definitions.insert("Problems".to_owned(), Value::Object(problems));
-        if let Some(Value::Object(refusal)) = definitions.get_mut("Refusal") {
-            refusal.insert(
-                "if".to_owned(),
-                json!({"properties": {"code": {"const": "bad_policy"}}, "required": ["code"]}),
-            );
-            refusal.insert(
-                "then".to_owned(),
-                json!({"properties": {"details": {"$ref": "#/$defs/Problems"}}, "required": ["details"]}),
-            );
-        }
-    }
+    detailed(&mut root, "bad_policy", "Problems", schema::<Problems>());
     let own = root
         .get("$defs")
         .and_then(|definitions| definitions.get("Problem"))
@@ -213,6 +198,47 @@ fn checked() -> Map<String, Value> {
             .for_each(|(_, definition)| bounded(definition));
     }
     said(root, KEPT)
+}
+
+/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as `checked` says.
+fn replayed() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Replayed>>();
+    detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        definitions
+            .iter_mut()
+            .filter(|(name, _)| name.as_str() != "Scalar")
+            .for_each(|(_, definition)| bounded(definition));
+    }
+    said(root, KEPT)
+}
+
+/// States in `root`, the schema of an envelope, the `details` of its refusal of `code` as `details`, a definition of its own named `name`, and gives `root` the definitions that `details` refers to.
+fn detailed(
+    root: &mut Map<String, Value>,
+    code: &str,
+    name: &str,
+    mut details: Map<String, Value>,
+) {
+    let below = details.shift_remove("$defs");
+    details.shift_remove("$schema");
+    details.shift_remove("title");
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        if let Some(Value::Object(below)) = below {
+            definitions.extend(below);
+        }
+        definitions.insert(name.to_owned(), Value::Object(details));
+        if let Some(Value::Object(refusal)) = definitions.get_mut("Refusal") {
+            refusal.insert(
+                "if".to_owned(),
+                json!({"properties": {"code": {"const": code}}, "required": ["code"]}),
+            );
+            refusal.insert(
+                "then".to_owned(),
+                json!({"properties": {"details": {"$ref": format!("#/$defs/{name}")}}, "required": ["details"]}),
+            );
+        }
+    }
 }
 
 /// Gives `sum`, a sum opened by [`open_inside`] under the tag `tag`, the fields that every case shares, as `own`, its schema before, held them: each in its place, the tag after the first, and each required as before.
@@ -290,7 +316,7 @@ fn schema<T: JsonSchema>() -> Map<String, Value> {
 
 /// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
 ///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `dev read`, `policy check` and `serve` keep the same scalar's unbounded, and bound their own definitions.
+/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `dev read`, `policy check`, `serve` and `doctor --replay` keep the same scalar's unbounded, and bound their own definitions.
 fn bounded(value: &mut Value) {
     match value {
         Value::Object(object) => {
