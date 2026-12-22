@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server and its forge, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server and what `dev read` asks, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod cases;
 mod policy;
@@ -28,7 +28,7 @@ fn main() -> std::io::Result<ExitCode> {
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
-        forge: &forge,
+        dev_read: &forge,
     };
     let exit = cli::run(
         &program,

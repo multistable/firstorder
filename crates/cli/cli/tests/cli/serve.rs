@@ -19,7 +19,7 @@ fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, St
             rules: &NoRules,
             judgements: &NoJudgements,
             serve: &NoServer { variable, reading },
-            forge: &NoForge,
+            dev_read: &NoForge,
         },
         &words,
         std::io::empty(),

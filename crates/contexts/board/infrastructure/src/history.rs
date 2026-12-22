@@ -2,7 +2,7 @@
 //! The board's history of migrations, which brings a database to the shape that the store's queries were described against.
 
 use board_ports::Failure;
-use pg::{Database, Unmigrated};
+use pg::{Database, Fit, Unmigrated};
 
 use crate::failures::read;
 
@@ -17,10 +17,26 @@ const HISTORY: &str = "board_migrations";
 pub async fn migrate(database: &Database) -> Result<(), Failure> {
     pg::migrate(database, HISTORY, sqlx::migrate!())
         .await
-        .map_err(|unmigrated| match unmigrated {
-            Unmigrated::Failed(failure) => read(failure),
-            Unmigrated::Unfit(words) => Failure::Corrupt(format!(
-                "The board's history of migrations does not fit its migrations: {words}."
-            )),
-        })
+        .map_err(unmigrated)
+}
+
+/// Reads whether the history that `database` keeps fits the board's migrations, in a transaction that only reads, and writes nothing, as `firstorder-pg`'s `fits` says: `Fits` where each ran as it is now, later ones beside them or not, and `Behind`, with the versions that have not run, where some have not, every one where the database keeps no history of the board's.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] where a lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where Postgres reports any other failure, with its code, or where the history does not fit the board's migrations, as [`migrate`] reads it.
+pub async fn fits(database: &Database) -> Result<Fit, Failure> {
+    pg::fits(database, HISTORY, sqlx::migrate!())
+        .await
+        .map_err(unmigrated)
+}
+
+/// Reads why the board's migrations did not run, or why whether they fit could not be read, as the store's failure.
+fn unmigrated(unmigrated: Unmigrated) -> Failure {
+    match unmigrated {
+        Unmigrated::Failed(failure) => read(failure),
+        Unmigrated::Unfit(words) => Failure::Corrupt(format!(
+            "The board's history of migrations does not fit its migrations: {words}."
+        )),
+    }
 }

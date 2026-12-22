@@ -40,7 +40,7 @@ const UNKNOWN_RULE: &str =
 /// # Errors
 ///
 /// Where `input` cannot be read.
-pub(crate) fn answer(rules: &impl Rules, input: impl BufRead) -> io::Result<Envelope<CaseAnswers>> {
+pub(crate) fn answer(rules: &dyn Rules, input: impl BufRead) -> io::Result<Envelope<CaseAnswers>> {
     let command = format!("firstorder {}", DEV_CASES.words);
     let next = || {
         vec![NextAction::literal(

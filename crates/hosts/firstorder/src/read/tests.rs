@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-use cli::Forge;
+use cli::DevRead;
 use serde_json::json;
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 
@@ -214,7 +214,7 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         rules: &crate::cases::Recorded,
         judgements: &crate::policy::Contexts,
         serve: &server,
-        forge: &forge,
+        dev_read: &forge,
     };
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();

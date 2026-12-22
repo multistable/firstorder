@@ -702,6 +702,7 @@ name = "firstorder-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
+ "serde",
  "serde_json",
 ]
 

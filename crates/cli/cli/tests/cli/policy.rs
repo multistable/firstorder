@@ -18,7 +18,7 @@ fn answered(line: &str) -> (u8, Value) {
             variable: None,
             reading: Reading::Address,
         },
-        forge: &NoForge,
+        dev_read: &NoForge,
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();

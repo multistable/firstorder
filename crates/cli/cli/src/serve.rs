@@ -91,19 +91,7 @@ pub(crate) struct Words<'a> {
 
 /// Returns the words of `serve` that `words`, those after its own, give: `--policy` and its folder, and `--database`, `--listen` and `--first-token` where they are given, each once and with its value, in any order, each value of UTF-8 text; none where they give anything else.
 pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let mut given: BTreeMap<&str, &str> = BTreeMap::new();
-    for pair in words.chunks(2) {
-        let [name, value] = pair else {
-            return None;
-        };
-        let name = name.to_str()?;
-        if !["--policy", "--database", "--listen", "--first-token"].contains(&name) {
-            return None;
-        }
-        if given.insert(name, value.to_str()?).is_some() {
-            return None;
-        }
-    }
+    let given = crate::words::read(&SERVE.form, words)?.named;
     Some(Words {
         policy: given.get("--policy").copied()?,
         database: given.get("--database").copied(),
@@ -114,8 +102,8 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 
 /// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose words, address or folder are wrong is refused before anything connects.
 pub(crate) fn answer(
-    serve: &impl Serve,
-    judgements: &impl Judgements,
+    serve: &dyn Serve,
+    judgements: &dyn Judgements,
     words: &[OsString],
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
@@ -228,7 +216,7 @@ fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Unserved>> {
 }
 
 /// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as `serve` gives it, each once the program's reader, which `serve` asks, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
-fn database(given: Option<&str>, serve: &impl Serve) -> Result<String, Box<Unserved>> {
+fn database(given: Option<&str>, serve: &dyn Serve) -> Result<String, Box<Unserved>> {
     let usage = |message: &str, fix: &str| {
         Box::new(Unserved {
             refusal: Refusal::new(Code::Usage, message),
