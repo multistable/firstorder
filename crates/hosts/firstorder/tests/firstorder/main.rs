@@ -14,6 +14,8 @@ mod first_token;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod quiet;
+#[cfg(test)]
 mod refusals;
 #[cfg(test)]
 mod running;

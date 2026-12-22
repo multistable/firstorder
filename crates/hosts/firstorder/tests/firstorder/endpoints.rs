@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, CARD_VIEW, COMMITTED, First, OTHER, Served, admitted, answer, by, create, http, pairs,
-    read, request, served,
+    CARD, CARD_VIEW, COMMITTED, First, OTHER, admitted, answer, by, create, http, pairs, read,
+    request, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -206,78 +206,6 @@ fn written(listen: SocketAddr, token: &str, revision: u32) -> Value {
         thread::yield_now();
     }
     card
-}
-
-/// The server prints no token and no words of a request, at its most talkative level.
-///
-/// Scenario: the program serves on an empty test database with `RUST_LOG=trace`; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; a call shows a made-up token; the program is stopped.
-///
-/// Expected behavior:
-/// - neither stream holds the token, the made-up token, or either marked word;
-/// - standard output holds the program's one line, and standard error nothing.
-#[tokio::test]
-async fn the_server_prints_no_token_and_no_words() {
-    let test = fresh().await;
-    let policy = folder("endpoints quiet", "OPS", "grace@example.com");
-    let server = served(
-        &test,
-        &policy,
-        "quiet",
-        First::Token,
-        &[("RUST_LOG", "trace")],
-    );
-    let token = server.token.clone().unwrap();
-    let listen = server.listen;
-    let made_up = "fo_laptop_madeupmadeupmadeupmadeupmadeupmadeupmad";
-
-    create(
-        listen,
-        &token,
-        "create-1",
-        CARD,
-        "fo",
-        "Tapirwords in the title",
-    );
-    read(listen, &token, CARD);
-    http(
-        listen,
-        "POST",
-        &format!("/v1/cards/{CARD}/comment"),
-        &pairs(&by(&token, Some("comment-1"))),
-        &json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Okapiwords in the comment." }).to_string(),
-    );
-    http(
-        listen,
-        "GET",
-        &format!("/v1/cards/{CARD}"),
-        &[("Authorization", &format!("Bearer {made_up}"))],
-        "",
-    );
-    let output = {
-        let Served { running, .. } = server;
-        let sent = std::process::Command::new("kill")
-            .args(["-TERM".to_owned(), running.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(sent.success());
-        running.output()
-    };
-    test.remove().await.unwrap();
-
-    let printed = [
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    ]
-    .concat();
-    for secret in [token.as_str(), made_up, "Tapirwords", "Okapiwords"] {
-        assert!(!printed.contains(secret), "{printed}");
-    }
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout).lines().count(),
-        1,
-        "{printed}"
-    );
-    assert!(output.stderr.is_empty(), "{printed}");
 }
 
 /// A command is judged by the policy that the store holds when it is sent: one that another program kept since judges it, with no restart.
