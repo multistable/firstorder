@@ -311,9 +311,9 @@ fn the_fix_of_away_names_a_writes_key_and_none_for_a_read() {
     }
 }
 
-/// What answers in no HTTP, or with a body past the bound, is no envelope: neither is `away`, since another try meets it again. A body past the bound is said by its status, as any answer that is no envelope.
+/// What answers in no HTTP, or with a body past the bound, is no envelope: neither is `away`, since another try meets it again. A body past the bound is said by its status, as any answer that is no envelope, though it would read as one whole.
 ///
-/// Scenario: the client reads a card from a listener that answers a line that is no HTTP, and from one that answers 200 with a body of 11 MiB.
+/// Scenario: the client reads a card from a listener that answers a line that is no HTTP, and from one that answers 200 with an envelope of 11 MiB: the card view of the samples, with a field of a newer server that long, which would read as the card were it read whole.
 ///
 /// Expected behavior:
 /// - the first is `usage`, saying that what answered does not answer as the server does, with the fix to name the address that `serve` answers;
@@ -338,8 +338,10 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
         "Give `FIRSTORDER_URL` the address that `serve` answers once it serves."
     );
 
-    let long = "x".repeat(11 * 1024 * 1024);
-    let listener = Canned::answering(answer("200 OK", &long));
+    let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
+    view["newer"] = Value::from("x".repeat(11 * 1024 * 1024));
+    let long = Envelope::answered("card", view, Vec::new());
+    let listener = Canned::answering(answer("200 OK", &serde_json::to_string(&long).unwrap()));
     let address = listener.address.clone();
 
     let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
