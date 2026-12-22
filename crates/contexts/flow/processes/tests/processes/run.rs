@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The loop: one beat a tick, what it tells across beats, a failed beat among them, and its stop.
+
+use std::future::{poll_fn, ready};
+use std::task::Poll;
+use std::time::Duration;
+
+use tokio::time::timeout;
+
+use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
+use flow_application::Failure;
+
+use crate::stand_in::{BUSY, Call, StandIn, Step, Ticking, card, lease};
+
+/// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
+///
+/// Scenario: an engine loops on ticks that come at once; its holds answer none twice, then lease 2 ever after; card 1 is due, and its advance fails; the loop is stopped after its fourth beat.
+///
+/// Expected behavior:
+/// - the loop tells that it stands by, once, then the failed advance of card 1 twice, once a beat that holds, and nothing more;
+/// - its holds ask for no lease three times, then for lease 2.
+#[tokio::test]
+async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time() {
+    let engine = StandIn::new(&[None, None, Some(lease(2))], &[card(1)], Some(card(1)));
+    let stop = poll_fn(|_| {
+        if engine.beats() >= 4 {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+    let mut told = Vec::new();
+
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
+
+    let not_advanced = Told::NotAdvanced {
+        card: card(1),
+        failure: Failure::NoSuchCard(card(1)),
+    };
+    assert_eq!(told, [Told::StandsBy, not_advanced.clone(), not_advanced]);
+    let holds: Vec<Call> = engine
+        .calls()
+        .into_iter()
+        .filter(|call| call.is_hold())
+        .collect();
+    assert_eq!(
+        holds,
+        [
+            Call::Hold(None),
+            Call::Hold(None),
+            Call::Hold(None),
+            Call::Hold(Some(lease(2).number)),
+        ]
+    );
+}
+
+/// A failure to hold the lease, to follow the log or to read the cards due ends its beat and is told, each time; the next beat tries again.
+///
+/// Scenario: an engine loops on ticks that come at once; its holds answer lease 1; card 1 is due; its first beat holds and advances, its second's hold fails, its third's follow, its fourth's read of the cards due; the loop is stopped after its fifth beat.
+///
+/// Expected behavior:
+/// - the loop tells each of the three failures, and nothing more;
+/// - each failed beat ends at its failure, and the first and the fifth advance card 1.
+#[tokio::test]
+async fn a_failed_beat_ends_and_is_told_each_time() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).failing_in(&[
+        None,
+        Some(Step::Hold),
+        Some(Step::Follow),
+        Some(Step::Due),
+    ]);
+    let stop = poll_fn(|_| {
+        if engine.beats() >= 5 {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+    let mut told = Vec::new();
+
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
+
+    assert_eq!(
+        told,
+        [Told::Failed(BUSY), Told::Failed(BUSY), Told::Failed(BUSY)]
+    );
+    let number = lease(1).number;
+    let (hold, follow, due) = (
+        Call::Hold(Some(number)),
+        Call::Follow(number, LINES_A_BEAT),
+        Call::Due(CARDS_A_BEAT),
+    );
+    let advance = Call::Advance(number, card(1));
+    assert_eq!(
+        engine.calls(),
+        [
+            Call::Hold(None),
+            follow,
+            due,
+            advance,
+            hold,
+            hold,
+            follow,
+            hold,
+            follow,
+            due,
+            hold,
+            follow,
+            due,
+            advance,
+        ]
+    );
+}
+
+/// The loop tells that it stands by each time it begins to: a second time, after it held the lease between.
+///
+/// Scenario: an engine loops on ticks that come at once; its holds answer none, then lease 1, then none ever after; the loop is stopped after its fourth beat.
+///
+/// Expected behavior:
+/// - the loop tells that it stands by twice, and nothing more.
+#[tokio::test]
+async fn the_loop_tells_each_time_that_it_begins_to_stand_by() {
+    let engine = StandIn::new(&[None, Some(lease(1)), None], &[], None);
+    let stop = poll_fn(|_| {
+        if engine.beats() >= 4 {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+    let mut told = Vec::new();
+
+    run(&engine, &mut Ticking::always(), stop, |said| {
+        told.push(said);
+    })
+    .await;
+
+    assert_eq!(told, [Told::StandsBy, Told::StandsBy]);
+}
+
+/// A stop ends the loop after its beat in flight: the beat advances every card due, and no beat begins after it.
+///
+/// Scenario: an engine holding lease 1 loops on ticks that come at once; cards 1, 2 and 3 are due; the stop comes as soon as the first card is advanced.
+///
+/// Expected behavior:
+/// - the loop ends having begun one beat, in which it advanced all three cards.
+#[tokio::test]
+async fn a_stop_ends_the_loop_after_its_beat_in_flight() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
+    let stop = poll_fn(|_| {
+        if engine.calls().iter().any(|call| call.is_advance()) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+
+    run(&engine, &mut Ticking::always(), stop, |_| {}).await;
+
+    let advanced: Vec<Call> = engine
+        .calls()
+        .into_iter()
+        .filter(|call| call.is_advance())
+        .collect();
+    assert_eq!(engine.beats(), 1);
+    assert_eq!(
+        advanced,
+        [
+            Call::Advance(lease(1).number, card(1)),
+            Call::Advance(lease(1).number, card(2)),
+            Call::Advance(lease(1).number, card(3)),
+        ]
+    );
+}
+
+/// The loop beats once a tick: it waits for a tick before each beat, the first among them.
+///
+/// Scenario: an engine holding lease 1 loops on three ticks that come at once, then one that never comes, whose wait the loop's stop ends.
+///
+/// Expected behavior:
+/// - the loop ends having begun three beats.
+#[tokio::test]
+async fn the_loop_beats_once_a_tick() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let mut ticks = Ticking::only(3);
+    let stop = ticks.stop();
+
+    run(&engine, &mut ticks, stop, |_| {}).await;
+
+    assert_eq!(engine.beats(), 3);
+}
+
+/// A stop that comes before the first beat does not skip it: the loop beats at its first tick whenever its stop comes.
+///
+/// Scenario: an engine holding lease 1 loops on ticks that come at once, under a stop that came before the loop began.
+///
+/// Expected behavior:
+/// - the loop ends having begun one beat.
+#[tokio::test]
+async fn a_stop_that_comes_before_the_first_beat_does_not_skip_it() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+
+    run(&engine, &mut Ticking::always(), ready(()), |_| {}).await;
+
+    assert_eq!(engine.beats(), 1);
+}
+
+/// A stop that comes while the loop waits for its next tick ends the loop at once, and does not wait for the tick.
+///
+/// Scenario: on the runtime's paused clock, an engine holding lease 1 loops on one tick that comes at once, then one that never comes; the stop comes once the loop waits for it; the loop is given a minute.
+///
+/// Expected behavior:
+/// - the loop ends within the minute, having begun one beat.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_the_wait_for_the_next_tick_short() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let mut ticks = Ticking::only(1);
+    let stop = ticks.stop();
+
+    let ended = timeout(
+        Duration::from_secs(60),
+        run(&engine, &mut ticks, stop, |_| {}),
+    )
+    .await;
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!(engine.beats(), 1);
+}

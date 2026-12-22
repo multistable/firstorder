@@ -35,7 +35,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 
 | Rule | Held by |
 |---|---|
-| A crate's tests stand in one folder, `tests/<crate>/`, which is one test program | review |
+| A crate's tests stand in one folder, `tests/<crate>/`, which is one test program, but for [one exception](references/kinds-and-places.md#a-hosts-tests-run-the-built-program) | review |
 | The root of a crate's tests names each other file with `#[cfg(test)] mod`, so that a helper there may panic as a test may | `unwrap_used` and the lints beside it, for a helper that panics outside the mark; review |
 | A file of tests is named for the concept that it holds, as the file of code is | review |
 | A test asks its crate as a caller does: through what the crate publishes, or by running the program | review |

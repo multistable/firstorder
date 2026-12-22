@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, email FROM actors WHERE email = ANY($1)",
+  "query": "SELECT id, kind, email FROM actors WHERE email = $1",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "actors",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -28,13 +39,14 @@
     ],
     "parameters": {
       "Left": [
-        "TextArray"
+        "Text"
       ]
     },
     "nullable": [
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "b91611266c0424f8dad3fbd5398468493dea76558beae3f77c181ec0483b8f6c"
+  "hash": "850e40b8379b93df321b7636de83efe3af28a3b89024f9fab08a1bd885735a4a"
 }

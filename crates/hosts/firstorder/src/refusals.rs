@@ -113,6 +113,25 @@ pub(crate) fn unkept(
     unstored(read, address, doing, command)
 }
 
+/// Reads why the flow's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
+pub(crate) fn unflowed(
+    failure: flow_ports::Failure,
+    address: &Address,
+    doing: &str,
+    command: &str,
+) -> Box<Unserved> {
+    let read = match failure {
+        flow_ports::Failure::Busy => Failure::Busy,
+        flow_ports::Failure::Lost => Failure::Lost,
+        flow_ports::Failure::Superseded => {
+            Failure::Misused("A unit of the flow was fenced for a lease that another claimed.")
+        }
+        flow_ports::Failure::Misused(sentence) => Failure::Misused(sentence),
+        flow_ports::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+    };
+    unstored(read, address, doing, command)
+}
+
 /// The refusal `away`, of the database at `address`, which it names by its host and its name alone, whose fix says to run `command` again.
 pub(crate) fn away(address: &Address, command: &str) -> Box<Unserved> {
     Box::new(Unserved {

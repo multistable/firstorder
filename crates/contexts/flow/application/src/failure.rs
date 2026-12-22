@@ -16,3 +16,28 @@ pub enum Failure {
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),
 }
+
+impl Failure {
+    /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Board(failure) => match failure {
+                board_application::Failure::Busy => "board_busy",
+                board_application::Failure::Lost => "board_lost",
+                board_application::Failure::Raced => "board_raced",
+                board_application::Failure::Misused(_) => "board_misused",
+                board_application::Failure::Corrupt(_) => "board_corrupt",
+            },
+            Self::Flow(failure) => match failure {
+                flow_ports::Failure::Busy => "flow_busy",
+                flow_ports::Failure::Lost => "flow_lost",
+                flow_ports::Failure::Superseded => "flow_superseded",
+                flow_ports::Failure::Misused(_) => "flow_misused",
+                flow_ports::Failure::Corrupt(_) => "flow_corrupt",
+            },
+            Self::NoSuchCard(_) => "no_such_card",
+            Self::Refused(_) => "refused",
+        }
+    }
+}

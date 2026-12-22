@@ -15,13 +15,18 @@ pub enum Saying {
         /// The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`.
         address: String,
     },
+    /// Another program's engine holds the lease, so this one's engine stands by: the program serves, and its engine takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after `listening`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
+    StandingBy,
 }
 
 impl Sample for Saying {
-    /// Returns one line of each case: that it listens on a port of the loopback.
+    /// Returns one line of each case: that it listens on a port of the loopback, and that its engine stands by.
     fn samples() -> Vec<Self> {
-        vec![Self::Listening {
-            address: "127.0.0.1:54321".to_owned(),
-        }]
+        vec![
+            Self::Listening {
+                address: "127.0.0.1:54321".to_owned(),
+            },
+            Self::StandingBy,
+        ]
     }
 }
