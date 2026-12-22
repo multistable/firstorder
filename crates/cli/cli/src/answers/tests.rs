@@ -172,24 +172,3 @@ fn no_two_commands_words_open_one_another() {
         assert_eq!(opening, Vec::<&str>::new(), "{}", command.words);
     }
 }
-
-/// The parts of the program are written by its version alone.
-///
-/// Scenario: a program of version `1.2.3` is written for debugging.
-///
-/// Expected behavior:
-/// - it is written as `Program` with its version, and no part.
-#[test]
-fn a_program_is_written_by_its_version_alone() {
-    let program = Program {
-        version: "1.2.3",
-        rules: &Nothing,
-        judgements: &Nothing,
-        serve: &Nothing,
-        dev_read: &Nothing,
-    };
-    assert_eq!(
-        format!("{program:?}"),
-        r#"Program { version: "1.2.3", .. }"#
-    );
-}

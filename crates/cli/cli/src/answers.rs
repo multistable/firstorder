@@ -2,7 +2,6 @@
 //! The answer to a line of words: the command of the list that the line names, run, or the refusal that says what to run instead. Nothing here names a command but `describe`, which a refusal offers: every other is read from the list.
 
 use std::ffi::OsString;
-use std::fmt::{self, Debug, Formatter};
 use std::io::{BufRead, ErrorKind, Write};
 
 use serde::Serialize;
@@ -30,16 +29,6 @@ pub struct Program<'a> {
     pub serve: &'a dyn Serve,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
-}
-
-impl Debug for Program<'_> {
-    /// Writes the program's version, since its parts are the host's and say nothing of themselves.
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Program")
-            .field("version", &self.version)
-            .finish_non_exhaustive()
-    }
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.
