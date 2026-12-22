@@ -36,15 +36,15 @@ async fn tables(database: &Database) -> Vec<String> {
     .unwrap()
 }
 
-/// A database that keeps no history is behind every migration, and the reading makes no table.
+/// A database that keeps no history is unkept, behind every migration, and the reading makes no table.
 ///
 /// Scenario: on an empty database, whether the history fits the tests' migrations is read, and the database's tables are listed before and after.
 ///
 /// Expected behavior:
-/// - it is behind the migrations 1 and 2;
+/// - it is unkept, behind the migrations 1 and 2;
 /// - the database holds no table, before and after.
 #[tokio::test]
-async fn a_database_that_keeps_no_history_is_behind_every_migration_and_nothing_is_made() {
+async fn a_database_that_keeps_no_history_is_unkept_and_nothing_is_made() {
     let test = empty().await;
     let database = test.database();
 
@@ -55,7 +55,7 @@ async fn a_database_that_keeps_no_history_is_behind_every_migration_and_nothing_
 
     assert_eq!(
         fit,
-        Ok(Fit::Behind {
+        Ok(Fit::Unkept {
             versions: vec![1, 2]
         })
     );
@@ -238,7 +238,7 @@ async fn a_history_whose_reading_would_write_is_refused_and_nothing_moves() {
 /// Scenario: the tests' pair that runs both ways, in the folder `both_ways` beside this file, under a history of its own; whether the history fits it is read on an empty database, then the pair runs, and it is read again.
 ///
 /// Expected behavior:
-/// - the empty database is behind the version 1, once;
+/// - the empty database is unkept, behind the version 1, once;
 /// - once the pair has run, the history fits it.
 #[tokio::test]
 async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
@@ -255,7 +255,7 @@ async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
 
     assert_eq!(
         (empty_fit, ran_fit),
-        (Ok(Fit::Behind { versions: vec![1] }), Ok(Fit::Fits))
+        (Ok(Fit::Unkept { versions: vec![1] }), Ok(Fit::Fits))
     );
 }
 
@@ -265,7 +265,7 @@ async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
 ///
 /// Expected behavior:
 /// - the migrated database fits;
-/// - the empty one is behind the migrations 1 and 2.
+/// - the empty one is unkept, behind the migrations 1 and 2.
 #[tokio::test]
 async fn the_reading_answers_where_every_transaction_only_reads() {
     let (migrated, empty_one) = (empty().await, empty().await);
@@ -297,7 +297,7 @@ async fn the_reading_answers_where_every_transaction_only_reads() {
         fit,
         [
             Ok(Fit::Fits),
-            Ok(Fit::Behind {
+            Ok(Fit::Unkept {
                 versions: vec![1, 2]
             })
         ]

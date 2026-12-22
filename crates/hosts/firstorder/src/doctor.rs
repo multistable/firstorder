@@ -62,7 +62,8 @@ pub(crate) async fn replayed(
         })?;
     match fit {
         Fit::Fits => {}
-        Fit::Behind { versions } => return Err(behind(&address, &versions)),
+        Fit::Unkept { versions } => return Err(behind(&address, &versions, &UNKEPT)),
+        Fit::Behind { versions } => return Err(behind(&address, &versions, &BEHIND)),
     }
     let store = PostgresStore::new(database);
     let Replay {
@@ -79,8 +80,28 @@ pub(crate) async fn replayed(
     Ok((replayed, drifted))
 }
 
-/// The refusal `usage` of a database at `address` whose history lacks the board's migrations of `versions`: the caller named a database that is not this program's yet, and `doctor --replay` writes nothing to bring it there. Its details name the database, by its host and its name alone, and the migrations.
-fn behind(address: &Address, versions: &[i64]) -> Box<Unserved> {
+/// What a refusal of a database that lacks the board's migrations says of it, and its fix.
+struct Lacking {
+    /// What the database is, before the migrations that have not run on it.
+    is: &'static str,
+    /// The refusal's fix.
+    fix: &'static str,
+}
+
+/// A database that keeps no history of the board's: most likely, the caller named another database than the program's.
+const UNKEPT: Lacking = Lacking {
+    is: "keeps none of the board's history, so it is not of this program's tables",
+    fix: "Name the database that `serve` serves on: `serve` brings a database to the program's tables as it starts, and `doctor --replay` writes nothing.",
+};
+
+/// A database whose history of the board's lacks some of its migrations: the program's database, which an earlier program brought where it is.
+const BEHIND: Lacking = Lacking {
+    is: "is behind this program's tables",
+    fix: "This program's `serve` brings the database to the program's tables as it starts, and `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on it.",
+};
+
+/// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `doctor --replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.
+fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Unserved> {
     let migrations = match versions {
         [version] => format!("the board's migration {version} has not run"),
         [first @ .., last] => {
@@ -94,9 +115,10 @@ fn behind(address: &Address, versions: &[i64]) -> Box<Unserved> {
     };
     let refused = usage(
         &format!(
-            "The database at `{address}` is not of this program's tables: {migrations} on it."
+            "The database at `{address}` {}: {migrations} on it.",
+            lacking.is
         ),
-        "Name the database that `serve` serves on: `serve` brings a database to the program's tables as it starts, and `doctor --replay` writes nothing.",
+        lacking.fix,
     );
     let Unserved { refusal, fix } = *refused;
     let details = Map::from_iter([
