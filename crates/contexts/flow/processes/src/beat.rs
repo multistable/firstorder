@@ -28,7 +28,7 @@ pub enum Beat {
     },
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends; where it holds one, follows the log, at most [`LINES_A_BEAT`] lines, then advances each card due, at most [`CARDS_A_BEAT`], one step each. A failed advance does not stop the others.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, follows the log, at most [`LINES_A_BEAT`] lines, then advances each card due, at most [`CARDS_A_BEAT`], one step each. A failed advance does not stop the others.
 ///
 /// # Errors
 ///

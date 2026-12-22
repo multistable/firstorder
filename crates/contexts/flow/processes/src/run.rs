@@ -26,7 +26,7 @@ pub enum Told {
     Failed(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. Before each beat it waits for the next tick, which a stop cuts short; a stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
+/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
 pub async fn run<E: Engine>(
     engine: &E,
     ticks: &mut impl Ticks,
@@ -36,12 +36,8 @@ pub async fn run<E: Engine>(
     let mut stop = pin!(stop);
     let mut mine = None;
     let mut standing_by = false;
+    ticks.tick().await;
     loop {
-        tokio::select! {
-            biased;
-            () = &mut stop => return,
-            () = ticks.tick() => {}
-        }
         match beat(engine, &mut mine).await {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
@@ -62,6 +58,11 @@ pub async fn run<E: Engine>(
                 }
             }
             Err(failure) => tell(Told::Failed(failure)),
+        }
+        tokio::select! {
+            biased;
+            () = &mut stop => return,
+            () = ticks.tick() => {}
         }
     }
 }

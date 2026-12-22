@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The loop: one beat a tick, what it tells across beats, a failed beat among them, and its stop.
 
-use std::future::poll_fn;
+use std::future::{poll_fn, ready};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -194,6 +194,21 @@ async fn the_loop_beats_once_a_tick() {
     run(&engine, &mut ticks, stop, |_| {}).await;
 
     assert_eq!(engine.beats(), 3);
+}
+
+/// A stop that comes before the first beat does not skip it: the loop beats at its first tick whenever its stop comes.
+///
+/// Scenario: an engine holding lease 1 loops on ticks that come at once, under a stop that came before the loop began.
+///
+/// Expected behavior:
+/// - the loop ends having begun one beat.
+#[tokio::test]
+async fn a_stop_that_comes_before_the_first_beat_does_not_skip_it() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+
+    run(&engine, &mut Ticking::always(), ready(()), |_| {}).await;
+
+    assert_eq!(engine.beats(), 1);
 }
 
 /// A stop that comes while the loop waits for its next tick ends the loop at once, and does not wait for the tick.
