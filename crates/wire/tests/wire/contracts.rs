@@ -27,6 +27,9 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
 
+/// The schema of a line that `serve` says before its answer, as the repository holds it.
+pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()

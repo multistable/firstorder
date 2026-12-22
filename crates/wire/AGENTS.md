@@ -24,7 +24,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - [`src/board.rs`](src/board.rs), [`src/flow.rs`](src/flow.rs) and [`src/landing/`](src/landing/): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
 - [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
 - [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
-- [`src/map.rs`](src/map.rs): the map's rows, contexts and layers, as the program names them.
+- [`src/map.rs`](src/map.rs): the map's rows, contexts and layers.
 - [`src/open.rs`](src/open.rs): how a set or a sum that may grow is published, and read.
 - [`src/generated.rs`](src/generated.rs): the files written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
 
@@ -51,8 +51,9 @@ Owns:
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
-- **served**: what `serve` answers once stopped, `Served`: the address `listened` on, and the number of the `policy` taken.
-- **credentials (file)**: what `serve --first-token` writes, `Credentials`, as TOML: `url` and `token`.
+- **served**: what `serve` answers last, `Served`: `listened` and `policy`.
+- **saying**: a line that `serve` says before it, `Saying`, sorted under `said`.
+- **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
 Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), policy, policy file, problem (of a policy) and checked (policy), which [`docs/spec/board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense, and the crate imports none of them.
 

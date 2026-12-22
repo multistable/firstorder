@@ -12,7 +12,7 @@ use crate::landing::ForgeAnswers;
 use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
-use crate::{CaseAnswers, Description, Envelope, Served};
+use crate::{CaseAnswers, Description, Envelope, Saying, Served};
 
 /// A file that is written from a type.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +68,10 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/serve.json",
             text: written(served()),
         },
+        Generated {
+            path: "contracts/serve-sayings.json",
+            text: written(sayings()),
+        },
     ]
 }
 
@@ -112,6 +116,21 @@ fn served() -> Map<String, Value> {
             definitions.get_mut(name).into_iter().for_each(bounded);
         }
     }
+    said(root, KEPT)
+}
+
+/// Returns the schema of a line that `serve` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case.
+fn sayings() -> Map<String, Value> {
+    let mut root = schema::<Saying>();
+    let cases = root.shift_remove("oneOf").unwrap_or_default();
+    if let Value::Object(definitions) = root
+        .entry("$defs")
+        .or_insert_with(|| Value::Object(Map::new()))
+    {
+        definitions.insert("Saying".to_owned(), json!({ "oneOf": cases }));
+    }
+    open_inside(&mut root, "Saying", "said");
+    root.insert("$ref".to_owned(), "#/$defs/Saying".into());
     said(root, KEPT)
 }
 
