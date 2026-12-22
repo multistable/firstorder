@@ -6,7 +6,7 @@ How a command enters the program, and what holds every command. Open this before
 
 **Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. Nothing lists the commands to a caller today: `describe` says what the program is, and a refusal offers `describe` alone.
 
-The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the file that reads the words after its own and answers.
+The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that reads the words after its own and answers, kept in a file of its own.
 
 | Field | What it is |
 |---|---|

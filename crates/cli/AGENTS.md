@@ -33,8 +33,8 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 
 Owns:
 
-- **command (of the command line)**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, its effect, what it takes after its words, and its leaf.
-- **leaf**: a command's file: it reads the words after the command's own, and answers. In this row command alone means this one; board owns **command (to the board)**.
+- **command (of the command line)**: one entry of `COMMANDS`: the words that a caller types after the program's name, a sentence that says what running it does, its effect, what it takes after its words, and its leaf. In this row command alone means this one; board owns **command (to the board)**.
+- **leaf**: a command's code that reads the words after the command's own and answers, kept in a file of its own.
 - **`describe`**: the command that says what the program is, and the parts that it is made of.
 - **`dev cases`**: the command that answers each case of standard input, one a line, by the rule that it names, and gives the answers in their order; one line that cannot be answered refuses all of them, with its number. It knows no rule: the program hands it its rules, as one value.
 - **`dev read`**: the command that asks the forge once for each pull named, each written `owner/name#number`, and for none after it says that it is limited, and answers each in the order named, as found or with its failure (of the forge), with what to run again for those that asking again may mend; a line that names no pull is refused before the forge is asked. The token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks. It knows no forge: the program hands it its `DevRead`.
