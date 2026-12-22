@@ -3,8 +3,9 @@
 
 use std::ffi::OsString;
 
-use firstorder_cli::{Judgements, Reading, Ruled, Rules, Serve, Serving, Unserved};
+use firstorder_cli::{Forge, Judgements, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved};
 use serde_json::Value;
+use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Served};
 
@@ -66,6 +67,18 @@ impl Serve for NoServer {
         Err(Box::new(Unserved {
             refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
             fix: "Read the policy in a test of the built program.".to_owned(),
+        }))
+    }
+}
+
+/// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
+pub(crate) struct NoForge;
+
+impl Forge for NoForge {
+    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+        Err(Box::new(Unasked {
+            refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
+            fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
         }))
     }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements and its server, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server and its forge, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod cases;
 mod policy;
+mod read;
 mod serve;
 
 use std::process::ExitCode;
@@ -17,11 +18,16 @@ fn main() -> std::io::Result<ExitCode> {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         settings: serve::SETTINGS,
     };
+    let forge = read::OnGitHub {
+        address: landing_infrastructure::ADDRESS,
+        token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
+    };
     let program = cli::Program {
         version: env!("CARGO_PKG_VERSION"),
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
+        forge: &forge,
     };
     let exit = cli::run(
         &program,

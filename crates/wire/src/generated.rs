@@ -8,6 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::board::{CardView, Command, Committed, Receipt};
+use crate::landing::ForgeAnswers;
 use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
@@ -42,6 +43,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/dev-cases.json",
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
+        },
+        Generated {
+            path: "contracts/dev-read.json",
+            text: written(found()),
         },
         Generated {
             path: "contracts/events.json",
@@ -128,6 +133,19 @@ fn served() -> Map<String, Value> {
         for name in ["Served", "PolicyNumber"] {
             definitions.get_mut(name).into_iter().for_each(bounded);
         }
+    }
+    said(root, KEPT)
+}
+
+/// Returns the schema of what `dev read` answers, whose failure (of the forge) is published as a sum that may grow: its `why` any text, and each case's other fields the definition named for the case. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what the forge answered are bounded.
+fn found() -> Map<String, Value> {
+    let mut root = schema::<Envelope<ForgeAnswers>>();
+    open_inside(&mut root, "ForgeFailure", "why");
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        definitions
+            .iter_mut()
+            .filter(|(name, _)| name.as_str() != "Scalar")
+            .for_each(|(_, definition)| bounded(definition));
     }
     said(root, KEPT)
 }
@@ -253,7 +271,7 @@ fn schema<T: JsonSchema>() -> Map<String, Value> {
 
 /// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
 ///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `policy check` and `serve` keep the same scalar's unbounded, and bound their own definitions.
+/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `dev read`, `policy check` and `serve` keep the same scalar's unbounded, and bound their own definitions.
 fn bounded(value: &mut Value) {
     match value {
         Value::Object(object) => {

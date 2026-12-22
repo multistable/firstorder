@@ -7,8 +7,8 @@ use firstorder_wire::{Generated, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, EVENTS, POLICY_CHECK, RECEIPT, SERVE,
-    admits, schema,
+    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT,
+    SERVE, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -56,13 +56,14 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the nine contracts, at their paths;
+/// - the crate generates the ten contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
     let committed = [
         ("contracts/describe.json", DESCRIBE),
         ("contracts/dev-cases.json", DEV_CASES),
+        ("contracts/dev-read.json", DEV_READ),
         ("contracts/events.json", EVENTS),
         ("contracts/commands.json", COMMANDS),
         ("contracts/policy-check.json", POLICY_CHECK),
@@ -131,7 +132,7 @@ fn past_exact(root: &Value) -> Vec<String> {
 ///
 /// Expected behavior:
 /// - in the events', the commands' and the receipt's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `policy check`, `serve` and the endpoints' two, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve` and the endpoints' two, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
@@ -140,6 +141,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
     let contracts = [
         DESCRIBE,
         DEV_CASES,
+        DEV_READ,
         EVENTS,
         COMMANDS,
         POLICY_CHECK,
@@ -169,6 +171,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         [
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
@@ -189,6 +192,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             Vec::new()
         ]
     );
@@ -197,12 +201,12 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         ["/$defs/accept/properties/brief_revision"]
     );
     assert_eq!(past_exact(&wide), ["/$defs/Seq"]);
-    assert!(admits(&contracts[2], &line(4_294_967_295)));
+    assert!(admits(&contracts[3], &line(4_294_967_295)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_295)).is_ok());
-    assert!(!admits(&contracts[2], &line(4_294_967_296)));
+    assert!(!admits(&contracts[3], &line(4_294_967_296)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_296)).is_err());
-    assert!(admits(&contracts[2], &seq(GREATEST_EXACT)));
+    assert!(admits(&contracts[3], &seq(GREATEST_EXACT)));
     assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT)).is_ok());
-    assert!(!admits(&contracts[2], &seq(GREATEST_EXACT + 1)));
+    assert!(!admits(&contracts[3], &seq(GREATEST_EXACT + 1)));
     assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT + 1)).is_err());
 }

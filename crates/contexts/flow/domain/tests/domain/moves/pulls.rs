@@ -91,7 +91,7 @@ fn a_line_takes_the_place_of_an_owed_move_of_its_own_holder_alone() {
 
 /// A card that a person holds moves into working, for `pull_opened`, once a pull of it opens before its work begins, and into done, for `last_merged`, once a merge leaves none of its pulls open, each from the roles from which the board's table of the platform's moves opens it; each follows its line (of the log) once.
 ///
-/// Scenario: on a card that a person holds, in each role of the closed set and in a role that the program does not know, the engine finds the pull of link 1 open, and, on another card, finds it open and then merged. On a card in intake, the pull is found open while the program holds the card, or no one does; it is found open, the platform moves the card into working, and the person moves it back into waiting to start; on a held card in waiting to start, it is found open and merged, and then the pull of link 2 is found open; the pulls of links 1 and 2 are found open, and then the first merged; it is found open, and then closed. The pull is found merged with none found open before; a card that the platform moved into done for the merge is opened again by a person; and an investigated card that the program holds, in working, has its pull opened and merged. Last, a held card in working whose pull of link 2 was found open has the pull of link 1 found merged: with link 2's pull still open; closed, or its link removed, before the merge; or closed after it. Each is asked its step a minute after noon.
+/// Scenario: on a card that a person holds, in each role of the closed set and in a role that the program does not know, the engine finds the pull of link 1 open, and, on another card, finds it open and then merged. On a card in intake, the pull is found open while the program holds the card, or no one does; it is found open, the platform moves the card into working, and the person moves it back into waiting to start; on a held card in waiting to start, it is found open and merged, and then the pull of link 2 is found open; the pulls of links 1 and 2 are found open, and then the first merged; it is found open, and then closed. The pull is found merged with none found open before; a card that the platform moved into done for the merge is opened again by a person; a card whose pull was found open is closed, the pull is found merged, and a person opens the card again; and an investigated card that the program holds, in working, has its pull opened and merged. Last, a held card in working whose pull of link 2 was found open has the pull of link 1 found merged: with link 2's pull still open; closed, or its link removed, before the merge; or closed after it. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - after the opening, the held card moves into working, for `pull_opened`, from intake, waiting for a yes and waiting to start alone; after the merge, it moves into done, for `last_merged`, from each open role; in every other role it waits for no time where the role is open or not known, and is retired where it is closed;
@@ -100,7 +100,7 @@ fn a_line_takes_the_place_of_an_owed_move_of_its_own_holder_alone() {
 /// - the opening after a merge takes the merge's place, and the card moves into working; so does the card whose first pull merged while the second stood open, and the one whose pull closed after it opened: neither line calls for a move, so neither takes the opening's place;
 /// - after the merge, the held card moves into done where the other pull closed or its link was removed before the merge, and where no pull was found open before;
 /// - with the other pull open at the merge, and with the other pull closed only after the merge, the card waits: no merge left it with no pull open;
-/// - the card opened again waits, and the card that the program holds begins a build's first session, as turn 2 in session 2: neither moves.
+/// - each card opened again waits: its opening again owes the merge's move no more; the card that the program holds begins a build's first session, as turn 2 in session 2: neither moves.
 #[test]
 fn a_held_card_moves_with_its_pull_requests() {
     for (name, log, card, expected) in in_every_role() {
@@ -178,13 +178,18 @@ const fn row(role: Role) -> Row {
     }
 }
 
-/// Returns the cases of a pull found open, and of one found open and then merged, on a card that a person holds, in each role of the list that [`row`] gives, from intake on, and in a role that the program does not know, each with its name.
+/// The published contract of the log's events, whose `Role` names every role of the closed set: what the walk of [`row`]'s list is held to.
+const EVENTS: &str = include_str!("../../../../../../../contracts/events.json");
+
+/// Returns the cases of a pull found open, and of one found open and then merged, on a card that a person holds, in each role of the list that [`row`] gives, from intake on, and in a role that the program does not know, each with its name. The list's walk passes each role that the published contract names, once, so that a role left out of the walk fails here.
 fn in_every_role() -> Vec<(String, Log, Situation, Step)> {
     let merged = opened().program(pull("pull.merged", 1));
     let waits = Step::Wait { until: None };
     let mut cases = Vec::new();
+    let mut walked = Vec::new();
     let mut next = Some(Role::Intake);
     while let Some(role) = next {
+        walked.push(serde_json::to_value(role).unwrap());
         let Row {
             opens,
             merges,
@@ -213,6 +218,17 @@ fn in_every_role() -> Vec<(String, Log, Situation, Step)> {
         ));
         next = after;
     }
+    let contract: serde_json::Value = serde_json::from_str(EVENTS).unwrap();
+    let named: Vec<serde_json::Value> = contract["$defs"]["Role"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|name| json!(name))
+        .collect();
+    walked.sort_by_key(ToString::to_string);
+    let mut named = named;
+    named.sort_by_key(ToString::to_string);
+    assert_eq!(walked, named, "the roles that the walk passes");
     let unknown = Situation {
         role: Open::Unknown(json!("newer")),
         ..taken(Role::Working)
@@ -290,8 +306,8 @@ fn openings() -> [Case; 6] {
     ]
 }
 
-/// Returns the cases of the one pull of a card found merged, besides the roles: with no pull found open before; moved into done and opened again; and on an investigated card that the program holds.
-fn merges() -> [Case; 3] {
+/// Returns the cases of the one pull of a card found merged, besides the roles: with no pull found open before; moved into done and opened again; found open, the card closed, found merged, and the card opened again; and on an investigated card that the program holds.
+fn merges() -> [Case; 4] {
     let merged = opened().program(pull("pull.merged", 1));
     [
         (
@@ -304,6 +320,15 @@ fn merges() -> [Case; 3] {
             "merged, moved into done, and opened again",
             merged
                 .program(platform(Role::Working, Role::Done, Why::LastMerged))
+                .person(0, sample("card.reopened")),
+            taken(Role::Working),
+            Step::Wait { until: None },
+        ),
+        (
+            "opened, closed, merged, and opened again",
+            opened()
+                .person(0, sample("card.closed"))
+                .program(pull("pull.merged", 1))
                 .person(0, sample("card.reopened")),
             taken(Role::Working),
             Step::Wait { until: None },

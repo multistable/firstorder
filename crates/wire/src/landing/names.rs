@@ -3,11 +3,11 @@
 //!
 //! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
 
-use std::fmt::{self, Display, Formatter};
+use std::fmt::{self, Display, Formatter, Write as _};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 
 use crate::board::name;
@@ -94,9 +94,29 @@ impl Display for Commit {
 }
 
 /// A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(with = "String", transform = owner_and_name)]
 pub struct RepositoryName(String);
+
+/// The spaces that a repository's name never holds, one set for the type and for its published pattern: what Unicode counts as white space, and what ECMAScript's `\s`, by which a JSON Schema reads a pattern, matches beside it, U+FEFF.
+const SPACES: [char; 26] = [
+    '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{85}', '\u{a0}', '\u{1680}', '\u{2000}',
+    '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
+    '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+];
+
+/// Gives the schema of a repository's name its form, what [`RepositoryName`] reads: two parts parted by `/`, neither empty, each holding no `/` and none of [`SPACES`], named in full, so that no reading of `\s` can widen or narrow it.
+fn owner_and_name(schema: &mut Schema) {
+    let class = SPACES.iter().fold(String::new(), |mut class, space| {
+        let _ = write!(class, "\\u{:04x}", u32::from(*space));
+        class
+    });
+    let part = format!("[^/{class}]+");
+    schema.insert("pattern".to_owned(), format!("^{part}/{part}$").into());
+}
 
 impl RepositoryName {
     /// Returns the name `text`, for the samples.
@@ -114,13 +134,13 @@ impl RepositoryName {
 impl TryFrom<String> for RepositoryName {
     type Error = Refusal;
 
-    /// Reads `owner/name`, and refuses any other form.
+    /// Reads `owner/name`, and refuses any other form: a space is any character that Unicode counts as white space, or U+FEFF, which the published pattern's spaces hold beside them.
     fn try_from(text: String) -> Result<Self, Refusal> {
         let whole = text
             .split_once('/')
             .is_some_and(|(owner, name)| !owner.is_empty() && !name.is_empty())
             && text.matches('/').count() == 1
-            && !text.chars().any(char::is_whitespace);
+            && !text.chars().any(|letter| SPACES.contains(&letter));
         if !whole {
             return Err(Refusal::new(
                 Code::BadRef,
@@ -154,7 +174,9 @@ impl Display for RepositoryName {
 }
 
 /// A pull's number in its repository, from 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct PullNumber(NonZeroU32);
 
@@ -181,7 +203,9 @@ impl Display for PullNumber {
 }
 
 /// A pull, by its repository and its number there.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct PullRef {
     /// Its repository.
@@ -193,5 +217,31 @@ pub struct PullRef {
 impl Display for PullRef {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}#{}", self.repository, self.number)
+    }
+}
+
+impl FromStr for PullRef {
+    type Err = Refusal;
+
+    /// Reads a pull as it is displayed, `owner/name#number`, its number from 1, and refuses any other form.
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        let refused = || {
+            Refusal::new(
+                Code::BadRef,
+                &format!(
+                    "`{text}` is no pull: a pull is written `owner/name#number`, its number from 1, as `multistable/firstorder#12`."
+                ),
+            )
+        };
+        let (repository, number) = text.rsplit_once('#').ok_or_else(refused)?;
+        let number = number
+            .parse::<NonZeroU32>()
+            .ok()
+            .filter(|_| number.bytes().all(|digit| digit.is_ascii_digit()))
+            .ok_or_else(refused)?;
+        Ok(Self {
+            repository: repository.parse().map_err(|_| refused())?,
+            number: PullNumber(number),
+        })
     }
 }
