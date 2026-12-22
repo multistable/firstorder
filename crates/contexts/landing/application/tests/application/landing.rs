@@ -141,18 +141,18 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
 
 /// A pull not found owes nothing, and leaves the others found.
 ///
-/// Scenario: a card's links to pulls 1, 2 and 3; the stand-in holds pull 1 closed, answers pull 2 limited until 19 December 2026, 08:00 UTC, and holds no pull 3, which is missing.
+/// Scenario: a card's links to pulls 1, 2 and 3; the stand-in holds no pull 1, which is missing, answers pull 2 limited until 19 December 2026, 08:00 UTC, and holds pull 3 closed, so that the pull found comes after the two not found.
 ///
 /// Expected behavior:
 /// - the forge was asked once, for the three;
-/// - the link to pull 1 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed;
-/// - the links to pulls 2 and 3 owe nothing, whatever the last line holds.
+/// - the links to pulls 1 and 2 owe nothing, whatever the last line holds;
+/// - the link to pull 3 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed.
 #[tokio::test]
 async fn a_pull_not_found_leaves_the_others_found() {
     let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
     let (landing, asked) = over(vec![
-        (pull(1), Ok(found(1, PullState::Closed))),
         (pull(2), Err(ForgeFailure::Limited { until })),
+        (pull(3), Ok(found(3, PullState::Closed))),
     ]);
     let links = (1..=3)
         .map(|n| link(n, &pull(n).to_string()))
@@ -161,14 +161,14 @@ async fn a_pull_not_found_leaves_the_others_found() {
     let read = landing.read(&links).await;
 
     assert_eq!(*asked.lock().unwrap(), [vec![pull(1), pull(2), pull(3)]]);
-    assert_eq!(read.owed(&id(1), None), Some(PullState::Closed));
-    assert_eq!(
-        read.owed(&id(1), Some(&PullState::Open)),
-        Some(PullState::Closed)
-    );
-    assert_eq!(read.owed(&id(1), Some(&PullState::Closed)), None);
-    for n in [2, 3] {
+    for n in [1, 2] {
         assert_eq!(read.owed(&id(n), None), None);
         assert_eq!(read.owed(&id(n), Some(&PullState::Open)), None);
     }
+    assert_eq!(read.owed(&id(3), None), Some(PullState::Closed));
+    assert_eq!(
+        read.owed(&id(3), Some(&PullState::Open)),
+        Some(PullState::Closed)
+    );
+    assert_eq!(read.owed(&id(3), Some(&PullState::Closed)), None);
 }
