@@ -39,7 +39,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | The root of a crate's tests names each other file with `#[cfg(test)] mod`, so that a helper there may panic as a test may | `unwrap_used` and the lints beside it, for a helper that panics outside the mark; review |
 | A file of tests is named for the concept that it holds, as the file of code is | review |
 | A test asks its crate as a caller does: through what the crate publishes, or by running the program | review |
-| A host's tests run the built program, and hold what only a process shows | review |
+| A host's tests run the built program, and hold what only a process shows, or a use case that runs over the stores of two contexts | review |
 | An example in a doc comment runs | the check `examples` |
 
 [`form.md`](references/form.md):
