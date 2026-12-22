@@ -216,7 +216,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     });
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
-        "description": "Move the card named after these words, by its id or its key, to the role named after it, citing the comment of `--cites` where it is given, under the key of `--key` or a new one that it prints, and give what the move wrote.",
+        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 

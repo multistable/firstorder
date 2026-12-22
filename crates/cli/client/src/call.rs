@@ -14,7 +14,7 @@ pub enum Call<'a> {
         /// The command's key.
         key: &'a CommandKey,
     },
-    /// Sends `command`, any but `create`, to the card that `card` names, by its id or its key, under `key`.
+    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key.
     Send {
         /// The card, by its id or its key.
         card: &'a str,

@@ -48,7 +48,7 @@ impl<'a> Client<'a> {
         self.called(&Call::Create { create, key })
     }
 
-    /// Sends `command`, any but `create`, to the card that `card` names, by its id or its key, under `key`, and returns what the command wrote.
+    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key, and returns what the command wrote.
     ///
     /// # Errors
     ///

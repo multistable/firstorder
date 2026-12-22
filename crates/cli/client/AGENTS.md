@@ -25,7 +25,9 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 Owns:
 
 - **client**: what makes each call of the card commands, `Client`, and reads its answer: the result, as read and as written, or the refusal whole.
-- **transport**: what carries one call to the server once, `Transport`, and says what answered it where that is no envelope; `Http` is the one.
+- **call**: one asking of the server, `Call`: a create, a send or a read, at its endpoint, with what it carries.
+- **response**: what answered a call, `Response`: its body as it came, and what the client says where that body is no envelope.
+- **transport**: what carries one call to the server once, `Transport`, and says what answered it where that is no envelope; `Http` is the one. Another sense than `api`'s transport, which an endpoint adapts.
 - **id from a key**: the id of the card that `card create` makes, or of the link that `card link` makes: a UUID of version 8, the name-based form over SHA-256 that RFC 9562 shows, over the namespace of URLs and the name `card <key>` or `link <key>`. It is the command line's rule, not wire's.
 
-Reads from below: from `wire`, envelope, refusal, code, card view, committed (command), command key and credentials (file). Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code and credentials (file); from the board's page, card view, committed (of a command), key (of a command) and key (of a card), each of which `wire` publishes. Each keeps its owner's sense.
