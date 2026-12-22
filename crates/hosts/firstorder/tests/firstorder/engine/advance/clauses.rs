@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the advance's law that read the card's situation as the board gives it: a retired run, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate.
+//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate.
 
-use std::num::NonZeroU32;
+use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
-use flow_application::{Advanced, Step, Unable};
+use board_ports::suite::{Twist, Twisted};
+use flow_application::{Advanced, Platform, Step, Unable, advance};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why};
@@ -12,7 +13,7 @@ use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line, typed};
-use super::{Held, accepted, investigation, left_first, left_investigation};
+use super::{Held, accepted, investigation, left_first, left_investigation, platform};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
 fn into_working(card: CardId) -> Line {
@@ -64,6 +65,46 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     );
     assert_eq!(due, [made]);
     assert_eq!(retired, Advanced::Retired);
+    assert_eq!(both.due(1_000).await, []);
+    both.remove().await;
+}
+
+/// A card that holds a line of a newer program's is left alone: answered with the line's kind and shape, written nothing, and due at no time, after it was due.
+///
+/// Scenario: an engine claims a lease at 0 s; a card is created at 5 s; the engine follows the log at 8 s, and advances the card at 10 s through the board's store twisted so that its lock reads a line of the kind `card.weighed` in the shape 1 on the card, as a newer program writes one.
+///
+/// Expected behavior:
+/// - before the advance, the card is due by 8 s;
+/// - the advance answers that the card holds a newer line, of the kind `card.weighed` in the shape 1;
+/// - the card keeps its one line, and is due at no time.
+#[tokio::test]
+async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_time() {
+    let mut both = Both::create().await;
+    let held = Held::read();
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.follow(8, lease, 10).await;
+    let due = both.due(8).await;
+    let newer = Twisted::new(both.board(10), Twist::Newer);
+    let platform = Platform {
+        actor: platform(),
+        judging: &held.judging,
+        tags: &held.tags,
+    };
+
+    let advanced = advance(&newer, &both.flow(), platform, lease, made).await;
+
+    assert_eq!(due, [made]);
+    assert_eq!(
+        advanced,
+        Ok(Advanced::Newer {
+            kind: "card.weighed".to_owned(),
+            v: NonZeroU16::MIN,
+        })
+    );
+    assert_eq!(both.read(made).await.revision.get(), 1);
     assert_eq!(both.due(1_000).await, []);
     both.remove().await;
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the advance does with the card that its lock read, held here since the board's store keeps only lines that this program writes: a test through it cannot show a line of a newer program's.
+//! The answer that the advance gives for what the card's lock read. The whole advance of a card that holds a newer program's line, its due time and its unit, is the host's engine tests'.
 
 use std::num::NonZeroU16;
 use std::str::FromStr;
