@@ -96,6 +96,17 @@ fn a_duplicate_is_the_one_judged_kind_of_link() {
     );
 }
 
+/// The kind of a link to a pull request of the card, which landing reads for the card's log, is written `pull`.
+///
+/// Scenario: the kind of a link to a pull request of the card is asked for.
+///
+/// Expected behavior:
+/// - the kind is written `pull`.
+#[test]
+fn a_link_to_a_pull_request_of_the_card_is_of_the_kind_pull() {
+    assert_eq!(LinkKind::pull().as_str(), "pull");
+}
+
 /// A priority is a whole number from 0 to 4.
 ///
 /// Scenario: a priority is read from JSON at each bound and past the upper one.

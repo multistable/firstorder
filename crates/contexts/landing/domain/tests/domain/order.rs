@@ -52,7 +52,7 @@ fn merged(repository: &str, at: u32, runs: &[Value]) -> PullRead {
 fn may_merge(repository: &str, at: u32) -> Verdict {
     Verdict::MayMerge {
         pull: number(repository, at),
-        commit: COMMIT.parse::<Commit>().unwrap(),
+        latest: COMMIT.parse::<Commit>().unwrap(),
         unrequired: Vec::new(),
     }
 }

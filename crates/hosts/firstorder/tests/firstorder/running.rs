@@ -7,8 +7,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// How long a test waits for the program at most, to end or to answer a request: under the time that a test may run, so that a program that hangs fails its test, which then kills it.
-pub(crate) const WAIT: Duration = Duration::from_secs(3);
+/// How long a test waits at most for the program that it started, from the start of each wait: for it to end, or to connect, or to listen, take a request and answer it, which `asked` in `serve.rs` waits for together. It measures that the program answers at all, and not how fast. A program that hangs fails its test at that wait, within `WAIT`, by the helper's words, and the test then kills it; `WAIT` is half the runner's limit for these tests (`.config/nextest.toml`), so the runner does not end the test first.
+pub(crate) const WAIT: Duration = Duration::from_secs(15);
 
 /// A program that a test started. Dropped on any path, a panic among them, it is killed and reaped.
 pub(crate) struct Running(Child);

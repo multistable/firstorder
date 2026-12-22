@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
@@ -71,8 +71,13 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. It waits on no clock for the connection: each refused one is the event that it tries again on; its write and its read are each bounded by [`WAIT`].
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one, and for nothing else. Each refused connection is the event that it tries again on. The listening, the request and the answer are waited for together, within one [`WAIT`] from the start: where the program does not listen, take the request or answer within it, the test fails, saying which of them it waited for. Once connected, only a status line answers: an answer that is empty, or that is none, fails the test by the words for the answer. Where the program never listens and two tests try to connect at once, their tries can connect to each other, and each test then fails at the answer in place of the listening, within its own bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the program is asked is waited for within one `WAIT` from the start, as every other wait on it is bounded by `WAIT`"
+)]
 pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
+    let start = Instant::now();
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
@@ -80,18 +85,40 @@ pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Op
         if running.ended() {
             return None;
         }
+        assert!(start.elapsed() < WAIT, "the program listens in time");
         std::thread::yield_now();
     };
-    stream.set_read_timeout(Some(WAIT)).unwrap();
-    stream.set_write_timeout(Some(WAIT)).unwrap();
+    let left = |what: &str| {
+        WAIT.checked_sub(start.elapsed())
+            .filter(|left| !left.is_zero())
+            .expect(what)
+    };
+    stream
+        .set_write_timeout(Some(left("the program takes the request in time")))
+        .unwrap();
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
     )
-    .unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
-    answer.split(' ').nth(1)?.parse().ok()
+    .expect("the program takes the request in time");
+    let mut answer = Vec::new();
+    let mut part = [0; 4096];
+    loop {
+        stream
+            .set_read_timeout(Some(left("the program answers in time")))
+            .unwrap();
+        let read = stream.read(&mut part).expect("the program answers in time");
+        if read == 0 {
+            break;
+        }
+        answer.extend_from_slice(&part[..read]);
+    }
+    let answer = String::from_utf8_lossy(&answer);
+    let status = answer
+        .strip_prefix("HTTP/1.1 ")
+        .and_then(|rest| rest.get(..3)?.parse().ok());
+    assert!(status.is_some(), "the program answers in time: {answer:?}");
+    status
 }
 
 /// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
