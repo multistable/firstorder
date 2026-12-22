@@ -173,11 +173,16 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
 
     let ended = tokio::time::timeout(
         WAIT,
-        served(serving(&test, listen), QUICK, move || {
-            Ok(async move {
-                let _ = stopped.await;
-            })
-        }),
+        served(
+            serving(&test, listen),
+            QUICK,
+            move || {
+                Ok(async move {
+                    let _ = stopped.await;
+                })
+            },
+            |_| {},
+        ),
     )
     .await;
     let (held, health) = client.join().unwrap();
@@ -216,9 +221,12 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
         stop: QUICK.stop,
     };
 
-    let ended = served(serving(&test, free()), settings, || {
-        Ok(std::future::pending::<()>())
-    })
+    let ended = served(
+        serving(&test, free()),
+        settings,
+        || Ok(std::future::pending::<()>()),
+        |_| {},
+    )
     .await;
     holding.finish().await.unwrap();
     test.remove().await.unwrap();
@@ -290,7 +298,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let test = fresh().await;
     let listen: SocketAddr = "127.0.0.1:0".parse().unwrap();
 
-    let ended = served(serving(&test, listen), QUICK, || Ok(async {})).await;
+    let ended = served(serving(&test, listen), QUICK, || Ok(async {}), |_| {}).await;
     test.remove().await.unwrap();
 
     let listened: SocketAddr = ended.ok().unwrap().listened.parse().unwrap();

@@ -34,7 +34,7 @@ Held by the check `gen`, for a schema that is not what its type writes; by OUT-0
 
 **Nothing reaches standard output but the envelope,** so that the caller parses all of it. No command prints: it returns its answer, and the program's `main` writes it. [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md) says why.
 
-- Nothing is told beside the answer today: a command that wrote to standard error would be refused, by `print_stderr` and by `disallowed_methods`. The change that first has more to tell brings its one writer, to standard error, and never to the output that holds the answer.
+- Beside the answer, only `serve` tells anything today: a failure of its engine's beat, a line each, which the one writer that the program's `main` hands it writes to standard error, never to the output that holds the answer. A command that wrote to standard error itself would be refused, by `print_stderr` and by `disallowed_methods`.
 - A caller that closes the output early has read all that it wants: that is no failure.
 
 Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.

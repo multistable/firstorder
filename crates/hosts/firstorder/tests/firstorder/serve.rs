@@ -221,6 +221,35 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
     );
 }
 
+/// `serve` runs the flow's migrations after the board's, bottom-up, before the engine that runs over both stores begins.
+///
+/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
+///
+/// Expected behavior:
+/// - it was ready, and exits 0;
+/// - each history holds its migrations, and every migration of the board's was installed before any of the flow's.
+#[tokio::test]
+async fn serve_runs_the_flows_migrations_after_the_boards() {
+    let test = fresh().await;
+    let policy = folder("served in order", "OPS", "grace@example.com");
+    let listen = free();
+    let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let mut running = Running::spawn(&mut command);
+    let ready = asked(&mut running, listen, "/readyz");
+    let (exit, answer) = stopped(running, "TERM");
+    let board = test.installed("board_migrations").await.unwrap();
+    let flow = test.installed("flow_migrations").await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(ready, Some(200));
+    assert_eq!(exit, Some(0), "{answer}");
+    let (Some(board), Some(flow)) = (board.iter().max(), flow.iter().min()) else {
+        panic!("a history holds no migration: {board:?}, {flow:?}");
+    };
+    assert!(board < flow, "the board's at {board}, the flow's at {flow}");
+}
+
 /// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.
 ///
 /// Scenario: a test database's address is handed to a command that runs `serve`.
