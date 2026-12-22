@@ -33,7 +33,7 @@ pub struct Serving {
     pub first_token: Option<PathBuf>,
 }
 
-/// Why `serve` did not start, or stopped serving before a signal: its refusal, and what to do about it.
+/// Why `serve` did not start, or stopped serving before a signal, or why `doctor --replay` did not replay: its refusal, and what to do about it.
 pub struct Unserved {
     /// The refusal.
     pub refusal: Refusal,
@@ -215,8 +215,8 @@ fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Unserved>> {
     })
 }
 
-/// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as `serve` gives it, each once the program's reader, which `serve` asks, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
-fn database(given: Option<&str>, serve: &dyn Serve) -> Result<String, Box<Unserved>> {
+/// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as `serve` and `doctor --replay` give it, each once the program's reader, which `serve` asks, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
+pub(crate) fn database(given: Option<&str>, serve: &dyn Serve) -> Result<String, Box<Unserved>> {
     let usage = |message: &str, fix: &str| {
         Box::new(Unserved {
             refusal: Refusal::new(Code::Usage, message),

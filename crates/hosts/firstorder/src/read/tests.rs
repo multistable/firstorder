@@ -214,6 +214,9 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         judgements: &crate::policy::Contexts,
         serve: &server,
         dev_read: &forge,
+        doctor_replay: &crate::doctor::Doctor {
+            timeouts: crate::serve::SETTINGS.timeouts,
+        },
     };
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();

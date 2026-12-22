@@ -9,6 +9,7 @@ use wire::{Code, Envelope, NextAction, Refusal, Saying};
 
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command, DESCRIBE};
+use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
@@ -29,6 +30,8 @@ pub struct Program<'a> {
     pub serve: &'a dyn Serve,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
+    /// What `doctor --replay` replays the board's log with.
+    pub doctor_replay: &'a dyn DoctorReplay,
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.
@@ -97,7 +100,14 @@ impl Answer {
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge };
+/// # struct NoReplay;
+/// # impl firstorder_cli::DoctorReplay for NoReplay {
+/// #     fn replay(&self, _: &str) -> Result<(wire::board::Replayed, Vec<wire::board::CardId>), Box<firstorder_cli::Unserved>> {
+/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example replays.");
+/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
+/// #     }
+/// # }
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge, doctor_replay: &NoReplay };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

@@ -7,6 +7,7 @@ mod calls;
 mod cases;
 #[cfg(test)]
 mod database;
+mod doctor;
 #[cfg(test)]
 mod endpoints;
 #[cfg(test)]

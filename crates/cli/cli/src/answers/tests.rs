@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
+use wire::board::{CardId, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Envelope, Refusal, Saying, Served};
@@ -12,6 +13,7 @@ use wire::{Code, Envelope, Refusal, Saying, Served};
 use super::{Answer, Program, after, answered, sayer, taken};
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
+use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::{DevRead, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
@@ -54,6 +56,14 @@ impl Serve for Nothing {
     ) -> Result<Served, Box<Unserved>> {
         let refusal = Refusal::new(Code::Bug, "No planted command serves.");
         let fix = "Serve in a test of the built program.".to_owned();
+        Err(Box::new(Unserved { refusal, fix }))
+    }
+}
+
+impl DoctorReplay for Nothing {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+        let refusal = Refusal::new(Code::Bug, "No planted command replays.");
+        let fix = "Replay in a test of the built program.".to_owned();
         Err(Box::new(Unserved { refusal, fix }))
     }
 }
@@ -109,6 +119,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         judgements: &Nothing,
         serve: &Nothing,
         dev_read: &Nothing,
+        doctor_replay: &Nothing,
     };
     let answer = answered(
         list,

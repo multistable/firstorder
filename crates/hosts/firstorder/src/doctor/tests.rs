@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand, a newer program's history and lines, a database behind the board's migrations, and one that cannot be reached.
+
+use std::process::Command;
+
+use board_infrastructure::testing::{Empty, TIMEOUTS};
+use board_ports::Store;
+use board_ports::suite::{board, card, created};
+use cli::Unserved;
+use serde_json::json;
+use wire::board::{CardId, Replayed};
+use wire::{Code, Open};
+
+use super::replayed;
+
+/// An address of a database whose socket's folder does not exist, which no server answers at once.
+const NOWHERE: &str = "postgres:///firstorder?host=/firstorder-no-such-folder&user=nobody";
+
+/// Returns the whole address of `empty`, as `hand_to` gives it to a program's environment.
+fn address(empty: &Empty) -> String {
+    let mut command = Command::new("firstorder");
+    empty.hand_to(&mut command, "FIRSTORDER_DATABASE");
+    let given = command
+        .get_envs()
+        .find_map(|(name, value)| (name == "FIRSTORDER_DATABASE").then_some(value));
+    given.flatten().unwrap().to_str().unwrap().to_owned()
+}
+
+/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each.
+async fn two_cards() -> Empty {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .await
+        .unwrap();
+    let store = empty.store();
+    let main = board("main");
+    for (number, id) in [(1, card(1)), (2, card(2))] {
+        let unit = store.begin().await.unwrap();
+        let (unit, _) = store.lock_board(unit, &main).await.unwrap();
+        let (unit, _) = store.lock(unit, id).await.unwrap();
+        let (unit, _) = store.now(unit).await.unwrap();
+        let (unit, _) = store
+            .append(unit, &[created(id, &main, number)])
+            .await
+            .unwrap();
+        store.finish(unit).await.unwrap();
+    }
+    empty
+}
+
+/// Returns the code, the message, the fix and the details of `unserved`.
+fn refused(unserved: &Unserved) -> (Open<Code>, String, &str, serde_json::Value) {
+    let written = serde_json::to_value(&unserved.refusal).unwrap();
+    (
+        unserved.refusal.code(),
+        unserved.refusal.to_string(),
+        &unserved.fix,
+        written["details"].clone(),
+    )
+}
+
+/// A log whose every card folds as kept answers how much it folded, and names no card.
+///
+/// Scenario: two cards are created on a database of the board's shape, one line each, and the database is replayed.
+///
+/// Expected behavior:
+/// - it answers 2 cards, 2 lines, none newer, and no card that drifted.
+#[tokio::test]
+async fn a_log_that_folds_as_kept_answers_its_counts() {
+    let empty = two_cards().await;
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        found.ok(),
+        Some((Replayed::new(2, 2, 0).unwrap(), Vec::<CardId>::new()))
+    );
+}
+
+/// A card whose revision was changed by hand, beside its lines, is named by its id, and the other is not.
+///
+/// Scenario: two cards are created, one line each; the revision that the store keeps of the first is set by hand to 5; the database is replayed.
+///
+/// Expected behavior:
+/// - it answers 2 cards and 2 lines, none newer, and names the first card alone as drifted.
+#[tokio::test]
+async fn a_card_changed_by_hand_is_named_by_its_id() {
+    let empty = two_cards().await;
+    empty
+        .kept("UPDATE cards SET revision = 5 WHERE id = '00000000-0000-0000-0000-000000000001'")
+        .await
+        .unwrap();
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        found.ok(),
+        Some((Replayed::new(2, 2, 0).unwrap(), vec![card(1)]))
+    );
+}
+
+/// A newer program's history fits, and a card that holds its line is counted newer and refuses nothing.
+///
+/// Scenario: two cards are created, one line each; a later migration, 4, is written by hand into the board's history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.
+///
+/// Expected behavior:
+/// - it answers 1 card folded, the 3 lines read, 1 card newer, and no card that drifted.
+#[tokio::test]
+async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
+    let empty = two_cards().await;
+    empty
+        .kept(
+            "INSERT INTO board_migrations (version, description, success, checksum, execution_time)
+            VALUES (4, 'a newer one', true, '\\x00', 0);
+            WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
+            card AS (UPDATE cards SET revision = revision + 1
+                WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision)
+            INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
+            SELECT head.seq, card.id, card.revision, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL
+            FROM head, card",
+        )
+        .await
+        .unwrap();
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        found.ok(),
+        Some((Replayed::new(1, 3, 1).unwrap(), Vec::<CardId>::new()))
+    );
+}
+
+/// A database that keeps none of the board's history is not this program's yet: it is refused `usage`, naming each migration, with a fix that sends the caller to the database that `serve` serves on, and nothing is made.
+///
+/// Scenario: a database of no shape is replayed; then whether it holds any table is asked.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, whose message says that the board's migrations 1, 2 and 3 have not run, and whose details name the database and the migrations `[1, 2, 3]`;
+/// - its fix says to name the database that `serve` serves on, that `serve` brings a database to the program's tables as it starts, and that `doctor --replay` writes nothing;
+/// - the database holds no table after it.
+#[tokio::test]
+async fn a_database_behind_the_boards_migrations_is_refused_and_nothing_is_made() {
+    let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let untouched = empty
+        .kept(
+            "DO $$ BEGIN
+            IF EXISTS (SELECT FROM pg_tables WHERE schemaname = current_schema()) THEN
+                RAISE 'a table was made';
+            END IF;
+            END $$",
+        )
+        .await;
+    empty.remove().await.unwrap();
+
+    let unserved = found.err().unwrap();
+    let (code, message, fix, details) = refused(&unserved);
+    assert_eq!(code, Code::Usage);
+    assert!(
+        message.ends_with("the board's migrations 1, 2 and 3 have not run on it."),
+        "{message}"
+    );
+    assert_eq!(details["migrations"], json!([1, 2, 3]));
+    assert!(details["database"].is_string(), "{details}");
+    assert_eq!(
+        fix,
+        "Name the database that `serve` serves on: `serve` brings a database to the program's tables as it starts, and `doctor --replay` writes nothing."
+    );
+    assert_eq!(untouched, Ok(()));
+}
+
+/// A database that cannot be reached is `away`, and its fix says to run `doctor --replay` again.
+///
+/// Scenario: a database whose socket's folder does not exist is replayed.
+///
+/// Expected behavior:
+/// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
+#[tokio::test]
+async fn a_database_that_cannot_be_reached_is_away() {
+    let unserved = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
+
+    let (code, _, fix, details) = refused(&unserved);
+    assert_eq!(code, Code::Away);
+    assert!(fix.contains("run `doctor --replay` again"), "{fix}");
+    assert_eq!(
+        details,
+        json!({"database": "/firstorder-no-such-folder/firstorder"})
+    );
+}

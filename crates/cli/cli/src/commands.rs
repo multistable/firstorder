@@ -8,7 +8,7 @@ use wire::Saying;
 
 use crate::answers::{Answer, Program};
 use crate::words::{Form, Places};
-use crate::{cases, describe, policy, read, serve};
+use crate::{cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +49,14 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE];
+pub const COMMANDS: &[Command] = &[
+    DESCRIBE,
+    DEV_CASES,
+    DEV_READ,
+    DOCTOR_REPLAY,
+    POLICY_CHECK,
+    SERVE,
+];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -85,6 +92,22 @@ pub(crate) const DEV_READ: Command = Command {
     },
     takes: |words| read::pulls(words).is_some(),
     run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
+};
+
+/// The board's log replayed, and each card's fold compared with the card as kept.
+pub(crate) const DOCTOR_REPLAY: Command = Command {
+    words: "doctor --replay",
+    says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
+    effect: Effect::Reads,
+    given: "and nothing, or `--database` with its address",
+    form: Form {
+        places: Places::Exactly(0),
+        names: &["--database"],
+    },
+    takes: |words| doctor::words(words).is_some(),
+    run: |program, words, _, _| {
+        Answer::of(&doctor::answer(program.doctor_replay, program.serve, words))
+    },
 };
 
 /// The policy in a folder, read and judged.

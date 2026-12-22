@@ -4,9 +4,10 @@
 use std::ffi::OsString;
 
 use firstorder_cli::{
-    DevRead, Judgements, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
+    DevRead, DoctorReplay, Judgements, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
 };
 use serde_json::Value;
+use wire::board::{CardId, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Saying, Served};
@@ -85,6 +86,18 @@ impl DevRead for NoForge {
         Err(Box::new(Unasked {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
             fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
+        }))
+    }
+}
+
+/// A replay that no test of the command line reaches but those of `doctor --replay`, which give their own. Reached, it refuses with `bug`.
+pub(crate) struct NoReplay;
+
+impl DoctorReplay for NoReplay {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+        Err(Box::new(Unserved {
+            refusal: Refusal::new(Code::Bug, "No test of the command line replays."),
+            fix: "Replay with a stand-in of the test of `doctor --replay`.".to_owned(),
         }))
     }
 }
