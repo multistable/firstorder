@@ -71,7 +71,7 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. Each refused connection is the event that it tries again on. The listening, the request and the answer are waited for together, within one [`WAIT`] from the start: where the program does not listen, take the request or answer within it, the test fails, saying which of them it waited for. Where the program never listens and two tests try to connect at once, their tries can connect to each other, and the test then fails at the answer in place of the listening, within the same bound.
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one, and for nothing else. Each refused connection is the event that it tries again on. The listening, the request and the answer are waited for together, within one [`WAIT`] from the start: where the program does not listen, take the request or answer within it, the test fails, saying which of them it waited for. Once connected, only a status line answers: an answer that is empty, or that is none, fails the test by the words for the answer. Where the program never listens and two tests try to connect at once, their tries can connect to each other, and each test then fails at the answer in place of the listening, within its own bound.
 #[expect(
     clippy::disallowed_methods,
     reason = "what the program is asked is waited for within one `WAIT` from the start, as every other wait on it is bounded by `WAIT`"
@@ -113,8 +113,12 @@ pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Op
         }
         answer.extend_from_slice(&part[..read]);
     }
-    let answer = String::from_utf8(answer).unwrap();
-    answer.split(' ').nth(1)?.parse().ok()
+    let answer = String::from_utf8_lossy(&answer);
+    let status = answer
+        .strip_prefix("HTTP/1.1 ")
+        .and_then(|rest| rest.get(..3)?.parse().ok());
+    assert!(status.is_some(), "the program answers in time: {answer:?}");
+    status
 }
 
 /// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
