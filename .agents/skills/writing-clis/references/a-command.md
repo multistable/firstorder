@@ -57,11 +57,11 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/AGENTS.md`](../../../../crates/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
 2. **Give its result a type,** in `crates/wire`: [`the-answer.md`](the-answer.md#the-result-is-a-type-of-the-published-language).
 3. **List it:** one entry of `COMMANDS`, with its words, its sentence, its effect, what it takes and its leaf.
-4. **Answer it in its leaf's file:** read the words after its own through the one reader, `crate::words::read`, by the entry's form, and return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).
+4. **Answer it in its leaf's file:** where it takes words after its own, read them through the one reader, `crate::words::read`, by the entry's form; where it takes none, its form is `Form::NOTHING`, which refuses a line that gives it more before it runs. Return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).
 5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says. The census holds the rest.
 6. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
 
-Exemplar: `DESCRIBE`, in the same file as the list.
+Exemplar: `POLICY_CHECK`, in the same file as the list, and its leaf, [`policy.rs`](../../../../crates/cli/cli/src/policy.rs).
 
 **A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
 
