@@ -73,6 +73,38 @@ pub enum Command {
     Waive(Waive),
 }
 
+impl Command {
+    /// The name of each command, as it is written, in the order of the commands.
+    pub const NAMES: [&str; 26] = [
+        "create",
+        "edit",
+        "move",
+        "accept",
+        "decline",
+        "close",
+        "reopen",
+        "split",
+        "take",
+        "hand-back",
+        "assign",
+        "comment",
+        "edit-comment",
+        "withdraw-comment",
+        "note",
+        "tag",
+        "untag",
+        "link",
+        "unlink",
+        "attach",
+        "ask",
+        "answer",
+        "withdraw-ask",
+        "confirm-shown",
+        "check",
+        "waive",
+    ];
+}
+
 /// What the platform itself does to a card, inside its own unit of work. No caller can send one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformCommand {

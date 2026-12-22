@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The policy in force: the last that the store kept, read for each request into what judges it, with each person of the policy by the actor that access keeps for their address.
+
+use std::collections::BTreeMap;
+
+use access_application::{Email, roles};
+use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
+use board_ports::{Failure, Store};
+use wire::access::Role as PersonRole;
+use wire::board::{ActorId, TagName};
+use wire::policy::{self, Policy, Requirement, Tag};
+
+use crate::failed::before_finish;
+use crate::judging::Judging;
+
+/// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address. It keeps nothing between two requests, so that a policy that another program kept since judges the next one.
+///
+/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag and accepts no card, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
+///
+/// # Errors
+///
+/// `busy` where a store did not answer in time or its connection went; `bug` where the store keeps no policy, which the start keeps before it serves, or one that does not read.
+pub async fn judging<S: Store, A: access_application::Store>(
+    store: &S,
+    access: &A,
+) -> Result<Judging, Box<wire::Refusal>> {
+    let failed = |failure: Failure| Box::new(before_finish(failure));
+    let unit = store.begin().await.map_err(failed)?;
+    let (unit, kept) = store.policy(unit).await.map_err(failed)?;
+    drop(unit);
+    let Some(kept) = kept else {
+        return Err(failed(Failure::Corrupt(
+            "The store keeps no policy, which the program keeps before it serves.".to_owned(),
+        )));
+    };
+    let policy = Policy::read(&kept.files).map_err(|refusal| {
+        failed(Failure::Corrupt(format!(
+            "The policy kept last, number {}, does not read: {refusal}",
+            kept.number.get()
+        )))
+    })?;
+    let emails: Vec<Email> = policy
+        .people
+        .person
+        .iter()
+        .map(|person| Email::read(&person.email))
+        .collect();
+    let actors = access
+        .actors(&emails)
+        .await
+        .map_err(|failure| failed(access_failed(failure)))?;
+    Ok(Judging {
+        policy: kept.number,
+        boards: policy.boards.board.clone(),
+        tags: declared(&policy, &actors),
+        engineers: engineers(&policy, &actors),
+        roles: roles(&policy.people, &actors),
+    })
+}
+
+/// Returns access's failure as the board's store words the same case.
+pub(crate) fn access_failed(failure: access_application::Failure) -> Failure {
+    match failure {
+        access_application::Failure::Busy => Failure::Busy,
+        access_application::Failure::Lost => Failure::Lost,
+        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
+        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+    }
+}
+
+/// Returns the round robin's engineers: the people whom `people.toml` lists as engineers, in its order, each that has an actor, and each present.
+fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
+    policy
+        .people
+        .person
+        .iter()
+        .filter(|person| person.role == PersonRole::Engineer)
+        .filter_map(|person| actors.get(&Email::read(&person.email)))
+        .map(|actor| Engineer {
+            actor: *actor,
+            presence: Presence::Present,
+        })
+        .collect()
+}
+
+/// Returns the declared tags of `policy`, each with the effects that the board judges, its people by their actors.
+fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagName, Declared> {
+    policy
+        .tags
+        .tag
+        .iter()
+        .map(|(name, tag)| (name.clone(), one(tag, actors)))
+        .collect()
+}
+
+/// Returns the effects of `tag` that the board judges, its people by their actors: a person without one is left out, and a route whose lead has none is no route.
+fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
+    let actor = |name: &policy::ActorName| -> Option<ActorId> {
+        let email: policy::Email = name.as_str().parse().ok()?;
+        actors.get(&Email::read(&email)).copied()
+    };
+    Declared {
+        group: tag.group.clone(),
+        setters: tag
+            .set_by
+            .iter()
+            .filter_map(|setter| match setter {
+                policy::Setter::Kind(kind) => Some(Setter::Kind(*kind)),
+                policy::Setter::Actor(name) => actor(name).map(Setter::Actor),
+            })
+            .collect(),
+        route: tag.route.as_ref().and_then(|route| {
+            Some(Route {
+                lead: *actors.get(&Email::read(&route.lead))?,
+                cap_per_day: route.cap_per_day,
+            })
+        }),
+        card_type: tag.card_type.as_ref().map(|card_type| TagType {
+            is: card_type.is.clone(),
+            gated: card_type.gated,
+        }),
+        acceptance: tag.accept.as_ref().map(|accept| match accept {
+            policy::Acceptance::Engineer => Acceptance::Engineer,
+            policy::Acceptance::Creator { actors: named } => {
+                Acceptance::Creator(named.iter().filter_map(actor).collect())
+            }
+            policy::Acceptance::Nobody => Acceptance::Nobody,
+        }),
+        runner: tag.runner.clone(),
+        requires: tag
+            .require
+            .iter()
+            .filter_map(|requirement| match requirement {
+                Requirement::Check { check, before } => Some(Required {
+                    check: check.clone(),
+                    before: *before,
+                }),
+                Requirement::Status {
+                    status: _,
+                    repository: _,
+                    before: _,
+                } => None,
+            })
+            .collect(),
+    }
+}

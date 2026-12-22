@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use wire::board::{
-    ActorId, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId, FileAttached,
-    FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName, Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId,
+    FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName,
+    Via,
 };
 use wire::{Open, Time};
 
@@ -101,6 +102,10 @@ pub struct Comment {
     pub at: Time,
     /// The comment that it answers.
     pub reply_to: Option<CommentId>,
+    /// Whom it is for.
+    pub to: Open<Addressee>,
+    /// Whether it is for that person alone.
+    pub private: bool,
     /// Its words, as last written.
     pub body: String,
     /// How many times it was written, from 1.
@@ -177,5 +182,16 @@ impl Card {
     #[must_use]
     pub const fn held_by_a_person(&self) -> bool {
         crate::moves::person_holds(&self.holder)
+    }
+
+    /// Returns whether words or an ask addressed `to` are for `actor` on this card: words for everyone are for every actor, and those for the card's reporter or its engineer for that actor alone; no actor is named by the reporters of the cards closed as its duplicates, whom the card alone does not name, or by an addressee that this program does not know.
+    #[must_use]
+    pub fn addresses(&self, to: &Open<Addressee>, actor: ActorId) -> bool {
+        match to {
+            Open::Known(Addressee::Everyone) => true,
+            Open::Known(Addressee::Reporter) => self.reporter == actor,
+            Open::Known(Addressee::Engineer) => self.engineer == Some(actor),
+            Open::Known(Addressee::DuplicateReporters) | Open::Unknown(_) => false,
+        }
     }
 }

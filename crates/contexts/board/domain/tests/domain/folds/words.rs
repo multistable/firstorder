@@ -15,13 +15,15 @@ use wire::log::Event;
 use super::{card, fold, later, revision};
 use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};
 
-/// Returns ada's comment 30, a reply to comment 29, written at the tests' noon through the page, with `body`, at the revision `revision_of`, as `standing` says.
+/// Returns ada's comment 30, a reply to comment 29 for everyone, written at the tests' noon through the page, with `body`, at the revision `revision_of`, as `standing` says.
 fn comment(body: &str, revision_of: u32, standing: Standing) -> Comment {
     Comment {
         author: ada(),
         via: Open::Known(Via::Page),
         at: now(),
         reply_to: Some(id(29)),
+        to: Open::Known(Addressee::Everyone),
+        private: false,
         body: body.to_owned(),
         revision: revision(revision_of),
         standing,

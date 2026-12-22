@@ -47,15 +47,15 @@ async fn a_connection_lost_as_the_unit_finishes_is_busy_and_the_key_keeps_the_co
     );
 }
 
-/// What the program cannot decide on is answered `bug`, never `busy`, and the key keeps none of it: a call out of the unit's order, what the store holds and cannot read, and a card that holds a line that a newer program wrote. The same command sent again under its key commits.
+/// What the program cannot decide on is answered `bug` or `newer_card`, never `busy`, and the key keeps none of it: a call out of the unit's order and what the store holds and cannot read are bugs, and a card that holds a line that a newer program wrote is `newer_card`. The same command sent again under its key commits.
 ///
 /// Scenario: the card 1 is created; a comment is sent to it under the key `bug`, through a store whose read of the time is a misuse, then through one whose read of the time is corrupt, then through one whose lock of the card reads a line of a newer program; last, through the store itself.
 ///
 /// Expected behavior:
-/// - each of the three is refused `bug`, and the log's head does not move;
+/// - the first two are refused `bug`, the third `newer_card`, and the log's head does not move;
 /// - the last commits.
 #[tokio::test]
-async fn a_misuse_a_corrupt_store_and_a_newer_line_are_bugs_that_the_key_never_keeps() {
+async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_never_keeps() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
     sent(&store, card(1), &create(1, None), "create-1")
@@ -78,7 +78,10 @@ async fn a_misuse_a_corrupt_store_and_a_newer_line_are_bugs_that_the_key_never_k
     let again = sent(&store, card(1), &comment(1, "Words."), "bug").await;
     empty.remove().await.unwrap();
 
-    assert_eq!(bugs, [Some(Code::Bug); 3]);
+    assert_eq!(
+        bugs,
+        [Some(Code::Bug), Some(Code::Bug), Some(Code::NewerCard)]
+    );
     assert_eq!(after, before);
     assert!(again.is_ok(), "{again:?}");
 }

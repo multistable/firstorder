@@ -57,6 +57,15 @@ impl Empty {
         self.test.database().begin().await
     }
 
+    /// Begins a unit whose one time is `micros`, in microseconds since the Unix epoch, as a unit of a store whose clock a test fixed reads it, so that a test keeps a token that has ended by the server's clock.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where no unit could be begun.
+    pub async fn begin_at(&self, micros: i64) -> Result<Transaction, Postgres> {
+        self.test.database().fixed(micros).begin().await
+    }
+
     /// Keeps all that `unit` wrote, as the board's store finishes a unit.
     ///
     /// # Errors
