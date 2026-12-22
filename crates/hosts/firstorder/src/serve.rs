@@ -171,7 +171,7 @@ where
     })
 }
 
-/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells with `errors`; then ends the loop after its beat in flight, which it waits for `bound` at most. Taking the lease is not said.
+/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells with `errors`; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
 ///
 /// # Errors
 ///
@@ -217,6 +217,10 @@ async fn beside(
     drop(halt);
     // The loop ends after its beat in flight, and is ended where that beat runs past the bound.
     let _ = tokio::time::timeout(bound, beating).await;
+    // What the last beat told is said too: a stand-by that began as the server ended.
+    while stands.try_recv().is_ok() {
+        let _ = saying(&Saying::StandingBy);
+    }
     ended
 }
 

@@ -18,7 +18,8 @@ use wire::board::{ActorId, CardId};
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOOPBACK, VARIABLE, asked, fresh, on, serve, stands_by, started, stopped, stopped_with_errors,
+    LOOPBACK, VARIABLE, asked, fresh, halted, on, serve, stands_by, started, stopped,
+    stopped_with_errors,
 };
 
 /// How long the test waits before it looks again whether the first program's engine holds the lease.
@@ -88,6 +89,36 @@ async fn of_two_programs_on_one_database_the_second_stands_by() {
     assert_eq!(second_exit, Some(0), "{second_answer}");
     assert_eq!(first_exit, Some(0), "{first_answer}");
     assert_ne!(platform, mine);
+}
+
+/// A program that is sent a request to end as soon as it listens, while another program's engine holds the lease, still says that its engine stands by, before its answer.
+///
+/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a second program serves the same policy on the same database, and is sent a request to end as soon as it says where it listens; then the first is.
+///
+/// Expected behavior:
+/// - the second program says once, between where it listens and its answer, that its engine stands by: its first beat is not skipped, and what that beat told is said though the server had ended;
+/// - both exit 0 with their answer and nothing on standard error.
+#[tokio::test]
+async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
+    let test = fresh().await;
+    let policy = folder("served and ended at once", "OPS", "grace@example.com");
+    let words = on(&policy, LOOPBACK);
+    let mut command = serve(&words.each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (first, _) = started(&mut command);
+    held(&test).await;
+    let mut command = serve(&words.each_ref().map(String::as_str));
+    test.hand_to(&mut command, VARIABLE);
+    let (second, _) = started(&mut command);
+
+    let (second_exit, second_answer, said, errors) = halted(second, "TERM");
+    let (first_exit, first_answer) = stopped(first, "TERM");
+    test.remove().await.unwrap();
+
+    assert_eq!(said, [json!({"said": "standing_by"})]);
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(second_exit, Some(0), "{second_answer}");
+    assert_eq!(first_exit, Some(0), "{first_answer}");
 }
 
 /// A card that the engine fails to advance is told on standard error, in one line that names the card and the failure's code, and nowhere else.

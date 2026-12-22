@@ -164,6 +164,15 @@ pub(crate) fn stopped_with_errors(
     running: Running,
     signal: &str,
 ) -> (Option<i32>, Value, Vec<String>) {
+    let (exit, answer, _, errors) = halted(running, signal);
+    (exit, answer, errors)
+}
+
+/// Sends `signal` to the program that `running` runs, by its id, and returns the status that it exits with, its answer, each saying between what the test read and that answer, and each line of its standard error.
+pub(crate) fn halted(
+    running: Running,
+    signal: &str,
+) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
@@ -178,12 +187,14 @@ pub(crate) fn stopped_with_errors(
     };
     let schema: Value = serde_json::from_str(SAYINGS).unwrap();
     let sayings_admitted = jsonschema::validator_for(&schema).unwrap();
+    let mut said = Vec::new();
     for saying in sayings {
-        let said: Value = serde_json::from_str(saying).unwrap_or_default();
+        let saying: Value = serde_json::from_str(saying).unwrap_or_default();
         assert!(
-            sayings_admitted.is_valid(&said),
+            sayings_admitted.is_valid(&saying),
             "the program says nothing before its answer but sayings: {printed}"
         );
+        said.push(saying);
     }
     let errors = String::from_utf8_lossy(&output.stderr)
         .lines()
@@ -192,6 +203,7 @@ pub(crate) fn stopped_with_errors(
     (
         output.status.code(),
         serde_json::from_str(answer).unwrap(),
+        said,
         errors,
     )
 }

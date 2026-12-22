@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tokio::time::{Interval, MissedTickBehavior, interval};
 
-/// An event that the loop awaits before each beat: its next beat is due once it comes.
+/// An event that the loop awaits before each beat: its next beat is due once it comes. The loop awaits the first whatever its stop, so a ticker's first tick comes at once.
 pub trait Ticks: Send {
     /// Comes once the next beat is due.
     fn tick(&mut self) -> impl Future<Output = ()> + Send;
