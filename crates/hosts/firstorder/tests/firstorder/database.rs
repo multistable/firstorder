@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::policy::folder;
 use crate::running::WAIT;
-use crate::serve::{NOWHERE, VARIABLE, admitted, ended, free, fresh, on, serve};
+use crate::serve::{LOOPBACK, NOWHERE, VARIABLE, admitted, ended, fresh, on, serve};
 
 /// A database that cannot be reached is refused `away`, named by its socket's folder and its name alone; an address given as an argument stands over the variable.
 ///
@@ -24,7 +24,7 @@ use crate::serve::{NOWHERE, VARIABLE, admitted, ended, free, fresh, on, serve};
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
     let policy = folder("served away", "OPS", "grace@example.com");
-    let words = on(&policy, free());
+    let words = on(&policy, LOOPBACK);
     let mut command = serve(&words.each_ref().map(String::as_str));
     command
         .args(["--database", NOWHERE])
@@ -83,19 +83,19 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     ];
     let mut runs = Vec::new();
     for address in slipped {
-        let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        let mut given = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         given.args(["--database", address]);
-        let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+        let mut held = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         held.env(VARIABLE, address);
         runs.push((ended(&mut given), "does not read"));
         runs.push((ended(&mut held), "does not read"));
     }
-    let mut hosted = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut hosted = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     hosted
         .env(VARIABLE, "postgresql:///served")
         .env("PGHOST", "keeper:s3cret@127.0.0.1");
     runs.push((ended(&mut hosted), "does not read"));
-    let mut encoded = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut encoded = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     encoded.args([
         "--database",
         "postgresql://keeper@db.example/served?pass%77ord=xxxx",
@@ -126,20 +126,20 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 #[test]
 fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
     let policy = folder("served over tls", "OPS", "grace@example.com");
-    let mut given = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut given = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     given.args([
         "--database",
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=require",
     ]);
-    let mut held = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut held = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     held.env(
         VARIABLE,
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
     );
 
-    let mut asked = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut asked = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     asked.env(VARIABLE, NOWHERE).env("PGSSLMODE", "require");
-    let mut fixed = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut fixed = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
 
     let runs = [
@@ -175,7 +175,7 @@ fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
 async fn a_database_that_its_server_refuses_is_usage() {
     let test = fresh().await;
     let policy = folder("served refused", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
     let name = test.name().to_owned();
     test.remove().await.unwrap();
@@ -228,7 +228,7 @@ fn a_server_that_asks_for_a_way_to_sign_in_that_the_driver_lacks_is_usage() {
     let database = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = database.local_addr().unwrap().port();
     thread::spawn(move || asks_for_gssapi(&database));
-    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the program answers and takes, read from a list of commands: a command planted in a list is run, taken and told by its entry alone.
+//! What the program answers and takes, read from a list of commands: a command planted in a list is run, taken and told by its entry alone. And the writing of a line that a command says before its answer, which no caller can show: `run` says one only for a `serve` that serves, which reads its policy from disk, and the tests of the command line read none.
 
 use std::ffi::OsString;
+use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
-use wire::{Code, Envelope, Refusal, Served};
+use wire::{Code, Envelope, Refusal, Saying, Served};
 
-use super::{Answer, Program, after, answered, taken};
+use super::{Answer, Program, after, answered, sayer, taken};
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
 use crate::policy::Judgements;
@@ -46,7 +47,11 @@ impl Serve for Nothing {
         Reading::Address
     }
 
-    fn serve(&self, _: Serving) -> Result<Served, Box<Unserved>> {
+    fn serve(
+        &self,
+        _: Serving,
+        _: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Served, Box<Unserved>> {
         let refusal = Refusal::new(Code::Bug, "No planted command serves.");
         let fix = "Serve in a test of the built program.".to_owned();
         Err(Box::new(Unserved { refusal, fix }))
@@ -64,7 +69,7 @@ const PLANTED: Command = Command {
         names: &["--flag"],
     },
     takes: |words| read(&PLANTED.form, words).is_some(),
-    run: |_, words, _| {
+    run: |_, words, _, _| {
         let given = read(&PLANTED.form, words);
         let said = given.map(|given| json!({"places": given.places, "named": given.named}));
         Answer::of(&Envelope::answered(
@@ -84,7 +89,7 @@ const fn bare(words: &'static str) -> Command {
         given: "and nothing after it",
         form: Form::NOTHING,
         takes: <[OsString]>::is_empty,
-        run: |_, _, _| Answer::of(&Envelope::answered("firstorder bare", (), Vec::new())),
+        run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder bare", (), Vec::new())),
     }
 }
 
@@ -105,7 +110,14 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         serve: &Nothing,
         dev_read: &Nothing,
     };
-    let answer = answered(list, &program, &words(line), &mut std::io::empty()).unwrap();
+    let answer = answered(
+        list,
+        &program,
+        &words(line),
+        &mut std::io::empty(),
+        &mut |_| true,
+    )
+    .unwrap();
     (serde_json::from_str(&answer.line).unwrap(), answer.exit)
 }
 
@@ -171,4 +183,84 @@ fn no_two_commands_words_open_one_another() {
 
         assert_eq!(opening, Vec::<&str>::new(), "{}", command.words);
     }
+}
+
+/// An output that refuses every write and every flush with `0`.
+struct Refusing(ErrorKind);
+
+impl Write for Refusing {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::from(self.0))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::Error::from(self.0))
+    }
+}
+
+/// Returns the line that a server says once it listens on `127.0.0.1:54321`.
+fn listening() -> Saying {
+    Saying::Listening {
+        address: "127.0.0.1:54321".to_owned(),
+    }
+}
+
+/// A line that goes out is written whole, on a line of its own, and the command learns that it went out.
+///
+/// Scenario: a line that says where a server listens is said to an output that takes it.
+///
+/// Expected behavior:
+/// - it went out, and no failure is kept;
+/// - the output holds the line as JSON, and its newline.
+#[test]
+fn a_line_that_goes_out_is_written_on_a_line_of_its_own() {
+    let mut output = Vec::new();
+    let mut unwritten = None;
+
+    let out = sayer(&mut output, &mut unwritten)(&listening());
+
+    assert!(out);
+    assert!(unwritten.is_none());
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        "{\"said\":\"listening\",\"address\":\"127.0.0.1:54321\"}\n"
+    );
+}
+
+/// A line that the output refuses did not go out: the command learns so, and keeps the failure that it ends with.
+///
+/// Scenario: a line that says where a server listens is said to an output that refuses every write, as a full device does.
+///
+/// Expected behavior:
+/// - it did not go out;
+/// - the failure kept is the output's own.
+#[test]
+fn a_line_that_the_output_refuses_did_not_go_out() {
+    let mut output = Refusing(ErrorKind::StorageFull);
+    let mut unwritten = None;
+
+    let out = sayer(&mut output, &mut unwritten)(&listening());
+
+    assert!(!out);
+    assert_eq!(
+        unwritten.map(|error| error.kind()),
+        Some(ErrorKind::StorageFull)
+    );
+}
+
+/// A line whose reader went away is no failure, as everywhere: the command goes on as though it went out.
+///
+/// Scenario: a line that says where a server listens is said to an output whose reader went away, which refuses every write with a broken pipe.
+///
+/// Expected behavior:
+/// - it went out, as far as the command goes, and no failure is kept.
+#[test]
+fn a_line_whose_reader_went_away_is_no_failure() {
+    let mut output = Refusing(ErrorKind::BrokenPipe);
+    let mut unwritten = None;
+
+    let out = sayer(&mut output, &mut unwritten)(&listening());
+
+    assert!(out);
+    assert!(unwritten.is_none());
 }
