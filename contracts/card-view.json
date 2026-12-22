@@ -409,12 +409,14 @@
     "LinkKind": {
       "type": "string",
       "minLength": 1,
-      "description": "What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on.",
+      "description": "What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on. `pull`: The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.",
       "examples": [
-        "duplicate"
+        "duplicate",
+        "pull"
       ],
       "x-known-values": {
-        "duplicate": "The card asks what the card that the link points at asks, and that card is the one that goes on."
+        "duplicate": "The card asks what the card that the link points at asks, and that card is the one that goes on.",
+        "pull": "The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows."
       }
     },
     "Target": {
