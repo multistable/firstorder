@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, the run of a context's migrations under a history of its own, and an empty database for each test.
+//! The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, the run of a context's migrations under a history of its own and the reading of whether a history fits them, and an empty database for each test.
 //!
 //! Each `infrastructure` crate that speaks to Postgres takes its transactions from here, so that the stores of two contexts can write in one.
 
@@ -14,7 +14,7 @@ mod transaction;
 pub use address::{Address, Asker, Unread};
 pub use database::Database;
 pub use failure::Failure;
-pub use migrations::{Unmigrated, migrate};
+pub use migrations::{Fit, Unmigrated, fits, migrate};
 pub use test_database::{NotMade, TestDatabase};
 pub use timeouts::Timeouts;
 pub use transaction::Transaction;
