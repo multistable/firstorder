@@ -15,7 +15,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 <!-- end generated map -->
 - [`pg/src/address.rs`](pg/src/address.rs): `Address`, a database's address, read once. [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, what every connection is set to.
 - [`pg/src/transaction.rs`](pg/src/transaction.rs): `Transaction`. [`pg/src/failure.rs`](pg/src/failure.rs): `Failure`.
-- [`pg/src/migrations.rs`](pg/src/migrations.rs): `migrate`, a context's migrations run under its history, and `Unmigrated`, why they did not run.
+- [`pg/src/migrations.rs`](pg/src/migrations.rs): `migrate`, a context's migrations run under its history; `fits`, whether a history fits them, read and never written, which answers a `Fit`; and `Unmigrated`, why they did not run, or why whether they fit could not be read.
 - [`pg/src/test_database.rs`](pg/src/test_database.rs): `TestDatabase`, an empty database for each test, which holds a history's lock where a test asks, and the reading of the tests' server.
 
 ## Language
