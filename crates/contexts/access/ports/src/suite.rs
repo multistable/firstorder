@@ -3,11 +3,13 @@
 
 mod actors;
 mod given;
+mod platform;
 mod stores;
 mod tokens;
 
 pub use actors::an_address_keeps_the_first_id_given_for_it;
 pub use given::{actor, at, email, token};
+pub use platform::the_platform_keeps_the_first_id_given_for_it;
 pub use stores::Stores;
 pub use tokens::{
     a_token_is_live_for_any_owner_asked,
