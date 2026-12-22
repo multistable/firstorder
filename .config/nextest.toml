@@ -10,10 +10,11 @@ slow-timeout = { period = "4s", terminate-after = 1 }
 filter = "package(xtask)"
 slow-timeout = { period = "60s", terminate-after = 5 }
 
-# The tests of the program's own binary, but the engine's, wait for a program that they
-# start by one bound, `WAIT` in their `running.rs`, which says whether it answers at all,
-# not how fast. The runner gives each of those tests more than that bound, so that a
-# program that hangs fails by the test's own words. The engine's tests keep the default.
+# The tests of the program's own binary wait for a program that they start by one bound,
+# `WAIT` in their `running.rs`, which says whether it answers at all, not how fast. The
+# runner gives each of those tests more than that bound, so that a program that hangs
+# fails by the test's own words. The engine's tests, a binary of their own, keep the
+# default.
 [[profile.default.overrides]]
-filter = "binary_id(firstorder::firstorder) & not test(/^engine::/)"
+filter = "binary_id(firstorder::firstorder)"
 slow-timeout = { period = "30s", terminate-after = 1 }
