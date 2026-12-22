@@ -276,3 +276,65 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
         assert!(takes(&words), "{fix}");
     }
 }
+
+/// Returns the first next action of the line that `said` printed.
+fn first(said: &Value) -> &str {
+    said["next_actions"][0]["command"].as_str().unwrap()
+}
+
+/// A `card create` run with no `--key` that nothing answered offers to run first the same line under the key that the run made and printed, its board as typed and its words as placeholders, since no line that the program writes holds a card's words.
+///
+/// Scenario: `card create --title Flaky --body Words --board <board>` runs with no key, against a server that nothing answered; the run makes the key `k1`.
+///
+/// Expected behavior:
+/// - it is `away`, with `k1` printed under `args`;
+/// - its first next action is `card create --title <title> --body <body> --board <board> --key k1`.
+#[test]
+fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
+    let board = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
+    let away = Stop {
+        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+        fix: Some("Send it again under the same key.".to_owned()),
+    };
+    let server = recording(vec![Err(Box::new(away))]);
+
+    let (exit, said) = answered(
+        &format!("card create --title Flaky --body Words --board {board}"),
+        &server,
+    );
+
+    assert_eq!(exit, 7);
+    assert_eq!(said["args"]["key"], "k1");
+    assert_eq!(
+        first(&said),
+        format!("firstorder card create --title <title> --body <body> --board {board} --key k1")
+    );
+}
+
+/// A `card link` run with no `--key` that nothing answered offers to run first the same line, its words as typed, under the key that the run made and printed.
+///
+/// Scenario: `card link ABC-1 --kind pull --address multistable/firstorder#12` runs with no key, against a server that nothing answered; the run makes the key `k1`.
+///
+/// Expected behavior:
+/// - it is `away`, with `k1` printed under `args`;
+/// - its first next action is `card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1`.
+#[test]
+fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
+    let away = Stop {
+        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+        fix: Some("Send it again under the same key.".to_owned()),
+    };
+    let server = recording(vec![Err(Box::new(away))]);
+
+    let (exit, said) = answered(
+        "card link ABC-1 --kind pull --address multistable/firstorder#12",
+        &server,
+    );
+
+    assert_eq!(exit, 7);
+    assert_eq!(said["args"]["key"], "k1");
+    assert_eq!(
+        first(&said),
+        "firstorder card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1"
+    );
+}
