@@ -264,20 +264,37 @@ fn what_holds_both_neither_or_the_other_is_no_envelope() {
     assert!(read(false, None, Some(&error)).is_ok());
 }
 
-/// A refusal that a newer program wrote is read with what this one does not know, and written again as it came; its exit status, its class unknown, is a bug's.
+/// A refusal that a newer program wrote is read with what this one does not know, and written again as it came, its newer fields after its own; its exit status, its class unknown, is a bug's. A field that this program does not know never stands in for one that it knows, and a known field that is damaged fails the read.
 ///
-/// Scenario: an envelope refusing with the code `not_thought_of_yet`, of the class `not_classed_yet`, is read and written again.
+/// Scenario: an envelope refusing with the code `not_thought_of_yet`, of the class `not_classed_yet`, with a field `hint` inside `error`, is read and written again; so is one refusing `no_card` with a field `since` inside `error`; then a refusal whose `retryable` is no boolean, and one with no `message` but a newer field, are read.
 ///
 /// Expected behavior:
-/// - it is read, its exit status 1;
-/// - written again, its error is as it came.
+/// - the first is read, its exit status 1, and the second, its exit status 3;
+/// - written again, each error is as it came, its newer field last;
+/// - the last two do not read.
 #[test]
 fn a_refusal_of_a_newer_program_is_read_and_written_as_it_came() {
-    let error = json!({"code": "not_thought_of_yet", "class": "not_classed_yet", "message": "A newer sentence.", "retryable": true});
+    let error = json!({"code": "not_thought_of_yet", "class": "not_classed_yet", "message": "A newer sentence.", "retryable": true, "hint": {"try": "later"}});
     let written = json!({"ok": false, "command": "firstorder card show", "error": error, "fix": "A newer fix.", "next_actions": []});
+    let known = json!({"code": "no_card", "class": "not_found", "message": "No card.", "retryable": false, "since": 3});
+    let known_written = json!({"ok": false, "command": "firstorder card show", "error": known, "fix": "A fix.", "next_actions": []});
 
     let read: Envelope<CardView> = serde_json::from_value(written.clone()).unwrap();
+    let read_known: Envelope<CardView> = serde_json::from_value(known_written.clone()).unwrap();
 
     assert_eq!(read.exit(), 1);
     assert_eq!(serde_json::to_value(&read).unwrap(), written);
+    assert_eq!(read_known.exit(), 3);
+    assert_eq!(serde_json::to_value(&read_known).unwrap(), known_written);
+    let text = serde_json::to_string(&read_known).unwrap();
+    assert!(text.contains(r#""retryable":false,"since":3}"#), "{text}");
+    for damaged in [
+        json!({"code": "no_card", "class": "not_found", "message": "No card.", "retryable": "no", "since": 3}),
+        json!({"code": "no_card", "class": "not_found", "words": "No card.", "retryable": false}),
+    ] {
+        assert!(
+            serde_json::from_value::<Refusal>(damaged.clone()).is_err(),
+            "{damaged}"
+        );
+    }
 }

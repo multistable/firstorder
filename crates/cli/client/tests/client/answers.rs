@@ -89,13 +89,13 @@ fn every_code_crosses_the_client_whole() {
     }
 }
 
-/// A reader keeps what it does not know: a refusal of a newer program, with a code, a class and a field that this program has never seen, is read with them as they came, and its exit status is a bug's; a card of a newer program, with a role and a field unknown here, is read.
+/// A reader keeps what it does not know: a refusal of a newer program, with a code, a class and a field that this program has never seen, beside the error and inside it, is read with them as they came, and its exit status is a bug's; a card of a newer program, with a role and a field unknown here, is read.
 ///
-/// Scenario: the client reads a refusal whose code is `not_thought_of_yet` and class `not_classed_yet`, with a field `newer`; and the card view of the samples with its role `reviewing` and a field `newer`.
+/// Scenario: the client reads a refusal whose code is `not_thought_of_yet` and class `not_classed_yet`, with a field `newer` beside its error and a field `hint` inside it; and the card view of the samples with its role `reviewing` and a field `newer`.
 ///
 /// Expected behavior:
 /// - the refusal's code and class are read as they came, and its exit status is 1, as for a bug;
-/// - written again, the refusal holds the code and the class as they came;
+/// - written again, the refusal is the error as it came, `hint` with it;
 /// - the card is read, its role the unknown `reviewing`, and written again as it came, the field `newer` with it.
 #[test]
 fn a_reader_keeps_what_it_does_not_know() {
@@ -107,6 +107,7 @@ fn a_reader_keeps_what_it_does_not_know() {
             "class": "not_classed_yet",
             "message": "A newer program's sentence.",
             "retryable": false,
+            "hint": {"try": "later"},
         },
         "fix": "A newer program's fix.",
         "next_actions": [],
@@ -118,8 +119,7 @@ fn a_reader_keeps_what_it_does_not_know() {
 
     assert_eq!(stop.refusal.exit(), 1);
     let written = serde_json::to_value(&stop.refusal).unwrap();
-    assert_eq!(written["code"], "not_thought_of_yet");
-    assert_eq!(written["class"], "not_classed_yet");
+    assert_eq!(written, refused["error"]);
 
     let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
     view["role"] = json!("reviewing");

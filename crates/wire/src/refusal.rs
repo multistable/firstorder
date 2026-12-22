@@ -285,6 +285,10 @@ pub struct Refusal {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Map<String, Value>")]
     details: Option<Map<String, Value>>,
+    /// The fields that a newer program wrote and this program does not know, kept as they came and written back after its own.
+    #[serde(flatten)]
+    #[schemars(skip)]
+    newer: Map<String, Value>,
 }
 
 impl Refusal {
@@ -298,6 +302,7 @@ impl Refusal {
             retryable: code.retryable(),
             reason: None,
             details: None,
+            newer: Map::new(),
         }
     }
 
@@ -341,7 +346,7 @@ impl Refusal {
     }
 }
 
-/// Reads a refusal as this program writes it: its class and whether to retry are read again from a code that it knows, and a refusal that says either apart from that code is refused. A refusal of an older program, which says no class, reads. A refusal of a code that a newer program wrote keeps that code, and its class and whether to retry as they were written: a class that this program does not know, or none.
+/// Reads a refusal as this program writes it: its class and whether to retry are read again from a code that it knows, and a refusal that says either apart from that code is refused. A refusal of an older program, which says no class, reads. A refusal of a code that a newer program wrote keeps that code, and its class and whether to retry as they were written: a class that this program does not know, or none. A field that a newer program wrote is kept as it came, and never stands in for a known one, which is read as its own.
 impl<'de> Deserialize<'de> for Refusal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let written = Written::deserialize(deserializer)?;
@@ -368,6 +373,7 @@ impl<'de> Deserialize<'de> for Refusal {
             retryable,
             reason: written.reason,
             details: written.details,
+            newer: written.newer,
         })
     }
 }
@@ -387,6 +393,9 @@ struct Written {
     reason: Option<String>,
     /// The facts of the failure.
     details: Option<Map<String, Value>>,
+    /// The fields that this program does not know.
+    #[serde(flatten)]
+    newer: Map<String, Value>,
 }
 
 impl Display for Refusal {

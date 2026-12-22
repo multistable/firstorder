@@ -187,25 +187,26 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     assert!(server.calls.borrow().is_empty());
 }
 
-/// A refusal is printed whole, with the same line under its key to run first where trying again may help.
+/// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
 ///
-/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`.
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`, with a field `since` inside its error that this program does not know.
 ///
 /// Expected behavior:
 /// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
-/// - the second is the server's refusal, its sentence and its fix, exit 4, with `describe` alone to run next.
+/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `describe` alone to run next.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let away = Stop {
         refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
         fix: Some("Send it again under the same key.".to_owned()),
     };
-    let refused = Envelope::<()>::refused(
-        "move",
-        Refusal::new(Code::NoSuchMove, "The server's sentence."),
-        "The server's fix.",
-        Vec::new(),
-    );
+    let refused = json!({
+        "ok": false,
+        "command": "move",
+        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
+        "fix": "The server's fix.",
+        "next_actions": [],
+    });
     let server = recording(vec![
         Err(Box::new(away)),
         Ok(serde_json::to_vec(&refused).unwrap()),
@@ -238,7 +239,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "ok": false,
         "command": "firstorder card move",
         "args": args,
-        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false},
+        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
         "next_actions": [describe],
     });
