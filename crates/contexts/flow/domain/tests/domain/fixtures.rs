@@ -8,7 +8,8 @@ use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PolicyNumber, Role, Seq, Spot, Via, Why,
+    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PlatformCommand, PolicyNumber, Role,
+    Seq, Spot, Via, Why,
 };
 use wire::flow::{
     AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, Spend, TurnEnded,
@@ -224,7 +225,12 @@ impl Log {
     }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, no hold stands, it carries a yes, its type is gated, no link of the kind `duplicate` stands on it, and no slot is free for it.
+/// Returns the platform's move into `to` for `why`, as the board offers it.
+pub(crate) const fn into(to: Role, why: Why) -> PlatformCommand {
+    PlatformCommand::Move { to, why }
+}
+
+/// Returns the situation of a card in `role`: the program holds it, no hold stands, it carries a yes, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
 pub(crate) fn situation(role: Role) -> Situation {
     Situation {
         role: Open::Known(role),
@@ -232,12 +238,12 @@ pub(crate) fn situation(role: Role) -> Situation {
         turns_held: false,
         decided: Decided::Yes,
         gate: Gate::Gated,
-        duplicate_linked: false,
+        offered: Vec::new(),
         slot_free: false,
     }
 }
 
-/// Returns the situation of a card in `role` that carries a no, as board gives a declined card: the program holds it, no hold stands, its type is gated, no link of the kind `duplicate` stands on it, and no slot is free for it.
+/// Returns the situation of a card in `role` that carries a no, as board gives a declined card: the program holds it, no hold stands, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
 pub(crate) fn declined(role: Role) -> Situation {
     Situation {
         decided: Decided::No,

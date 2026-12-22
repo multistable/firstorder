@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, run on one database that holds the board's store and the flow's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over both.
+//! The engine's use cases, holding the lease and following the log here and advancing a card in `advance`, run on one database that holds the board's store and the flow's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over both.
+
+mod advance;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
+use board_domain::ROLES;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::Empty;
 use board_ports::{Line, Store as _};
@@ -103,16 +106,24 @@ impl Both {
 
     /// Adds a note to `card`, in a unit at `seconds`.
     async fn noted(&self, seconds: u32, card: CardId) {
-        let board = self.board(seconds);
-        let (unit, _) = board
-            .lock(board.begin().await.unwrap(), card)
-            .await
-            .unwrap();
-        let (unit, _) = board.now(unit).await.unwrap();
         let note = Event::NoteAdded(NoteAdded {
             text: "Seen.".to_owned(),
         });
-        let (unit, _) = board.append(unit, &[line(card, note)]).await.unwrap();
+        self.written(seconds, &[line(card, note)]).await;
+    }
+
+    /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
+    async fn written(&self, seconds: u32, lines: &[Line]) {
+        let board = self.board(seconds);
+        let mut cards: Vec<CardId> = lines.iter().map(|line| line.card).collect();
+        cards.sort_unstable();
+        cards.dedup();
+        let mut unit = board.begin().await.unwrap();
+        for card in cards {
+            unit = board.lock(unit, card).await.unwrap().0;
+        }
+        let (unit, _) = board.now(unit).await.unwrap();
+        let (unit, _) = board.append(unit, lines).await.unwrap();
         board.finish(unit).await.unwrap();
     }
 
@@ -159,14 +170,33 @@ fn line(card: CardId, event: Event) -> Line {
     }
 }
 
-/// Returns the files of a policy of the board `fo`, whose people and tags are the fewest that read.
+/// Returns the files of a policy of the board `fo`, a column for each role, of no type, whose people are the fewest that read, and whose one tag holds turns, as [`typed`] says.
 fn policy() -> BTreeMap<String, String> {
-    let board = "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{ name = \"Triage\", role = \"intake\" }]\ntypes = {}\n";
+    typed("{}")
+}
+
+/// Returns the files of a policy of the board `fo`, a column for each of the board's roles, named by the role as `board.toml` writes it, whose types are `types` as `board.toml` writes them, whose people are the fewest that read, and whose one tag, `paused`, holds the turns of a card that carries it.
+fn typed(types: &str) -> BTreeMap<String, String> {
+    let columns = ROLES
+        .iter()
+        .map(|role| {
+            let role = json!(role);
+            let role = role.as_str().unwrap();
+            format!("{{ name = \"{role}\", role = \"{role}\" }}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let board = format!(
+        "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {types}\n"
+    );
     let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
-        ("board.toml".to_owned(), board.to_owned()),
+        ("board.toml".to_owned(), board),
         ("people.toml".to_owned(), people.to_owned()),
-        ("tags.toml".to_owned(), "[tag]\n".to_owned()),
+        (
+            "tags.toml".to_owned(),
+            "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n".to_owned(),
+        ),
     ])
 }
 

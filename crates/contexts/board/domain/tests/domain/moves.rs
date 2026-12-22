@@ -2,6 +2,7 @@
 //! The three tables of moves: an agent's, a person's and the platform's own, against the board's page.
 
 #[cfg(test)]
+mod offer;
 mod past_the_gate;
 
 use firstorder_board_domain::{

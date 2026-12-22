@@ -19,6 +19,8 @@ board-ports.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
+# The store that twists one call of another, from the ports' suite.
+board-ports = { workspace = true, features = ["suite"] }
 board-infrastructure = { workspace = true, features = ["testing"] }
 # A kept command that a newer program wrote, as the tests twist a key's receipt.
 serde_json.workspace = true

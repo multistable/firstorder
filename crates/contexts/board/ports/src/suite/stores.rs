@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store over a fresh database, and the few things that only they can do.
+//! What a store's tests hand the suite: the store over a fresh database, and the few things that only they can do. Beside it, [`Twisted`], a store that twists one call of another, which the tests of a store's callers hand to what they test.
+
+mod twisted;
 
 use std::future::Future;
 use std::num::NonZeroU16;
@@ -8,6 +10,8 @@ use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
 use crate::Store;
+
+pub use twisted::{Twist, Twisted};
 
 /// What a store's tests hand each clause: a fresh database with the store's shape, and no row of the board's in it.
 pub trait Stores {

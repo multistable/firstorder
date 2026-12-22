@@ -7,7 +7,7 @@ Open this before you write any test: it says which kind the behaviour needs, and
 | Kind | Where | What it is for | Exemplar |
 |---|---|---|---|
 | a crate's test | the crate's one folder of tests, `tests/<crate>/`, a file for each concept under its `main.rs` | one behaviour of the crate, through what the crate publishes | [`crates/wire/tests/wire/envelopes.rs`](../../../../crates/wire/tests/wire/envelopes.rs) |
-| a host's test | the host's `tests/<crate>/` | the built program as a caller meets it: what it prints, and the status that it exits with | [`crates/hosts/firstorder/tests/firstorder/main.rs`](../../../../crates/hosts/firstorder/tests/firstorder/main.rs) |
+| a host's test | the host's `tests/<crate>/` | the built program as a caller meets it: what it prints, and the status that it exits with; or a use case that runs over the stores of two contexts | [`crates/hosts/firstorder/tests/firstorder/main.rs`](../../../../crates/hosts/firstorder/tests/firstorder/main.rs) |
 | an example | the `# Examples` of an item's doc comment | that the example which a reader copies runs | `Description::of`, in [`crates/wire/src/description.rs`](../../../../crates/wire/src/description.rs) |
 | a census | the crate's folder of tests | every member of one list, held to what each member owes | [`crates/cli/cli/tests/cli/census.rs`](../../../../crates/cli/cli/tests/cli/census.rs) |
 | a planted fault | beside the test that it proves | that a fault which was made on purpose is found | `a_planted_map_differs`, in [`crates/wire/tests/wire/map.rs`](../../../../crates/wire/tests/wire/map.rs) |
@@ -45,7 +45,7 @@ Held by review.
 
 ## A host's tests run the built program
 
-**A host is a crate that is a program. Its tests run the built program, and hold what only a process shows:** that one line reaches standard output and nothing reaches standard error, the exit status, and what happens when the reader of the output goes away. What a command answers is held by the tests of the crate that answers.
+**A host is a crate that is a program. Its tests run the built program, and hold what only a process shows, or a use case that runs over the stores of two contexts.** What only a process shows: that one line reaches standard output and nothing reaches standard error, the exit status, and what happens when the reader of the output goes away. What a command answers is held by the tests of the crate that answers.
 
 Exemplar: `a_closed_output_ends_the_program_quietly` runs the program with an output whose reader is closed already.
 

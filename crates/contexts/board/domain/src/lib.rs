@@ -15,7 +15,7 @@ mod tags;
 
 pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
-pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate};
+pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate, platform_moves_open};
 pub use evolve::{closing_role, evolve, replay};
 pub use given::{
     Acceptance, Author, Declared, Engineer, Given, Presence, Required, Route, Setter, Stored,
@@ -24,7 +24,7 @@ pub use given::{
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,
     PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
-    judge_person_move, judge_platform_move,
+    judge_person_move, judge_platform_move, platform_moves,
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};

@@ -10,8 +10,8 @@ use wire::board::{Grounds, Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, declined, duplicate, ended, moved, person, platform, pull, sample, session, situation,
-    started, turn, unlinked,
+    Log, at, declined, duplicate, ended, into, moved, person, platform, pull, sample, session,
+    situation, started, turn, unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
@@ -36,47 +36,54 @@ fn second(s: u32, kind: Kind, occasion: Occasion) -> Step {
     })
 }
 
-/// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, while the card stands short of the gate and no person holds it, and a later such line takes its place; the duplicate's move, while a link of that kind stands on the card.
+/// The platform's move that a yes, a no or a duplicate link calls for follows its line (of the log) once, where the board offers its code on the card, and a later such line takes its place.
 ///
-/// Scenario: an investigated card in waiting for a yes is accepted; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. A card in intake that no turn worked is linked as a duplicate by link 1; by links 1 and 2, of which link 1 is then removed, or link 2, or both; and by link 3 once both are removed, while a link of the kind `duplicate` stands on it wherever one was not removed. An investigated card in waiting for a yes is accepted and then declined while a person holds it, and handed back; linked as a duplicate and then accepted; accepted and then linked as a duplicate. Each is asked its step a minute after noon. Last, the run of a card accepted, whose pull of link 1 is then found open, and which then closes, is read.
+/// Scenario: an investigated card in waiting for a yes is accepted; accepted while the board offers its move into landing; declined; accepted while a person holds it; accepted while no one does; accepted, moved by the program into waiting to start, and moved back into intake by a person at noon; accepted and then opened again into intake; accepted while it stands in working. A card in intake that no turn worked is linked as a duplicate by link 1; by links 1 and 2, of which link 1 is then removed, or link 2, or both; and by link 3 once both are removed, while a link of the kind `duplicate` stands on it wherever one was not removed. An investigated card in waiting for a yes is accepted and then declined while a person holds it, and handed back; linked as a duplicate and then accepted; accepted and then linked as a duplicate. Each is asked its step a minute after noon, the board offering the moves that it gives such a card: `accepted` or `declined`, as the card carries a yes or a no, `duplicate` where a link of that kind stands, and `withdrawn`, while the program or no one holds it short of the gate; `pull_opened` alone while a person holds it there; and `signoff_needed` and `handed_on` in working. Last, the run of a card accepted, whose pull of link 1 is then found open, and which then closes, is read.
 ///
 /// Expected behavior:
-/// - the accepted card moves into waiting to start, for `accepted`; the declined one into dropped, for `declined`;
-/// - each card on which a link of the kind `duplicate` stands moves into dropped, for `duplicate`, whichever link was removed; the card whose links were both removed is offered no move, and begins its investigation's first turn, as turn 1 in session 1;
+/// - the accepted card moves into waiting to start, for `accepted`, and into the role that the board offers its move into, where that is another; the declined one into dropped, for `declined`;
+/// - each card on which a link of the kind `duplicate` stands moves into dropped, for `duplicate`, whichever link was removed; the card whose links were both removed, on which the board offers no `duplicate`, begins its investigation's first turn, as turn 1 in session 1;
 /// - the card accepted, declined and handed back moves for `declined`; the card linked and then accepted moves for `accepted`; the card accepted and then linked moves for `duplicate`: the later line takes the place of the earlier;
-/// - the card that a person holds waits for no time; the one that no one holds moves for `accepted`;
+/// - the card that a person holds, on which the board offers no `accepted`, waits for no time; the one that no one holds moves for `accepted`;
 /// - the card moved back begins the investigation's second turn, for the news of its move; once opened again, the card begins its reopen's turn; the card in working begins a build's first session: none moves for the yes;
-/// - that card owes no move, under either holder.
+/// - that card owes no move, of either kind of line.
 #[test]
 fn the_platforms_move_follows_its_line_of_the_log_once() {
-    let held = |holder| Situation {
+    let held = |holder, offered| Situation {
         holder: Open::Known(holder),
+        offered,
         ..situation(Role::WaitingForYes)
     };
     let accepted = investigated().person(0, sample("card.accepted"));
-    let cases: [Case; 7] = [
+    let cases: [Case; 6] = [
         (
             "accepted",
             accepted.clone(),
-            situation(Role::WaitingForYes),
+            yes(Role::WaitingForYes),
             moving(Role::WaitingToStart, Why::Accepted),
         ),
         (
             "declined",
             investigated().person(0, sample("card.declined")),
-            situation(Role::WaitingForYes),
+            no(Role::WaitingForYes),
             moving(Role::Dropped, Why::Declined),
         ),
         (
             "held by a person",
             accepted.clone(),
-            held(person()),
+            held(person(), vec![into(Role::Working, Why::PullOpened)]),
             Step::Wait { until: None },
         ),
         (
             "held by no one",
             accepted.clone(),
-            held(Holder::NoOne),
+            held(
+                Holder::NoOne,
+                vec![
+                    into(Role::WaitingToStart, Why::Accepted),
+                    into(Role::Dropped, Why::Withdrawn),
+                ],
+            ),
             moving(Role::WaitingToStart, Why::Accepted),
         ),
         (
@@ -89,24 +96,23 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
                     Why::Accepted,
                 ))
                 .person(0, moved(Role::WaitingToStart, Role::Intake, Grounds::Own)),
-            situation(Role::Intake),
+            yes(Role::Intake),
             second(1, Kind::Investigate, Occasion::News),
         ),
         (
             "opened again",
             accepted.clone().person(0, sample("card.reopened")),
-            situation(Role::Intake),
+            yes(Role::Intake),
             second(1, Kind::Investigate, Occasion::Reopened),
-        ),
-        (
-            "past the gate",
-            accepted.clone(),
-            situation(Role::Working),
-            second(2, Kind::Build, Occasion::First),
         ),
     ];
 
-    for (name, log, card, expected) in cases.into_iter().chain(duplicates()).chain(later_lines()) {
+    for (name, log, card, expected) in cases
+        .into_iter()
+        .chain(duplicates())
+        .chain(later_lines())
+        .chain(as_offered())
+    {
         assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
     }
     assert_eq!(
@@ -122,10 +128,36 @@ fn the_platforms_move_follows_its_line_of_the_log_once() {
 /// One case of the platform's moves: its name, its log, its situation, and the step that it expects.
 type Case = (&'static str, Log, Situation, Step);
 
-/// Returns the situation of a card in `role` on which a link of the kind `duplicate` stands.
+/// Returns the situation of a card short of the gate, in `role`, which the program holds and which carries a yes: the board offers `accepted` and `withdrawn` on it.
+fn yes(role: Role) -> Situation {
+    Situation {
+        offered: vec![
+            into(Role::WaitingToStart, Why::Accepted),
+            into(Role::Dropped, Why::Withdrawn),
+        ],
+        ..situation(role)
+    }
+}
+
+/// Returns the situation of a card short of the gate, in `role`, which the program holds and which carries a no: the board offers `declined` and `withdrawn` on it.
+fn no(role: Role) -> Situation {
+    Situation {
+        offered: vec![
+            into(Role::Dropped, Why::Declined),
+            into(Role::Dropped, Why::Withdrawn),
+        ],
+        ..declined(role)
+    }
+}
+
+/// Returns the situation of a card short of the gate, in `role`, on which a link of the kind `duplicate` stands, which the program holds and which carries a yes: the board offers `accepted`, `duplicate` and `withdrawn` on it.
 fn linked(role: Role) -> Situation {
     Situation {
-        duplicate_linked: true,
+        offered: vec![
+            into(Role::WaitingToStart, Why::Accepted),
+            into(Role::Dropped, Why::Duplicate),
+            into(Role::Dropped, Why::Withdrawn),
+        ],
         ..situation(role)
     }
 }
@@ -153,7 +185,7 @@ fn duplicates() -> [Case; 5] {
         (
             "two duplicates, both removed",
             neither.clone(),
-            situation(Role::Intake),
+            yes(Role::Intake),
             Step::Begin(Begin {
                 turn: turn(1),
                 session: session(1),
@@ -181,7 +213,7 @@ fn later_lines() -> [Case; 3] {
                 .person(0, accepted())
                 .person(0, sample("card.declined"))
                 .person(0, sample("card.handed_back")),
-            declined(Role::WaitingForYes),
+            no(Role::WaitingForYes),
             moving(Role::Dropped, Why::Declined),
         ),
         (
@@ -235,4 +267,31 @@ fn a_lost_turn_hands_its_card_on_once() {
         next_step(&again.run(), &situation(Role::NeedsPerson), at(60)),
         Step::HandOn { turn: turn(2) }
     );
+}
+
+/// Returns the cases of an accepted card in working, on which the board offers moves other than the yes's, and of one on which the board offers its move for `accepted` into another role than waiting to start: that move is sent as offered.
+fn as_offered() -> [Case; 2] {
+    [
+        (
+            "past the gate",
+            investigated().person(0, sample("card.accepted")),
+            Situation {
+                offered: vec![
+                    into(Role::AwaitingSignoff, Why::SignoffNeeded),
+                    into(Role::NeedsPerson, Why::HandedOn),
+                ],
+                ..situation(Role::Working)
+            },
+            second(2, Kind::Build, Occasion::First),
+        ),
+        (
+            "accepted, offered into the role that the board says",
+            investigated().person(0, sample("card.accepted")),
+            Situation {
+                offered: vec![into(Role::Landing, Why::Accepted)],
+                ..situation(Role::WaitingForYes)
+            },
+            moving(Role::Landing, Why::Accepted),
+        ),
+    ]
 }
