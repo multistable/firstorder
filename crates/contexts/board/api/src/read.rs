@@ -7,7 +7,7 @@ use wire::board::CommandKey;
 use wire::endpoints::{KEY, LIMIT};
 use wire::{Code, Refusal};
 
-use crate::answer::Stop;
+use crate::answer::{BAD_KEY, Stop};
 
 /// Returns the text of the token that `headers` show, as `Authorization: Bearer <token>`; none where they show none, or one not written so.
 pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
@@ -24,10 +24,9 @@ pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
 ///
 /// `bad_key` where they hold none, or one that is not a key.
 pub(crate) fn key(headers: &HeaderMap) -> Result<CommandKey, Stop> {
-    let fix = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`, and the same key again only with the same command.";
     let refused = |message: &str| Stop {
         refusal: Box::new(Refusal::new(Code::BadKey, message)),
-        fix: fix.to_owned(),
+        fix: Some(BAD_KEY.to_owned()),
     };
     let Some(value) = headers.get(KEY) else {
         return Err(refused("The request holds no key for its command."));
@@ -70,6 +69,6 @@ pub(crate) async fn body(headers: &HeaderMap, body: Body) -> Result<Bytes, Stop>
 pub(crate) fn bad_request(message: &str, fix: &str) -> Stop {
     Stop {
         refusal: Box::new(Refusal::new(Code::BadRequest, message)),
-        fix: fix.to_owned(),
+        fix: Some(fix.to_owned()),
     }
 }

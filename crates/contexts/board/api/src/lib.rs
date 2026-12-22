@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints over HTTP, as `wire::endpoints` names them: a card created, a command sent to a card, and a card read, by its id or its key.
 //!
-//! Each request is read in one order: the token that it shows, before the board is touched; then what it asks, the command's name, its key and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in one order: the token that it shows, before the board is touched; then what it asks, the command's name, its key and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
@@ -22,6 +22,7 @@ use wire::board::{CardId, Command};
 use wire::endpoints::{CARD, COMMAND, CREATE, commands};
 use wire::{Code, Refusal};
 
+pub use crate::answer::{Endpoint, fix};
 use crate::answer::{Stop, answered, refused};
 use crate::read::{bad_request, body, key, token};
 
@@ -46,7 +47,11 @@ where
             CREATE,
             post(move |request: Request| {
                 let (head, body) = request.into_parts();
-                whole("create".to_owned(), created(creating, head.headers, body))
+                whole(
+                    "create".to_owned(),
+                    Endpoint::Create,
+                    created(creating, head.headers, body),
+                )
             }),
         )
         .route(
@@ -54,22 +59,30 @@ where
             post(
                 move |Path((card, name)): Path<(String, String)>, request: Request| {
                     let (head, body) = request.into_parts();
-                    whole(name.clone(), sent(sending, card, name, head.headers, body))
+                    whole(
+                        name.clone(),
+                        Endpoint::Command,
+                        sent(sending, card, name, head.headers, body),
+                    )
                 },
             ),
         )
         .route(
             CARD,
             get(move |Path(card): Path<String>, headers: HeaderMap| {
-                whole("card".to_owned(), shown(reading, card, headers))
+                whole(
+                    "card".to_owned(),
+                    Endpoint::Read,
+                    shown(reading, card, headers),
+                )
             }),
         )
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
 }
 
-/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it.
-async fn whole<F>(command: String, work: F) -> Response
+/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at `endpoint`.
+async fn whole<F>(command: String, endpoint: Endpoint, work: F) -> Response
 where
     F: Future<Output = Response> + Send + 'static,
 {
@@ -77,6 +90,7 @@ where
         Ok(response) => response,
         Err(error) => refused(
             &command,
+            endpoint,
             Stop::from(Box::new(Refusal::new(
                 Code::Bug,
                 &format!("The request's work did not end: {error}."),
@@ -114,7 +128,7 @@ async fn created<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(committed) => answered("create", committed),
-        Err(stop) => refused("create", stop),
+        Err(stop) => refused("create", Endpoint::Create, stop),
     }
 }
 
@@ -145,7 +159,7 @@ async fn sent<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(committed) => answered(&name, committed),
-        Err(stop) => refused(&name, stop),
+        Err(stop) => refused(&name, Endpoint::Command, stop),
     }
 }
 
@@ -164,7 +178,7 @@ async fn shown<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(view) => answered("card", view),
-        Err(stop) => refused("card", stop),
+        Err(stop) => refused("card", Endpoint::Read, stop),
     }
 }
 
@@ -173,6 +187,7 @@ async fn nowhere(method: Method, uri: Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
         &asked,
+        Endpoint::Read,
         bad_request(
             &format!("No endpoint answers `{asked}`."),
             &format!(

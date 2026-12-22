@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and each refusal's own fix.
+
+use serde_json::{Value, json};
+
+use crate::calls::{
+    CARD, COMMITTED, First, OTHER, admitted, by, create, http, pairs, read, served,
+};
+use crate::policy::folder;
+use crate::serve::fresh;
+
+/// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it.
+///
+/// Scenario: the program serves on an empty test database and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take.
+///
+/// Expected behavior:
+/// - they answer 401 `not_signed_in`, 404 `no_card`, 422 `bad_request`, 422 `bad_key`, 409 `key_reused`, 422 `bad_request` and 422 `bad_request`, each with a fix;
+/// - the contract admits each.
+#[tokio::test]
+async fn each_refusal_answers_its_classs_status() {
+    let test = fresh().await;
+    let policy = folder("endpoints statuses", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "statuses", First::Token, &[]);
+    let token = server.token.clone().unwrap();
+    let listen = server.listen;
+    create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    let signed = by(&token, None);
+    let keyed = by(&token, Some("create-1"));
+    let comment =
+        json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." }).to_string();
+
+    let answers = [
+        http(listen, "GET", &format!("/v1/cards/{CARD}"), &[], ""),
+        read(listen, &token, OTHER),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/frobnicate"),
+            &pairs(&keyed),
+            "{}",
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/comment"),
+            &pairs(&signed),
+            &comment,
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/comment"),
+            &pairs(&keyed),
+            &comment,
+        ),
+        http(listen, "GET", "/v1/boards", &pairs(&signed), ""),
+        http(
+            listen,
+            "DELETE",
+            &format!("/v1/cards/{CARD}"),
+            &pairs(&signed),
+            "",
+        ),
+    ];
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        answers.iter().map(status).collect::<Vec<_>>(),
+        [
+            (401, "not_signed_in".to_owned()),
+            (404, "no_card".to_owned()),
+            (422, "bad_request".to_owned()),
+            (422, "bad_key".to_owned()),
+            (409, "key_reused".to_owned()),
+            (422, "bad_request".to_owned()),
+            (422, "bad_request".to_owned()),
+        ]
+    );
+    for (_, answer) in &answers {
+        assert!(admitted(COMMITTED, answer), "{answer}");
+        assert!(answer["fix"].is_string(), "{answer}");
+    }
+}
+
+/// Each refusal that a request meets today answers its own code's fix, true for the first owner's laptop that meets it, and a read's fix asks for no key.
+///
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; then the requests of [`met`] are sent, the first by no token, the rest by the first token.
+///
+/// Expected behavior:
+/// - each answers the code and the fix that [`met`] gives it.
+#[tokio::test]
+async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
+    let test = fresh().await;
+    let policy = folder("endpoints fixes", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "fixes", First::Token, &[]);
+    let token = server.token.clone().unwrap();
+    let listen = server.listen;
+    create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    for (n, command, args) in [(1, "ask", ask()), (2, "withdraw-ask", withdrawal())] {
+        let keyed = by(&token, Some(&format!("ask-{n}")));
+        let path = format!("/v1/cards/{CARD}/{command}");
+        assert_eq!(http(listen, "POST", &path, &pairs(&keyed), &args).0, 200);
+    }
+
+    let mut answers = Vec::new();
+    for (n, (code, method, path, args, _)) in met().iter().enumerate() {
+        let shown = (n != 0).then_some(token.as_str());
+        let mut headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
+        if *method == "POST" {
+            headers.push(("Idempotency-Key", format!("met-{n}")));
+        }
+        let (_, answer) = http(listen, method, path, &pairs(&headers), args);
+        answers.push((*code, code_and_fix(&answer)));
+    }
+    drop(server);
+    test.remove().await.unwrap();
+
+    for ((code, said), (_, _, _, _, fix)) in answers.iter().zip(met()) {
+        assert_eq!(said, &(code.to_string(), fix.to_owned()), "{code}");
+    }
+}
+
+/// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
+type Met = (&'static str, &'static str, String, String, &'static str);
+
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, a read and a create, then those of a command sent to a card.
+fn met() -> Vec<Met> {
+    [read_and_create(), sent()].concat()
+}
+
+/// The requests of a token, of a read and of a create that each meet one refusal.
+fn read_and_create() -> Vec<Met> {
+    let card = format!("/v1/cards/{CARD}");
+    vec![
+        (
+            "not_signed_in",
+            "GET",
+            card.clone(),
+            String::new(),
+            "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner.",
+        ),
+        (
+            "bad_ref",
+            "GET",
+            "/v1/cards/not-a-card".to_owned(),
+            String::new(),
+            "Read the card by its id or by its key, as its card view gives both.",
+        ),
+        (
+            "no_card",
+            "GET",
+            format!("/v1/cards/{OTHER}"),
+            String::new(),
+            "Name a card that the board holds, by its id or its key: `POST /v1/cards` makes one.",
+        ),
+        (
+            "bad_ref",
+            "POST",
+            "/v1/cards".to_owned(),
+            json!({ "id": OTHER, "title": "Elsewhere", "board": "nowhere", "tags": [] })
+                .to_string(),
+            "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+        ),
+        (
+            "duplicate",
+            "POST",
+            "/v1/cards".to_owned(),
+            json!({ "id": CARD, "title": "Again", "board": "fo", "tags": [] }).to_string(),
+            "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.",
+        ),
+    ]
+}
+
+/// The requests of a command sent to the card 1, or to a card that no one created, that each meet one refusal.
+fn sent() -> Vec<Met> {
+    let to = |command: &str| format!("/v1/cards/{CARD}/{command}");
+    let comment = |body: &str| {
+        json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": body }).to_string()
+    };
+    let ask = "00000000-0000-4000-8000-0000000000a5";
+    vec![
+        (
+            "no_card",
+            "POST",
+            format!("/v1/cards/{OTHER}/comment"),
+            comment("Words."),
+            "Name a card that the board holds, by its id or its key, and send the command again under a new key: `POST /v1/cards` makes a card.",
+        ),
+        (
+            "empty_words",
+            "POST",
+            to("comment"),
+            comment(" "),
+            "Give the words that the refusal names, and send the command again under a new key.",
+        ),
+        (
+            "no_comment",
+            "POST",
+            to("edit-comment"),
+            comment("Words."),
+            "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.",
+        ),
+        (
+            "no_tag",
+            "POST",
+            to("untag"),
+            json!({ "name": "plain" }).to_string(),
+            "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.",
+        ),
+        (
+            "person_only",
+            "POST",
+            to("check"),
+            check("signoff", "passed"),
+            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
+        ),
+        (
+            "person_only",
+            "POST",
+            to("tag"),
+            json!({ "name": "channel:night" }).to_string(),
+            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
+        ),
+        (
+            "never_waivable",
+            "POST",
+            to("check"),
+            check("ci", "not_needed"),
+            "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.",
+        ),
+        (
+            "no_ask",
+            "POST",
+            to("withdraw-ask"),
+            json!({ "ask": "00000000-0000-4000-8000-0000000000a6", "reason": "Asked twice." })
+                .to_string(),
+            "Name an ask that the card holds, by an id that its card view lists under `asks`, and send the command again under a new key.",
+        ),
+        (
+            "already_settled",
+            "POST",
+            to("withdraw-ask"),
+            json!({ "ask": ask, "reason": "Asked twice." }).to_string(),
+            "Send nothing: the ask is settled, as its card view shows under `asks`.",
+        ),
+        (
+            "not_yours",
+            "POST",
+            to("confirm-shown"),
+            json!({ "ask": ask, "where": "laptop" }).to_string(),
+            "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
+        ),
+    ]
+}
+
+/// The arguments of a `check` that sets the check `name` of the card to `state`.
+fn check(name: &str, state: &str) -> String {
+    json!({ "check": name, "subject": "card", "state": state }).to_string()
+}
+
+/// The arguments of the question that the first owner's laptop asks the card's reporter.
+fn ask() -> String {
+    json!({
+        "ask": "00000000-0000-4000-8000-0000000000a5",
+        "kind": "question",
+        "to": "reporter",
+        "question": "Does the export keep the policy column?",
+        "options": [],
+        "need": "missing_context",
+    })
+    .to_string()
+}
+
+/// The arguments of that question's withdrawal.
+fn withdrawal() -> String {
+    json!({ "ask": "00000000-0000-4000-8000-0000000000a5", "reason": "Asked in error." })
+        .to_string()
+}
+
+/// Returns the status and the code of a refusal's `answer`.
+fn status((status, answer): &(u16, Value)) -> (u16, String) {
+    (*status, code(answer))
+}
+
+/// Returns the code of a refusal's `answer`.
+fn code(answer: &Value) -> String {
+    answer["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Returns the code of a refusal's `answer`, and its fix.
+fn code_and_fix(answer: &Value) -> (String, String) {
+    (
+        code(answer),
+        answer["fix"].as_str().unwrap_or_default().to_owned(),
+    )
+}

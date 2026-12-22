@@ -303,89 +303,6 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
     assert_eq!(by_first, by_second);
 }
 
-/// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it.
-///
-/// Scenario: the program serves on an empty test database and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take.
-///
-/// Expected behavior:
-/// - they answer 401 `not_signed_in`, 404 `no_card`, 422 `bad_request`, 422 `bad_key`, 409 `key_reused`, 422 `bad_request` and 422 `bad_request`, each with a fix;
-/// - the contract admits each.
-#[tokio::test]
-async fn each_refusal_answers_its_classs_status() {
-    let test = fresh().await;
-    let policy = folder("endpoints statuses", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "statuses", First::Token, &[]);
-    let token = server.token.clone().unwrap();
-    let listen = server.listen;
-    create(listen, &token, "create-1", CARD, "fo", "Export the log");
-    let signed = by(&token, None);
-    let keyed = by(&token, Some("create-1"));
-    let comment =
-        json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." }).to_string();
-
-    let answers = [
-        http(listen, "GET", &format!("/v1/cards/{CARD}"), &[], ""),
-        read(listen, &token, OTHER),
-        http(
-            listen,
-            "POST",
-            &format!("/v1/cards/{CARD}/frobnicate"),
-            &pairs(&keyed),
-            "{}",
-        ),
-        http(
-            listen,
-            "POST",
-            &format!("/v1/cards/{CARD}/comment"),
-            &pairs(&signed),
-            &comment,
-        ),
-        http(
-            listen,
-            "POST",
-            &format!("/v1/cards/{CARD}/comment"),
-            &pairs(&keyed),
-            &comment,
-        ),
-        http(listen, "GET", "/v1/boards", &pairs(&signed), ""),
-        http(
-            listen,
-            "DELETE",
-            &format!("/v1/cards/{CARD}"),
-            &pairs(&signed),
-            "",
-        ),
-    ];
-    drop(server);
-    test.remove().await.unwrap();
-
-    let read: Vec<(u16, &str)> = answers
-        .iter()
-        .map(|(status, answer)| {
-            (
-                *status,
-                answer["error"]["code"].as_str().unwrap_or_default(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        read,
-        [
-            (401, "not_signed_in"),
-            (404, "no_card"),
-            (422, "bad_request"),
-            (422, "bad_key"),
-            (409, "key_reused"),
-            (422, "bad_request"),
-            (422, "bad_request"),
-        ]
-    );
-    for (_, answer) in &answers {
-        assert!(admitted(COMMITTED, answer), "{answer}");
-        assert!(answer["fix"].is_string(), "{answer}");
-    }
-}
-
 /// A body past its endpoint's limit is refused before it is read: one whose stated length is past it before any byte comes, and one whose length is not stated at its first byte past it.
 ///
 /// Scenario: the program serves on an empty test database; a create states a length one byte past the limit and sends no byte of its body, and the answer is read while the connection stays open; then a create sends its body in chunks, past the limit.
@@ -451,6 +368,7 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
 ///
 /// Expected behavior:
 /// - both are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
+/// - the read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
@@ -480,5 +398,12 @@ async fn a_store_that_went_away_answers_busy() {
         );
         assert!(admitted(COMMITTED, answer), "{answer}");
     }
+    assert_eq!(
+        answers.map(|(_, answer)| answer["fix"].as_str().unwrap_or_default().to_owned()),
+        [
+            "Send the same request again once the store answers.",
+            "Send the same request again, under the same key, once the store answers.",
+        ]
+    );
     assert_eq!(exit, Some(0), "{line}");
 }
