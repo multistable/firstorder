@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand, a newer program's history and lines, a database behind the board's migrations, and one that cannot be reached.
+//! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
 use std::process::Command;
 
@@ -125,6 +125,33 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
     assert_eq!(
         found.ok(),
         Some((Replayed::new(2, 2, 0).unwrap(), vec![card(1)]))
+    );
+}
+
+/// The replay needs no write: it answers on a database whose every transaction only reads, as the reading of a history is held to.
+///
+/// Scenario: two cards are created, one line each; the database is set so that every transaction of a new session only reads, and it is replayed, through new sessions.
+///
+/// Expected behavior:
+/// - it answers 2 cards and 2 lines, none newer, and no card that drifted.
+#[tokio::test]
+async fn the_replay_answers_where_every_transaction_only_reads() {
+    let empty = two_cards().await;
+    empty
+        .kept(
+            "DO $$ BEGIN
+            EXECUTE format('ALTER DATABASE %I SET default_transaction_read_only = on', current_database());
+            END $$",
+        )
+        .await
+        .unwrap();
+
+    let found = replayed(&address(&empty), TIMEOUTS).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        found.ok(),
+        Some((Replayed::new(2, 2, 0).unwrap(), Vec::<CardId>::new()))
     );
 }
 
