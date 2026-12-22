@@ -84,7 +84,7 @@ fn found(n: u32, state: PullState) -> PullFound {
 
 /// A card's pulls are read in one asking, each pull once, in the order first named, and each link owes the state of the pull that it names.
 ///
-/// Scenario: a card's links, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know. The stand-in holds pull 1 open and pull 2 merged.
+/// Scenario: a card's links, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know, whose locator is written as pull 3. The stand-in holds pull 1 open, pull 2 merged and pull 3 open.
 ///
 /// Expected behavior:
 /// - the forge was asked once, for pull 2 and then pull 1;
@@ -98,6 +98,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     let (landing, asked) = over(vec![
         (pull(1), Ok(found(1, PullState::Open))),
         (pull(2), Ok(found(2, merged.clone()))),
+        (pull(3), Ok(found(3, PullState::Open))),
     ]);
     let to_a_card = LinkAdded {
         link: id(2),
@@ -111,7 +112,9 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     let unknown = LinkAdded {
         link: id(6),
         kind: "related".parse().unwrap(),
-        target: Open::Unknown(serde_json::json!({"form": "later", "locator": "x"})),
+        target: Open::Unknown(
+            serde_json::json!({"form": "later", "locator": "multistable/firstorder#3"}),
+        ),
     };
     let links = [
         link(1, "multistable/firstorder#2"),
