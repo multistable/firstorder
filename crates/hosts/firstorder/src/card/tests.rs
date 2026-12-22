@@ -36,17 +36,18 @@ fn written(folder: &std::path::Path, name: &str, text: &str, mode: u32) -> PathB
 
 /// The program looks for the credentials file in the user's folder of settings: `XDG_CONFIG_HOME`'s, else `.config` in `HOME`, and nowhere where neither is set.
 ///
-/// Scenario: the place is asked with both variables set, with `HOME` alone, with an empty `XDG_CONFIG_HOME` and `HOME`, and with neither.
+/// Scenario: the place is asked with both variables set, with `HOME` alone, with an empty `XDG_CONFIG_HOME` and `HOME`, with a relative `XDG_CONFIG_HOME` and `HOME`, and with neither.
 ///
 /// Expected behavior:
 /// - `XDG_CONFIG_HOME`'s folder wins over `HOME`'s;
-/// - `HOME` alone gives its `.config`, as an empty `XDG_CONFIG_HOME` does;
+/// - `HOME` alone gives its `.config`, as an empty or a relative `XDG_CONFIG_HOME` does;
 /// - neither gives no place.
 #[test]
 fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
     let both = place(Some("/settings".into()), Some("/home/ada".into()));
     let home = place(None, Some("/home/ada".into()));
     let empty = place(Some("".into()), Some("/home/ada".into()));
+    let relative = place(Some("settings".into()), Some("/home/ada".into()));
 
     assert_eq!(both, Some("/settings/firstorder/credentials.toml".into()));
     assert_eq!(
@@ -54,6 +55,7 @@ fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
         Some("/home/ada/.config/firstorder/credentials.toml".into())
     );
     assert_eq!(empty, home);
+    assert_eq!(relative, home);
     assert_eq!(place(None, None), None);
 }
 

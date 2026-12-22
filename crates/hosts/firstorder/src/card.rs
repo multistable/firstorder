@@ -11,11 +11,11 @@ use client::{Filed, Stop};
 use wire::board::CommandKey;
 use wire::{Code, Credentials, Refusal};
 
-/// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set.
+/// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set. A relative `XDG_CONFIG_HOME` is read as unset, as the specification of the base folders says.
 pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     let config = config
-        .filter(|config| !config.is_empty())
-        .map(PathBuf::from);
+        .map(PathBuf::from)
+        .filter(|config| config.is_absolute());
     let home = home.filter(|home| !home.is_empty()).map(PathBuf::from);
     let folder = config.or_else(|| home.map(|home| home.join(".config")))?;
     Some(folder.join("firstorder").join("credentials.toml"))
