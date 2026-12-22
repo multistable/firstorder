@@ -18,7 +18,7 @@ fn answered(input: &str) -> (u8, Value) {
             variable: None,
             reading: Reading::Address,
         },
-        forge: &NoForge,
+        dev_read: &NoForge,
     };
     let exit = run(&program, &words, input.as_bytes(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
