@@ -33,8 +33,8 @@ pub enum Source {
 pub struct Server {
     /// The server's address, as `http://<host>:<port>`, with no `/` after it.
     url: String,
-    /// The token, where one was found.
-    token: Option<String>,
+    /// The token.
+    token: String,
     /// Where both were found.
     source: Source,
 }
@@ -46,10 +46,10 @@ impl Server {
         &self.url
     }
 
-    /// Returns the token, where one was found.
+    /// Returns the token.
     #[must_use]
-    pub fn token(&self) -> Option<&str> {
-        self.token.as_deref()
+    pub fn token(&self) -> &str {
+        &self.token
     }
 
     /// Returns where the address and the token were found.
@@ -119,7 +119,7 @@ impl Debug for Filed {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where neither names a server, or the file is not read; `usage` where an address or a token is not one, or a token that no header can carry, naming its variable or its file.
+/// `not_signed_in` where neither names a server, the file is not read, or `url` is set and `token` is not; `usage` where an address or a token is not one, or a token that no header can carry, naming its variable or its file.
 pub fn found(
     url: Option<OsString>,
     token: Option<OsString>,
@@ -131,7 +131,7 @@ pub fn found(
     }
 }
 
-/// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`], where it is set.
+/// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`]; a token that only the credentials file holds never goes with that address, and no call goes with none, so a `url` with no `token` is refused.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let url = url.into_string().ok();
     if url.as_deref().is_some_and(secure) {
@@ -151,17 +151,26 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let fix = format!(
         "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, on one line."
     );
-    let token = match token.filter(|token| !token.is_empty()) {
-        None => None,
-        Some(token) => Some(token.into_string().map_err(|_| {
+    let token = token
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| {
+            stop(
+                Code::NotSignedIn,
+                &format!("`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."),
+                &format!(
+                    "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, or unset `{URL_VARIABLE}`, and both are read from the credentials file."
+                ),
+            )
+        })?
+        .into_string()
+        .map_err(|_| {
             stop(
                 Code::Usage,
                 &format!("`{TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
                 &fix,
             )
-        })?),
-    };
-    if !token.as_deref().is_none_or(carried) {
+        })?;
+    if !carried(&token) {
         return Err(stop(
             Code::Usage,
             &format!(
@@ -239,7 +248,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
             })?;
             Ok(Server {
                 url,
-                token: Some(credentials.token),
+                token: credentials.token,
                 source: Source::File(path),
             })
         }

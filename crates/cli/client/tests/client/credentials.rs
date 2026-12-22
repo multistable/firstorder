@@ -30,7 +30,7 @@ fn said(stop: &Stop) -> (Code, String) {
 ///
 /// Expected behavior:
 /// - both variables give their address and token, from the variables, and the file is not read;
-/// - the address alone gives no token, and the file is not read;
+/// - the address alone is refused `not_signed_in`, saying that `FIRSTORDER_TOKEN` is not set, with the fix to set it or to unset `FIRSTORDER_URL`; the file is not read, so its token never goes with that address;
 /// - the file alone gives its address and its token, from the file;
 /// - a token set alone does not go with the file's address: the file's own does.
 #[test]
@@ -48,20 +48,25 @@ fn the_address_and_the_token_come_from_one_place() {
         file,
     )
     .unwrap();
-    let address = found(variable("http://10.0.0.1:7000"), None, file).unwrap();
+    let address = found(variable("http://10.0.0.1:7000"), None, file).unwrap_err();
 
     assert_eq!(asked.get(), 0);
     assert_eq!(
         (both.url(), both.token(), both.source()),
+        ("http://10.0.0.1:7000", "fo_laptop_env", &Source::Variables)
+    );
+    assert_eq!(
+        said(&address),
         (
-            "http://10.0.0.1:7000",
-            Some("fo_laptop_env"),
-            &Source::Variables
+            Code::NotSignedIn,
+            "`FIRSTORDER_URL` is set and `FIRSTORDER_TOKEN` is not, and no call goes without a token.".to_owned()
         )
     );
     assert_eq!(
-        (address.url(), address.token(), address.source()),
-        ("http://10.0.0.1:7000", None, &Source::Variables)
+        address.fix.as_deref(),
+        Some(
+            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, or unset `FIRSTORDER_URL`, and both are read from the credentials file."
+        )
     );
 
     let filed = found(None, None, file).unwrap();
@@ -71,7 +76,7 @@ fn the_address_and_the_token_come_from_one_place() {
     for server in [filed, token_alone] {
         assert_eq!(
             (server.url(), server.token(), server.source()),
-            ("http://127.0.0.1:7171", Some("fo_laptop_file"), &from_file)
+            ("http://127.0.0.1:7171", "fo_laptop_file", &from_file)
         );
     }
 }

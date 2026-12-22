@@ -55,25 +55,19 @@ impl Transport for Http {
             Call::Read { card } => (CARD.replace("{card}", &segment(card)), None, None),
         };
         let url = format!("{}{path}", server.url());
-        let token = server.token().map(|token| format!("Bearer {token}"));
+        let token = format!("Bearer {}", server.token());
         let answered = if let Some(body) = body {
             let mut request = self
                 .agent
                 .post(&url)
-                .header("content-type", "application/json");
-            if let Some(token) = &token {
-                request = request.header(TOKEN, token);
-            }
+                .header("content-type", "application/json")
+                .header(TOKEN, &token);
             if let Some(key) = key {
                 request = request.header(KEY, key.as_str());
             }
             request.send(&body[..])
         } else {
-            let mut request = self.agent.get(&url);
-            if let Some(token) = &token {
-                request = request.header(TOKEN, token);
-            }
-            request.call()
+            self.agent.get(&url).header(TOKEN, &token).call()
         };
         let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();

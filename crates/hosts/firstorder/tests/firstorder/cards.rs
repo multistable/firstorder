@@ -125,13 +125,13 @@ fn no_byte_of_the_token_is_printed() {
     fs::remove_dir_all(&home).unwrap();
 }
 
-/// The address and the token come both from the environment or both from the credentials file: an address in the environment goes with no token that only the file holds.
+/// The address and the token come both from the environment or both from the credentials file: an address in the environment goes with no token that only the file holds, and with none at all no call is made.
 ///
-/// Scenario: a credentials file of its owner alone names another address and a token; `card show` runs with `FIRSTORDER_URL` naming a listener and no `FIRSTORDER_TOKEN`; then with neither variable, and the file naming the listener.
+/// Scenario: a credentials file of its owner alone names another address and a token; `card show` runs with `FIRSTORDER_URL` naming a listener and no `FIRSTORDER_TOKEN`; then with neither variable, and the file naming a listener.
 ///
 /// Expected behavior:
-/// - the first request carries no token;
-/// - the second carries the file's token.
+/// - the first is refused `not_signed_in`, and its listener is never called, so the file's token goes nowhere;
+/// - the second request carries the file's token.
 #[test]
 fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     let home = home("one-place");
@@ -151,17 +151,15 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     };
     let page = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
 
-    let listener = Canned::answering(page);
+    let unasked = TcpListener::bind("127.0.0.1:0").unwrap();
+    unasked.set_nonblocking(true).unwrap();
+    let address = format!("http://{}", unasked.local_addr().unwrap());
     write("http://127.0.0.1:1");
-    run(
-        &["card", "show", "ABC-1"],
-        &home,
-        Some(&listener.address),
-        None,
-    );
-    let asked = listener.asked();
+    let output = run(&["card", "show", "ABC-1"], &home, Some(&address), None);
 
-    assert!(!asked.contains("authorization"), "{asked}");
+    assert_eq!(printed(&output)["error"]["code"], "not_signed_in");
+    let called = unasked.accept().map(|_| ()).map_err(|error| error.kind());
+    assert_eq!(called, Err(ErrorKind::WouldBlock));
 
     let listener = Canned::answering(page);
     write(&listener.address);
