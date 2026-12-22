@@ -575,6 +575,8 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-cli",
  "firstorder-diffs",
+ "firstorder-flow-application",
+ "firstorder-flow-infrastructure",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
  "firstorder-landing-ports",
@@ -693,6 +695,16 @@ name = "firstorder-diffs"
 version = "0.1.0-alpha.1"
 dependencies = [
  "sha1",
+]
+
+[[package]]
+name = "firstorder-flow-application"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-board-application",
+ "firstorder-flow-domain",
+ "firstorder-flow-ports",
+ "firstorder-wire",
 ]
 
 [[package]]
