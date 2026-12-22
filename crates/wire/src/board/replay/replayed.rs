@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `doctor --replay` answers of a log whose every card folds as kept, and its refusal `drifted`, which names each card as kept that differs from the fold of its lines.
 //!
-//! A card that holds a line of a newer program is counted, and refuses nothing: this program does not fold it, so it cannot say that it differs.
+//! A card that holds a line of a newer program is counted, and refuses nothing where the store keeps its row: this program does not fold it, so it cannot say that it differs. Where the store keeps no row of it, it is drifted as any card is.
 
 use schemars::JsonSchema;
 use serde::Serialize;
