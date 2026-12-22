@@ -56,8 +56,23 @@ const CODES: [Code; 48] = [
     Code::Usage,
 ];
 
-/// The codes that no endpoint refuses with today: those of the command line alone, and those of the board's that no laptop's session meets.
-const UNMET: [Code; 9] = [
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; `stale`, of a command sent with what it expects, which no endpoint takes yet; and `away`, which `serve` alone refuses with, as it starts.
+const UNMET: [Code; 24] = [
+    Code::Stale,
+    Code::Taken,
+    Code::NoBrief,
+    Code::PersonSignoff,
+    Code::ReopenWindow,
+    Code::PersonColumn,
+    Code::PlatformColumn,
+    Code::NotCitable,
+    Code::NotAPerson,
+    Code::BeforeBrief,
+    Code::NotTheReporter,
+    Code::NoCheck,
+    Code::TagConflict,
+    Code::OverCap,
+    Code::Away,
     Code::Held,
     Code::NotLive,
     Code::PersonAcceptance,
@@ -70,7 +85,7 @@ const UNMET: [Code; 9] = [
 ];
 
 /// The codes that a read can meet: a token's, a card named, and a store's.
-const READ: [Code; 9] = [
+const READ: [Code; 8] = [
     Code::NotSignedIn,
     Code::TokenEnded,
     Code::BadRef,
@@ -78,7 +93,6 @@ const READ: [Code; 9] = [
     Code::NewerCard,
     Code::BadRequest,
     Code::Busy,
-    Code::Away,
     Code::Bug,
 ];
 
@@ -90,7 +104,7 @@ const ENDPOINTS: [Endpoint; 3] = [Endpoint::Create, Endpoint::Command, Endpoint:
 /// Scenario: the fix of each code that this program knows is read at each endpoint.
 ///
 /// Expected behavior:
-/// - the codes of the command line alone, and the board's `held`, `not_live`, `person_acceptance` and `too_long`, say that no endpoint refuses with them today, and to report the refusal;
+/// - the codes of [`UNMET`] say that no endpoint refuses with them today, and to report the refusal;
 /// - no other code's fix says so.
 #[test]
 fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
@@ -115,7 +129,7 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 ///
 /// Expected behavior:
 /// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;
-/// - the fixes of `no_card`, `bad_ref`, `bad_request`, `busy` and `away` at the command each say one of them.
+/// - the fixes of `no_card`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
 #[test]
 fn a_reads_fix_asks_for_no_key() {
     let keyed = |said: &str| {
@@ -131,14 +145,7 @@ fn a_reads_fix_asks_for_no_key() {
         assert!(!keyed(read), "{code:?}: {read}");
         assert_eq!(
             keyed(sent),
-            [
-                Code::NoCard,
-                Code::BadRef,
-                Code::BadRequest,
-                Code::Busy,
-                Code::Away
-            ]
-            .contains(&code),
+            [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code),
             "{code:?}: {sent}"
         );
     }
