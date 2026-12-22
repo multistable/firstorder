@@ -20,7 +20,7 @@ fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, St
             judgements: &NoJudgements,
             serve: &NoServer { variable, reading },
             dev_read: &NoForge,
-            server: &NoCalls,
+            transport: &NoCalls,
             keys: &OneKey,
         },
         &words,

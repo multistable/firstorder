@@ -90,7 +90,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         ("key".to_owned(), Value::from(key.as_str())),
     ]);
     let id = card.to_string();
-    let client = Client::new(program.server);
+    let client = Client::new(program.transport);
     if let Err(stop) = client.create(&create, &key) {
         let again = again(&given, Some(key.as_str()));
         return answered(&command, Err(stop), args, Vec::new(), again);

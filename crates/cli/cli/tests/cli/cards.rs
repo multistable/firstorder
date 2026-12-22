@@ -69,7 +69,7 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
             reading: Reading::Address,
         },
         dev_read: &NoForge,
-        server,
+        transport: server,
         keys: &OneKey,
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();

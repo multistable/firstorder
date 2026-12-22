@@ -19,7 +19,7 @@ fn answered(line: &str) -> (u8, String) {
             reading: Reading::Address,
         },
         dev_read: &NoForge,
-        server: &NoCalls,
+        transport: &NoCalls,
         keys: &OneKey,
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();

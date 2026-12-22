@@ -125,7 +125,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         judgements: &Nothing,
         serve: &Nothing,
         dev_read: &Nothing,
-        server: &Nothing,
+        transport: &Nothing,
         keys: &Nothing,
     };
     let answer = answered(list, &program, &words(line), &mut std::io::empty()).unwrap();

@@ -38,7 +38,7 @@ fn main() -> std::io::Result<ExitCode> {
         judgements: &policy::Contexts,
         serve: &server,
         dev_read: &forge,
-        server: &called,
+        transport: &called,
         keys: &card::Fresh,
     };
     let exit = cli::run(

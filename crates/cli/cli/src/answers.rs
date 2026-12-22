@@ -32,7 +32,7 @@ pub struct Program<'a> {
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
     /// What carries the card commands' calls to the server.
-    pub server: &'a dyn Transport,
+    pub transport: &'a dyn Transport,
     /// What makes the card commands' keys.
     pub keys: &'a dyn Keys,
 }
@@ -117,7 +117,7 @@ impl Answer {
 /// #         Err(Box::new(client::Stop { refusal, fix: None }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge, server: &NoCalls, keys: &NoKeys };
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge, transport: &NoCalls, keys: &NoKeys };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

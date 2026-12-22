@@ -33,6 +33,6 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let args = Map::from_iter([("card".to_owned(), Value::from(card))]);
     let next = vec![moving(card), linking(card)];
-    let shown = Client::new(program.server).card(card);
+    let shown = Client::new(program.transport).card(card);
     answered(&command, shown, args, next, show(card))
 }

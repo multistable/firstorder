@@ -76,7 +76,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         to: given.to,
         cites,
     });
-    let sent = Client::new(program.server).send(given.card, &moved, &key);
+    let sent = Client::new(program.transport).send(given.card, &moved, &key);
     let again = again(&given, Some(key.as_str()));
     answered(&command, sent, args, vec![show(given.card)], again)
 }
