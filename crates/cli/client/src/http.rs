@@ -11,6 +11,9 @@ use wire::{Code, Refusal};
 use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
 
+/// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
+const BODY: u64 = 10 * 1024 * 1024;
+
 /// The longest that one call may take, from opening its connection to the last byte of its answer. Past it, nothing answered.
 pub const CALL: Duration = Duration::from_secs(30);
 
@@ -74,10 +77,13 @@ impl Transport for Http {
         };
         let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();
-        let body = response
-            .into_body()
-            .read_to_vec()
-            .map_err(|error| Box::new(unanswered(&error, call, server)))?;
+        let body = match response.into_body().with_config().limit(BODY).read_to_vec() {
+            Ok(body) => body,
+            Err(ureq::Error::BodyExceedsLimit(_)) => {
+                return Err(Box::new(unread(status, call, server)));
+            }
+            Err(error) => return Err(Box::new(unanswered(&error, call, server))),
+        };
         Ok(Response {
             body,
             unread: unread(status, call, server),
@@ -132,10 +138,20 @@ fn whence(server: &Server) -> String {
     }
 }
 
-/// Returns what the client says of `call` to `server` that nothing answered: `away`, which the call made again may mend, as [`Call::again`] words it. An address that does not read is `usage`.
+/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, or an address that does not read; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
 fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
-    if let ureq::Error::BadUri(_) = error {
-        return Stop {
+    match error {
+        ureq::Error::Io(_)
+        | ureq::Error::Timeout(_)
+        | ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Away,
+                &format!("The server at `{}` did not answer: {error}.", server.url()),
+            )),
+            fix: Some(call.again()),
+        },
+        ureq::Error::BadUri(_) => Stop {
             refusal: Box::new(Refusal::new(
                 Code::Usage,
                 &format!(
@@ -148,15 +164,43 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 "Give {} the server's address, as `http://127.0.0.1:7171`.",
                 whence(server)
             )),
-        };
-    }
-    Stop {
-        refusal: Box::new(Refusal::new(
-            Code::Away,
-            &format!("The server at `{}` did not answer: {error}.", server.url()),
+        },
+        ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Usage,
+                &format!(
+                    "What answered at `{}`, the address that {} holds, does not answer as the server does: {error}.",
+                    server.url(),
+                    whence(server)
+                ),
+            )),
+            fix: Some(serving(server)),
+        },
+        ureq::Error::StatusCode(_)
+        | ureq::Error::Http(_)
+        | ureq::Error::RedirectFailed
+        | ureq::Error::InvalidProxyUrl
+        | ureq::Error::BodyExceedsLimit(_)
+        | ureq::Error::TooManyRedirects
+        | ureq::Error::Tls(_)
+        | ureq::Error::RequireHttpsOnly(_)
+        | ureq::Error::ConnectProxyFailed(_)
+        | ureq::Error::TlsRequired
+        | ureq::Error::Other(_)
+        | ureq::Error::BodyStalled => bug(&format!("The call could not be made: {error}.")),
+        // What the library adds later, and this match does not name yet.
+        _ => bug(&format!(
+            "The library of HTTP failed the call in a way that this program does not know: {error}."
         )),
-        fix: Some(call.again()),
     }
+}
+
+/// Returns what to do about an answer at `server`'s address that is not the server's: name the address that `serve` answers.
+fn serving(server: &Server) -> String {
+    format!(
+        "Give {} the address that `serve` answers once it serves.",
+        whence(server)
+    )
 }
 
 /// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
@@ -189,10 +233,7 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
             )
             .with_details(details),
         ),
-        fix: Some(format!(
-            "Give {} the address that `serve` answers once it serves.",
-            whence(server)
-        )),
+        fix: Some(serving(server)),
     }
 }
 

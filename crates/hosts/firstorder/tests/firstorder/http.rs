@@ -14,7 +14,7 @@ use wire::{Code, Envelope, Refusal, Sample};
 /// The token that every call of these tests carries.
 const TOKEN: &str = "fo_laptop_xxxx";
 
-/// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, then closes it.
+/// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, as far as the client reads them, then closes it.
 pub(crate) struct Canned {
     /// Its address, as `http://127.0.0.1:<port>`.
     pub(crate) address: String,
@@ -33,7 +33,8 @@ impl Canned {
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .unwrap();
             let asked = request(&mut connection);
-            connection.write_all(answer).unwrap();
+            // A client that reads no further than its bound may close the connection before the whole answer is written.
+            connection.write_all(answer).ok();
             asked
         });
         Self { address, asked }
@@ -289,4 +290,53 @@ fn the_fix_of_away_names_a_writes_key_and_none_for_a_read() {
         assert_eq!(said(&stop)["error"]["code"], "away", "{}", said(&stop));
         assert_eq!(stop.fix.as_deref(), Some(fix));
     }
+}
+
+/// What answers in no HTTP, or with a body past the bound, is no envelope: neither is `away`, since another try meets it again. A body past the bound is said by its status, as any answer that is no envelope.
+///
+/// Scenario: the client reads a card from a listener that answers a line that is no HTTP, and from one that answers 200 with a body of 11 MiB.
+///
+/// Expected behavior:
+/// - the first is `usage`, saying that what answered does not answer as the server does, with the fix to name the address that `serve` answers;
+/// - the second is `usage`, as `unread` says an answer of 200, with its status in `details`.
+#[test]
+fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
+    let listener = Canned::answering(b"SSH-2.0-OpenSSH_9.9\r\n\r\n");
+    let address = listener.address.clone();
+
+    let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
+    listener.asked();
+
+    let no_http = said(&stop);
+    assert_eq!(no_http["error"]["code"], "usage", "{no_http}");
+    let message = no_http["error"]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(&format!("What answered at `{address}`, the address that `FIRSTORDER_URL` holds, does not answer as the server does: ")),
+        "{no_http}"
+    );
+    assert_eq!(
+        no_http["fix"],
+        "Give `FIRSTORDER_URL` the address that `serve` answers once it serves."
+    );
+
+    let long = "x".repeat(11 * 1024 * 1024);
+    let listener = Canned::answering(answer("200 OK", &long));
+    let address = listener.address.clone();
+
+    let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
+    listener.asked();
+
+    assert_eq!(
+        said(&stop),
+        json!({
+            "error": {
+                "code": "usage",
+                "class": "usage",
+                "message": format!("What answered at `{address}`, the address that `FIRSTORDER_URL` holds, answered 200, and not as the server does."),
+                "retryable": false,
+                "details": {"status": 200},
+            },
+            "fix": "Give `FIRSTORDER_URL` the address that `serve` answers once it serves.",
+        })
+    );
 }
