@@ -1,12 +1,12 @@
 # The answer
 
-What a command prints, whatever it does. Open this before you shape what a command answers, offer a command to run next, print anything, or write a command that follows something as it happens.
+What a command prints, whatever it does. Open this before you shape what a command answers, offer a command to run next, print anything, or write a command that goes on: one that serves, or that follows something as it happens.
 
 The first reader of the program is another program: an agent that runs `firstorder` in a subprocess and reads what it prints. Each rule below is what that reader needs. A person reads the same line, through a tool of their own.
 
 ## One envelope, on one line
 
-**Every command answers with one JSON object on one line of standard output: the envelope,** so that one read and one parse give the caller all of it, and a caller that keeps only the first lines of an output still keeps a whole answer.
+**Every command answers with one JSON object on the last line of standard output: the envelope,** so that one parse gives the caller all of it, and a caller that keeps only the last line keeps a whole answer. Most print that line alone; what may stand before it, [below](#standard-output-holds-what-a-command-answers).
 
 - **The answer is JSON whatever the command and whoever reads it:** no table, no colour, and no flag that turns JSON on.
 - **A command that did not do what was asked answers with an envelope too.** A caller never reads prose to learn that something failed.
@@ -30,16 +30,16 @@ Exemplar: `Description`, in [`crates/wire/src/description.rs`](../../../../crate
 
 Held by the check `gen`, for a schema that is not what its type writes; by OUT-003, for a shape that lost something; and by review, for a result that is no type of `crates/wire`.
 
-## Standard output is the answer, and nothing else
+## Standard output holds what a command answers
 
-**Nothing reaches standard output but the envelope,** so that the caller parses all of it. No command prints: it returns its answer, and the program's `main` writes it. [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md) says why.
+**Standard output holds what a command answers: its answer, and before it nothing but sayings,** so that the caller parses every line of it. A command that goes on says what its caller needs before the answer in lines of their own, each one whole JSON object of a published sum, and answers on its last line: [below](#a-command-that-goes-on). Every other command prints one line. No command prints: it returns its answer, and a command that goes on is handed the way to say a line by the one place that prints. [`decide-apart-from-apply.md`](../../../patterns/decide-apart-from-apply.md) says why.
 
-- Nothing is told beside the answer today: a command that wrote to standard error would be refused, by `print_stderr` and by `disallowed_methods`. The change that first has more to tell brings its one writer, to standard error, and never to the output that holds the answer.
+- **What a command has to tell that is no part of what it answers,** a failure along the way that has no caller to tell, **goes to standard error, through the one writer that the change which first needs it brings,** and never to standard output. Nothing writes there today: a command that wrote to standard error would be refused, by `print_stderr` and by `disallowed_methods`.
 - A caller that closes the output early has read all that it wants: that is no failure.
 
-Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes the one line to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
+Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes a command's lines, its sayings and then its answer, to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
 
-Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, and `a_closed_output_ends_the_program_quietly`.
+Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, `a_closed_output_ends_the_program_quietly`, and `serve_migrates_answers_and_stops_on_a_signal`, for a saying and then the answer.
 
 ## What to run next travels with the answer
 
@@ -53,14 +53,12 @@ Exemplar: `NextAction` and `Param`, in [`crates/wire/src/next.rs`](../../../../c
 
 Held by the census, for a list that is there, that is not empty after a refusal, and that names only commands of the list; and by the test `another_line_is_refused_with_what_to_run`, which runs the command that a refusal offers.
 
-## A stream is lines
+## A command that goes on
 
-**A command that follows something as it happens prints one whole JSON object on each line,** so that a caller reads it line by line and never waits for an end.
+**A command that goes on prints its lines as [standard output](#standard-output-holds-what-a-command-answers) holds them: sayings, then its answer,** so that a caller reads it line by line and never waits for an end.
 
-- It stops at a bound that its caller gives: a number of lines, or a time.
-- Its last line says how it ended: that the bound was met, or what failed.
 - Each line is whole when it is written, so that a caller which stops reading has lost no part of one.
+- **One that follows something as it happens** stops at a bound that its caller gives, a number of lines or a time, and its answer says how it ended: that the bound was met, or what failed.
+- **One that serves says where it listens, once it serves,** a saying of the published language (`Saying`), so that a caller connects to the address that the line names, and reads the answer once a signal stops it. A refusal never comes after a saying: a command that does not come to serve answers with its one line. Where the line that says where it listens does not go out, it ends at once, before it serves, as a failed output ends any command; a reader that went away is no such failure, and it serves on.
 
-**A command that serves says where it listens on a line of its own, once it serves, and answers on its last line,** so that a caller connects to the address that the line names, and reads the answer once a signal stops it. Each line before the answer is a saying of the published language (`Saying`), which a refusal never comes after: a command that does not come to serve answers with its one line. Where the line that says where it listens does not go out, it ends at once, before it serves, as a failed output ends any command; a reader that went away is no such failure, and it serves on.
-
-Held by review.
+Held by review; for one that serves, by the tests `the_server_says_where_it_listens_once_its_signals_are_taken` and `a_server_whose_line_did_not_go_out_ends_before_it_serves`.

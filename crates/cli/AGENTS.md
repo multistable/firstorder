@@ -15,7 +15,7 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 ## Map
 
 <!-- begin generated map -->
-- [`cli/`](cli/): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, and with the status to exit with.
+- [`cli/`](cli/): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 <!-- end generated map -->
 - [`cli/src/commands.rs`](cli/src/commands.rs): the list of commands, each with its words, its sentence and its effect.
 - [`cli/src/answers.rs`](cli/src/answers.rs): `Program`, the parts that the program hands the commands; `run`, which writes the answer to a line of words to the output that it is given, and returns the status to exit with; and what each line is answered with.
@@ -44,7 +44,7 @@ Owns:
 - **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
 - **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 
-Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer, forge answer, served and credentials (file); from access's page, first token. Reads from the board's page: policy, policy file, problem (of a policy) and checked (policy); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer, forge answer, served, saying and credentials (file); from access's page, first token. Reads from the board's page: policy, policy file, problem (of a policy) and checked (policy); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
 
 Never says: lane; ledger.
 

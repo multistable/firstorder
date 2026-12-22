@@ -38,7 +38,7 @@ Each check of [`tools/xtask/src/checks/`](../../tools/xtask/src/checks/map.rs) r
 - **Each thing that is applied has one place that applies it.** One writer of the output, and one place that ends the process.
 - **What did not happen is said in the value,** with its reason: a refusal, or a check that could not judge. It is never left out.
 - **The decision is tested as a value, and the applier at the edge.** Most tests call the function that decides. A few run the program.
-- **A stream goes no further down than the one place that prints.** A function that has something to say returns it.
+- **A stream goes no further down than the one place that prints.** A function that has something to say returns it; one that goes on after it has something to say is handed the way to say it by the one place that prints, and learns whether it went out.
 
 ## What holds it
 
