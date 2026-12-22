@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-landing-application"
+description = "Landing's use cases, as a context above reaches them: the pulls that a card's links name, read from the forge in one asking, and the state of each that the card's log is owed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+landing-domain.workspace = true
+landing-ports.workspace = true
+wire.workspace = true
+
+[dev-dependencies]
+# The tests run the use cases, which are async, to their end.
+tokio.workspace = true
+# The tests make a target of a form that this program does not know, and a time, in JSON.
+serde_json.workspace = true

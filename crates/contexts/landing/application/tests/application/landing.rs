@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A card's pulls read in one asking, and what each link's pull owes the card's log, over a stand-in forge.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use firstorder_landing_application::Landing;
+use landing_ports::Forge;
+use wire::Open;
+use wire::board::{CardId, LinkAdded, LinkId, Target};
+use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
+
+/// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order.
+struct StandIn {
+    /// What it answers of each pull.
+    holds: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
+    /// The pulls of each asking, in order.
+    asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
+}
+
+impl Forge for StandIn {
+    fn read(
+        &self,
+        pulls: &[PullRef],
+    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
+        self.asked.lock().unwrap().push(pulls.to_vec());
+        let answers = pulls
+            .iter()
+            .map(|pull| {
+                self.holds
+                    .get(pull)
+                    .cloned()
+                    .unwrap_or(Err(ForgeFailure::Missing))
+            })
+            .collect();
+        std::future::ready(answers)
+    }
+}
+
+/// Returns landing over a stand-in that holds `holds`, and the stand-in's askings.
+fn over(
+    holds: Vec<(PullRef, Result<PullFound, ForgeFailure>)>,
+) -> (Landing, Arc<Mutex<Vec<Vec<PullRef>>>>) {
+    let asked = Arc::default();
+    let forge = StandIn {
+        holds: holds.into_iter().collect(),
+        asked: Arc::clone(&asked),
+    };
+    (Landing::new(forge), asked)
+}
+
+/// Returns the pull `multistable/firstorder#n`.
+fn pull(n: u32) -> PullRef {
+    format!("multistable/firstorder#{n}").parse().unwrap()
+}
+
+/// Returns the link numbered `n`'s id.
+fn id(n: u32) -> LinkId {
+    format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
+}
+
+/// Returns the link numbered `n`, to the thing outside the board at `address`.
+fn link(n: u32, address: &str) -> LinkAdded {
+    LinkAdded {
+        link: id(n),
+        kind: "related".parse().unwrap(),
+        target: Open::Known(Target::Address(address.to_owned())),
+    }
+}
+
+/// Returns the pull numbered `n` as found in `state`.
+fn found(n: u32, state: PullState) -> PullFound {
+    PullFound {
+        pull: pull(n),
+        state,
+        draft: false,
+        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
+        branch: "reminder".parse().unwrap(),
+        fork: false,
+        author: Account::Person("ada".parse().unwrap()),
+        text: "Card: FO-12".to_owned(),
+    }
+}
+
+/// A card's pulls are read in one asking, each pull once, in the order first named, and each link owes the state of the pull that it names.
+///
+/// Scenario: a card's links, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know. The stand-in holds pull 1 open and pull 2 merged.
+///
+/// Expected behavior:
+/// - the forge was asked once, for pull 2 and then pull 1;
+/// - the two links to pull 2 each owe its merge; the link to pull 1 owes it open;
+/// - the links that name no pull owe nothing.
+#[tokio::test]
+async fn a_cards_pulls_are_asked_once_in_one_asking() {
+    let merged = PullState::Merged {
+        commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
+    };
+    let (landing, asked) = over(vec![
+        (pull(1), Ok(found(1, PullState::Open))),
+        (pull(2), Ok(found(2, merged.clone()))),
+    ]);
+    let to_a_card = LinkAdded {
+        link: id(2),
+        kind: "related".parse().unwrap(),
+        target: Open::Known(Target::Card(
+            "00000000-0000-0000-0000-000000000009"
+                .parse::<CardId>()
+                .unwrap(),
+        )),
+    };
+    let unknown = LinkAdded {
+        link: id(6),
+        kind: "related".parse().unwrap(),
+        target: Open::Unknown(serde_json::json!({"form": "later", "locator": "x"})),
+    };
+    let links = [
+        link(1, "multistable/firstorder#2"),
+        to_a_card,
+        link(3, "https://example.com/notes"),
+        link(4, "multistable/firstorder#1"),
+        link(5, "multistable/firstorder#2"),
+        unknown,
+    ];
+
+    let read = landing.read(&links).await;
+
+    assert_eq!(*asked.lock().unwrap(), [vec![pull(2), pull(1)]]);
+    let owed: Vec<Option<PullState>> = (1..=6).map(|n| read.owed(&id(n), None)).collect();
+    assert_eq!(
+        owed,
+        [
+            Some(merged.clone()),
+            None,
+            None,
+            Some(PullState::Open),
+            Some(merged),
+            None,
+        ]
+    );
+}
+
+/// A pull not found owes nothing, and leaves the others found.
+///
+/// Scenario: a card's links to pulls 1, 2 and 3; the stand-in holds pull 1 closed, answers pull 2 limited until 19 December 2026, 08:00 UTC, and holds no pull 3, which is missing.
+///
+/// Expected behavior:
+/// - the forge was asked once, for the three;
+/// - the link to pull 1 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed;
+/// - the links to pulls 2 and 3 owe nothing, whatever the last line holds.
+#[tokio::test]
+async fn a_pull_not_found_leaves_the_others_found() {
+    let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
+    let (landing, asked) = over(vec![
+        (pull(1), Ok(found(1, PullState::Closed))),
+        (pull(2), Err(ForgeFailure::Limited { until })),
+    ]);
+    let links = (1..=3)
+        .map(|n| link(n, &pull(n).to_string()))
+        .collect::<Vec<_>>();
+
+    let read = landing.read(&links).await;
+
+    assert_eq!(*asked.lock().unwrap(), [vec![pull(1), pull(2), pull(3)]]);
+    assert_eq!(read.owed(&id(1), None), Some(PullState::Closed));
+    assert_eq!(
+        read.owed(&id(1), Some(&PullState::Open)),
+        Some(PullState::Closed)
+    );
+    assert_eq!(read.owed(&id(1), Some(&PullState::Closed)), None);
+    for n in [2, 3] {
+        assert_eq!(read.owed(&id(n), None), None);
+        assert_eq!(read.owed(&id(n), Some(&PullState::Open)), None);
+    }
+}
