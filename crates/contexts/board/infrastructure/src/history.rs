@@ -24,7 +24,7 @@ pub async fn migrate(database: &Database) -> Result<(), Failure> {
 ///
 /// # Errors
 ///
-/// [`Failure::Busy`] where a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where the history does not fit the board's migrations, as [`migrate`] reads it.
+/// [`Failure::Busy`] where a lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where Postgres reports any other failure, with its code, or where the history does not fit the board's migrations, as [`migrate`] reads it.
 pub async fn fits(database: &Database) -> Result<Fit, Failure> {
     pg::fits(database, HISTORY, sqlx::migrate!())
         .await
