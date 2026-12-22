@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Param, Refusal, Served};
+use wire::{Code, Envelope, NextAction, Param, Refusal, Saying, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
 use crate::policy::{self, Judgements, MEND};
@@ -65,12 +65,16 @@ pub trait Serve {
     /// Reads `text` as a database's address, as the program reads the one that it serves on, and answers what it finds.
     fn read(&self, text: &str) -> Reading;
 
-    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took.
+    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took. Before it answers, it hands each line that it says to `saying`, which writes it on a line of its own: once it serves, that it listens, and where.
     ///
     /// # Errors
     ///
     /// Why it did not start, or why it stopped before a signal, with what to do about it.
-    fn serve(&self, serving: Serving) -> Result<Served, Box<Unserved>>;
+    fn serve(
+        &self,
+        serving: Serving,
+        saying: &mut dyn FnMut(&Saying),
+    ) -> Result<Served, Box<Unserved>>;
 }
 
 /// The words of `serve` after its own: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
@@ -108,11 +112,12 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
     })
 }
 
-/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. A line whose words, address or folder are wrong is refused before anything connects.
+/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose words, address or folder are wrong is refused before anything connects.
 pub(crate) fn answer(
     serve: &impl Serve,
     judgements: &impl Judgements,
     words: &[OsString],
+    saying: &mut dyn FnMut(&Saying),
 ) -> Envelope<Served> {
     let command = format!("firstorder {}", SERVE.words);
     let describe = vec![NextAction::literal(
@@ -165,7 +170,7 @@ pub(crate) fn answer(
         listen,
         first_token: given.first_token.map(PathBuf::from),
     };
-    match serve.serve(serving) {
+    match serve.serve(serving, saying) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
         Err(unserved) => {
             let next = if unserved.refusal.retryable() {

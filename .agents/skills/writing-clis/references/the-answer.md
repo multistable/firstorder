@@ -61,4 +61,6 @@ Held by the census, for a list that is there, that is not empty after a refusal,
 - Its last line says how it ended: that the bound was met, or what failed.
 - Each line is whole when it is written, so that a caller which stops reading has lost no part of one.
 
+**A command that serves says where it listens on a line of its own, once it serves, and answers on its last line,** so that a caller connects to the address that the line names, and reads the answer once a signal stops it. Each line before the answer is a saying of the published language (`Saying`), which a refusal never comes after: a command that does not come to serve answers with its one line.
+
 Held by review.

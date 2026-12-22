@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind, Write};
 
-use wire::{Code, Description, Envelope, NextAction, Refusal};
+use wire::{Code, Description, Envelope, NextAction, Refusal, Saying};
 
 use crate::cases::{self, Rules};
 use crate::commands::{COMMANDS, Command, DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE};
@@ -68,7 +68,7 @@ pub struct Program<'a, R, J, S, F> {
 /// #     fn read(&self, _: &str) -> firstorder_cli::Reading {
 /// #         firstorder_cli::Reading::Address
 /// #     }
-/// #     fn serve(&self, _: firstorder_cli::Serving) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
+/// #     fn serve(&self, _: firstorder_cli::Serving, _: &mut dyn FnMut(&wire::Saying)) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
 /// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
@@ -98,7 +98,15 @@ pub fn run<R: Rules, J: Judgements, S: Serve, F: Forge>(
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     if let Some(after) = after(&SERVE, words) {
-        let answer = serve::answer(program.serve, program.judgements, after);
+        let mut unwritten = None;
+        let answer = serve::answer(program.serve, program.judgements, after, &mut |saying| {
+            if unwritten.is_none() {
+                unwritten = said(saying, output).err();
+            }
+        });
+        if let Some(error) = unwritten {
+            return Err(error);
+        }
         return written(&serde_json::to_string(&answer)?, answer.exit(), output);
     }
     let answer = answer(words, program.version);
@@ -152,6 +160,11 @@ fn written(line: &str, exit: u8, output: &mut impl Write) -> std::io::Result<u8>
         Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error),
         Ok(()) | Err(_) => Ok(exit),
     }
+}
+
+/// Writes the line `saying`, which a command says before its answer, and its newline to `output`, as [`written`] writes the answer: a reader that went away is no fault.
+fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
+    written(&serde_json::to_string(saying)?, 0, output).map(|_| ())
 }
 
 /// Returns the answer to `words`.

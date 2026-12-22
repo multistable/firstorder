@@ -16,8 +16,9 @@ use wire::board::ActorId;
 use wire::policy;
 
 use crate::policy::folder;
-use crate::running::Running;
-use crate::serve::{VARIABLE, admitted, asked, ended, free, fresh, on, serve, stopped};
+use crate::serve::{
+    LOOPBACK, VARIABLE, admitted, asked, ended, fresh, listening, on, serve, stopped,
+};
 
 /// Returns where the files of the test `name` go, emptied or not.
 fn spot(name: &str) -> PathBuf {
@@ -55,7 +56,7 @@ fn grace() -> Email {
 /// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, with `--first-token` naming a new file, and is stopped once ready; then it serves again with `--first-token` naming another new file.
 ///
 /// Expected behavior:
-/// - the first file is readable and writable by the user that it belongs to alone, and holds the server's address and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
+/// - the first file is readable and writable by the user that it belongs to alone, and holds the address that the server said and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
 /// - the first answer's arguments name the file;
 /// - the second file is not made, and both runs exit 0.
 #[tokio::test]
@@ -66,12 +67,11 @@ async fn serve_writes_the_first_token_once() {
     let (first, second) = (place.join("credentials.toml"), place.join("again.toml"));
     let mut runs = Vec::new();
     for file in [&first, &second] {
-        let listen = free();
-        let mut command = serve(&on(&policy, listen).each_ref().map(String::as_str));
+        let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         command.arg("--first-token").arg(file);
         test.hand_to(&mut command, VARIABLE);
-        let mut running = Running::spawn(&mut command);
-        let ready = asked(&mut running, listen, "/readyz");
+        let (running, listen) = listening(&mut command);
+        let ready = asked(listen, "/readyz");
         runs.push((listen, ready, stopped(running, "TERM")));
     }
     let mode = fs::metadata(&first).unwrap().permissions().mode() & 0o777;
@@ -87,7 +87,7 @@ async fn serve_writes_the_first_token_once() {
     let [(listen, ready, (exit, answer)), (_, again, (exit_again, _))] = runs.as_slice() else {
         panic!("two runs");
     };
-    assert_eq!((*ready, *again), (Some(200), Some(200)));
+    assert_eq!((*ready, *again), (200, 200));
     assert_eq!((*exit, *exit_again), (Some(0), Some(0)), "{answer}");
     assert!(admitted(answer), "{answer}");
     assert_eq!(
@@ -121,7 +121,7 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
     let policy = folder("served first token taken", "OPS", "grace@example.com");
     let file = place("exists").join("credentials.toml");
     fs::write(&file, "kept = true\n").unwrap();
-    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     command.arg("--first-token").arg(&file);
     test.hand_to(&mut command, VARIABLE);
 
@@ -174,7 +174,7 @@ async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_ke
     let test = fresh().await;
     let policy = folder("served first token unread", "OPS", "grace@example.com");
     let file = shut.join("credentials.toml");
-    let mut command = serve(&on(&policy, free()).each_ref().map(String::as_str));
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     command.arg("--first-token").arg(&file);
     test.hand_to(&mut command, VARIABLE);
 
