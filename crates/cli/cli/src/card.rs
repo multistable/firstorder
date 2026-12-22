@@ -113,9 +113,7 @@ pub(crate) fn moving(card: &str) -> NextAction {
 /// Returns `card link` of `card` to a pull request, by its address, as a next action.
 pub(crate) fn linking(card: &str) -> NextAction {
     let address = Param {
-        description: Some(
-            "The pull request's address, written `owner/name#number`.".to_owned(),
-        ),
+        description: Some("The pull request's address, written `owner/name#number`.".to_owned()),
         ..Param::default()
     };
     NextAction {

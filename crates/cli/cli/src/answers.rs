@@ -103,7 +103,21 @@ impl Answer {
 /// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
 /// #     }
 /// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge };
+/// # struct NoCalls;
+/// # impl client::Transport for NoCalls {
+/// #     fn call(&self, _: &client::Call<'_>) -> Result<client::Reply, Box<client::Stop>> {
+/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example calls a server."));
+/// #         Err(Box::new(client::Stop { refusal, fix: None }))
+/// #     }
+/// # }
+/// # struct NoKeys;
+/// # impl firstorder_cli::Keys for NoKeys {
+/// #     fn fresh(&self) -> Result<wire::board::CommandKey, Box<client::Stop>> {
+/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example makes a key."));
+/// #         Err(Box::new(client::Stop { refusal, fix: None }))
+/// #     }
+/// # }
+/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoForge, server: &NoCalls, keys: &NoKeys };
 /// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
 /// assert_eq!(exit, 0);
 /// assert!(output.ends_with(b"\n"));

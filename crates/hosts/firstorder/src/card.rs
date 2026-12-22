@@ -13,7 +13,9 @@ use wire::{Code, Credentials, Refusal};
 
 /// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set.
 pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
-    let config = config.filter(|config| !config.is_empty()).map(PathBuf::from);
+    let config = config
+        .filter(|config| !config.is_empty())
+        .map(PathBuf::from);
     let home = home.filter(|home| !home.is_empty()).map(PathBuf::from);
     let folder = config.or_else(|| home.map(|home| home.join(".config")))?;
     Some(folder.join("firstorder").join("credentials.toml"))
@@ -64,7 +66,11 @@ impl cli::Keys for Fresh {
             format!("The system gave no random bytes for a command's key: {error}.")
         });
         let made = made.and_then(|()| {
-            let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            let text: String = bytes
+                .iter()
+                .flat_map(|byte| [byte >> 4, byte & 0x0f])
+                .filter_map(|half| char::from_digit(u32::from(half), 16))
+                .collect();
             text.parse::<CommandKey>()
                 .map_err(|refusal| refusal.to_string())
         });

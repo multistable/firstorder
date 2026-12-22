@@ -3,10 +3,10 @@
 
 use std::ffi::OsString;
 
+use client::{Call, Reply, Stop, Transport};
 use firstorder_cli::{
     DevRead, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
 };
-use client::{Call, Reply, Stop, Transport};
 use serde_json::Value;
 use wire::board::CommandKey;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -93,7 +93,10 @@ pub(crate) struct NoCalls;
 impl Transport for NoCalls {
     fn call(&self, _: &Call<'_>) -> Result<Reply, Box<Stop>> {
         Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Bug, "No test of the command line calls a server.")),
+            refusal: Box::new(Refusal::new(
+                Code::Bug,
+                "No test of the command line calls a server.",
+            )),
             fix: Some("Call a stand-in server of the tests of the card commands.".to_owned()),
         }))
     }

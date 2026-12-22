@@ -72,7 +72,10 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         Err(stop) => return answered(&command, Err(stop), args, Vec::new(), again(&given, None)),
     };
     args.insert("key".to_owned(), Value::from(key.as_str()));
-    let moved = Command::Move(Move { to: given.to, cites });
+    let moved = Command::Move(Move {
+        to: given.to,
+        cites,
+    });
     let sent = Client::new(program.server).send(given.card, &moved, &key);
     let again = again(&given, Some(key.as_str()));
     answered(&command, sent, args, vec![show(given.card)], again)
@@ -81,11 +84,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
 /// Returns `card move` as `given` ran it, under `key`, to be run again.
 fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
     let to = role(given.to);
-    let mut line = format!(
-        "firstorder {} {} {to}",
-        CARD_MOVE.words,
-        quoted(given.card)
-    );
+    let mut line = format!("firstorder {} {} {to}", CARD_MOVE.words, quoted(given.card));
     if let Some(cites) = given.cites {
         line = format!("{line} --cites {}", quoted(cites));
     }

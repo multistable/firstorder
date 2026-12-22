@@ -3,8 +3,8 @@
 
 use std::ffi::OsString;
 
-use serde_json::{Value, json};
 use client::{Call, Reply, Stop, Transport};
+use serde_json::{Value, json};
 use wire::board::CommandKey;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};

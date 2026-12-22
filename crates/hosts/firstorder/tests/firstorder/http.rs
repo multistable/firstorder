@@ -73,11 +73,9 @@ fn request(connection: &mut impl Read) -> Vec<u8> {
 
 /// Returns the transport to the server at `address`, from the environment, with the token of these tests.
 fn http(address: &str) -> Http {
-    Http::new(found(
-        Some(address.into()),
-        Some(TOKEN.into()),
-        || Filed::Missing(None),
-    ))
+    Http::new(found(Some(address.into()), Some(TOKEN.into()), || {
+        Filed::Missing(None)
+    }))
 }
 
 /// Returns `stop`'s refusal and its fix, written as JSON, as the command line prints them.
@@ -111,16 +109,34 @@ fn an_envelope_is_read_whatever_its_status() {
 
     assert_eq!(read.value, card);
     let asked = listener.asked();
-    assert!(asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"), "{asked}");
-    assert!(asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")), "{asked}");
+    assert!(
+        asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"),
+        "{asked}"
+    );
+    assert!(
+        asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")),
+        "{asked}"
+    );
 
     let refusal = Refusal::new(Code::Duplicate, "Another key's card holds this id.");
-    let refused = Envelope::<()>::refused("create", refusal.clone(), "Make the card under a key of its own.", Vec::new());
-    let listener = Canned::answering(answer("409 Conflict", &serde_json::to_string(&refused).unwrap()));
+    let refused = Envelope::<()>::refused(
+        "create",
+        refusal.clone(),
+        "Make the card under a key of its own.",
+        Vec::new(),
+    );
+    let listener = Canned::answering(answer(
+        "409 Conflict",
+        &serde_json::to_string(&refused).unwrap(),
+    ));
     let key: CommandKey = "k1".parse().unwrap();
-    let create: Create = serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []})).unwrap();
+    let create: Create =
+        serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []}))
+            .unwrap();
 
-    let stop = Client::new(&http(&listener.address)).create(&create, &key).unwrap_err();
+    let stop = Client::new(&http(&listener.address))
+        .create(&create, &key)
+        .unwrap_err();
 
     let expected = Stop {
         refusal: Box::new(refusal),
@@ -129,9 +145,15 @@ fn an_envelope_is_read_whatever_its_status() {
     assert_eq!(*stop, expected);
     let asked = listener.asked();
     assert!(asked.starts_with("post /v1/cards http/1.1\r\n"), "{asked}");
-    assert!(asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")), "{asked}");
+    assert!(
+        asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")),
+        "{asked}"
+    );
     assert!(asked.contains("\r\nidempotency-key: k1\r\n"), "{asked}");
-    assert!(asked.ends_with(&serde_json::to_string(&create).unwrap().to_lowercase()), "{asked}");
+    assert!(
+        asked.ends_with(&serde_json::to_string(&create).unwrap().to_lowercase()),
+        "{asked}"
+    );
 }
 
 /// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
@@ -213,7 +235,10 @@ fn a_call_that_nothing_answers_is_away() {
         let said = said(&stop);
         assert_eq!(said["error"]["code"], "away", "{said}");
         let message = said["error"]["message"].as_str().unwrap();
-        assert!(message.starts_with(&format!("The server at `{address}` did not answer: ")), "{said}");
+        assert!(
+            message.starts_with(&format!("The server at `{address}` did not answer: ")),
+            "{said}"
+        );
         assert_eq!(
             said["fix"],
             "Send the same line again under the same key once the server answers; a command that it wrote is answered from its receipt, and written once."

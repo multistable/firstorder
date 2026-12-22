@@ -91,8 +91,9 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
 ///
 /// The refusal of a kind that is none, or of a card's id that is none, with what to do about it.
 fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Stop>> {
-    let kind = LinkKind::try_from(given.kind.to_owned())
-        .map_err(stop("Give `--kind` a kind of link, as `pull` or `duplicate`."))?;
+    let kind = LinkKind::try_from(given.kind.to_owned()).map_err(stop(
+        "Give `--kind` a kind of link, as `pull` or `duplicate`.",
+    ))?;
     let target = match given.target {
         Pointed::Card(card) => Target::Card(card.parse::<CardId>().map_err(stop(
             "Give `--card` the id of the card to link to, as its card view gives it under `id`.",

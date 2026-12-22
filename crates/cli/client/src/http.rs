@@ -92,15 +92,20 @@ fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, Box<Stop>> {
 
 /// Returns the name of `command` and its arguments written as JSON, as its endpoint takes them.
 fn named(command: &wire::board::Command) -> Result<(String, Vec<u8>), Box<Stop>> {
-    let written = serde_json::to_value(command).map_err(|error| Box::new(bug(&error.to_string())))?;
+    let written =
+        serde_json::to_value(command).map_err(|error| Box::new(bug(&error.to_string())))?;
     let mut written: Map<String, Value> = match written {
         Value::Object(written) => written,
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
             return Err(Box::new(bug("A command is written as no object.")));
         }
     };
-    let Some(Value::String(name)) = written.remove("command") else {
-        return Err(Box::new(bug("A command is written with no name.")));
+    let name = match written.remove("command") {
+        Some(Value::String(name)) => name,
+        Some(
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_),
+        )
+        | None => return Err(Box::new(bug("A command is written with no name."))),
     };
     let args = written.remove("args").unwrap_or(Value::Object(Map::new()));
     Ok((name, json(&args)?))

@@ -3,8 +3,8 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Program, Reading, run};
 use client::{Call, Reply, Stop, Transport};
+use firstorder_cli::{Program, Reading, run};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
 use wire::{Code, Envelope, Refusal, Sample};
@@ -87,7 +87,10 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
 fn card_create_creates_the_card_of_its_key_and_prints_it() {
     let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
     view["newer"] = json!({"what": "a field of a newer server"});
-    let server = recording(vec![Ok(answering(sample::<Committed>())), Ok(answering(view.clone()))]);
+    let server = recording(vec![
+        Ok(answering(sample::<Committed>())),
+        Ok(answering(view.clone())),
+    ]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
 
     let (exit, said) = answered("card create --title Flaky", &server);
@@ -124,17 +127,33 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 /// - the two links under `k9` are the same command.
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
-    let server = recording((0..8).map(|_| Ok(answering(sample::<Committed>()))).collect());
+    let server = recording(
+        (0..8)
+            .map(|_| Ok(answering(sample::<Committed>())))
+            .collect(),
+    );
     let create = "card create --title Flaky --key k9";
     let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
 
-    for line in [create, create, "card create --title Flaky --key k8", linking, linking] {
+    for line in [
+        create,
+        create,
+        "card create --title Flaky --key k8",
+        linking,
+        linking,
+    ] {
         answered(line, &server);
     }
 
     let calls = server.calls.borrow();
-    let creates: Vec<&Value> = calls.iter().filter(|call| call.get("create").is_some()).collect();
-    let links: Vec<&Value> = calls.iter().filter(|call| call.get("command").is_some()).collect();
+    let creates: Vec<&Value> = calls
+        .iter()
+        .filter(|call| call.get("create").is_some())
+        .collect();
+    let links: Vec<&Value> = calls
+        .iter()
+        .filter(|call| call.get("command").is_some())
+        .collect();
     assert_eq!(creates.len(), 3);
     assert_eq!(creates[0].to_string(), creates[1].to_string());
     assert_ne!(creates[0]["create"]["id"], creates[2]["create"]["id"]);
@@ -162,7 +181,11 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     for (line, code, status) in lines {
         let (exit, said) = answered(line, &server);
 
-        assert_eq!((exit, said["error"]["code"].as_str()), (status, Some(code)), "{line}");
+        assert_eq!(
+            (exit, said["error"]["code"].as_str()),
+            (status, Some(code)),
+            "{line}"
+        );
     }
     assert!(server.calls.borrow().is_empty());
 }
@@ -186,7 +209,10 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "The server's fix.",
         Vec::new(),
     );
-    let server = recording(vec![Err(Box::new(away)), Ok(serde_json::to_vec(&refused).unwrap())]);
+    let server = recording(vec![
+        Err(Box::new(away)),
+        Ok(serde_json::to_vec(&refused).unwrap()),
+    ]);
     let describe = json!({
         "command": "firstorder describe",
         "description": "Say what the program is, and the parts that it is made of.",

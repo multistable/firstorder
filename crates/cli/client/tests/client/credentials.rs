@@ -42,13 +42,22 @@ fn the_address_and_the_token_come_from_one_place() {
     };
     let variable = |text: &str| Some(OsString::from(text));
 
-    let both = found(variable("http://10.0.0.1:7000/"), variable("fo_laptop_env"), file).unwrap();
+    let both = found(
+        variable("http://10.0.0.1:7000/"),
+        variable("fo_laptop_env"),
+        file,
+    )
+    .unwrap();
     let address = found(variable("http://10.0.0.1:7000"), None, file).unwrap();
 
     assert_eq!(asked.get(), 0);
     assert_eq!(
         (both.url(), both.token(), both.source()),
-        ("http://10.0.0.1:7000", Some("fo_laptop_env"), &Source::Variables)
+        (
+            "http://10.0.0.1:7000",
+            Some("fo_laptop_env"),
+            &Source::Variables
+        )
     );
     assert_eq!(
         (address.url(), address.token(), address.source()),
@@ -96,7 +105,10 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             },
         }),
     ];
-    let said: Vec<(Code, String)> = refused.iter().map(|found| said(found.as_ref().unwrap_err())).collect();
+    let said: Vec<(Code, String)> = refused
+        .iter()
+        .map(|found| said(found.as_ref().unwrap_err()))
+        .collect();
 
     assert_eq!(
         said,

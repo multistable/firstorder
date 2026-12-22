@@ -37,7 +37,10 @@ fn answering(body: &[u8], unread: &Stop) -> Answering {
 /// Returns the stop that a transport says of an answer that is no envelope, in these tests.
 fn unread() -> Stop {
     Stop {
-        refusal: Box::new(Refusal::new(Code::Usage, "What answered is not the server.")),
+        refusal: Box::new(Refusal::new(
+            Code::Usage,
+            "What answered is not the server.",
+        )),
         fix: Some("Name the server's address.".to_owned()),
     }
 }
@@ -52,7 +55,7 @@ fn codes() -> Vec<Code> {
     let contract: Value =
         serde_json::from_str(include_str!("../../../../../contracts/card-view.json")).unwrap();
     let names = contract["$defs"]["Code"]["examples"].as_array().unwrap();
-    assert!(!names.is_empty());
+    assert_ne!(names.len(), 0);
     names
         .iter()
         .map(|name| serde_json::from_value(name.clone()).unwrap())
@@ -70,7 +73,8 @@ fn codes() -> Vec<Code> {
 fn every_code_crosses_the_client_whole() {
     for code in codes() {
         let refusal = Refusal::new(code, "The server's own sentence.");
-        let envelope = Envelope::<()>::refused("card", refusal.clone(), "The server's own fix.", Vec::new());
+        let envelope =
+            Envelope::<()>::refused("card", refusal.clone(), "The server's own fix.", Vec::new());
         let transport = answering(&serde_json::to_vec(&envelope).unwrap(), &unread());
 
         let stop = Client::new(&transport).card("ABC-1").unwrap_err();
@@ -125,7 +129,10 @@ fn a_reader_keeps_what_it_does_not_know() {
 
     let card = Client::new(&transport).card("ABC-1").unwrap();
 
-    assert_eq!(card.value.role, serde_json::from_value::<Open<_>>(json!("reviewing")).unwrap());
+    assert_eq!(
+        card.value.role,
+        serde_json::from_value::<Open<_>>(json!("reviewing")).unwrap()
+    );
     assert_eq!(serde_json::to_value(&card).unwrap(), view);
 }
 
@@ -139,7 +146,8 @@ fn a_reader_keeps_what_it_does_not_know() {
 #[test]
 fn what_is_no_envelope_is_what_the_transport_says() {
     let committed = serde_json::to_value(sample::<Committed>()).unwrap();
-    let error = json!({"code": "no_card", "class": "not_found", "message": "No card.", "retryable": false});
+    let error =
+        json!({"code": "no_card", "class": "not_found", "message": "No card.", "retryable": false});
     let pages = [
         b"<html>Not the server</html>".to_vec(),
         serde_json::to_vec(&json!({"ok": true, "command": "card", "result": committed, "error": error, "next_actions": []})).unwrap(),

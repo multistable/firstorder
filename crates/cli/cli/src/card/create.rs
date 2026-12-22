@@ -64,7 +64,13 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     let (key, board) = match made {
         Ok(made) => made,
         Err(stop) => {
-            return answered(&command, Err(stop), Map::new(), Vec::new(), again(&given, None));
+            return answered(
+                &command,
+                Err(stop),
+                Map::new(),
+                Vec::new(),
+                again(&given, None),
+            );
         }
     };
     let card = client::card(&key);

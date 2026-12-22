@@ -85,7 +85,11 @@ fn no_byte_of_the_token_is_printed() {
         (&show[..], gateway.address.clone(), "away"),
         (&show[..], "http://no address".to_owned(), "usage"),
         (&show[..], unsigned.address.clone(), "not_signed_in"),
-        (&["card", "move", "ABC-1", "working", "--key", "café"][..], nowhere, "bad_key"),
+        (
+            &["card", "move", "ABC-1", "working", "--key", "café"][..],
+            nowhere,
+            "bad_key",
+        ),
     ];
 
     for (words, url, code) in cases {
@@ -95,7 +99,11 @@ fn no_byte_of_the_token_is_printed() {
         let shown = String::from_utf8_lossy(&both);
         assert!(!shown.contains(TOKEN), "{words:?} {url}: {shown}");
         assert!(!shown.contains("c4rdsecret"), "{words:?} {url}: {shown}");
-        assert_eq!(printed(&output)["error"]["code"], code, "{words:?} {url}: {shown}");
+        assert_eq!(
+            printed(&output)["error"]["code"],
+            code,
+            "{words:?} {url}: {shown}"
+        );
     }
     for listener in [bad, gateway, unsigned] {
         listener.asked();
@@ -118,14 +126,25 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     let write = |url: &str| {
         let path = folder.join("credentials.toml");
         let _ = fs::remove_file(&path);
-        let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).unwrap();
-        file.write_all(format!("url = \"{url}\"\ntoken = \"{TOKEN}\"\n").as_bytes()).unwrap();
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        file.write_all(format!("url = \"{url}\"\ntoken = \"{TOKEN}\"\n").as_bytes())
+            .unwrap();
     };
     let page = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
 
     let listener = Canned::answering(page);
     write("http://127.0.0.1:1");
-    run(&["card", "show", "ABC-1"], &home, Some(&listener.address), None);
+    run(
+        &["card", "show", "ABC-1"],
+        &home,
+        Some(&listener.address),
+        None,
+    );
     let asked = listener.asked();
 
     assert!(!asked.contains("authorization"), "{asked}");
@@ -135,6 +154,9 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     run(&["card", "show", "ABC-1"], &home, None, None);
     let asked = listener.asked();
 
-    assert!(asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")), "{asked}");
+    assert!(
+        asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")),
+        "{asked}"
+    );
     fs::remove_dir_all(&home).unwrap();
 }

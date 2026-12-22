@@ -4,11 +4,11 @@
 use std::collections::HashSet;
 use std::num::NonZeroU32;
 
-use firstorder_wire::{Code, Refusal};
 use firstorder_wire::board::{
     CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
 };
 use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
+use firstorder_wire::{Code, Refusal};
 use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, admits, definition, schema};

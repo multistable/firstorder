@@ -1,4 +1,4 @@
-The typed client of the server: each call carried once, and its answer read as the envelope of the published language.
+The typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status.
 
 The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [hub](../AGENTS.md) its rules join.
 
@@ -12,6 +12,8 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 
 ## Map
 
+<!-- begin generated map -->
+<!-- end generated map -->
 - [`src/call.rs`](src/call.rs): `Call`, `Transport`, and what a transport answers.
 - [`src/client.rs`](src/client.rs): `Client`, and `Read`, a result as read and as written.
 - [`src/credentials.rs`](src/credentials.rs): `found`, where the server is and who calls it.

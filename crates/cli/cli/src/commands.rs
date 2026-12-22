@@ -5,8 +5,8 @@ use std::ffi::OsString;
 use std::io::{self, BufRead};
 
 use crate::answers::{Answer, Program};
-use crate::words::{Form, Places};
 use crate::card::{create, link, moves, show};
+use crate::words::{Form, Places};
 use crate::{cases, describe, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.

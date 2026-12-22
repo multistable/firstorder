@@ -13,10 +13,8 @@ use super::{filed, place};
 
 /// Returns a new folder of its own under the system's folder of temporary files, for the test named `test`.
 fn folder(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!(
-        "firstorder-card-{test}-{}",
-        std::process::id()
-    ));
+    let folder =
+        std::env::temp_dir().join(format!("firstorder-card-{test}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     folder
@@ -50,7 +48,10 @@ fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
     let empty = place(Some("".into()), Some("/home/ada".into()));
 
     assert_eq!(both, Some("/settings/firstorder/credentials.toml".into()));
-    assert_eq!(home, Some("/home/ada/.config/firstorder/credentials.toml".into()));
+    assert_eq!(
+        home,
+        Some("/home/ada/.config/firstorder/credentials.toml".into())
+    );
     assert_eq!(empty, home);
     assert_eq!(place(None, None), None);
 }
@@ -70,7 +71,12 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
     let text = "url = \"http://127.0.0.1:7171\"\ntoken = \"fo_laptop_xxxx\"\n";
     let private = written(&folder, "private.toml", text, 0o600);
     let open = written(&folder, "open.toml", text, 0o644);
-    let tokenless = written(&folder, "tokenless.toml", "url = \"http://127.0.0.1:7171\"\n", 0o600);
+    let tokenless = written(
+        &folder,
+        "tokenless.toml",
+        "url = \"http://127.0.0.1:7171\"\n",
+        0o600,
+    );
     let nowhere = folder.join("nowhere.toml");
     let shown = |path: &PathBuf| path.display().to_string();
     let credentials = Credentials {
