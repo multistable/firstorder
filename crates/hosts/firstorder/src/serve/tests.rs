@@ -180,7 +180,10 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
                     let _ = stopped.await;
                 })
             },
-            &mut |saying| tell.send(heard(saying)).unwrap(),
+            &mut |saying| {
+                tell.send(heard(saying)).unwrap();
+                true
+            },
         ),
     )
     .await;
@@ -225,7 +228,10 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
         serving(&test, LOOPBACK.parse().unwrap()),
         settings,
         || Ok(std::future::pending::<()>()),
-        &mut |saying| said.push(saying.clone()),
+        &mut |saying| {
+            said.push(saying.clone());
+            true
+        },
     )
     .await;
     holding.finish().await.unwrap();
@@ -307,6 +313,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
         || Ok(async {}),
         &mut |saying| {
             said.push(heard(saying));
+            true
         },
     )
     .await;
@@ -338,11 +345,49 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
             taken.set(true);
             Ok(async {})
         },
-        &mut |_| said.push(taken.get()),
+        &mut |_| {
+            said.push(taken.get());
+            true
+        },
     )
     .await;
     test.remove().await.unwrap();
 
     assert_eq!(said, [true]);
     assert!(ended.is_ok());
+}
+
+/// A server whose line that it listens did not go out ends at once, before it serves, since nobody would know where.
+///
+/// Scenario: the server serves a test database on a port that the system chooses, under signals that never come; the line that it says does not go out.
+///
+/// Expected behavior:
+/// - it says one line;
+/// - it ends within the test's wait, refusing, and nothing is served at the address that it said.
+#[tokio::test]
+async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
+    let test = fresh().await;
+
+    let mut said = Vec::new();
+    let ended = tokio::time::timeout(
+        WAIT,
+        served(
+            serving(&test, LOOPBACK.parse().unwrap()),
+            QUICK,
+            || Ok(std::future::pending::<()>()),
+            &mut |saying| {
+                said.push(heard(saying));
+                false
+            },
+        ),
+    )
+    .await;
+    test.remove().await.unwrap();
+
+    let [listen] = said.as_slice() else {
+        panic!("the server says one line: {said:?}");
+    };
+    let ended = ended.expect("the server ends at once");
+    assert!(ended.is_err());
+    assert!(TcpStream::connect(listen).is_err());
 }

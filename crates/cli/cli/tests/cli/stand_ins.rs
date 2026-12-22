@@ -63,7 +63,11 @@ impl Serve for NoServer {
         self.reading.clone()
     }
 
-    fn serve(&self, _: Serving, _: &mut dyn FnMut(&Saying)) -> Result<Served, Box<Unserved>> {
+    fn serve(
+        &self,
+        _: Serving,
+        _: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Served, Box<Unserved>> {
         Err(Box::new(Unserved {
             refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
             fix: "Read the policy in a test of the built program.".to_owned(),

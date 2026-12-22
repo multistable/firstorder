@@ -65,7 +65,7 @@ pub trait Serve {
     /// Reads `text` as a database's address, as the program reads the one that it serves on, and answers what it finds.
     fn read(&self, text: &str) -> Reading;
 
-    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took. Before it answers, it hands each line that it says to `saying`, which writes it on a line of its own: once it serves, that it listens, and where.
+    /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took. Before it answers, it hands each line that it says to `saying`, which writes it on a line of its own and answers whether it went out: once it serves, that it listens, and where. Where a line did not go out, it ends at once, before it serves, with a refusal that nobody reads, since the one that handed it `saying` knows why.
     ///
     /// # Errors
     ///
@@ -73,7 +73,7 @@ pub trait Serve {
     fn serve(
         &self,
         serving: Serving,
-        saying: &mut dyn FnMut(&Saying),
+        saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Served, Box<Unserved>>;
 }
 
@@ -117,7 +117,7 @@ pub(crate) fn answer(
     serve: &impl Serve,
     judgements: &impl Judgements,
     words: &[OsString],
-    saying: &mut dyn FnMut(&Saying),
+    saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
     let command = format!("firstorder {}", SERVE.words);
     let describe = vec![NextAction::literal(
