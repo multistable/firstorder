@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
+use board_domain::ROLES;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::Empty;
 use board_ports::{Line, Store as _};
@@ -21,19 +22,6 @@ use wire::{Sample, Time};
 
 /// The instant that the tests count their seconds from, in whole seconds since the Unix epoch: the start of 2027.
 const EPOCH: i64 = 1_798_761_600;
-
-/// The roles of the board's columns, one column each, as `board.toml` writes them.
-const ROLES: [&str; 9] = [
-    "intake",
-    "waiting_for_yes",
-    "waiting_to_start",
-    "working",
-    "needs_person",
-    "awaiting_signoff",
-    "landing",
-    "done",
-    "dropped",
-];
 
 /// The most lines that a test follows at once, where it states no fewer.
 const MANY: u16 = 100;
@@ -187,11 +175,15 @@ fn policy() -> BTreeMap<String, String> {
     typed("{}")
 }
 
-/// Returns the files of a policy of the board `fo`, a column for each role, whose types are `types` as `board.toml` writes them, whose people are the fewest that read, and whose one tag, `paused`, holds the turns of a card that carries it.
+/// Returns the files of a policy of the board `fo`, a column for each of the board's roles, named by the role as `board.toml` writes it, whose types are `types` as `board.toml` writes them, whose people are the fewest that read, and whose one tag, `paused`, holds the turns of a card that carries it.
 fn typed(types: &str) -> BTreeMap<String, String> {
     let columns = ROLES
         .iter()
-        .map(|role| format!("{{ name = \"{role}\", role = \"{role}\" }}"))
+        .map(|role| {
+            let role = json!(role);
+            let role = role.as_str().unwrap();
+            format!("{{ name = \"{role}\", role = \"{role}\" }}")
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let board = format!(
