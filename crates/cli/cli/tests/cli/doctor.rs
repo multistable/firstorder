@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Refusal};
 
-use crate::stand_ins::{NoForge, NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoCalls, NoDevRead, NoJudgements, NoRules, NoServer, OneKey};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -68,8 +68,10 @@ fn answered(
                 variable: variable.map(OsString::from),
                 reading,
             },
-            dev_read: &NoForge,
+            dev_read: &NoDevRead,
             doctor_replay: replay,
+            transport: &NoCalls,
+            keys: &OneKey,
         },
         &words,
         std::io::empty(),

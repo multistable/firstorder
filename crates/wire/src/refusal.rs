@@ -97,7 +97,7 @@ pub enum Code {
     BadRef,
     /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
     BadRequest,
-    /// The request gives no command's key, or one that is not a key: 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`.
+    /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
     NotACase,
@@ -109,7 +109,7 @@ pub enum Code {
     Drifted,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// What the program needs in order to answer cannot be reached now: its database, which it names by its host and its name and never by its whole address.
+    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -288,6 +288,10 @@ pub struct Refusal {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Map<String, Value>")]
     details: Option<Map<String, Value>>,
+    /// The fields that a newer program wrote and this program does not know, kept as they came and written back after its own.
+    #[serde(flatten)]
+    #[schemars(skip)]
+    newer: Map<String, Value>,
 }
 
 impl Refusal {
@@ -301,6 +305,7 @@ impl Refusal {
             retryable: code.retryable(),
             reason: None,
             details: None,
+            newer: Map::new(),
         }
     }
 
@@ -344,7 +349,7 @@ impl Refusal {
     }
 }
 
-/// Reads a refusal as this program writes it: its class and whether to retry are read again from a code that it knows, and a refusal that says either apart from that code is refused. A refusal of an older program, which says no class, reads. A refusal of a code that a newer program wrote keeps that code, and its class and whether to retry as they were written: a class that this program does not know, or none.
+/// Reads a refusal as this program writes it: its class and whether to retry are read again from a code that it knows, and a refusal that says either apart from that code is refused. A refusal of an older program, which says no class, reads. A refusal of a code that a newer program wrote keeps that code, and its class and whether to retry as they were written: a class that this program does not know, or none. A field that a newer program wrote is kept as it came, and never stands in for a known one, which is read as its own.
 impl<'de> Deserialize<'de> for Refusal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let written = Written::deserialize(deserializer)?;
@@ -371,6 +376,7 @@ impl<'de> Deserialize<'de> for Refusal {
             retryable,
             reason: written.reason,
             details: written.details,
+            newer: written.newer,
         })
     }
 }
@@ -390,6 +396,9 @@ struct Written {
     reason: Option<String>,
     /// The facts of the failure.
     details: Option<Map<String, Value>>,
+    /// The fields that this program does not know.
+    #[serde(flatten)]
+    newer: Map<String, Value>,
 }
 
 impl Display for Refusal {

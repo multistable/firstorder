@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-client"
+description = "The typed client of firstorder's server: each call carried once, and its answer read as the envelope of the published language."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# An answer read into the type that the call asks for.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# A UUID of version 8 made from a command's key: the name-based form over SHA-256.
+sha2 = { version = "0.11.3", default-features = false }
+# HTTP, called once and as written: no TLS until an install serves it, no redirect
+# followed, no proxy taken from the environment, and no second try.
+ureq = { version = "3.5.0", default-features = false }
+wire.workspace = true

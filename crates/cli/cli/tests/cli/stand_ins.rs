@@ -3,11 +3,13 @@
 
 use std::ffi::OsString;
 
+use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{
-    DevRead, DoctorReplay, Judgements, Reading, Ruled, Rules, Serve, Serving, Unasked, Unserved,
+    DevRead, DoctorReplay, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked,
+    Unserved,
 };
 use serde_json::Value;
-use wire::board::{CardId, Replayed};
+use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::{Policy, Problem};
 use wire::{Code, Outcome, Raised, Refusal, Saying, Served};
@@ -79,14 +81,38 @@ impl Serve for NoServer {
 }
 
 /// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
-pub(crate) struct NoForge;
+pub(crate) struct NoDevRead;
 
-impl DevRead for NoForge {
+impl DevRead for NoDevRead {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         Err(Box::new(Unasked {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
             fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
         }))
+    }
+}
+
+/// A server that no test of the command line calls but those of the card commands, which give their own. Called, it refuses with `bug`.
+pub(crate) struct NoCalls;
+
+impl Transport for NoCalls {
+    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
+        Err(Box::new(Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Bug,
+                "No test of the command line calls a server.",
+            )),
+            fix: Some("Call a stand-in server of the tests of the card commands.".to_owned()),
+        }))
+    }
+}
+
+/// Keys that make `k1` each time.
+pub(crate) struct OneKey;
+
+impl Keys for OneKey {
+    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
+        Ok("k1".parse().unwrap())
     }
 }
 

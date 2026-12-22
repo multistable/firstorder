@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` says, whose contract keeps a case that it does not know.
 
+use firstorder_wire::board::Role;
 use firstorder_wire::{Sample, Saying};
 use serde_json::{Value, json};
 
@@ -141,6 +142,47 @@ fn a_set_planted_closed_is_found() {
         assert_eq!(closed(&root), ["Stage"]);
     }
     assert_eq!(closed(&union), ["Entry"]);
+}
+
+/// The roles that a caller chooses among are every role once, in the order of the board's columns, as the board's page names them: intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off, landing, done and dropped.
+///
+/// Scenario: each role of `Role::ALL` is placed by a match over every role, and written.
+///
+/// Expected behavior:
+/// - each stands at its column's place, and each is written in the published language's word for it.
+#[test]
+fn every_role_is_offered_once_in_the_order_of_the_columns() {
+    let placed: Vec<usize> = Role::ALL
+        .iter()
+        .map(|role| match role {
+            Role::Intake => 0,
+            Role::WaitingForYes => 1,
+            Role::WaitingToStart => 2,
+            Role::Working => 3,
+            Role::NeedsPerson => 4,
+            Role::AwaitingSignoff => 5,
+            Role::Landing => 6,
+            Role::Done => 7,
+            Role::Dropped => 8,
+        })
+        .collect();
+    let written = serde_json::to_value(Role::ALL).unwrap();
+
+    assert_eq!(placed, (0..9).collect::<Vec<_>>());
+    assert_eq!(
+        written,
+        json!([
+            "intake",
+            "waiting_for_yes",
+            "waiting_to_start",
+            "working",
+            "needs_person",
+            "awaiting_signoff",
+            "landing",
+            "done",
+            "dropped"
+        ])
+    );
 }
 
 /// A line that `serve` says is sorted by what it says, and its contract keeps a case that it does not know.
