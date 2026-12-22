@@ -216,3 +216,43 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
         assert!(!fix.contains("http:") && !fix.contains("https:"), "{fix}");
     }
 }
+
+/// A `Debug` of what holds the token writes no byte of it: the server found, and the credentials file read.
+///
+/// Scenario: the server is found from the variables with a token, and from a credentials file read that holds a token; each, and the file, is written by `Debug`, plain and pretty.
+///
+/// Expected behavior:
+/// - each holds the address or the path, and no byte of either token.
+#[test]
+fn no_debug_writes_the_token() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let filed = || Filed::Read {
+        path: path.to_owned(),
+        credentials: Credentials {
+            url: "http://127.0.0.1:7171".to_owned(),
+            token: "fo_laptop_d3bugfilexxxx".to_owned(),
+        },
+    };
+    let from_variables = found(
+        Some("http://10.0.0.1:7000".into()),
+        Some("fo_laptop_d3bugenvxxxx".into()),
+        filed,
+    )
+    .unwrap();
+    let from_file = found(None, None, filed).unwrap();
+
+    let written = [
+        (format!("{from_variables:?}"), "http://10.0.0.1:7000"),
+        (format!("{from_variables:#?}"), "http://10.0.0.1:7000"),
+        (format!("{from_file:?}"), "http://127.0.0.1:7171"),
+        (format!("{from_file:#?}"), "http://127.0.0.1:7171"),
+        (format!("{:?}", filed()), path),
+        (format!("{:#?}", filed()), path),
+    ];
+
+    for (text, holds) in written {
+        assert!(text.contains(holds), "{text}");
+        assert!(!text.contains("d3bug"), "{text}");
+        assert!(!text.contains("fo_laptop_"), "{text}");
+    }
+}

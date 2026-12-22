@@ -5,7 +5,7 @@ use wire::Refusal;
 use wire::board::{Command, CommandKey, Create};
 
 /// One call of the server: an endpoint, with what it carries. The caller's token is the transport's, never the call's.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub enum Call<'a> {
     /// Creates the card that `create` names, under `key`.
     Create {
@@ -58,7 +58,7 @@ pub struct Stop {
 }
 
 /// What answered a call: its body, and what the client says where that body is no envelope, which the transport alone can word, since it knows its door.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Response {
     /// The body of the answer, as it came.
     pub body: Vec<u8>,
