@@ -35,7 +35,7 @@ fn a_pull_as_read_is_written_in_landings_words() {
             "main": "main",
             "behind": 3,
             "conflict": false,
-            "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "latest": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
             "statuses": [
                 {"name": "ci-ok", "state": "pending"},
                 {"name": "ci-ok", "state": "passed", "at": at},
@@ -139,7 +139,7 @@ fn each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know() {
 
 /// An open pull's latest commit and a merged pull's statuses are never left out, so that a read from a reader that did not say them is refused rather than read as a commit unknown or as no status reported.
 ///
-/// Scenario: the sample open pull is read without its `commit`; the sample merged pull without its `statuses`; and then the merged pull with no status, written as an empty list.
+/// Scenario: the sample open pull is read without its `latest`; the sample merged pull without its `statuses`; and then the merged pull with no status, written as an empty list.
 ///
 /// Expected behavior:
 /// - the first two are refused, each naming the key that is missing;
@@ -149,7 +149,7 @@ fn an_open_pulls_commit_and_a_merged_pulls_statuses_are_never_left_out() {
     let samples = PullRead::samples();
     let mut open = serde_json::to_value(&samples[0]).unwrap();
     let mut merged = serde_json::to_value(&samples[2]).unwrap();
-    open.as_object_mut().unwrap().remove("commit");
+    open.as_object_mut().unwrap().remove("latest");
     merged.as_object_mut().unwrap().remove("statuses");
     let none = json!({
         "pull": {"repository": "multistable/firstorder", "number": 12},
@@ -157,7 +157,7 @@ fn an_open_pulls_commit_and_a_merged_pulls_statuses_are_never_left_out() {
         "statuses": [],
     });
 
-    for (read, key) in [(open, "`commit`"), (merged, "`statuses`")] {
+    for (read, key) in [(open, "`latest`"), (merged, "`statuses`")] {
         let refused = serde_json::from_value::<PullRead>(read).unwrap_err();
         assert!(refused.to_string().contains(key), "{refused}");
     }

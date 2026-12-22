@@ -20,6 +20,7 @@ members = [
     "crates/contexts/flow/infrastructure",
     "crates/contexts/flow/ports",
     "crates/contexts/landing/domain",
+    "crates/contexts/landing/infrastructure",
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
@@ -62,6 +63,8 @@ flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow
 flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crates/contexts/flow/infrastructure" }
 flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
+landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
+landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/landing/ports" }
 pg = { package = "firstorder-pg", path = "crates/utils/pg" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
