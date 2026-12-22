@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and each refusal's own fix.
+//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, the order in which a request's steps refuse it, and each refusal's own fix.
 
 use serde_json::{Value, json};
 
@@ -90,6 +90,63 @@ async fn each_refusal_answers_its_classs_status() {
     for (_, answer) in &answers {
         assert!(admitted(COMMITTED, answer), "{answer}");
         assert!(answer["fix"].is_string(), "{answer}");
+    }
+}
+
+/// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the command's name, its key, its body, and then the board.
+///
+/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
+///
+/// Expected behavior:
+/// - each is refused by its first step: `bad_request` that no endpoint reads the path; `bad_request` that the program knows no such command; `bad_key`; `bad_request` that the body is not the comment's arguments.
+#[tokio::test]
+async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
+    let test = fresh().await;
+    let policy = folder("endpoints order", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "order", First::Token, &[]);
+    let token = server.token.clone().unwrap();
+    let listen = server.listen;
+
+    let answers = [
+        http(listen, "POST", "/v1/cards/%FF/comment", &[], "no JSON"),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/frobnicate"),
+            &pairs(&by(&token, None)),
+            "no JSON",
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/comment"),
+            &pairs(&by(&token, None)),
+            "no JSON",
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{OTHER}/comment"),
+            &pairs(&by(&token, Some("comment-1"))),
+            "{}",
+        ),
+    ];
+    drop(server);
+    test.remove().await.unwrap();
+
+    let expected = [
+        (
+            "bad_request",
+            "No endpoint reads `POST /v1/cards/%FF/comment`",
+        ),
+        ("bad_request", "This program knows no command `frobnicate`"),
+        ("bad_key", "The request holds no key for its command."),
+        ("bad_request", "The body is not the arguments of `comment`"),
+    ];
+    for ((_, answer), (code, opening)) in answers.iter().zip(expected) {
+        let message = answer["error"]["message"].as_str().unwrap_or_default();
+        assert_eq!(self::code(answer), code, "{answer}");
+        assert!(message.starts_with(opening), "{answer}");
     }
 }
 

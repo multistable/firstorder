@@ -17,7 +17,7 @@ use crate::serve::{fresh, stopped};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, and with a text that is no token of ours; the card 2 is created with no token; last, the cards 1 and 2 are read by the first token.
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, and with a text that is no token of ours; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
 ///
 /// Expected behavior:
 /// - each call without a live token is answered 401 `not_signed_in`, in an envelope that the contract admits, with no card in it;
@@ -46,6 +46,13 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
             "/v1/cards",
             &[("Idempotency-Key", "create-2")],
             &json!({ "id": OTHER, "title": "Unsigned", "board": "fo", "tags": [] }).to_string(),
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/frobnicate"),
+            &[],
+            "no JSON",
         ),
     ];
     let (_, first) = read(listen, &token, CARD);
