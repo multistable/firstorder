@@ -107,7 +107,7 @@ pub enum Code {
     BadPolicy,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// Something that the program needs in order to answer cannot be reached now, or did not answer in time; a refusal names it by its host and its name at most, never by its whole address.
+    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
     Away,
     /// The program failed, and its trace says where.
     Bug,
