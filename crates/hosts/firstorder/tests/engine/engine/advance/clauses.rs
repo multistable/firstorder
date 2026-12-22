@@ -5,7 +5,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{Advanced, Platform, Step, Unable, advance};
+use flow_application::{Advanced, Platform, Reading, Step, Unable, advance};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why};
@@ -94,7 +94,8 @@ async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_tim
         tags: &held.tags,
     };
 
-    let advanced = advance(&newer, &both.flow(), platform, lease, made).await;
+    let unread = Reading::Unread { until: None };
+    let advanced = advance(&newer, &both.flow(), platform, lease, made, &unread).await;
 
     assert_eq!(due, [made]);
     assert_eq!(

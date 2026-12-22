@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use board_infrastructure::PostgresStore;
 use cli::Unserved;
-use flow_application::Bound;
+use flow_application::{Bound, Landing, read_code};
 use flow_processes::Told;
 use pg::{Address, Database};
 use wire::board::ActorId;
@@ -17,7 +17,7 @@ use super::{bug, unkept, unstored};
 /// The engine's value that the program runs: its use cases on the program's database.
 pub(super) type Engine = Bound<PostgresStore, flow_infrastructure::PostgresStore>;
 
-/// Returns the engine's value on `database`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none; and the policy in force, as the program took it, `files`, read once.
+/// Returns the engine's value on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none; and the policy in force, as the program took it, `files`, read once.
 ///
 /// # Errors
 ///
@@ -26,6 +26,7 @@ pub(super) async fn engine(
     database: &Database,
     files: &BTreeMap<String, String>,
     address: &Address,
+    landing: Landing,
 ) -> Result<Engine, Box<Unserved>> {
     let board = PostgresStore::new(database.clone());
     let access = access_infrastructure::PostgresStore::new(database.clone());
@@ -39,6 +40,7 @@ pub(super) async fn engine(
     Ok(Bound {
         board,
         flow: flow_infrastructure::PostgresStore::new(database.clone()),
+        landing,
         actor,
         judging,
         tags,
@@ -69,7 +71,7 @@ async fn platform(
     Ok(actor)
 }
 
-/// Returns the line that the program writes to its standard error of what the engine's loop told, where it writes one there: a failure, with its card where it has one, and its code. That the engine stands by is no line of standard error.
+/// Returns the line that the program writes to its standard error of what the engine's loop told, where it writes one there: a failure, with its card where it has one, and its code, and nothing that the forge said. That the engine stands by is no line of standard error.
 pub(super) fn line(told: &Told) -> Option<String> {
     match told {
         Told::StandsBy => None,
@@ -78,5 +80,9 @@ pub(super) fn line(told: &Told) -> Option<String> {
             failure.code()
         )),
         Told::Failed(failure) => Some(format!("The engine's beat failed: {}.", failure.code())),
+        Told::NotRead { card, failed } => Some(format!(
+            "The engine did not read the pulls of card {card}: {}.",
+            read_code(*failed)
+        )),
     }
 }

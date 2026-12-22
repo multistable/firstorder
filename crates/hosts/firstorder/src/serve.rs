@@ -18,7 +18,7 @@ use axum::routing::get;
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use cli::{Reading, Serve, Serving, Unserved};
-use flow_application::RENEW_SECONDS;
+use flow_application::{Landing, RENEW_SECONDS};
 use flow_processes::Every;
 use pg::{Address, Database, Timeouts};
 use serde_json::{Map, Value};
@@ -27,6 +27,8 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
 use wire::policy::Policy;
 use wire::{Code, Refusal, Saying, Served};
+
+use crate::read::OnGitHub;
 
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,16 +49,18 @@ pub(crate) const SETTINGS: Settings = Settings {
 };
 
 /// The server, with what the program's environment and its composition gave it.
-pub(crate) struct Server {
+pub(crate) struct Server<'a> {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub(crate) variable: Option<OsString>,
+    /// The forge that the engine reads the cards' pulls from, as `dev read` asks it.
+    pub(crate) forge: OnGitHub<'a>,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
     /// Writes a line to the program's standard error: a failure that the engine tells.
     pub(crate) errors: fn(&str),
 }
 
-impl Serve for Server {
+impl Serve for Server<'_> {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
     }
@@ -81,7 +85,24 @@ impl Serve for Server {
             .enable_all()
             .build()
             .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(served(serving, self.settings, signals, saying, self.errors))
+        runtime.block_on(async {
+            let forge = self.forge.forge().map_err(|unasked| {
+                Box::new(Unserved {
+                    refusal: unasked.refusal,
+                    fix: unasked.fix,
+                })
+            })?;
+            let landing = Landing::new(forge);
+            served(
+                serving,
+                self.settings,
+                landing,
+                signals,
+                saying,
+                self.errors,
+            )
+            .await
+        })
     }
 }
 
@@ -91,6 +112,7 @@ impl Serve for Server {
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
+    landing: Landing,
     stops: S,
     saying: &mut dyn FnMut(&Saying) -> bool,
     errors: fn(&str),
@@ -135,7 +157,7 @@ where
         let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(&database, &files, &address).await?;
+    let engine = engine::engine(&database, &files, &address, landing).await?;
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))

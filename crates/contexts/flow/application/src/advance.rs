@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine advances a card that is due: it takes the one step that the flow decides of the card, where the program can take it, and keeps when the card is next due.
+//! The engine advances a card that is due: it writes what the beat's reading of its pulls owes the card's log, takes the one step that the flow decides of the card, where the program can take it, and keeps when the card is next due.
 
 use std::num::NonZeroU16;
 
@@ -7,13 +7,18 @@ use board_application::{
     Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, act, begin, finish, gate,
     in_effect, lines, lock, now, platform_moves_open,
 };
-use flow_domain::{Decided, Gate, LeaseNumber, Run, Situation, Step, fold, next_step};
+use flow_domain::{
+    Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, due_a_read, fold, next_read,
+    next_step,
+};
 use flow_ports::Failure as Flow;
+use landing_application::Failed;
 use wire::Time;
-use wire::board::{ActorId, CardId, PlatformCommand, Role, Why};
+use wire::board::{ActorId, CardId, LinkId, LinkKind, PlatformCommand, Role, Why};
+use wire::landing::PullState;
 use wire::policy::{Stops, Tags};
 
-use crate::Failure;
+use crate::{Failure, Reading};
 
 /// What the platform acts under as the engine advances a card: its actor, and the policy in force as its caller holds it.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +77,7 @@ pub enum Unable {
     NoHandOn,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, in one unit fenced for that lease: locks the card, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. A move of the platform's is sent as the platform's command, in the unit; a wait keeps its time as the card's due time; any other step leaves the card due at no time. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
+/// Advances `card` for the engine whose lease is numbered `lease`, in one unit fenced for that lease, with what the beat read of its pulls, `reading`: locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it; a wait keeps its time as the card's due time; any other step leaves the card due at no time. Where a link of the card is still due a read, the card is due for its read too, as [`next_read`] says, whichever comes first; a retired run is due at no time. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
 ///
 /// No slot is free for a card while no runner runs, so no card moves into working for `begun`: a step that the program cannot take is left, and answered so.
 ///
@@ -85,6 +90,7 @@ pub async fn advance<B, F>(
     platform: Platform<'_>,
     lease: LeaseNumber,
     card: CardId,
+    reading: &Reading,
 ) -> Result<Advanced, Failure>
 where
     B: Store,
@@ -103,10 +109,32 @@ where
     };
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
+    if situation(&held, platform).is_none() {
+        return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
+    }
+    let due = due_links(&held, &run);
+    let looked = looked(reading, &due);
+    let (unit, held, run) = match owed(reading, &due, &run).as_slice() {
+        [] => (unit, held, run),
+        owed => {
+            let found = Act::Found {
+                card: &held,
+                found: owed,
+                actor: platform.actor,
+            };
+            let (unit, acted) = act(board, unit, platform.judging, found)
+                .await
+                .map_err(Failure::Board)?;
+            let acted = acted.map_err(Failure::Refused)?;
+            let run = acted.entries.iter().fold(run, fold);
+            (unit, acted.card.map_or(held, Box::new), run)
+        }
+    };
     let Some(situation) = situation(&held, platform) else {
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
+    let read = (!due_links(&held, &run).is_empty()).then(|| next_read(looked, at));
     let step = next_step(&run, &situation, at);
     let (unit, due, advanced) = match step {
         Step::Move { to, why } => {
@@ -119,16 +147,16 @@ where
                 .await
                 .map_err(Failure::Board)?;
             acted.map_err(Failure::Refused)?;
-            (unit, None, Advanced::Moved { to, why })
+            (unit, read, Advanced::Moved { to, why })
         }
-        Step::Wait { until } => (unit, until, Advanced::Waits { until }),
+        Step::Wait { until } => (unit, earliest(until, read), Advanced::Waits { until }),
         Step::Retire => (unit, None, Advanced::Retired),
         Step::Stop {
             turn: _,
             attempt: _,
         }
-        | Step::Begin(_) => (unit, None, left(step, Unable::NoRunner)),
-        Step::HandOn { turn: _ } => (unit, None, left(step, Unable::NoHandOn)),
+        | Step::Begin(_) => (unit, read, left(step, Unable::NoRunner)),
+        Step::HandOn { turn: _ } => (unit, read, left(step, Unable::NoHandOn)),
     };
     let unit = flow
         .keep_due(unit, card, due)
@@ -182,6 +210,54 @@ where
         .map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(advanced)
+}
+
+/// Returns the links of `card` that are due a read, by what `run` holds of each one's pull: its live links of the kind `pull`, as [`due_a_read`] says.
+fn due_links(card: &Card, run: &Run) -> Vec<LinkId> {
+    let pull = LinkKind::pull();
+    card.links
+        .values()
+        .filter(|link| link.kind == pull && due_a_read(run, &link.link))
+        .map(|link| link.link)
+        .collect()
+}
+
+/// Returns what `reading` is, judged against `due`, the links that the unit finds due a read.
+fn looked(reading: &Reading, due: &[LinkId]) -> Looked {
+    match reading {
+        Reading::Unread { until } => Looked::Unread { until: *until },
+        Reading::Read(read) => match read.failed() {
+            Some(failed) => Looked::Failed {
+                named: match failed {
+                    Failed::Limited { until } => Some(until),
+                    Failed::Refused | Failed::Unreachable | Failed::Unreadable => None,
+                },
+            },
+            None if due.iter().all(|link| read.reached(link)) => Looked::Reached,
+            None => Looked::Short,
+        },
+    }
+}
+
+/// Returns the state that `reading` owes the card's log of each of `due` that it reached, given what `run` holds of its pull, in the order of `due`.
+fn owed(reading: &Reading, due: &[LinkId], run: &Run) -> Vec<(LinkId, PullState)> {
+    match reading {
+        Reading::Unread { until: _ } => Vec::new(),
+        Reading::Read(read) => due
+            .iter()
+            .filter(|link| read.reached(link))
+            .filter_map(|link| Some((*link, read.owed(link, run.pulls.get(link))?)))
+            .collect(),
+    }
+}
+
+/// Returns the earlier of `one` and `other`, either where the other is none.
+fn earliest(one: Option<Time>, other: Option<Time>) -> Option<Time> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one.min(other)),
+        (one, None) => one,
+        (None, other) => other,
+    }
 }
 
 /// Returns the answer of `step`, left since the program cannot take it, for `why`.

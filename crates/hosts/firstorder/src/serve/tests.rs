@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use board_application::Failure;
 use cli::{Serving, Unserved};
+use flow_application::{Failed, Landing};
 use flow_processes::Told;
+use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
 use wire::board::CardId;
@@ -34,6 +36,11 @@ const QUICK: Settings = Settings {
     },
     stop: Duration::from_millis(300),
 };
+
+/// Returns landing over GitHub at an address where nothing listens, by no account: these tests' boards hold no pull, so the engine never asks it.
+fn nowhere() -> Landing {
+    Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap())
+}
 
 /// Makes an empty test database of its own.
 async fn fresh() -> TestDatabase {
@@ -182,6 +189,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
         served(
             serving(&test, LOOPBACK.parse().unwrap()),
             QUICK,
+            nowhere(),
             move || {
                 Ok(async move {
                     let _ = stopped.await;
@@ -235,6 +243,7 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     let ended = served(
         serving(&test, LOOPBACK.parse().unwrap()),
         settings,
+        nowhere(),
         || Ok(std::future::pending::<()>()),
         &mut |saying| {
             said.push(saying.clone());
@@ -319,6 +328,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let ended = served(
         serving(&test, listen),
         QUICK,
+        nowhere(),
         || Ok(async {}),
         &mut |saying| {
             said.push(heard(saying));
@@ -369,6 +379,41 @@ fn the_engines_line_names_the_failures_code_alone() {
     );
 }
 
+/// The line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
+///
+/// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
+///
+/// Expected behavior:
+/// - a line each, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`.
+#[test]
+fn a_failed_readings_line_names_the_card_and_the_code_alone() {
+    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let until = serde_json::from_value(serde_json::json!("2027-01-01T00:00:00Z")).unwrap();
+    let failed = [
+        Failed::Refused,
+        Failed::Limited { until },
+        Failed::Unreachable,
+        Failed::Unreadable,
+    ];
+
+    let lines = failed.map(|failed| super::engine::line(&Told::NotRead { card, failed }));
+
+    let said = |code: &str| {
+        Some(format!(
+            "The engine did not read the pulls of card 00000000-0000-0000-0000-000000000001: {code}."
+        ))
+    };
+    assert_eq!(
+        lines,
+        [
+            said("forge_refused"),
+            said("forge_limited"),
+            said("forge_unreachable"),
+            said("forge_unreadable"),
+        ]
+    );
+}
+
 /// The server says where it listens only once it has taken its signals, so that a stop sent on seeing the line is taken.
 ///
 /// Scenario: the server serves a test database on a port that the system chooses; what takes its signals marks that it was called, and stops the server at once; each line that the server says records whether the mark was set.
@@ -385,6 +430,7 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
     let ended = served(
         serving(&test, LOOPBACK.parse().unwrap()),
         QUICK,
+        nowhere(),
         || {
             taken.set(true);
             Ok(async {})
@@ -419,6 +465,7 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         served(
             serving(&test, LOOPBACK.parse().unwrap()),
             QUICK,
+            nowhere(),
             || Ok(std::future::pending::<()>()),
             &mut |saying| {
                 said.push(heard(saying));

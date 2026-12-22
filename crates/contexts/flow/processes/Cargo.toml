@@ -21,6 +21,8 @@ wire.workspace = true
 [dev-dependencies]
 # The stand-in's scripted failure is the flow's store's.
 flow-ports.workspace = true
+# The stand-in forge, which landing reads in the stand-in's reading.
+landing-ports.workspace = true
 # The tests read the stand-in's lease's end from its JSON form, as the flow's do.
 serde_json.workspace = true
 # The ticks' test runs on the runtime's paused clock.
