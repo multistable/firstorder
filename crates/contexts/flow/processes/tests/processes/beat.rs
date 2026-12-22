@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+//! One beat: its order, a failed advance among others, and standing by.
+
+use firstorder_flow_processes::{Beat, CARDS_A_BEAT, LINES_A_BEAT, beat};
+use flow_application::{Advanced, Failure, Following};
+
+use crate::stand_in::{Call, StandIn, card, lease};
+
+/// A beat holds the lease, then follows the log, then reads the cards due, then advances each, in the order read, for the lease that it holds.
+///
+/// Scenario: an engine with no lease beats once; the hold claims lease 1, and cards 1, 2 and 3 are due, in that order.
+///
+/// Expected behavior:
+/// - the engine holds, follows at most the beat's lines for lease 1, reads at most the beat's cards, and advances cards 1, 2 and 3 for lease 1, in that order;
+/// - the beat answers lease 1, what the follow did, and each card with what its advance answered.
+#[tokio::test]
+async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
+
+    let beaten = beat(&engine, None).await;
+
+    let number = lease(1).number;
+    assert_eq!(
+        engine.calls(),
+        [
+            Call::Hold(None),
+            Call::Follow(number, LINES_A_BEAT),
+            Call::Due(CARDS_A_BEAT),
+            Call::Advance(number, card(1)),
+            Call::Advance(number, card(2)),
+            Call::Advance(number, card(3)),
+        ]
+    );
+    assert_eq!(
+        beaten,
+        Ok(Beat::Held {
+            lease: lease(1),
+            followed: Following::Followed {
+                lines: 0,
+                more: false
+            },
+            advanced: vec![
+                (card(1), Ok(Advanced::Retired)),
+                (card(2), Ok(Advanced::Retired)),
+                (card(3), Ok(Advanced::Retired)),
+            ],
+        })
+    );
+}
+
+/// A failed advance does not stop the others: the beat advances every card due, and answers each failure with its card.
+///
+/// Scenario: an engine holding lease 1 beats once; cards 1, 2 and 3 are due, and the advance of card 2 fails.
+///
+/// Expected behavior:
+/// - cards 1 and 3 are advanced, and card 2's failure is answered with it, between them.
+#[tokio::test]
+async fn a_failed_advance_does_not_stop_the_others() {
+    let engine = StandIn::new(
+        &[Some(lease(1))],
+        &[card(1), card(2), card(3)],
+        Some(card(2)),
+    );
+
+    let beaten = beat(&engine, Some(lease(1).number)).await;
+
+    let Ok(Beat::Held {
+        lease: _,
+        followed: _,
+        advanced,
+    }) = beaten
+    else {
+        panic!("not held: {beaten:?}")
+    };
+    assert_eq!(
+        advanced,
+        [
+            (card(1), Ok(Advanced::Retired)),
+            (card(2), Err(Failure::NoSuchCard(card(2)))),
+            (card(3), Ok(Advanced::Retired)),
+        ]
+    );
+}
+
+/// An engine whose hold finds another's lease standing stands by, and does nothing more in its beat.
+///
+/// Scenario: an engine that held lease 1 beats; its hold answers none, since another engine's lease stands; card 1 is due.
+///
+/// Expected behavior:
+/// - the beat answers that the engine stands by;
+/// - the hold, for lease 1, is the beat's one call: it follows nothing and advances nothing.
+#[tokio::test]
+async fn an_engine_without_the_lease_stands_by_and_does_nothing_more() {
+    let engine = StandIn::new(&[None], &[card(1)], None);
+
+    let beaten = beat(&engine, Some(lease(1).number)).await;
+
+    assert_eq!(beaten, Ok(Beat::StandsBy));
+    assert_eq!(engine.calls(), [Call::Hold(Some(lease(1).number))]);
+}

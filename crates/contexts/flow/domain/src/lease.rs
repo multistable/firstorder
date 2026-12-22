@@ -8,6 +8,9 @@ use wire::Time;
 /// How many seconds a lease lasts after the time of the unit that claimed it or last renewed it.
 pub const LEASE_SECONDS: u32 = 45;
 
+/// How many seconds the engine waits between two renewals of its lease, each a beat of its loop: a lease outlasts four beats, so that an engine that misses three still holds it.
+pub const RENEW_SECONDS: u32 = 10;
+
 /// The number of a lease, from 1: a lease claimed later has a greater number, and no number is given twice, so that a number names one engine's lease.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LeaseNumber(NonZeroU64);

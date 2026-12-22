@@ -1,6 +1,6 @@
 What happens next to a piece of work.
 
-The context `flow`, which holds four crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`; and `application/`, the engine's use cases, in `firstorder-flow-application`. This hub speaks for each. The use cases' tests stand in the host's, a test target of their own (`crates/hosts/firstorder/tests/engine/`), since they run over the board's store and the flow's on one database, and a test of `application/` may take its own context's store alone. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
+The context `flow`, which holds five crates today: `domain/`, its rules, in the package `firstorder-flow-domain`; `ports/`, its store as a port and its suite, in `firstorder-flow-ports`; `infrastructure/`, its store on Postgres, in `firstorder-flow-infrastructure`; `application/`, the engine's use cases, and the trait `Engine` that offers them as one value, in `firstorder-flow-application`; and `processes/`, the engine's loop over that value, in `firstorder-flow-processes`, whose tests give it a stand-in and no database. This hub speaks for each. The use cases' tests stand in the host's, a test target of their own (`crates/hosts/firstorder/tests/engine/`), since they run over the board's store and the flow's on one database, and a test of `application/` may take its own context's store alone. Its one port, `Store`, is earned as the board's is, by the second reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its store writes in a unit of the board's store, which a second database is decided for. What flow does, in its words and its laws, is its page's: [`docs/spec/flow.md`](../../../docs/spec/flow.md). This hub says where the code of it stands.
 
 ## Rules
 
@@ -30,6 +30,7 @@ Never says: lane; ledger.
 
 ```sh
 cargo test --package firstorder-flow-domain  # the crate's tests
+cargo test --package firstorder-flow-processes  # the loop's, on its stand-in
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
 # The store's tests alone, then the use cases' (the server: `../../utils/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-flow-infrastructure

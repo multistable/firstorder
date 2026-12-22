@@ -739,6 +739,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-flow-processes"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-flow-application",
+ "firstorder-wire",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "firstorder-landing-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
