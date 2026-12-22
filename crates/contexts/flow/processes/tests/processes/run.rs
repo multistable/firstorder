@@ -10,15 +10,15 @@ use flow_application::Failure;
 
 use crate::stand_in::{Call, StandIn, card, lease};
 
-/// The loop tells once that it stands by, however many beats it does, once that it holds the lease when it takes it, and each failed advance each time; each beat holds the lease that the last one held.
+/// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
 ///
 /// Scenario: an engine loops with no wait between beats; its holds answer none twice, then lease 2 ever after; card 1 is due, and its advance fails; the loop is stopped after its fourth beat.
 ///
 /// Expected behavior:
-/// - the loop tells that it stands by, then that it holds lease 2, then the failed advance of card 1 twice, once a beat that holds;
+/// - the loop tells that it stands by, once, then the failed advance of card 1 twice, once a beat that holds, and nothing more;
 /// - its holds ask for no lease three times, then for lease 2.
 #[tokio::test]
-async fn the_loop_tells_once_that_it_stands_by_and_once_that_it_holds() {
+async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time() {
     let engine = StandIn::new(&[None, None, Some(lease(2))], &[card(1)], Some(card(1)));
     let stop = poll_fn(|_| {
         if engine.beats() >= 4 {
@@ -35,15 +35,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_once_that_it_holds() {
         card: card(1),
         failure: Failure::NoSuchCard(card(1)),
     };
-    assert_eq!(
-        told,
-        [
-            Told::StandsBy,
-            Told::Holds(lease(2).number),
-            not_advanced.clone(),
-            not_advanced,
-        ]
-    );
+    assert_eq!(told, [Told::StandsBy, not_advanced.clone(), not_advanced]);
     let holds: Vec<Call> = engine
         .calls()
         .into_iter()

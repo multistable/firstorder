@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::time::Duration;
 
-use flow_application::{Engine, Failure, LeaseNumber};
+use flow_application::{Engine, Failure};
 use wire::board::CardId;
 
 use crate::beat::{Beat, beat};
@@ -13,8 +13,6 @@ use crate::beat::{Beat, beat};
 /// What the loop tells its caller, for a person to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
-    /// The engine holds the lease numbered as given, where it held none at the beat before: told once each time it takes the lease.
-    Holds(LeaseNumber),
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
     /// The advance of the card failed, as given: told each time, and the card is tried again at the next beat.
@@ -53,9 +51,6 @@ pub async fn run<E: Engine>(
                 advanced,
             }) => {
                 standing_by = false;
-                if mine != Some(lease.number) {
-                    tell(Told::Holds(lease.number));
-                }
                 mine = Some(lease.number);
                 for (card, answer) in advanced {
                     if let Err(failure) = answer {
