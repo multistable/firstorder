@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -315,4 +316,33 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     assert_eq!(said, [listened]);
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
+}
+
+/// The server says where it listens only once it has taken its signals, so that a stop sent on seeing the line is taken.
+///
+/// Scenario: the server serves a test database on a port that the system chooses; what takes its signals marks that it was called, and stops the server at once; each line that the server says records whether the mark was set.
+///
+/// Expected behavior:
+/// - it says one line, and its signals were taken before it;
+/// - it answers.
+#[tokio::test]
+async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
+    let test = fresh().await;
+    let taken = Cell::new(false);
+
+    let mut said = Vec::new();
+    let ended = served(
+        serving(&test, LOOPBACK.parse().unwrap()),
+        QUICK,
+        || {
+            taken.set(true);
+            Ok(async {})
+        },
+        &mut |_| said.push(taken.get()),
+    )
+    .await;
+    test.remove().await.unwrap();
+
+    assert_eq!(said, [true]);
+    assert!(ended.is_ok());
 }
