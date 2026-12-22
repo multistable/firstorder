@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use firstorder_board_application::{Act, Card, Failure, Store, act, begin, finish, lock, replay};
+use firstorder_board_application::{Act, Card, Store, act, begin, finish, lock, replay};
 use wire::Open;
 use wire::board::{
     ActorId, Command, Link, LinkId, LinkKind, PlatformCommand, Role, Target, Unlink, Why,
@@ -12,7 +12,7 @@ use wire::flow::{PullClosed, PullMerged, PullOpened};
 use wire::landing::{Commit, PullState};
 use wire::log::Event;
 
-use crate::act::folded;
+use crate::act::{folded, misused};
 use crate::given::{card, create, head, judging, kept, sent};
 
 /// What the platform found of a card's pulls is written as one line of each state, in the order given, and the platform's move in the same unit acts on the card as those lines left it.
@@ -135,7 +135,7 @@ async fn what_the_platform_found_of_a_link_not_held_as_a_pull_is_misused() {
         vec![(link(1), PullState::Open), (link(2), PullState::Open)],
     ];
 
-    let mut misused = Vec::new();
+    let mut refused = Vec::new();
     for pulls in &tries {
         let unit = begin(&store).await.unwrap();
         let (unit, read) = lock(&store, unit, card(1)).await.unwrap();
@@ -143,12 +143,12 @@ async fn what_the_platform_found_of_a_link_not_held_as_a_pull_is_misused() {
         let failure = act(&store, unit, &judging, found(&locked, pulls))
             .await
             .err();
-        misused.push(matches!(failure, Some(Failure::Misused(_))));
+        refused.push(misused(failure.as_ref()));
     }
     let after = head(&store).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(misused, [true, true, true, true]);
+    assert_eq!(refused, [true, true, true, true]);
     assert_eq!(after, before);
 }
 
