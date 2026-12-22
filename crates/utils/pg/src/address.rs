@@ -11,7 +11,7 @@ use url::Url;
 
 /// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to.
 ///
-/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers; a socket's folder, a path of those and `/`; a database's name, as the driver reads it, decoded, of letters, digits, `.`, `-` and `_` alone, so that a separator encoded twice is no `%` that a line writes. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
+/// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, an IPv6 one written in its brackets; a socket's folder, a path of those and `/`; a database's name, as the driver reads it, decoded, of letters, digits, `.`, `-` and `_` alone, so that a separator encoded twice is no `%` that a line writes. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
 #[derive(Clone)]
 pub struct Address {
     /// What to connect to.
@@ -77,7 +77,7 @@ const fn plain(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
 }
 
-/// Returns whether `host` is one that the driver connects to and a line may write: a name of plain characters, an address in numbers (an IPv6 one in its brackets), or a socket's folder where it begins with `/`, as `PGHOST` may give one.
+/// Returns whether `host` is one that the driver connects to and a line may write: a name of plain characters, an address in numbers (an IPv6 one in its brackets or without them, as its parameter `host` and `PGHOST` may give one, since the driver connects to both alike), or a socket's folder where it begins with `/`, as `PGHOST` may give one.
 fn host(host: &str) -> bool {
     if host.starts_with('/') {
         return folder(Path::new(host));
@@ -103,12 +103,19 @@ fn folder(folder: &Path) -> bool {
 }
 
 impl fmt::Display for Address {
-    /// Writes the host, or the socket's folder, then `/` and the database's name where the address names one; where it names none, the host or the folder alone, never the user's name, which Postgres takes in its place.
+    /// Writes the host, or the socket's folder, then `/` and the database's name where the address names one; where it names none, the host or the folder alone, never the user's name, which Postgres takes in its place. An IPv6 host is written in its brackets, whether its text gave them or not.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let options = &self.options;
         match options.get_socket() {
             Some(folder) => write!(formatter, "{}", folder.display())?,
-            None => formatter.write_str(options.get_host())?,
+            None => {
+                let host = options.get_host();
+                if host.parse::<Ipv6Addr>().is_ok() {
+                    write!(formatter, "[{host}]")?;
+                } else {
+                    formatter.write_str(host)?;
+                }
+            }
         }
         match options.get_database() {
             Some(database) => write!(formatter, "/{database}"),
