@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
@@ -71,8 +71,13 @@ pub(crate) fn on(policy: &Path, listen: SocketAddr) -> [String; 4] {
     ]
 }
 
-/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. It waits on no clock for the connection: each refused one is the event that it tries again on; its write and its read are each bounded by [`WAIT`].
+/// Asks `path` of the server that `running` runs at `listen`, once it accepts a connection, and returns the status that it answers; none where the program ends before it accepts one. Each refused connection is the event that it tries again on, until the program listens, ends, or [`WAIT`] runs out; its write and its read are each bounded by [`WAIT`] too. It fails the test, saying what it waited for, where the program does not listen, take the request or answer within it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the wait for the program to listen is bounded by `WAIT`, as every other wait on it is"
+)]
 pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Option<u16> {
+    let start = Instant::now();
     let mut stream = loop {
         if let Ok(stream) = TcpStream::connect(listen) {
             break stream;
@@ -80,6 +85,7 @@ pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Op
         if running.ended() {
             return None;
         }
+        assert!(start.elapsed() < WAIT, "the program listens in time");
         std::thread::yield_now();
     };
     stream.set_read_timeout(Some(WAIT)).unwrap();
@@ -88,9 +94,11 @@ pub(crate) fn asked(running: &mut Running, listen: SocketAddr, path: &str) -> Op
         stream,
         "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
     )
-    .unwrap();
+    .expect("the program takes the request in time");
     let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
+    stream
+        .read_to_string(&mut answer)
+        .expect("the program answers in time");
     answer.split(' ').nth(1)?.parse().ok()
 }
 

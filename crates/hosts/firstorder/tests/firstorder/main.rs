@@ -207,11 +207,13 @@ fn a_closed_output_ends_the_program_quietly() {
     for (words, exit) in [(&["describe"][..], 0), (&[], 2)] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
-        let output = Command::new(env!("CARGO_BIN_EXE_firstorder"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+        command
             .args(words)
+            .stdin(Stdio::null())
             .stdout(writer)
-            .output()
-            .unwrap();
+            .stderr(Stdio::piped());
+        let output = Running::spawn(&mut command).output();
 
         assert_eq!(output.status.code(), Some(exit), "{words:?}");
         assert_eq!(output.stderr, b"", "{words:?}");

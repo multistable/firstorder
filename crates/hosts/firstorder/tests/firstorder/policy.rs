@@ -3,9 +3,11 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
+
+use crate::running::Running;
 
 /// The schema of `policy check`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/policy-check.json");
@@ -80,13 +82,16 @@ pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     folder
 }
 
-/// Runs `policy check` of `folder`, and returns its exit status and the one line that it printed, parsed, with nothing on standard error.
+/// Runs `policy check` of `folder` to its end, within the wait of [`crate::running`], and returns its exit status and the one line that it printed, parsed, with nothing on standard error.
 fn checked(folder: &PathBuf) -> (Option<i32>, Value) {
-    let output = Command::new(env!("CARGO_BIN_EXE_firstorder"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+    command
         .args(["policy", "check"])
         .arg(folder)
-        .output()
-        .unwrap();
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let output = Running::spawn(&mut command).output();
     assert!(output.stderr.is_empty(), "{output:?}");
     let text = String::from_utf8(output.stdout).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
