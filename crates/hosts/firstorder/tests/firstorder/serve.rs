@@ -132,7 +132,7 @@ pub(crate) fn asked(address: SocketAddr, path: &str) -> u16 {
     status.unwrap_or_else(|| panic!("the program answers in time: {answer:?}"))
 }
 
-/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed that the test has not read, its answer, with nothing on standard error.
+/// Sends `signal` to the program that `running` runs, by its name, and returns the status that it exits with and the one line that it printed that the test has not read, its answer, with nothing on standard error. Where a line stands between what the test read and the answer, it fails the test by the words for the answer.
 pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
@@ -140,6 +140,12 @@ pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
         .unwrap();
     assert!(sent.success());
     let output = running.output();
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        printed.lines().count(),
+        1,
+        "the program answers on the line after what the test read, with no line between: {printed}"
+    );
     (output.status.code(), line(&output).unwrap())
 }
 
