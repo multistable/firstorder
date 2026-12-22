@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The envelope as it is written.
+//! The envelope as it is written, and as the endpoints' contracts admit it.
 
 use std::collections::BTreeMap;
 
-use firstorder_wire::{Code, Envelope, NextAction, Param, Refusal, Scalar};
-use serde_json::{Map, json, to_string};
+use firstorder_wire::board::{CardView, Committed};
+use firstorder_wire::{Code, Envelope, NextAction, Param, Refusal, Sample, Scalar};
+use serde_json::{Map, json, to_string, to_value};
+
+use crate::contracts::{CARD_VIEW, COMMITTED, admits, schema};
 
 /// An answer says that it is one, and holds no error.
 ///
@@ -97,5 +100,70 @@ fn a_template_says_what_each_placeholder_takes() {
     assert_eq!(
         to_string(&next).unwrap(),
         r#"{"command":"firstorder count <n>","description":"Count to n.","params":{"n":{"value":3,"default":"all","enum":["3","all"]}}}"#
+    );
+}
+
+/// What an endpoint answers is what its contract admits: each card view and each committed command in an answer, and a refusal in either.
+///
+/// Scenario: each sample card view is answered in an envelope, and each sample committed command; a `no_card` refusal is answered; the closed sample view is written with a field of its own taken away.
+///
+/// Expected behavior:
+/// - the contract of the card view admits each view and the refusal, and the contract of a committed command each committed command and the refusal;
+/// - neither admits the other's result, and the card view's contract refuses the view without its `key`;
+/// - a view leaves out each field that it may leave out, as the open sample, and writes no `decision`.
+#[test]
+fn each_answer_of_an_endpoint_is_what_its_contract_admits() {
+    let (views, commits) = (schema(CARD_VIEW), schema(COMMITTED));
+    let answer = |result: serde_json::Value| {
+        to_value(Envelope::answered("card", result, Vec::new())).unwrap()
+    };
+    let refused = to_value(Envelope::<()>::refused(
+        "card",
+        Refusal::new(Code::NoCard, "No card is named so."),
+        "Name a card that the board holds.",
+        Vec::new(),
+    ))
+    .unwrap();
+    let written: Vec<_> = CardView::samples()
+        .iter()
+        .map(|view| to_value(view).unwrap())
+        .collect();
+    let committed: Vec<_> = Committed::samples()
+        .iter()
+        .map(|commit| to_value(commit).unwrap())
+        .collect();
+    let mut keyless = written[0].clone();
+    keyless.as_object_mut().unwrap().remove("key");
+
+    for view in &written {
+        assert!(admits(&views, &answer(view.clone())), "{view}");
+        assert!(!admits(&commits, &answer(view.clone())), "{view}");
+        assert!(view.get("decision").is_none(), "{view}");
+    }
+    for commit in &committed {
+        assert!(admits(&commits, &answer(commit.clone())), "{commit}");
+        assert!(!admits(&views, &answer(commit.clone())), "{commit}");
+    }
+    assert!(admits(&views, &refused) && admits(&commits, &refused));
+    assert!(!admits(&views, &answer(keyless)));
+    assert_eq!(
+        written[1]
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|field| [
+                "type",
+                "engineer",
+                "from",
+                "gate",
+                "closed",
+                "brief",
+                "change_signoff"
+            ]
+            .contains(&field.as_str()))
+            .count(),
+        0,
+        "{}",
+        written[1]
     );
 }

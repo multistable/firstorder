@@ -232,13 +232,13 @@ fn made_since_read(command: &Command, number: Option<NonZeroU32>, card: Option<&
 ///
 /// # Errors
 ///
-/// `bug` where the card holds a line that a newer program wrote, on which this program decides nothing.
+/// `newer_card` where the card holds a line that a newer program wrote, on which this program decides nothing, and which the key does not keep, since a newer program may decide it.
 fn folded(read: Option<Read>) -> Result<Option<Box<Card>>, Stop> {
     match read {
         Some(Read::Card(card)) => Ok(Some(card)),
         None => Ok(None),
         Some(Read::Newer { kind, v }) => Err(Stop::Answer(Box::new(Refusal::new(
-            Code::Bug,
+            Code::NewerCard,
             &format!(
                 "The card holds a line of the kind `{kind}` in its shape {v}, which a newer program wrote: this program decides nothing on it."
             ),

@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::board::{Command, Receipt};
+use crate::board::{CardView, Command, Committed, Receipt};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -72,6 +72,14 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/serve-sayings.json",
             text: written(sayings()),
         },
+        Generated {
+            path: "contracts/card-view.json",
+            text: written(answered::<CardView>()),
+        },
+        Generated {
+            path: "contracts/committed.json",
+            text: written(answered::<Committed>()),
+        },
     ]
 }
 
@@ -105,6 +113,20 @@ fn commands() -> Map<String, Value> {
 fn receipt() -> Map<String, Value> {
     let mut root = schema::<Receipt>();
     root.values_mut().for_each(bounded);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what an endpoint of the cards answers, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as `checked` says.
+fn answered<R: JsonSchema>() -> Map<String, Value> {
+    let mut root = schema::<Envelope<R>>();
+    open_within(&mut root, "Target", "form", "locator");
+    open_inside(&mut root, "Holder", "who");
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        definitions
+            .iter_mut()
+            .filter(|(name, _)| name.as_str() != "Scalar")
+            .for_each(|(_, definition)| bounded(definition));
+    }
     said(root, KEPT)
 }
 

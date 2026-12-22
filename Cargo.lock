@@ -569,6 +569,7 @@ dependencies = [
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
+ "firstorder-board-api",
  "firstorder-board-application",
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
@@ -632,6 +633,18 @@ dependencies = [
  "firstorder-access-domain",
  "firstorder-wire",
  "jiff",
+]
+
+[[package]]
+name = "firstorder-board-api"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-board-application",
+ "firstorder-wire",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

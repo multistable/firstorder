@@ -7,7 +7,9 @@ use firstorder_board_domain::{Attempt, Card, Closed, Comment, Decision, Standing
 use serde_json::json;
 use wire::Open;
 use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, Via, Why};
+use wire::board::{
+    Addressee, CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, Via, Why,
+};
 use wire::log::Event;
 
 use super::{card, fold, later, revision};
@@ -127,6 +129,8 @@ fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
         via: Open::Known(Via::Page),
         at: now(),
         reply_to: None,
+        to: Open::Known(Addressee::Everyone),
+        private: false,
         body: "Drop it.".to_owned(),
         revision: revision(1),
         standing: Standing::Stands,

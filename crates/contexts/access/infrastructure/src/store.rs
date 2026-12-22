@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store on Postgres: the tokens' lock, the actors and the tokens.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use access_domain::{Email, Hash, TokenKind};
@@ -156,6 +157,34 @@ impl Store for PostgresStore {
             actor: actor(row.actor)?,
             kind,
         })
+    }
+
+    async fn actors(&self, emails: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
+        let mut reading = self
+            .database
+            .begin()
+            .await
+            .map_err(|failure| read(&failure))?;
+        let asked: Vec<String> = emails
+            .iter()
+            .map(|email| email.as_str().to_owned())
+            .collect();
+        let rows = sqlx::query!("SELECT id, email FROM actors WHERE email = ANY($1)", &asked)
+            .fetch_all(reading.connection())
+            .await
+            .map_err(|error| of(&error))?;
+        reading.finish().await.map_err(|failure| read(&failure))?;
+        let mut kept = BTreeMap::new();
+        for row in rows {
+            let Some(email) = emails.iter().find(|email| email.as_str() == row.email) else {
+                return Err(Failure::Corrupt(format!(
+                    "The store answered the address `{}`, which it was not asked.",
+                    row.email
+                )));
+            };
+            kept.insert(email.clone(), actor(row.id)?);
+        }
+        Ok(kept)
     }
 }
 

@@ -82,14 +82,21 @@ impl TryFrom<Answer> for Receipt {
     }
 }
 
-impl Sample for Receipt {
-    /// Returns a committed command's receipt, then a refused one's.
+impl Sample for Committed {
+    /// Returns a command that wrote two lines, at the card's revision 3.
     fn samples() -> Vec<Self> {
-        let committed = Committed {
+        vec![Self {
             card: CardId::numbered(1),
             revision: NonZeroU32::MIN.saturating_add(2),
             seqs: [7, 8].into_iter().filter_map(Seq::new).collect(),
-        };
+        }]
+    }
+}
+
+impl Sample for Receipt {
+    /// Returns a committed command's receipt, then a refused one's.
+    fn samples() -> Vec<Self> {
+        let committed = Committed::samples().remove(0);
         let refused = Refusal::new(
             Code::Stale,
             "The card is at revision 3, and the command expected 2.",
