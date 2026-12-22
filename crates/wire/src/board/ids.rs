@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{Code, Refusal};
 
-/// Declares an id: a UUID of one sort, which `parse` reads and nothing else builds.
+/// Declares an id: a UUID of one sort, which `parse` reads, and `of_bytes` builds for a caller that makes its own.
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident, $sort:literal) => {
         $(#[$doc])*
@@ -24,6 +24,12 @@ macro_rules! id {
             /// Returns the id whose UUID is the number `n`, for the samples.
             pub(crate) const fn numbered(n: u128) -> Self {
                 Self(Uuid::from_u128(n))
+            }
+
+            /// Returns the id whose UUID is the 16 bytes `bytes`, as a caller that makes its own ids makes one.
+            #[must_use]
+            pub const fn of_bytes(bytes: [u8; 16]) -> Self {
+                Self(Uuid::from_bytes(bytes))
             }
         }
 
@@ -174,15 +180,16 @@ impl CommandKey {
 }
 
 impl FromStr for CommandKey {
-    type Err = &'static str;
+    type Err = Refusal;
 
-    /// Reads the key, which is 1 to 255 characters of visible ASCII, from `!` to `~`. A malformed key is answered with the sentence that says what a key is, which the door that read it words as its refusal.
-    fn from_str(text: &str) -> Result<Self, &'static str> {
+    /// Reads the key, which is 1 to 255 characters of visible ASCII, from `!` to `~`. A malformed key is refused `bad_key`, with the sentence that says what a key is.
+    fn from_str(text: &str) -> Result<Self, Refusal> {
         let visible = text.bytes().all(|byte| byte.is_ascii_graphic());
         if text.is_empty() || text.len() > 255 || !visible {
-            return Err(
+            return Err(Refusal::new(
+                Code::BadKey,
                 "A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`.",
-            );
+            ));
         }
         Ok(Self(text.to_owned()))
     }

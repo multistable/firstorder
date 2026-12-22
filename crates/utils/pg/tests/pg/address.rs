@@ -199,6 +199,25 @@ fn whatever_text_is_read_what_is_written_of_it_is_plain() {
     assert!(checked.is_ok(), "{checked:?}");
 }
 
+/// An IPv6 host is written in its brackets, whether its text gave them or not.
+///
+/// Scenario: an address that gives the host `::1` by its parameter `host`, with no brackets, and names the database `board`, is read and written; then one that gives `[::1]` in its URL and names the same database; then one that gives `::` by its parameter `host` and names no database.
+///
+/// Expected behavior:
+/// - they are written `[::1]/board`, `[::1]/board` and `[::]`.
+#[test]
+fn an_ipv6_host_is_written_in_its_brackets_whether_its_text_gave_them_or_not() {
+    let texts = [
+        "postgresql://?host=::1&dbname=board",
+        "postgresql://[::1]/board",
+        "postgresql://?host=::",
+    ];
+
+    let written = texts.map(|text| Address::read(text).unwrap().to_string());
+
+    assert_eq!(written, ["[::1]/board", "[::1]/board", "[::]"]);
+}
+
 /// An address that names no database is written as its host alone, never with the user's name that Postgres takes in its place.
 ///
 /// Scenario: an address of a user `keeper` on a host and a port, naming no database, is read and written; then one through a socket's folder, naming its user by the parameter `user`.

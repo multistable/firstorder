@@ -9,14 +9,12 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Param, Refusal, Saying, Served};
+use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
+use crate::database::{self, database};
 use crate::policy::{self, Judgements, MEND};
 use crate::shell::quoted;
-
-/// The variable of the program's environment that names the database to serve on, where `--database` does not.
-pub const DATABASE_VARIABLE: &str = "FIRSTORDER_DATABASE";
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
@@ -33,7 +31,7 @@ pub struct Serving {
     pub first_token: Option<PathBuf>,
 }
 
-/// Why `serve` did not start, or stopped serving before a signal: its refusal, and what to do about it.
+/// Why `serve` did not start, or stopped serving before a signal, or why `doctor --replay` did not replay: its refusal, and what to do about it.
 pub struct Unserved {
     /// The refusal.
     pub refusal: Refusal,
@@ -171,7 +169,7 @@ pub(crate) fn answer(
     }
 }
 
-/// Returns `serve` as `given` ran it, `--first-token` among it, to be run again: the address of `--database`, where it was given, as a placeholder that the caller fills, since no line that the program writes holds it, and it may name a user.
+/// Returns `serve` as `given` ran it, `--first-token` among it, to be run again, its database as [`database::again`] gives it.
 fn again(given: &Words<'_>) -> NextAction {
     let mut line = format!(
         "firstorder {} --policy {}",
@@ -184,22 +182,7 @@ fn again(given: &Words<'_>) -> NextAction {
     if let Some(file) = given.first_token {
         line = format!("{line} --first-token {}", quoted(file));
     }
-    if given.database.is_none() {
-        return NextAction::literal(&line, SERVE.says);
-    }
-    let database = Param {
-        value: None,
-        default: None,
-        choices: None,
-        description: Some(
-            "The database's address that `--database` was given, which no line of the program holds."
-                .to_owned(),
-        ),
-    };
-    NextAction {
-        params: Some(BTreeMap::from([("database".to_owned(), database)])),
-        ..NextAction::literal(&format!("{line} --database <database>"), SERVE.says)
-    }
+    database::again(&line, SERVE.says, given.database)
 }
 
 /// Returns the address to listen on that `--listen` gives, or [`LISTEN`] where it gives none.
@@ -213,55 +196,4 @@ fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Unserved>> {
             fix: "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.".to_owned(),
         })
     })
-}
-
-/// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as `serve` gives it, each once the program's reader, which `serve` asks, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
-fn database(given: Option<&str>, serve: &dyn Serve) -> Result<String, Box<Unserved>> {
-    let usage = |message: &str, fix: &str| {
-        Box::new(Unserved {
-            refusal: Refusal::new(Code::Usage, message),
-            fix: fix.to_owned(),
-        })
-    };
-    let named = format!(
-        "Name the database in `{DATABASE_VARIABLE}`, as `postgresql://<user>:<password>@<host>:<port>/<database>`, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
-    );
-    if let Some(given) = given {
-        return match serve.read(given) {
-            Reading::Address => Ok(given.to_owned()),
-            Reading::Password => Err(usage(
-                "The address that `--database` gives holds a password, which an argument shows to every user of the machine.",
-                &format!(
-                    "Name the database in `{DATABASE_VARIABLE}` in its place, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
-                ),
-            )),
-            Reading::Unread { why, fix } => Err(usage(
-                &format!("The address that `--database` gives does not read. {why}"),
-                fix.as_deref().unwrap_or(
-                    "Give `--database` the database's address, as `postgresql://<user>@<host>:<port>/<database>`.",
-                ),
-            )),
-        };
-    }
-    let Some(variable) = serve.variable().filter(|variable| !variable.is_empty()) else {
-        return Err(usage(
-            &format!(
-                "No database is named: `--database` gives none, and `{DATABASE_VARIABLE}` is not set."
-            ),
-            &named,
-        ));
-    };
-    let text = variable.into_string().map_err(|_| {
-        usage(
-            &format!("`{DATABASE_VARIABLE}` is no UTF-8 text, and an address of a database is."),
-            &named,
-        )
-    })?;
-    match serve.read(&text) {
-        Reading::Address | Reading::Password => Ok(text),
-        Reading::Unread { why, fix } => Err(usage(
-            &format!("The address that `{DATABASE_VARIABLE}` holds does not read. {why}"),
-            fix.as_deref().unwrap_or(&named),
-        )),
-    }
 }

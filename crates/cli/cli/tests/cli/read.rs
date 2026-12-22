@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Refusal, Time};
 
-use crate::stand_ins::{NoJudgements, NoRules, NoServer};
+use crate::stand_ins::{NoCalls, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
@@ -51,7 +51,10 @@ fn answered(after: &str, forge: &Answering) -> (u8, Value) {
                 variable: None,
                 reading: Reading::Address,
             },
+            transport: &NoCalls,
+            keys: &OneKey,
             dev_read: forge,
+            doctor_replay: &NoReplay,
         },
         &words,
         std::io::empty(),

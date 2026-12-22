@@ -7,8 +7,9 @@ use std::io::{self, BufRead};
 use wire::Saying;
 
 use crate::answers::{Answer, Program};
+use crate::card::{create, link, moves, show};
 use crate::words::{Form, Places};
-use crate::{cases, describe, policy, read, serve};
+use crate::{cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +50,18 @@ pub struct Command {
 }
 
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
-pub const COMMANDS: &[Command] = &[DESCRIBE, DEV_CASES, DEV_READ, POLICY_CHECK, SERVE];
+pub const COMMANDS: &[Command] = &[
+    DESCRIBE,
+    DEV_CASES,
+    DEV_READ,
+    DOCTOR_REPLAY,
+    POLICY_CHECK,
+    SERVE,
+    CARD_CREATE,
+    CARD_SHOW,
+    CARD_MOVE,
+    CARD_LINK,
+];
 
 /// The program, described.
 pub(crate) const DESCRIBE: Command = Command {
@@ -87,6 +99,22 @@ pub(crate) const DEV_READ: Command = Command {
     run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
 };
 
+/// The board's log replayed, and each card's fold compared with the card as kept.
+pub(crate) const DOCTOR_REPLAY: Command = Command {
+    words: "doctor --replay",
+    says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
+    effect: Effect::Reads,
+    given: "and at most `--database` with its address",
+    form: Form {
+        places: Places::Exactly(0),
+        names: &["--database"],
+    },
+    takes: |words| doctor::words(words).is_some(),
+    run: |program, words, _, _| {
+        Answer::of(&doctor::answer(program.doctor_replay, program.serve, words))
+    },
+};
+
 /// The policy in a folder, read and judged.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
@@ -120,4 +148,60 @@ pub(crate) const SERVE: Command = Command {
             say,
         ))
     },
+};
+
+/// A new card, made on the server.
+pub(crate) const CARD_CREATE: Command = Command {
+    words: "card create",
+    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
+    effect: Effect::Writes,
+    given: "and `--title` with its title",
+    form: Form {
+        places: Places::Exactly(0),
+        names: &["--title", "--body", "--board", "--key"],
+    },
+    takes: |words| create::words(words).is_some(),
+    run: |program, words, _, _| Answer::of(&create::answer(program, words)),
+};
+
+/// A card, as the server answers it.
+pub(crate) const CARD_SHOW: Command = Command {
+    words: "card show",
+    says: "Give the card named after these words, by its id or its key, as the server answers it.",
+    effect: Effect::Reads,
+    given: "and one card",
+    form: Form {
+        places: Places::Exactly(1),
+        names: &[],
+    },
+    takes: |words| show::card(words).is_some(),
+    run: |program, words, _, _| Answer::of(&show::answer(program, words)),
+};
+
+/// A card moved to a role, on the server.
+pub(crate) const CARD_MOVE: Command = Command {
+    words: "card move",
+    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    effect: Effect::Writes,
+    given: "and one card and a role",
+    form: Form {
+        places: Places::Exactly(2),
+        names: &["--cites", "--key"],
+    },
+    takes: |words| moves::words(words).is_some(),
+    run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
+};
+
+/// A card linked to another card or to a thing outside the board, on the server.
+pub(crate) const CARD_LINK: Command = Command {
+    words: "card link",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    effect: Effect::Writes,
+    given: "and one card with `--kind` and `--card` or `--address`",
+    form: Form {
+        places: Places::Exactly(1),
+        names: &["--kind", "--card", "--address", "--key"],
+    },
+    takes: |words| link::words(words).is_some(),
+    run: |program, words, _, _| Answer::of(&link::answer(program, words)),
 };

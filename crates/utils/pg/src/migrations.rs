@@ -61,9 +61,14 @@ pub async fn migrate(
 pub enum Fit {
     /// Each of them ran, as it is now. The history may hold later ones, which a newer release ran.
     Fits,
-    /// Some of them have not run, every one where the database keeps no such history: its tables are older than the migrations, and a run of them would bring them there.
+    /// Some of them have not run, though the database keeps the history: its tables are older than the migrations, and a run of them would bring them there.
     Behind {
         /// The versions of the migrations that have not run, in order.
+        versions: Vec<i64>,
+    },
+    /// The database keeps no such history, so none of them has run: no run of them ever reached it.
+    Unkept {
+        /// The versions of the migrations, each of which has not run, in order.
         versions: Vec<i64>,
     },
 }
@@ -125,6 +130,9 @@ pub async fn fits(
             Some(_) => {}
             None => versions.push(migration.version),
         }
+    }
+    if !kept {
+        return Ok(Fit::Unkept { versions });
     }
     if versions.is_empty() {
         return Ok(Fit::Fits);

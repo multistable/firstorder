@@ -10,7 +10,7 @@ use crate::suite::given::{
     read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Fed, Followed, Read, Replayed, Store};
+use crate::{Fed, Followed, Read, Replay, Store};
 
 /// A unit dropped before `finish`, or one that met a failure, writes nothing: no policy, board, card, line, number or head.
 ///
@@ -165,7 +165,7 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
     assert_eq!(followed(&store).await, passed);
     assert_eq!(
         sure(store.replay().await, "replay"),
-        Replayed {
+        Replay {
             cards: 1,
             newer: 2,
             lines: 8,

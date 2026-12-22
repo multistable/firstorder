@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use board_ports::{Failure, Followed, Read, Replayed, Store};
+use board_ports::{Failure, Followed, Read, Replay, Store};
 use wire::Time;
 use wire::board::{CardId, Seq};
 use wire::log::Entry;
@@ -88,6 +88,6 @@ pub async fn follow<S: Store>(
 /// # Errors
 ///
 /// The store's failure, as [`Store::replay`] says.
-pub async fn replay<S: Store>(store: &S) -> Result<Replayed, Failure> {
+pub async fn replay<S: Store>(store: &S) -> Result<Replay, Failure> {
     store.replay().await
 }

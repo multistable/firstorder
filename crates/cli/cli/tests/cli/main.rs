@@ -2,9 +2,13 @@
 //! The commands, as a caller meets them.
 
 #[cfg(test)]
+mod cards;
+#[cfg(test)]
 mod cases;
 #[cfg(test)]
 mod census;
+#[cfg(test)]
+mod doctor;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
