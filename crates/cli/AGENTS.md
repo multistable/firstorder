@@ -18,10 +18,10 @@ The row `cli`, which holds one crate today: `cli/`, the commands, in the package
 <!-- begin generated map -->
 - [`cli/`](cli/): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 <!-- end generated map -->
-- [`cli/src/commands.rs`](cli/src/commands.rs): `COMMANDS`, the list of commands.
-- [`cli/src/answers.rs`](cli/src/answers.rs): `Program`; `run`, which writes a command's sayings and its answer, and returns the status to exit with; and `takes`.
-- [`cli/src/words.rs`](cli/src/words.rs): the one reader of the words after a command's own. [`cli/src/shell.rs`](cli/src/shell.rs): a next action's word, quoted for a shell.
-- Each leaf, with the part that the host hands it: [`describe.rs`](cli/src/describe.rs), [`cases.rs`](cli/src/cases.rs), [`read.rs`](cli/src/read.rs), [`doctor.rs`](cli/src/doctor.rs), [`policy.rs`](cli/src/policy.rs) and [`serve.rs`](cli/src/serve.rs).
+- [`commands.rs`](cli/src/commands.rs): `COMMANDS`, the list of commands.
+- [`answers.rs`](cli/src/answers.rs): `Program`; `run`, which writes a command's sayings and its answer, and returns the status to exit with; and `takes`.
+- [`words.rs`](cli/src/words.rs): the one reader of the words after a command's own. [`shell.rs`](cli/src/shell.rs): a next action's word, quoted for a shell.
+- Each leaf, with its part: [`describe.rs`](cli/src/describe.rs), [`cases.rs`](cli/src/cases.rs), [`read.rs`](cli/src/read.rs), [`doctor.rs`](cli/src/doctor.rs), [`policy.rs`](cli/src/policy.rs) and [`serve.rs`](cli/src/serve.rs).
 - [`census.rs`](cli/tests/cli/census.rs): the census.
 
 ## Language
@@ -34,7 +34,7 @@ Owns:
 - **`dev cases`**: the command that answers each case of standard input, one a line, by the rule that it names, and gives the answers in their order; one line that cannot be answered refuses all of them, with its number. It knows no rule: the program hands it its rules, as one value.
 - **`dev read`**: the command that asks the forge once for each pull named, each written `owner/name#number`, and for none after it says that it is limited, and answers each in the order named, as found or with its failure (of the forge), with what to run again for those that asking again may mend; a line that names no pull is refused before the forge is asked. The token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks. The program hands it its `DevRead`.
 - **`DevRead`**: what the host hands `dev read`, `Program`'s `dev_read`: it asks the forge for the pulls named.
-- **`doctor --replay`**: the command that replays the board's log, writing nothing, on the database named as `serve` names it: it answers what it replayed, or refuses `drifted`. The program hands it its `DoctorReplay`.
+- **`doctor --replay`**: the command that replays the board's log, writing nothing, on the database named as `serve` names it: it answers what it replayed, or refuses `drifted`.
 - **`DoctorReplay`**: what the host hands `doctor --replay`, `Program`'s `doctor_replay`.
 - **`policy check`**: the command that reads the policy in one folder, as `firstorder policy check <folder>`, and answers the policy files read, or refuses the policy with each of its problems: those of the folder's reading, else of the policy's, else those that the contexts judge. It is given no card, so it lists none. It knows no context: the program hands it their judgements, as one value.
 - **`serve`**: the command that serves the API on one database, under the policy in one folder, which it takes as it starts, as `firstorder serve --policy <folder>`, saying on a line of its own once it serves where it listens, a saying of the published language, running the engine's loop beside its routes, until a signal stops it, after which it waits 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and answers the address that it listened on and the policy's number; a signal that comes while it starts ends it with no line. The database is named by `FIRSTORDER_DATABASE`, or by `--database`, whose address may hold no password; what the address leaves out, the driver takes from Postgres's own variables, as `PGPASSWORD`; it listens on the address to listen on; with `--first-token <file>`, it writes the first token there where no owner holds a live one. It refuses a line, an address or a policy that is wrong before anything connects. It knows no server: the program hands it one, as one value, `Serve`.
