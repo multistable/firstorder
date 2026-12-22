@@ -132,7 +132,7 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
         words: "the driver's own words".to_owned(),
     };
 
-    let unserved = unopened(&failure, &address);
+    let unserved = unopened(&failure, &address, "serve");
 
     let (code, message, fix) = refused(&unserved);
     assert_eq!(code, Code::Usage);
@@ -285,10 +285,10 @@ fn a_failure_of_the_database_reads_as_its_case() {
     let doings = ["The board's migrations", "The policy's keeping"];
 
     let opened = [pg::Failure::Busy, pg::Failure::Lost]
-        .map(|failure| unopened(&failure, &address).refusal.code());
+        .map(|failure| unopened(&failure, &address, "serve").refusal.code());
     let stored = doings.map(|doing| {
         [Failure::Busy, Failure::Lost]
-            .map(|failure| unstored(failure, &address, doing).refusal.code())
+            .map(|failure| unstored(failure, &address, doing, "serve").refusal.code())
     });
 
     assert_eq!(opened, [Code::Away, Code::Away]);

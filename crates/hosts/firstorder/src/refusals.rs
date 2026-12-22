@@ -7,11 +7,11 @@ use pg::Address;
 use serde_json::{Map, Value};
 use wire::{Code, Refusal};
 
-/// Reads why the database at `address` could not be opened: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
-pub(crate) fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved> {
+/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
+pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) -> Box<Unserved> {
     let database = ("database", address.to_string());
     let unopened = match failure {
-        pg::Failure::Busy | pg::Failure::Lost => away(address),
+        pg::Failure::Busy | pg::Failure::Lost => away(address, command),
         pg::Failure::Reported {
             code: None,
             words: _,
@@ -39,8 +39,13 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address) -> Box<Unserved
     told(*unopened, [database])
 }
 
-/// Reads why the board's store did not do what `doing` names, its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
-pub(crate) fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<Unserved> {
+/// Reads why the board's store did not do for `command` what `doing` names, as its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or another program that kept a policy first twice over.
+pub(crate) fn unstored(
+    failure: Failure,
+    address: &Address,
+    doing: &str,
+    command: &str,
+) -> Box<Unserved> {
     let unstored = match failure {
         Failure::Busy => Box::new(Unserved {
             refusal: Refusal::new(
@@ -49,9 +54,9 @@ pub(crate) fn unstored(failure: Failure, address: &Address, doing: &str) -> Box<
                     "{doing} on the database at `{address}` waited past their bound for a lock, which another program holds, or for a connection."
                 ),
             ),
-            fix: "Run `serve` again once the other program lets the lock go.".to_owned(),
+            fix: format!("Run `{command}` again once the other program lets the lock go."),
         }),
-        Failure::Lost => away(address),
+        Failure::Lost => away(address, command),
         Failure::Raced => bug(&format!(
             "{doing} on the database at `{address}` lost to another program's twice."
         )),
@@ -86,6 +91,7 @@ pub(crate) fn unkept(
     failure: access_application::Failure,
     address: &Address,
     doing: &str,
+    command: &str,
 ) -> Box<Unserved> {
     let read = match failure {
         access_application::Failure::Busy => Failure::Busy,
@@ -93,18 +99,19 @@ pub(crate) fn unkept(
         access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
         access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
     };
-    unstored(read, address, doing)
+    unstored(read, address, doing, command)
 }
 
-/// The refusal `away`, of the database at `address`, which it names by its host and its name alone.
-pub(crate) fn away(address: &Address) -> Box<Unserved> {
+/// The refusal `away`, of the database at `address`, which it names by its host and its name alone, whose fix says to run `command` again.
+pub(crate) fn away(address: &Address, command: &str) -> Box<Unserved> {
     Box::new(Unserved {
         refusal: Refusal::new(
             Code::Away,
             &format!("The database at `{address}` cannot be reached."),
         ),
-        fix: "Start the database, or name one that this machine reaches, and run `serve` again."
-            .to_owned(),
+        fix: format!(
+            "Start the database, or name one that this machine reaches, and run `{command}` again."
+        ),
     })
 }
 

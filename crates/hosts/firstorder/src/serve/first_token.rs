@@ -62,7 +62,12 @@ where
         }
         Err(Unkept::Failed(failure)) => {
             removed(file)?;
-            Err(unstored(failure, address, "The first token's keeping"))
+            Err(unstored(
+                failure,
+                address,
+                "The first token's keeping",
+                super::COMMAND,
+            ))
         }
         Err(Unkept::Unknown) => Err(unknown(file, address)),
     }

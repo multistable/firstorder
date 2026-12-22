@@ -24,6 +24,9 @@ use wire::{Code, Refusal, Saying, Served};
 
 use crate::refusals::{bug, told, unkept, unopened, unstored, usage};
 
+/// The command, as a refusal's fix names it.
+const COMMAND: &str = "serve";
+
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
@@ -115,12 +118,12 @@ where
         .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
     let database = Database::open(&address, settings.timeouts)
         .await
-        .map_err(|failure| unopened(&failure, &address))?;
+        .map_err(|failure| unopened(&failure, &address, COMMAND))?;
     migrated(&database, &address).await?;
     let store = PostgresStore::new(database.clone());
     let policy = board_application::keep_policy_files(&store, &files)
         .await
-        .map_err(|failure| unstored(failure, &address, "The policy's keeping"))?;
+        .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
     if let Some(file) = first_token {
         let people = Policy::read(&files)
             .map_err(|_| bug("The policy taken, which was judged, does not read."))?
@@ -168,10 +171,10 @@ where
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unserved>> {
     access_infrastructure::migrate(database)
         .await
-        .map_err(|failure| unkept(failure, address, "Access's migrations"))?;
+        .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
     board_infrastructure::migrate(database)
         .await
-        .map_err(|failure| unstored(failure, address, "The board's migrations"))
+        .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))
 }
 
 /// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
