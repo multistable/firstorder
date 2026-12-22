@@ -195,7 +195,7 @@ pub enum Class {
     Forbidden,
     /// The caller is not signed in.
     Unauthenticated,
-    /// What was given is malformed.
+    /// What was given, or what the command was given to examine, does not hold: it is malformed, or it breaks a rule that it must keep.
     Invalid,
     /// The program cannot answer now, and may later.
     Transient,
