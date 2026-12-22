@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The image's own cases, which need no container.
+
+A stand-in builds the image by hand from the context that the producer writes,
+as `docker buildx` lays one out. The context holds each Linux wheel's program
+and licence files; an image whose two builds agree is written, and its index is
+the blob that its layout names; one whose builds differ, or whose layout holds
+another program, another platform, two images for one, no notices, or runs as
+another user or from another entrypoint, is refused; and so are a missing wheel
+and a wrong one.
+"""
+
+import hashlib
+import io
+import json
+import re
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+from unittest import mock
+
+from producer.binaries import stand_in_binary
+from producer.cases.outcomes import Cases, refusal
+from producer.cases.planted import laid_out, other, recorded, stand_in_notices
+from producer.files import write_bytes, write_zip
+from producer.image import (
+    DOCS,
+    ENTRYPOINT,
+    INDEX,
+    MANIFEST,
+    USER,
+    Build,
+    context,
+    held,
+    image,
+    linux,
+    packed,
+)
+from producer.notices import Notices
+from producer.release import LICENCE_FILES, NOTICES, PROGRAM, Release, licence_files
+
+
+def layer(files: list[tuple[str, bytes]]) -> bytes:
+    """A layer of `files`, as a build writes one, unpacked."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for name, data in files:
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(data), 0o555
+            tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def stored(
+    layout: Path, data: bytes, media: str, platform: dict[str, str] | None = None
+) -> dict[str, object]:
+    """Writes `data` as a blob of `layout`, and returns its descriptor."""
+    digest = hashlib.sha256(data).hexdigest()
+    write_bytes(layout / "blobs" / "sha256" / digest, data)
+    descriptor: dict[str, object] = {"mediaType": media, "digest": f"sha256:{digest}", "size": len(data)}
+    if platform:
+        descriptor["platform"] = platform
+    return descriptor
+
+
+def stand_in(
+    runs: dict[str, object] | None = None,
+    *,
+    again: bool = False,
+    more: str = "",
+    lacks: str = "",
+    program: bytes = b"",
+    differ: bool = False,
+    built: list[float] | None = None,
+) -> Build:
+    """A build that lays the image out by hand from its context, as `docker
+    buildx` does: an index of one image for each architecture of the context,
+    each on a base layer and a layer that holds its program at `/firstorder`
+    and its licence files under `/usr/share/doc/firstorder/`, run as the image
+    states. Each fault is planted where it is asked: `runs`, another user or
+    entrypoint; `again`, the first image named twice; `more`, an image of one
+    more architecture; `lacks`, a licence file left out; `program`, other bytes
+    for the program; `differ`, a second build whose base is a byte off. The
+    time of each context's Containerfile that it is handed is added to
+    `built`."""
+    calls: list[Path] = []
+
+    def build(_: Release, folder: Path, layout: Path) -> None:
+        calls.append(folder)
+        if built is not None:
+            built.append((folder / "Containerfile").stat().st_mtime)
+        base = stored(
+            layout,
+            layer([("etc/passwd", b"nonroot:x:65532:65532::/home/nonroot:/sbin/nologin\n")])
+            + (b"\0" if differ and len(calls) > 1 else b""),
+            "application/vnd.oci.image.layer.v1.tar",
+        )
+        architectures = sorted(
+            path.name.removeprefix(f"{PROGRAM}-") for path in folder.glob(f"{PROGRAM}-*")
+        )
+        manifests = []
+        for architecture in [*architectures, *([more] if more else [])]:
+            own = folder / f"{PROGRAM}-{architecture}"
+            files = [(PROGRAM, program or (own.read_bytes() if own.exists() else b"\x7fELF"))]
+            files += [
+                (f"{DOCS}/{name}", (folder / f"licenses-{architecture}" / name).read_bytes())
+                for name in LICENCE_FILES
+                if name != lacks and (folder / f"licenses-{architecture}" / name).exists()
+            ]
+            config = {
+                "architecture": architecture,
+                "os": "linux",
+                "config": {"User": USER, "Entrypoint": ENTRYPOINT, **(runs or {})},
+            }
+            manifest = {
+                "schemaVersion": 2,
+                "mediaType": MANIFEST,
+                "config": stored(
+                    layout, json.dumps(config).encode(), "application/vnd.oci.image.config.v1+json"
+                ),
+                "layers": [base, stored(layout, layer(files), "application/vnd.oci.image.layer.v1.tar")],
+            }
+            manifests.append(
+                stored(
+                    layout,
+                    json.dumps(manifest).encode(),
+                    MANIFEST,
+                    {"architecture": architecture, "os": "linux"},
+                )
+            )
+        manifests += manifests[:1] if again else []
+        index = stored(
+            layout,
+            json.dumps({"schemaVersion": 2, "mediaType": INDEX, "manifests": manifests}).encode(),
+            INDEX,
+        )
+        (layout / "index.json").write_text(json.dumps({"schemaVersion": 2, "manifests": [index]}))
+        (layout / "oci-layout").write_text('{"imageLayoutVersion":"1.0.0"}')
+
+    return build
+
+
+def wheels(release: Release, folder: Path, notices: Notices, *, wrong: str = "") -> dict[str, bytes]:
+    """Writes into `folder` a good wheel of each Linux platform, as hatchling
+    lays one out, of the program that the build of its target writes, but the
+    wheel of `wrong`, whose `METADATA` is a byte longer. Returns each
+    architecture's program."""
+    programs = {}
+    for platform, architecture in linux(release):
+        program = stand_in_binary(platform["target"])
+        files = recorded(release, laid_out(release, platform, program, notices))
+        if platform["target"] == wrong:
+            files = other("/METADATA", lambda held: held + b"\n")(files)
+        write_zip(folder / release.wheel_name(platform), files)
+        programs[architecture] = program
+    return programs
+
+
+def image_cases(release: Release) -> Cases:
+    """The image's cases, each a name and whether it passed."""
+    notices = stand_in_notices(release)
+    results: Cases = [
+        (
+            "the image's base and its BuildKit are each named by a digest, and buildx by a version",
+            all(
+                re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", release.image[name])
+                for name in ("base", "buildkit")
+            )
+            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release.image["buildx"]) is not None,
+        ),
+        (
+            "the image is of each Linux platform of `release.toml`, and of no other",
+            [architecture for _, architecture in linux(release)] == ["arm64", "amd64"],
+        ),
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        programs = wheels(release, root / "wheels", notices)
+        holds = held(release, root / "wheels", notices)
+        written = {path.relative_to(root / "context").as_posix(): path.read_bytes() for path in context(holds, root / "context")}
+        licences = dict(licence_files(notices.text, notices.library))
+        results.append(
+            (
+                "the image's context holds each Linux wheel's program and licence files",
+                all(written[f"{PROGRAM}-{a}"] == p for a, p in programs.items())
+                and all(
+                    written[f"licenses-{a}/{n}"] == licences[n] for a in programs for n in LICENCE_FILES
+                ),
+            )
+        )
+        built: list[float] = []
+        made = image(release, root / "wheels", notices, root / "made", build=stand_in(built=built))
+        index = made[1].read_bytes()
+        results.append(
+            (
+                "an image whose two builds are the same bytes is written, built twice",
+                len(built) == 2
+                and [path.name for path in made]
+                == [release.image_archive(), release.image_index()]
+                and f"blobs/sha256/{hashlib.sha256(index).hexdigest()}"
+                in tarfile.open(made[0]).getnames(),
+            )
+        )
+        results.append(
+            (
+                "the two builds' contexts are a day apart by their files' time",
+                len(built) == 2 and abs(built[1] - built[0] - 86_400) < 60,
+            )
+        )
+        results.extend(refusals(release, root, notices, programs))
+    return results
+
+
+def refusals(release: Release, root: Path, notices: Notices, programs: dict[str, bytes]) -> Cases:
+    """The cases of an image that is refused, each for its one fault."""
+    made = root / "wheels"
+
+    def says(build: Build, words: str, at: Path = made) -> bool:
+        return words in refusal(lambda: image(release, at, notices, root / "refused", build=build))
+
+    wrong = root / "wrong"
+    wheels(release, wrong, notices, wrong=linux(release)[0][0]["target"])
+    missing = root / "missing"
+    missing.mkdir()
+    return [
+        (
+            "an image whose two builds differ is refused",
+            says(stand_in(differ=True), "two builds of the image differ"),
+        ),
+        (
+            "an image whose program is not its wheel's is refused",
+            says(stand_in(program=b"\x7fELF built elsewhere"), f"does not hold the `{PROGRAM}`"),
+        ),
+        (
+            "an image of a platform beyond the wheels' is refused",
+            says(stand_in(more="riscv64"), "the image index holds the platforms"),
+        ),
+        (
+            "an image that lacks the notices is refused",
+            says(stand_in(lacks=NOTICES), f"does not hold the `{NOTICES}`"),
+        ),
+        (
+            "an image that names two images for one platform is refused",
+            says(stand_in(again=True), "two images for"),
+        ),
+        (
+            "an image that runs as another user than 65532 is refused",
+            says(stand_in({"User": "0:0"}), "runs as `0:0`"),
+        ),
+        (
+            "an image that starts from another entrypoint than `/firstorder` is refused",
+            says(stand_in({"Entrypoint": ["/bin/sh"]}), "from `['/bin/sh']`"),
+        ),
+        (
+            "an image of a wheel that is missing is refused before it is built",
+            says(stand_in(), "is missing", missing),
+        ),
+        (
+            "an image of a wheel that is wrong is refused before it is built",
+            says(stand_in(), "is wrong", wrong),
+        ),
+        (
+            "an image is packed the same bytes twice, a day apart by the clock",
+            packed_alike(release, root, programs),
+        ),
+    ]
+
+
+def packed_alike(release: Release, root: Path, programs: dict[str, bytes]) -> bool:
+    """Whether a layout is packed the same bytes twice, the second with the
+    clock a day on: a packer that stamped the time that it runs would differ."""
+    notices = stand_in_notices(release)
+    holds = held(release, root / "wheels", notices)
+    folder = root / "alike"
+    context(holds, folder / "context")
+    stand_in()(release, folder / "context", folder / "layout")
+    first = packed(folder / "layout", holds)
+    later = time.time() + 86_400
+    with (
+        mock.patch("time.time", return_value=later),
+        mock.patch("time.time_ns", return_value=int(later * 1e9)),
+    ):
+        second = packed(folder / "layout", holds)
+    return first == second and set(programs) == set(holds)

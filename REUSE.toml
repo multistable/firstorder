@@ -184,10 +184,14 @@ SPDX-License-Identifier = "Apache-2.0"
 # workflow that builds it follows the same commit of kinegraph's `ci.yml`, and the
 # `release.yml` of munus at 8f9426f662ce63c1f85c8189324ce6981027a901. The notices of
 # what the program links, and how the workflow checks what it publishes, follow munus at
-# 21c629d7dfd0cb433554f2958fdadfdf7690979c.
+# 21c629d7dfd0cb433554f2958fdadfdf7690979c. The container image, its Containerfile and
+# how it is built, checked and packed follow kinegraph at
+# e9faf4e6310dd36bafe4fa6f72ed81f6c5e9ad86, which took them from munus at
+# eb1d956e0904efbd6d0225760ed756fecdb49b23.
 [[annotations]]
 path = [
     ".github/workflows/dev-build.yml",
+    "packaging/image/**",
     "packaging/notices/**",
     "packaging/package.py",
     "packaging/producer/**",
