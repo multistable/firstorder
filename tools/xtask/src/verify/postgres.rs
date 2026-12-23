@@ -247,7 +247,7 @@ fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
     let name = named(place.0);
     match up(place, &name, limits) {
         Ok((image, url, password)) => {
-            swept(place, &name, limits.call);
+            swept(place, limits.call);
             Server::Started(Container {
                 name,
                 image,
@@ -265,8 +265,8 @@ fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
     }
 }
 
-/// Removes each container that a run of a checkout that is gone left behind: one whose label names a folder that no longer exists, and whose name is that folder's. Leaves `own`, the run's own, and every other. Says in a note what it removed, and why it could not list or remove one, each call within `limit` seconds.
-fn swept(place: (&Path, &OsStr), own: &str, limit: u64) {
+/// Removes each container that a run of a checkout that is gone left behind: one whose label names a folder that no longer exists, and whose name is that folder's. Leaves every other, the run's own among them, whose folder is there. Says in a note what it removed, and why it could not list or remove one, each call within `limit` seconds.
+fn swept(place: (&Path, &OsStr), limit: u64) {
     let left = match labelled(place, limit) {
         Ok(left) => left,
         Err(failure) => {
@@ -279,7 +279,7 @@ fn swept(place: (&Path, &OsStr), own: &str, limit: u64) {
     for (name, folder) in left {
         // A folder that cannot be read may still be there: only one that the system says is not there is gone.
         let gone = folder.is_absolute() && matches!(folder.try_exists(), Ok(false));
-        if name == own || !gone || named(&folder) != name {
+        if !gone || named(&folder) != name {
             continue;
         }
         let shown = folder.display();
