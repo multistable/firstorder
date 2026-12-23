@@ -13,7 +13,8 @@
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
 # member's checks in the order of this file. A member without one owes none yet. What
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
-# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels.
+# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels and
+# the container image of the Linux wheels' programs.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
@@ -127,10 +128,11 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "What packs the built program into the wheel that carries it, and the placeholders that hold the packages' names until the first release."
+holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
 reads = ["crates"]
 
-# The producer's own cases: each a fault planted in a good wheel, which it must refuse.
+# The producer's own cases: each a fault planted in a good wheel, or in an image that a
+# stand-in builds with no container, which it must refuse.
 [member.packaging.check.cases]
 run = "uv run --no-config --no-project --managed-python --python 3.14.10 packaging/package.py check --format json"
 kind = "test"
