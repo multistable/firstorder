@@ -6,10 +6,14 @@ use std::num::NonZeroU16;
 
 use board_application::{Judging, Store};
 use flow_domain::{Lease, LeaseNumber};
-use wire::board::{ActorId, CardId};
+use landing_application::{Landing, Read};
+use wire::board::{ActorId, CardId, LinkAdded};
 use wire::policy::Tags;
 
-use crate::{Advanced, Failure, Following, Platform, advance, cards_due, follow_once, hold_lease};
+use crate::{
+    Advanced, Failure, Following, Look, Platform, Reading, advance, cards_due, follow_once,
+    hold_lease, look,
+};
 
 /// The engine's use cases, as one value that holds what they run on: the loop calls it, and knows no store.
 pub trait Engine: Send + Sync {
@@ -41,7 +45,17 @@ pub trait Engine: Send + Sync {
     /// As [`cards_due`] fails.
     fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
 
-    /// Advances `card` for the lease numbered `lease`, as [`advance`](crate::advance) does, under the policy in force.
+    /// Looks at `card` before its pulls are read, as [`look`](crate::look) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`look`](crate::look) fails.
+    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send;
+
+    /// Reads the pulls that `links` name, in one asking of the forge, outside any unit, as landing's [`Landing::read`] does.
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a;
+
+    /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the policy in force.
     ///
     /// # Errors
     ///
@@ -50,15 +64,18 @@ pub trait Engine: Send + Sync {
         &self,
         lease: LeaseNumber,
         card: CardId,
+        reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 }
 
-/// The engine's use cases bound to the board's store, the flow's, the platform's actor and the policy as its caller holds it: the value that the program hands its loop.
+/// The engine's use cases bound to the board's store, the flow's, landing over the forge that the program built, the platform's actor and the policy as its caller holds it: the value that the program hands its loop.
 pub struct Bound<B, F> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
     pub flow: F,
+    /// Landing, over the forge that the program built.
+    pub landing: Landing,
     /// The platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
     /// The policy that judges the platform's commands.
@@ -91,16 +108,25 @@ where
         cards_due(&self.board, &self.flow, limit)
     }
 
+    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
+        look(&self.board, card)
+    }
+
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
+        self.landing.read(links)
+    }
+
     fn advance(
         &self,
         lease: LeaseNumber,
         card: CardId,
+        reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
         let platform = Platform {
             actor: self.actor,
             judging: &self.judging,
             tags: &self.tags,
         };
-        advance(&self.board, &self.flow, platform, lease, card)
+        advance(&self.board, &self.flow, platform, lease, card, reading)
     }
 }
