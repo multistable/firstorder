@@ -85,8 +85,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      platforms: ${{ steps.plan.outputs.platforms }}
       linux: ${{ steps.plan.outputs.linux }}
+      others: ${{ steps.plan.outputs.others }}
       python: ${{ steps.plan.outputs.python }}
       tag: ${{ steps.plan.outputs.tag }}
       uv: ${{ steps.plan.outputs.uv }}
@@ -112,11 +112,12 @@ jobs:
           python3 -I packaging/package.py version
           platforms=$(python3 -I packaging/package.py matrix)
           linux=$(python3 -I packaging/package.py image-matrix)
+          others=$(jq -c --argjson linux "$linux" '.include |= map(select(.target as $t | all($linux.include[]; .target != $t)))' <<< "$platforms")
           python=$(python3 -I packaging/package.py runtime python)
           uv=$(python3 -I packaging/package.py pin uv)
           {
-            echo "platforms=$platforms"
             echo "linux=$linux"
+            echo "others=$others"
             echo "python=$python"
             echo "tag=dev-$SHA"
             echo "uv=$uv"
@@ -174,7 +175,10 @@ jobs:
   # installs the wheel runs the program that it carries. The wheel is packed in
   # the same job, after the build: `platform` asks cargo again for the crates of
   # its target's program, with nothing fetched, which the build's own fetch
-  # allows, and refuses notices that were written for another list.
+  # allows, and refuses notices that were written for another list. The Linux
+  # platforms are built in a job of their own, `build-linux`, with the same
+  # steps, so that the image waits for their programs alone, and never for a
+  # runner of another system.
   build:
     name: build ${{ matrix.target }}
     needs: [plan, notices]
@@ -184,13 +188,13 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.platforms) }}
-    env:
+      matrix: ${{ fromJSON(needs.plan.outputs.others) }}
+    env: &build-env
       TARGET: ${{ matrix.target }}
       PROGRAM: ${{ github.workspace }}/target/${{ matrix.target }}/release/firstorder
       PYTHON: ${{ needs.plan.outputs.python }}
       WHEEL: ${{ matrix.wheel }}
-    steps:
+    steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -257,6 +261,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-linux:
+    name: build ${{ matrix.target }}
+    needs: [plan, notices]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
+    env: *build-env
+    steps: *build-steps
+
   # The container image of the Linux wheels' programs, built on a runner of each
   # Linux platform. Each builds it whole, for every Linux platform, without
   # emulation, since no step runs in it, and twice, refused unless both builds
@@ -267,7 +284,7 @@ jobs:
   # the same bytes.
   image:
     name: image ${{ matrix.target }}
-    needs: [plan, notices, build]
+    needs: [plan, notices, build-linux]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
@@ -352,7 +369,7 @@ jobs:
 
   sums:
     name: sums
-    needs: build
+    needs: [build, build-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
