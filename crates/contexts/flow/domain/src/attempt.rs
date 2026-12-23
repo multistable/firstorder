@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Where a turn's attempt is, from its offer until it is known to be gone, and what each thing that the program learns of it makes of it, as the flow's page's table of an attempt says.
+//!
+//! An attempt is gone only where something says that nothing of it still runs: its runner's return, or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
+
+use wire::flow::Loss;
+
+use crate::claim::Listing;
+
+/// Where a turn's attempt is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attempt {
+    /// It is offered, and no pool has claimed it.
+    Offered,
+    /// A pool claimed it, and it has not been heard to run.
+    Claimed,
+    /// It has been heard to run.
+    Started,
+    /// The program asked it to go, by a stop or since its claim lapsed, and it is not yet known to be gone.
+    Leaving,
+}
+
+/// What a thing that the program learns of an attempt makes of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Afterwards {
+    /// The attempt is now as this says.
+    Is(Attempt),
+    /// Its pool's call shows that the claim never reached it, so that the attempt never ran: it is handed out again, to the same pool.
+    HandedAgain,
+    /// Its offer is withdrawn, since no pool had claimed it: nothing ran, and nothing was lost.
+    Withdrawn,
+    /// The attempt is known to be gone, taken as this says.
+    Gone(Loss),
+}
+
+impl Attempt {
+    /// Returns what a pool's claim makes of the attempt: an offer is claimed, and an attempt already claimed stays as it is.
+    #[must_use]
+    pub const fn claimed(self) -> Afterwards {
+        match self {
+            Self::Offered => Afterwards::Is(Self::Claimed),
+            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Is(self),
+        }
+    }
+
+    /// Returns what being heard to run makes of the attempt: it is started, unless it is leaving, which nothing it says undoes.
+    #[must_use]
+    pub const fn started(self) -> Afterwards {
+        match self {
+            Self::Offered | Self::Claimed | Self::Started => Afterwards::Is(Self::Started),
+            Self::Leaving => Afterwards::Is(self),
+        }
+    }
+
+    /// Returns what a stop makes of the attempt: an offer is withdrawn, and a claimed attempt is asked to go.
+    #[must_use]
+    pub const fn stopped(self) -> Afterwards {
+        match self {
+            Self::Offered => Afterwards::Withdrawn,
+            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Is(Self::Leaving),
+        }
+    }
+
+    /// Returns what the lapse of its claim makes of the attempt: it is asked to go. An offer holds no claim, and does not lapse.
+    #[must_use]
+    pub const fn lapsed(self) -> Afterwards {
+        match self {
+            Self::Offered => Afterwards::Is(self),
+            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Is(Self::Leaving),
+        }
+    }
+
+    /// Returns what its runner's return of it, taken as `how` says, makes of the attempt: a claimed attempt is gone so. An offer is held by no runner, and a return of it changes nothing.
+    #[must_use]
+    pub const fn returned(self, how: Loss) -> Afterwards {
+        match self {
+            Self::Offered => Afterwards::Is(self),
+            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Gone(how),
+        }
+    }
+
+    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, lapsed, whether or not a call listed it. An offer is no pool's to list.
+    #[must_use]
+    pub const fn not_named(self, listing: Listing) -> Afterwards {
+        match self {
+            Self::Offered => Afterwards::Is(self),
+            Self::Claimed | Self::Started => match listing {
+                Listing::Unlisted => Afterwards::HandedAgain,
+                Listing::Listed => Afterwards::Gone(Loss::Vanished),
+            },
+            Self::Leaving => Afterwards::Gone(Loss::Lapsed),
+        }
+    }
+}

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first.
 
-use wire::Open;
 use wire::board::Seq;
 use wire::flow::{
-    AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, TurnEnded, TurnNumber,
+    AttemptLost, AttemptNumber, Ending, Occasion, SessionNumber, TurnEnded, TurnNumber,
     TurnStarted, TurnStopping, UsdMicros,
 };
+use wire::{Open, Time};
+
+use crate::attempt::Attempt;
+use crate::loss::counts;
+
+/// How many minutes a turn may run, from its first claim, before it reaches its limit.
+pub const TURN_MINUTES: u32 = 240;
 
 /// A card's turn: one that runs, or how the last one ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +37,18 @@ pub struct Running {
     pub turn: TurnNumber,
     /// Its attempt that runs now.
     pub attempt: AttemptNumber,
+    /// Where that attempt is.
+    pub is: Attempt,
     /// The session that it runs in.
     pub session: SessionNumber,
     /// Why it began, as its start says.
     pub occasion: Open<Occasion>,
-    /// How many of its attempts crashed. A preempted attempt, and one taken in a way that this program does not know, is not counted.
-    pub crashes: u32,
+    /// How many of its lost attempts count against it. A loss taken in a way that this program does not know is not counted.
+    pub counted: u32,
+    /// What its lost attempts had spent, as their losses say: the sum of the spends that they name. Its end names what the whole turn spent.
+    pub spent: UsdMicros,
+    /// When a pool first claimed one of its attempts, or none while none was claimed.
+    pub first_claim: Option<Time>,
     /// Whether the program asked it to stop.
     pub phase: Phase,
 }
@@ -103,9 +115,12 @@ impl Turn {
                     Self::Running(Running {
                         turn: started.turn,
                         attempt: AttemptNumber::FIRST,
+                        is: Attempt::Offered,
                         session: started.session,
                         occasion: started.occasion.clone(),
-                        crashes: 0,
+                        counted: 0,
+                        spent: UsdMicros::default(),
+                        first_claim: None,
                         phase: Phase::Going,
                     }),
                     Moved::Began(started),
@@ -120,6 +135,13 @@ impl Turn {
 }
 
 impl Running {
+    /// Returns when the turn reaches its limit: `TURN_MINUTES` after its first claim, or none while no pool has claimed it, so that an offer that waits is never ended by time.
+    #[must_use]
+    pub fn limit(&self) -> Option<Time> {
+        self.first_claim
+            .map(|claimed| claimed.plus_seconds(TURN_MINUTES * 60))
+    }
+
     /// Returns whether an event that names `turn` and `attempt` names this turn and its attempt that runs now.
     fn named(&self, turn: TurnNumber, attempt: AttemptNumber) -> bool {
         self.turn == turn && self.attempt == attempt
@@ -130,27 +152,27 @@ impl Running {
         match event {
             TurnEvent::Lost(lost) if self.named(lost.turn, lost.attempt) => {
                 let counts = match lost.how {
-                    Open::Known(Loss::Crashed) => 1,
-                    Open::Known(Loss::Preempted) | Open::Unknown(_) => 0,
+                    Open::Known(how) => u32::from(counts(how)),
+                    Open::Unknown(_) => 0,
                 };
+                let spent = lost
+                    .spend
+                    .as_ref()
+                    .map_or(UsdMicros::default(), |spend| spend.usd_micros);
                 let next = Self {
-                    turn: self.turn,
                     attempt: self.attempt.next(),
-                    session: self.session,
-                    occasion: self.occasion,
-                    crashes: self.crashes.saturating_add(counts),
-                    phase: self.phase,
+                    is: Attempt::Offered,
+                    counted: self.counted.saturating_add(counts),
+                    spent: self.spent.saturating_add(spent),
+                    ..self
                 };
                 (Turn::Running(next), Moved::Within)
             }
             TurnEvent::Stopping(stopping) if self.named(stopping.turn, stopping.attempt) => {
                 let next = Self {
-                    turn: self.turn,
-                    attempt: self.attempt,
-                    session: self.session,
-                    occasion: self.occasion,
-                    crashes: self.crashes,
+                    is: Attempt::Leaving,
                     phase: Phase::Stopping,
+                    ..self
                 };
                 (Turn::Running(next), Moved::Within)
             }
