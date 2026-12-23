@@ -13,6 +13,18 @@ pypi-project = "firstorder-cli"
 # `uv` installs.
 python = "3.14.10"
 
+# The container image (`packaging/image/Containerfile`) of the Linux programs that
+# the wheels carry: its base, distroless's static image of Debian 13 that runs as
+# `nonroot`, which holds no shell and no program but ours; the BuildKit that builds
+# it; each by its digest, so that a build is the same image on any runner; and the
+# `buildx` that drives it. BuildKit is pulled from Google's mirror of Docker Hub, by
+# the same digest, since Docker Hub throttles the runners' anonymous pulls. No bot
+# reads these: each is moved by hand.
+[image]
+base = "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+buildkit = "mirror.gcr.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
+buildx = "0.39.1"
+
 # One entry for each platform: the Rust target it is built for, on GitHub's
 # runner `runner`; and `wheel`, the platform tags of its wheel. Linux is built
 # against musl, statically, so that one binary runs with glibc or with musl, and
