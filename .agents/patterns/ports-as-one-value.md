@@ -14,7 +14,7 @@ The time is data too. Code that needs it takes it as a value, and nothing sleeps
 
 ## When a port is earned
 
-A port is a trait that a context's `application` calls and its `infrastructure` implements. It is earned by one of three reasons, and by no other:
+A port is a trait that a context's `application` calls and its `infrastructure` implements. It is earned by one of three reasons, or, for a context's store, by the map, as the sentence after them says:
 
 1. two real implementations of it exist;
 2. a second one is decided;
@@ -42,7 +42,7 @@ Anything else is called directly. Where a test wants to stand in for a part and 
 - **One value for each port, received and never looked up.** No static, no setter, and nothing that a start-up fills.
 - **A need that the trait lacks is a method added to it,** with the stand-in's answer and the suite's case in the same change. It is never a call to the outside in place.
 - **The subject is never replaced.** The stand-in stands for the outside world. The code under test is the real code.
-- **A context's hub, its `AGENTS.md`, names each port, and which of the three reasons earned it.**
+- **A context's hub, its `AGENTS.md`, names each port, and which of the three reasons earned it, or that the map earns it.**
 - **Policy and settings arrive the same way.** A `domain` reads no file, no setting and no clock: each is a value that its caller passes.
 
 ## What holds it
