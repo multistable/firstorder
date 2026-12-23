@@ -139,7 +139,7 @@ report = "own"
 fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project packaging/package.py check` runs them all."
 
 [member.docs]
-holds = "The public prose: the specification's pages and the records of decisions."
+holds = "The public prose: what firstorder promises, decides and stands for."
 
 # The checks that read the whole repository. Every change owes them, whichever member it touches.
 [repository.check.secrets]
