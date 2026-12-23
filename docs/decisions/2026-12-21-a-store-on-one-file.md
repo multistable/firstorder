@@ -1,6 +1,6 @@
 # The board's store is a port because a second store, on one file, is planned
 
-Status: accepted
+Status: replaced by 2026-12-23-postgres-is-the-one-store-on-every-machine.md
 
 ## Context
 

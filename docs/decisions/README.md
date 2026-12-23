@@ -46,6 +46,7 @@ What it costs, what it makes harder, and what holds it: a rule's id, a test, or 
 - **An accepted record changes in its status alone.** A decision that no longer holds gets a new record, and the old one stays, so that the reasoning of its day can still be read.
 - **A record cites only what is in this repository, but for a fact of a library from outside,** cited by that library's name, version and file and said to be outside. A published version does not change, so every citation still resolves.
 - **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
+- **A record may come before the change that builds its decision.** It then says so under Consequences, and names the page or the hub that will be the rule's home. The change that builds the decision writes the rule there and points to the record.
 
 ## Who accepts one
 
