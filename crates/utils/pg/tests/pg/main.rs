@@ -8,9 +8,13 @@ use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 #[cfg(test)]
 mod address;
 #[cfg(test)]
+mod bound;
+#[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod fits;
+#[cfg(test)]
+mod key;
 #[cfg(test)]
 mod migrate;
 #[cfg(test)]

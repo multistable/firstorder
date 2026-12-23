@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use sqlx::{PgConnection, Postgres};
 
-use crate::Failure;
+use crate::{Failure, Key};
 
 /// One transaction: all of its writes are kept by [`Transaction::finish`], or none is. After a statement that Postgres failed, which is a failure that carries a code, or after its connection is lost, the transaction is over: nothing of it is kept, `finish` answers a failure, and it is dropped; a try is a new transaction. That is not so where the statement ran inside a savepoint of the caller's own that the caller then rolled back to.
 ///
@@ -21,6 +21,8 @@ pub struct Transaction {
     steps: BTreeSet<(u16, Vec<u8>)>,
     /// Its one time, in microseconds since the Unix epoch, once it has been read.
     time: Option<i64>,
+    /// The key that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did.
+    key: Option<Key>,
 }
 
 impl Transaction {
@@ -33,7 +35,22 @@ impl Transaction {
             inner,
             steps: BTreeSet::new(),
             time,
+            key: None,
         }
+    }
+
+    /// Returns the transaction, whose first statement set `key`.
+    pub(crate) fn bound(self, key: Key) -> Self {
+        Self {
+            key: Some(key),
+            ..self
+        }
+    }
+
+    /// Returns the key that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did, so that a store that writes in a transaction that its caller began can tell whose rows it reaches.
+    #[must_use]
+    pub const fn key(&self) -> Option<&Key> {
+        self.key.as_ref()
     }
 
     /// Takes the step of `key` at `rank`: ranks rise, and within one rank keys rise, compared byte by byte. The last step taken, taken again, is already taken and is no step back.
