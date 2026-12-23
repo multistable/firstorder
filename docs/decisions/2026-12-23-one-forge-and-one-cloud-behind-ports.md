@@ -20,7 +20,7 @@ Status: accepted
 
 ## Alternatives
 
-- **Several forges and clouds now.** Refused: no team has asked, and an interface drawn for systems that nobody uses is a guess about them. Each port's second implementation, on the same machine, holds it to what the program needs.
+- **Several forges and clouds now.** Refused: no team has asked, and an interface drawn for systems that nobody uses is a guess about them. A port's second implementation on the same machine, where it has one, holds it to what the program needs.
 - **The vendor's own types in the contexts.** Refused: a second forge or cloud would then be a rewrite of every context that named the first.
 - **A layer that hides every cloud,** used for each call. Refused: it would be a second interface between a port and its adapter, and the ports already say what the program needs.
 
