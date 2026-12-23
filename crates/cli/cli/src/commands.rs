@@ -88,7 +88,7 @@ pub(crate) const DEV_CASES: Command = Command {
 /// The pulls named, as the forge holds them.
 pub(crate) const DEV_READ: Command = Command {
     words: "dev read",
-    says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and for none after it says that it is limited, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
+    says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and for none after it refuses the token, says that it is limited, does not answer or answers in a form that cannot be read, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
     given: "and one or more pulls",
     form: Form {

@@ -35,16 +35,17 @@ fn a_second_run_of_a_checkout_waits_for_the_first_ones_server() {
     let during: Vec<String> = tree.read("during.log").lines().map(str::to_owned).collect();
     let all = given(&tree);
     let name = container(&all);
-    let start = |at: usize| all.get(at..at + 6).map(<[String]>::to_vec);
+    // A start is six calls, and the listing of what other checkouts left behind once its server answers.
+    let start = |at: usize| all.get(at..at + 7).map(<[String]>::to_vec);
     assert_eq!(start(0), Some(during.clone()));
     assert_eq!(
         during.iter().filter(|line| line.starts_with("rm ")).count(),
         1
     );
-    assert_eq!(all.get(6), Some(&format!("rm --force {name}")));
-    assert_eq!(all.get(7).map(String::as_str), Some("removed"));
-    assert_eq!(start(8), Some(during));
-    assert_eq!(all.len(), 15);
+    assert_eq!(all.get(7), Some(&format!("rm --force {name}")));
+    assert_eq!(all.get(8).map(String::as_str), Some("removed"));
+    assert_eq!(start(9), Some(during));
+    assert_eq!(all.len(), 17);
     let waits = "note: waits for another run of this checkout, which holds `target/xtask/postgres.lock` until it has removed its throwaway Postgres\n";
     assert!(
         tree.read("second.err").starts_with(waits),
@@ -85,7 +86,12 @@ fn a_start_that_fails_gives_the_lock_back_once_its_container_is_removed() {
     assert_eq!(all.get(6), Some(&format!("rm --force {name}")));
     assert_eq!(all.get(7).map(String::as_str), Some("removed"));
     assert_eq!(all.get(8..14).map(<[String]>::to_vec), first);
-    assert_eq!(all.len(), 15);
+    // The second start lists what other checkouts left behind once its server answers; the first never got there.
+    assert!(
+        all.get(14).is_some_and(|line| line.starts_with("ps ")),
+        "{all:?}"
+    );
+    assert_eq!(all.len(), 16);
 }
 
 /// Two checkouts give their containers two names, so that the runs of one never remove the server of the other.
