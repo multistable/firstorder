@@ -18,6 +18,7 @@ from email.message import Message
 from email.parser import Parser
 from email.policy import compat32
 from pathlib import Path
+from typing import NamedTuple
 
 from producer.binaries import unmet
 from producer.files import write_bytes
@@ -42,6 +43,23 @@ from producer.zips import read_zip
 # What builds a platform's wheel from its program and the notices, into a
 # folder, and returns its path.
 Build = Callable[[Release, Platform, bytes, Notices, Path], Path]
+
+
+class Places(NamedTuple):
+    """Where a wheel holds the program, its `.dist-info`, and its licence files."""
+
+    program: str
+    info: str
+    licences: str
+
+
+def places(release: Release) -> Places:
+    """Where the wheel of `release` holds the program, under `.data/scripts/`;
+    its `.dist-info`; and the licence files, in `licenses/` of that, as
+    hatchling lays a wheel out."""
+    stem = f"{release.project.replace('-', '_')}-{release.python_version}"
+    info = f"{stem}.dist-info"
+    return Places(f"{stem}.data/scripts/{PROGRAM}", info, f"{info}/licenses")
 
 
 def record_line(name: str, data: bytes) -> str:
@@ -267,29 +285,29 @@ def field_problems(
 
 
 def licence_problems(
-    info: str, data: dict[str, bytes], platform: Platform, notices: Notices
+    licences: str, data: dict[str, bytes], platform: Platform, notices: Notices
 ) -> list[str]:
-    """What is wrong with the licence files that a wheel holds under
-    `info`, given its entries' bytes: each is, byte for byte, the
+    """What is wrong with the licence files that a wheel holds in the folder
+    `licences`, given its entries' bytes: each is, byte for byte, the
     repository's own, and the notices those that the wheel is checked
     against, which name every crate that the platform's program links; and
     the standard library's account is the bytes that its record sums, which
     are read from no toolchain here."""
     problems = []
     for name, wanted in licence_files(notices.text, notices.library)[:3]:
-        held = data.get(f"{info}/licenses/{name}")
+        held = data.get(f"{licences}/{name}")
         if held is not None and held != wanted:
             whose = (
                 "the notices that it is checked against" if name == NOTICES else "the repository's"
             )
             problems.append(f"its `{name}` is not {whose}, byte for byte")
-    library = data.get(f"{info}/licenses/{LIBRARY}")
+    library = data.get(f"{licences}/{LIBRARY}")
     if library is not None and hashlib.sha256(library).hexdigest() != notices.library_sha256:
         problems.append(
             f"its `{LIBRARY}` is not the standard library's account that "
             f"`{LINKED.relative_to(ROOT)}` records, byte for byte"
         )
-    held = data.get(f"{info}/licenses/{NOTICES}")
+    held = data.get(f"{licences}/{NOTICES}")
     if held is not None:
         problems += [
             f"its notices do not name `{crate}`, which the program of `{platform['target']}` links"
@@ -318,16 +336,14 @@ def wheel_problems(
     crate that the platform's program links. The program's own header says a
     program that the platform's target and tags promise (`unmet`). With
     `binary`, the program is those bytes."""
-    stem = f"{release.project.replace('-', '_')}-{release.python_version}"
-    info = f"{stem}.dist-info"
-    script = f"{stem}.data/scripts/{PROGRAM}"
+    script, info, licences = places(release)
     allowed = {
         script: stat.S_IFREG | 0o755,
         f"{info}/METADATA": 0o644,
         f"{info}/WHEEL": 0o644,
         f"{info}/RECORD": 0o644,
     }
-    allowed |= {f"{info}/licenses/{name}": 0o644 for name in LICENCE_FILES}
+    allowed |= {f"{licences}/{name}": 0o644 for name in LICENCE_FILES}
     problems = [
         f"PyPI refuses the platform tag `{tag}`"
         for tag in platform["wheel"]
@@ -360,7 +376,7 @@ def wheel_problems(
     problems += field_problems(
         release, platform, data.get(f"{info}/WHEEL", b""), data.get(f"{info}/METADATA", b"")
     )
-    problems += licence_problems(info, data, platform, notices)
+    problems += licence_problems(licences, data, platform, notices)
     if script in data:
         unfit = unmet(platform, data[script])
         if unfit:
