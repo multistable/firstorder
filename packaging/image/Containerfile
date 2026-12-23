@@ -3,8 +3,8 @@
 # The image of the program `firstorder`: for each Linux platform, the static
 # program that its wheel carries, with the wheel's licence files, on the base that
 # `packaging/release.toml` pins, run as its `nonroot` user. `packaging/package.py
-# image` builds it with `docker buildx`, from a context that it writes from the
-# wheels; no step runs in it, so each platform is built without emulation.
+# image` builds it with `docker buildx`, from a build context that it writes from
+# the wheels; no step runs in it, so each platform is built without emulation.
 ARG BASE
 FROM ${BASE}
 ARG TARGETARCH

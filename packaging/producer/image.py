@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The container image, from the Linux wheels to the bytes that it is packed as.
 
-Its context is written from the program and the licence files of each Linux
-wheel. `docker buildx` builds it twice, and each OCI layout that it writes is
+Its build context is written from the program and the licence files of each
+Linux wheel. `docker buildx` builds it twice, and each OCI layout that it writes is
 held to hold those programs and files, and packed the same bytes on any machine;
 the image is refused unless both builds pack alike.
 """
@@ -25,7 +25,7 @@ from typing import NoReturn, TypedDict
 from producer.files import write_bytes
 from producer.notices import Notices
 from producer.release import EPOCH_SECONDS, LICENCE_FILES, PROGRAM, ROOT, Platform, Release
-from producer.wheels import wheel_problems
+from producer.wheels import places, wheel_problems
 from producer.zips import read_zip
 
 CONTAINERFILE = ROOT / "packaging" / "image" / "Containerfile"
@@ -44,7 +44,7 @@ Held = dict[str, dict[str, bytes]]
 each licence file."""
 
 Build = Callable[[Release, Path, Path], None]
-"""What builds the image from a context into an OCI layout, a folder."""
+"""What builds the image from a build context into an OCI layout, a folder."""
 
 
 class Descriptor(TypedDict):
@@ -81,7 +81,7 @@ def held(release: Release, wheels: Path, notices: Notices) -> Held:
     `wheels`, byte for byte, each wheel held first to its one list
     (`wheel_problems`) with the notices `notices`."""
     found: Held = {}
-    stem = f"{release.project.replace('-', '_')}-{release.python_version}"
+    script, _, licences = places(release)
     for platform, architecture in linux(release):
         path = wheels / release.wheel_name(platform)
         if not path.is_file():
@@ -91,13 +91,13 @@ def held(release: Release, wheels: Path, notices: Notices) -> Held:
             refuse(f"the wheel `{path.name}` is wrong: " + "; ".join(problems))
         _, data, _ = read_zip(path.read_bytes())
         found[architecture] = {
-            PROGRAM: data[f"{stem}.data/scripts/{PROGRAM}"],
-            **{name: data[f"{stem}.dist-info/licenses/{name}"] for name in LICENCE_FILES},
+            PROGRAM: data[script],
+            **{name: data[f"{licences}/{name}"] for name in LICENCE_FILES},
         }
     return found
 
 
-def context(holds: Held, out: Path) -> list[Path]:
+def build_context(holds: Held, out: Path) -> list[Path]:
     """Writes the build context into `out`: the Containerfile, and for each
     architecture its program as `firstorder-<architecture>` and its licence
     files under `licenses-<architecture>/`."""
@@ -135,11 +135,12 @@ def blob(layout: Path, descriptor: Descriptor) -> bytes:
 
 
 def file_in(layer: bytes, name: str) -> bytes | None:
-    """The file `name` of a layer, gzipped or not, where it holds one."""
+    """The file `name` of a layer, gzipped or not, where it holds one, by that
+    name or by `./` and that name."""
     data = gzip.decompress(layer) if layer[:2] == b"\x1f\x8b" else layer
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
         for member in tar.getmembers():
-            if member.name.lstrip("./") == name and member.isfile():
+            if member.name.removeprefix("./") == name and member.isfile():
                 found = tar.extractfile(member)
                 return found.read() if found else None
     return None
@@ -230,11 +231,11 @@ def committed() -> tuple[str, str]:
 
 
 def buildx(release: Release, folder: Path, layout: Path) -> None:
-    """Builds the image of the context `folder` into the OCI layout `layout`
-    with `docker buildx`, for each Linux platform, with no cache, on the base
-    that `release.toml` pins, every time in it the commit's
-    (`SOURCE_DATE_EPOCH`), and labelled with the repository, the version and
-    the commit."""
+    """Builds the image of the build context `folder` into the OCI layout
+    `layout` with `docker buildx`, for each Linux platform, with no cache, on
+    the base that `release.toml` pins, every time of what the build adds no
+    later than the commit's (`SOURCE_DATE_EPOCH`, `rewrite-timestamp`), and
+    labelled with the repository, the version and the commit."""
     commit, seconds = committed()
     platforms = ",".join(f"linux/{architecture}" for _, architecture in linux(release))
     line = [
@@ -269,7 +270,7 @@ def image(
     release: Release, wheels: Path, notices: Notices, out: Path, *, build: Build = buildx
 ) -> list[Path]:
     """The image of the Linux wheels in `wheels` (`held`), built twice, each
-    build from a context of its own whose files are a day later than the
+    build from a build context of its own whose files are a day later than the
     other's, so that nothing of the first is in the second and a file's own
     time left in the image is seen; refused unless both builds hold the
     wheels' programs and licence files (`checked`) and pack the same bytes.
@@ -281,7 +282,7 @@ def image(
     builds = []
     with tempfile.TemporaryDirectory() as folder:
         for day in (1, 2):
-            written = context(holds, Path(folder) / f"context-{day}")
+            written = build_context(holds, Path(folder) / f"build-context-{day}")
             later = time.time() + day * 86_400
             for path in written:
                 os.utime(path, (later, later))

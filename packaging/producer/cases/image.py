@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """The image's own cases, which need no container.
 
-A stand-in builds the image by hand from the context that the producer writes,
-as `docker buildx` lays one out. The context holds each Linux wheel's program
-and licence files; an image whose two builds agree is written, and its index is
-the blob that its layout names; one whose builds differ, or whose layout holds
-another program, another platform, two images for one, no notices, or runs as
-another user or from another entrypoint, is refused; and so are a missing wheel
-and a wrong one.
+A stand-in builds the image by hand from the build context that the producer
+writes, as `docker buildx` lays one out. The build context holds each Linux
+wheel's program and licence files; an image whose two builds agree is written,
+and its index is the blob that its layout names; one whose builds differ, or
+whose layout holds another program, the program by another name, another
+platform, two images for one, no notices, or runs as another user or from
+another entrypoint, is refused; and so are a missing wheel and a wrong one. The
+tar that a layout is packed as names no owner, and no file's own time.
 """
 
 import hashlib
 import io
 import json
+import os
 import re
 import tarfile
 import tempfile
@@ -31,14 +33,14 @@ from producer.image import (
     MANIFEST,
     USER,
     Build,
-    context,
+    build_context,
     held,
     image,
     linux,
     packed,
 )
 from producer.notices import Notices
-from producer.release import LICENCE_FILES, NOTICES, PROGRAM, Release, licence_files
+from producer.release import EPOCH_SECONDS, LICENCE_FILES, NOTICES, PROGRAM, Release, licence_files
 
 
 def layer(files: list[tuple[str, bytes]]) -> bytes:
@@ -71,18 +73,20 @@ def stand_in(
     more: str = "",
     lacks: str = "",
     program: bytes = b"",
+    at: str = PROGRAM,
     differ: bool = False,
     built: list[float] | None = None,
 ) -> Build:
-    """A build that lays the image out by hand from its context, as `docker
-    buildx` does: an index of one image for each architecture of the context,
+    """A build that lays the image out by hand from its build context, as
+    `docker buildx` does: an index of one image for each architecture of it,
     each on a base layer and a layer that holds its program at `/firstorder`
     and its licence files under `/usr/share/doc/firstorder/`, run as the image
     states. Each fault is planted where it is asked: `runs`, another user or
     entrypoint; `again`, the first image named twice; `more`, an image of one
     more architecture; `lacks`, a licence file left out; `program`, other bytes
-    for the program; `differ`, a second build whose base is a byte off. The
-    time of each context's Containerfile that it is handed is added to
+    for the program; `at`, another name for the program in its layer;
+    `differ`, a second build whose base is a byte off. The
+    time of each build context's Containerfile that it is handed is added to
     `built`."""
     calls: list[Path] = []
 
@@ -102,7 +106,7 @@ def stand_in(
         manifests = []
         for architecture in [*architectures, *([more] if more else [])]:
             own = folder / f"{PROGRAM}-{architecture}"
-            files = [(PROGRAM, program or (own.read_bytes() if own.exists() else b"\x7fELF"))]
+            files = [(at, program or (own.read_bytes() if own.exists() else b"\x7fELF"))]
             files += [
                 (f"{DOCS}/{name}", (folder / f"licenses-{architecture}" / name).read_bytes())
                 for name in LICENCE_FILES
@@ -178,11 +182,11 @@ def image_cases(release: Release) -> Cases:
         root = Path(folder)
         programs = wheels(release, root / "wheels", notices)
         holds = held(release, root / "wheels", notices)
-        written = {path.relative_to(root / "context").as_posix(): path.read_bytes() for path in context(holds, root / "context")}
+        written = {path.relative_to(root / "context").as_posix(): path.read_bytes() for path in build_context(holds, root / "context")}
         licences = dict(licence_files(notices.text, notices.library))
         results.append(
             (
-                "the image's context holds each Linux wheel's program and licence files",
+                "the image's build context holds each Linux wheel's program and licence files",
                 all(written[f"{PROGRAM}-{a}"] == p for a, p in programs.items())
                 and all(
                     written[f"licenses-{a}/{n}"] == licences[n] for a in programs for n in LICENCE_FILES
@@ -204,7 +208,7 @@ def image_cases(release: Release) -> Cases:
         )
         results.append(
             (
-                "the two builds' contexts are a day apart by their files' time",
+                "the two builds' build contexts are a day apart by their files' time",
                 len(built) == 2 and abs(built[1] - built[0] - 86_400) < 60,
             )
         )
@@ -221,6 +225,7 @@ def refusals(release: Release, root: Path, notices: Notices, programs: dict[str,
 
     wrong = root / "wrong"
     wheels(release, wrong, notices, wrong=linux(release)[0][0]["target"])
+    entries = packed_entries(release, root)
     missing = root / "missing"
     missing.mkdir()
     return [
@@ -235,6 +240,23 @@ def refusals(release: Release, root: Path, notices: Notices, programs: dict[str,
         (
             "an image of a platform beyond the wheels' is refused",
             says(stand_in(more="riscv64"), "the image index holds the platforms"),
+        ),
+        (
+            "an image whose layer names its program `.firstorder` or `../firstorder`, "
+            "and not `firstorder`, is refused",
+            all(
+                says(stand_in(at=at), f"does not hold the `{PROGRAM}`")
+                for at in (f".{PROGRAM}", f"../{PROGRAM}")
+            ),
+        ),
+        (
+            "an image whose layer names its program `./firstorder` is written",
+            refusal(
+                lambda: image(
+                    release, made, notices, root / "dotted", build=stand_in(at=f"./{PROGRAM}")
+                )
+            )
+            == "",
         ),
         (
             "an image that lacks the notices is refused",
@@ -264,6 +286,18 @@ def refusals(release: Release, root: Path, notices: Notices, programs: dict[str,
             "an image is packed the same bytes twice, a day apart by the clock",
             packed_alike(release, root, programs),
         ),
+        (
+            "an image is packed with no owner's ids: each entry's user and group are 0",
+            bool(entries) and all(entry.uid == 0 and entry.gid == 0 for entry in entries),
+        ),
+        (
+            "an image is packed with no owner's names: each entry's user and group are unnamed",
+            bool(entries) and all(entry.uname == "" and entry.gname == "" for entry in entries),
+        ),
+        (
+            "an image is packed with each entry at the one fixed time, and none at its file's",
+            bool(entries) and all(entry.mtime == EPOCH_SECONDS for entry in entries),
+        ),
     ]
 
 
@@ -273,7 +307,7 @@ def packed_alike(release: Release, root: Path, programs: dict[str, bytes]) -> bo
     notices = stand_in_notices(release)
     holds = held(release, root / "wheels", notices)
     folder = root / "alike"
-    context(holds, folder / "context")
+    build_context(holds, folder / "context")
     stand_in()(release, folder / "context", folder / "layout")
     first = packed(folder / "layout", holds)
     later = time.time() + 86_400
@@ -283,3 +317,20 @@ def packed_alike(release: Release, root: Path, programs: dict[str, bytes]) -> bo
     ):
         second = packed(folder / "layout", holds)
     return first == second and set(programs) == set(holds)
+
+
+def packed_entries(release: Release, root: Path) -> list[tarfile.TarInfo]:
+    """The entries of the tar that a layout is packed as, once each file and
+    folder of the layout is given a time of its own, two days on, and is owned
+    by whoever runs the cases: what each entry says of its owner and its time."""
+    notices = stand_in_notices(release)
+    holds = held(release, root / "wheels", notices)
+    folder = root / "owned"
+    build_context(holds, folder / "context")
+    stand_in()(release, folder / "context", folder / "layout")
+    later = time.time() + 2 * 86_400
+    for path in (folder / "layout").rglob("*"):
+        os.utime(path, (later, later))
+    archive, _ = packed(folder / "layout", holds)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
+        return tar.getmembers()
