@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub: one question to its REST API for each pull asked, and none a second time.
+//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one.
 
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
@@ -101,20 +101,28 @@ impl GitHub {
 }
 
 impl Forge for GitHub {
-    /// Asks for each pull in turn, until GitHub says that it is limited, whether or not it says until when: each pull after that is answered as the limited one was, limited until the same time or unreachable where GitHub said no time, and not asked, since GitHub may refuse for good a program that asks on through its limit.
+    /// Asks for each pull in turn, until GitHub itself fails one: it refuses the token, says that it is limited, whether or not it says until when, does not answer, or answers in a form that the adapter cannot read. Each pull after that is answered as the failed one was, and not asked, since GitHub may refuse for good a program that asks on through its limit, and its other failures are the forge's, not the pull's. A pull that GitHub does not hold is that pull's own answer, and the asking goes on.
     async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
         let mut found = Vec::with_capacity(pulls.len());
-        let mut limit: Option<Unanswered> = None;
+        let mut failed: Option<ForgeFailure> = None;
         for pull in pulls {
-            let answer = match &limit {
-                Some(limited) => Err(limited.clone()),
-                None => self.one(pull).await,
+            let answer = match &failed {
+                Some(failure) => Err(failure.clone()),
+                None => self
+                    .one(pull)
+                    .await
+                    .map_err(|unanswered| unanswered.failure()),
             };
-            limit = match &answer {
-                Err(Unanswered::Limit(until)) => Some(Unanswered::Limit(*until)),
-                Ok(_) | Err(Unanswered::Failed(_)) => limit,
+            failed = match &answer {
+                Ok(_) | Err(ForgeFailure::Missing) => failed,
+                Err(
+                    failure @ (ForgeFailure::Refused
+                    | ForgeFailure::Limited { until: _ }
+                    | ForgeFailure::Unreachable
+                    | ForgeFailure::Unreadable),
+                ) => Some(failure.clone()),
             };
-            found.push(answer.map_err(|unanswered| unanswered.failure()));
+            found.push(answer);
         }
         found
     }

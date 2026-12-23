@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` asks: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` asks, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
 
 use std::ffi::OsString;
 
@@ -16,11 +16,13 @@ pub(crate) struct OnGitHub<'a> {
     pub(crate) token: Option<OsString>,
 }
 
-impl DevRead for OnGitHub<'_> {
-    fn read(
-        &self,
-        pulls: &[PullRef],
-    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+impl OnGitHub<'_> {
+    /// Returns GitHub at the address, asked by the account whose token is set, or by none where none is: built, and asked nothing. It is built in a runtime, which its client takes.
+    ///
+    /// # Errors
+    ///
+    /// `usage` where the token is no UTF-8 text, or holds a character that no header may hold; `bug` where the client finds no roots of trust on this machine.
+    pub(crate) fn forge(&self) -> Result<GitHub, Box<Unasked>> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
             Some(token) => Some(token.into_string().map_err(|_| {
@@ -31,6 +33,26 @@ impl DevRead for OnGitHub<'_> {
                 )
             })?),
         };
+        GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
+            Unbuilt::Token => unasked(
+                Code::Usage,
+                &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
+                &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
+            ),
+            Unbuilt::Client(_) => unasked(
+                Code::Bug,
+                &format!("{unbuilt}."),
+                "Give the machine the roots of trust that its system keeps, and run it again.",
+            ),
+        })
+    }
+}
+
+impl DevRead for OnGitHub<'_> {
+    fn read(
+        &self,
+        pulls: &[PullRef],
+    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -42,18 +64,7 @@ impl DevRead for OnGitHub<'_> {
                 )
             })?;
         runtime.block_on(async {
-            let forge = GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
-                Unbuilt::Token => unasked(
-                    Code::Usage,
-                    &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
-                    &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
-                ),
-                Unbuilt::Client(_) => unasked(
-                    Code::Bug,
-                    &format!("{unbuilt}."),
-                    "Give the machine the roots of trust that its system keeps, and run it again.",
-                ),
-            })?;
+            let forge = self.forge()?;
             Ok(landing_ports::Forge::read(&forge, pulls).await)
         })
     }
