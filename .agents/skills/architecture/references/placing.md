@@ -22,7 +22,7 @@ Held by review.
 The row:
 
 1. Is it a program that somebody runs? `hosts`.
-2. Does it hear and tell one outside system where a board's people are met? `desks`.
+2. Does it hear and tell one outside system where a board's people are met, or is it code that only such crates share? `desks`.
 3. Is it a command, or the typed client? `cli`.
 4. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
 5. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests use no context's word in that context's sense: a word it shares with a context is in the sense of the language it reads, and its hub tells the two apart.

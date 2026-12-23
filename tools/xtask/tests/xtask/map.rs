@@ -9,7 +9,7 @@ use crate::tree::{Said, Tree};
 mod tests_may_import;
 
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
-const CRATES: [(&str, &[(&str, &str)]); 20] = [
+const CRATES: [(&str, &[(&str, &str)]); 23] = [
     (
         "crates/hosts/firstorder",
         &[
@@ -37,6 +37,7 @@ const CRATES: [(&str, &[(&str, &str)]); 20] = [
     ("crates/utils/text", &[]),
     ("crates/utils/pg", &[]),
     ("crates/utils/objects", &[]),
+    ("crates/utils/sandbox", &[]),
     ("crates/mechanisms/rules", &[("crates/utils/text", "")]),
     ("crates/mechanisms/webhooks", &[]),
     (
@@ -112,6 +113,10 @@ const CRATES: [(&str, &[(&str, &str)]); 20] = [
         ],
     ),
     (
+        "crates/contexts/landing/infrastructure",
+        &[("crates/utils/sandbox", "")],
+    ),
+    (
         "crates/contexts/lake/application",
         &[(
             "crates/contexts/board/application",
@@ -123,12 +128,14 @@ const CRATES: [(&str, &[(&str, &str)]); 20] = [
         &[
             ("crates/wire", ""),
             ("crates/mechanisms/rules", ""),
+            ("crates/desks/shared", ""),
             (
                 "crates/contexts/board/application",
                 "the row `desks` may import `desks`, `mechanisms`, `wire`, `utils` alone",
             ),
         ],
     ),
+    ("crates/desks/shared", &[("crates/wire", "")]),
     ("tools/xtask", &[("crates/wire", "")]),
 ];
 

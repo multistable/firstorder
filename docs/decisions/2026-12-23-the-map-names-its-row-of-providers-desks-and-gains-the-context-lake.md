@@ -11,7 +11,7 @@ Status: accepted
 
 ## Decision
 
-- **The row `connectors` is `desks`**, "One provider each: an outside system where a board's people are met, which the program hears and tells." It may import `desks`, `mechanisms`, `wire` and `utils`: its crates share code of their own row, which the row names itself to allow, as `cli` does. It imports no context. The row `hosts` names `desks` where it named `connectors`. **provider** is stated in the hub of [`crates/`](../../crates/AGENTS.md).
+- **The row `connectors` is `desks`**, "The providers, a crate each, and the code that they share. A provider is an outside system where a board's people are met, which the program hears and tells." It may import `desks`, `mechanisms`, `wire` and `utils`: its crates share code of their own row, which the row names itself to allow, as `cli` does. It imports no context. The row `hosts` names `desks` where it named `connectors`. **provider** and **desk** are stated in the hub of [`crates/`](../../crates/AGENTS.md).
 - **`connectors` stays a known value of the published set `Row`,** as `pages` does: its sentence says that no crate stands in the row any longer, and that it is kept because it was published. `Row::ALL`, the rows that `describe` answers, leaves it out, and `desks` takes its place there.
 - **The context `lake` stands at the top of the contexts, with `may_import = []`,** "The analytical store of the work: its files, and the tables published from them." It reaches no context, and none reaches it, since none lists it. Its grade is core. [`docs/spec/contexts.md`](../spec/contexts.md) states its place: the four contexts of the work keep their order, and lake stands above them, apart.
 - **The layer `infrastructure` may import `mechanisms/webhooks`, `utils/objects` and `utils/sandbox`** beside `utils/pg`, each a single crate by its path, ahead of its code.
@@ -19,7 +19,7 @@ Status: accepted
 
 ## Alternatives
 
-- **Keep the name `connectors`.** Refused: the program's word for the place where a board meets people outside is a desk, and a row named for another word would be a second name for it.
+- **Keep the name `connectors`.** Refused: the row is named for what its crates serve, the desks where a board's people are met, as the hub of [`crates/`](../../crates/AGENTS.md) states; a row named for another word would be a second name for it.
 - **Take `connectors` out of the published set.** Refused: a published shape only grows, and OUT-003 refuses the loss. Kept, the value costs one case of the enum and one line of the schema.
 - **The row `desks` imports no crate of its own row.** Refused: each provider would then hold its own copy of the code that every provider shares, kept in step by hand. The cost is that one provider may import another; review holds that none does.
 - **The lake below the other contexts, or among them.** Refused: the order says which contexts a context may use. At the bottom, every context could list the lake; among them, those above it could. At the top it may name none, and its empty list says that it names none.

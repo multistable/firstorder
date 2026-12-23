@@ -24,7 +24,7 @@ holds = "crates"
 may_import = ["desks", "cli", "contexts", "mechanisms", "wire", "utils"]
 
 [row.desks]
-says = "One provider each: an outside system where a board's people are met, which the program hears and tells."
+says = "The providers, a crate each, and the code that they share. A provider is an outside system where a board's people are met, which the program hears and tells."
 holds = "crates"
 may_import = ["desks", "mechanisms", "wire", "utils"]
 

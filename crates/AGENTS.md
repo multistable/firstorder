@@ -36,6 +36,7 @@ Owns:
 - **crate**: one Cargo package of the workspace, in the folder that names it.
 - **host**: a crate of the row `hosts`: a program that somebody runs.
 - **provider**: an outside system where a board's people are met, which the program hears and tells. Each has one crate of the row `desks`.
+- **desk**: a place outside the program where a board's people are met, such as a channel of a chat tool or a team of a tracker, reached through its provider. The row `desks` is named for what its crates serve.
 - **driver (of an outside system)**: a library from outside the workspace that speaks to one. Only the crates that its line of [`deny.toml`](../deny.toml) lists may name it: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
 
 Reads from the specification: context, one of the five parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.

@@ -13,7 +13,7 @@ use serde::Serialize;
 pub enum Row {
     /// The program: it puts the parts together, and decides nothing.
     Hosts,
-    /// One provider each: an outside system where a board's people are met, which the program hears and tells.
+    /// The providers, a crate each, and the code that they share. A provider is an outside system where a board's people are met, which the program hears and tells.
     Desks,
     /// No crate stands in this row any longer: it is kept because it was published.
     Connectors,
