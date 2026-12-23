@@ -17,6 +17,9 @@
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
+# `verify` restores the build of the dependencies and the pinned tools that a
+# run of `main` kept, and only a run of `main` keeps one: what a pull request
+# builds is never restored by `main`, nor by any other workflow.
 
 name: ci
 
@@ -126,8 +129,9 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # The program built and run, the pinned tools, then `verify`: whole, or the
-  # repository's checks, the scan for secrets among them, and each member's that the run owes.
+  # The build that `main` kept, the program built and run, the pinned tools, then
+  # `verify`: whole, or the repository's checks, the scan for secrets among them, and
+  # each member's that the run owes; then, on `main`, the build kept for later runs.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
@@ -143,6 +147,26 @@ jobs:
           fetch-depth: 0
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
+      # The registry's downloads and `target`, with the pinned tools in it, as a run of
+      # `main` kept them. The key is the toolchain and clippy's settings, then the lock
+      # file, the workspace's manifest, cargo's settings and the tools' pins. A pull
+      # request whose key `main` has not kept takes the newest build of the same
+      # toolchain and clippy's settings, and cargo builds
+      # again what differs; `main` takes its exact key or builds from nothing, so that
+      # what it keeps holds no older build. Every file of the checkout is newer than a
+      # restored build, so cargo builds every crate of the workspace again, and only
+      # the dependencies are taken as they were. `doctor` checks each restored tool
+      # against its pin before it is used.
+      - name: Restore the build that main kept
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'clippy.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'tools/xtask/tools.toml') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('build-{0}-{1}-', runner.os, hashFiles('rust-toolchain.toml', 'clippy.toml')) || '' }}
       - name: Build the program, and run it
         run: |
           cargo build --release --locked
@@ -156,7 +180,12 @@ jobs:
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}
           MEMBERS: ${{ needs.plan.outputs.members }}
+          REF: ${{ github.ref }}
         run: |
+          # The store's kill test kills the program twenty times, and a hundred on `main`.
+          if [ "$REF" = refs/heads/main ]; then
+            export FIRSTORDER_KILLS=100
+          fi
           if [ "$WHOLE" = yes ]; then
             cargo xtask verify --format github
             exit
@@ -168,6 +197,20 @@ jobs:
             cargo xtask verify --member "$member" --format github || status=1
           done
           exit "$status"
+      # What the checks wrote under `target` is no build: the findings and the logs,
+      # the tests' folders, nextest's own and the documentation.
+      - name: Clear what the checks wrote, before the build is kept
+        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: rm -rf target/xtask target/tmp target/nextest target/doc
+      - name: Keep the build for later runs
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'clippy.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'tools/xtask/tools.toml') }}
 
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a manifest or the policy.
