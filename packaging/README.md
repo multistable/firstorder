@@ -109,19 +109,53 @@ The pre-release `dev-<commit>` holds five files:
 
 ### On PyPI
 
-PyPI holds a development build as its pre-release holds it, byte for byte: the three wheels of `firstorder-cli`, at the version that the commit states, in PyPI's spelling (`0.1.0-alpha.0` is `0.1.0a0`). [`release.yml`](../.github/workflows/release.yml) uploads them, started by hand from `main` and approved by the maintainer in the environment `release`:
+PyPI holds a development build as its pre-release holds it, byte for byte: the three wheels of `firstorder-cli`, at the version that the commit states, in PyPI's spelling (`0.1.0-alpha.0` is `0.1.0a0`). [`release.yml`](../.github/workflows/release.yml) uploads them, started by hand from `main` with the maintainer's signature ([below](#the-maintainers-signature)), and approved by the maintainer in the environment `release`:
 
 ```sh
-gh workflow run release.yml --ref main -f publish=nothing -f commit=<commit>                  # a dry run
-gh workflow run release.yml --ref main -f publish=pypi/development-build -f commit=<commit>   # the upload
+gh workflow run release.yml --ref main -f publish=nothing -f commit=<commit>     # a dry run
+gh workflow run release.yml --ref main -f publish=pypi/development-build -f commit=<commit> \
+  -f signature=<the signature>                                                     # the upload
 ```
 
 - **One version, one upload.** Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, make the development build of its commit, then upload that commit.
 - **Nothing is built again.** The run fetches the pre-release's files, holds the wheels to `SHA256SUMS`, checks the attestation against `dev-build.yml`, `main` and the commit, writes the notices at the commit and checks each wheel against the commit's list of what it may hold.
 - **What PyPI holds.** The run then reads what PyPI holds of the version. A version held with any file that this build did not make is refused, with the move above. One held with every wheel of this build says so and uploads nothing. Otherwise the upload passes over each wheel that PyPI holds, so a run cut short is run again and uploads the rest.
-- **What each job holds.** The job that fetches the files reads the repository and runs no code of the commit's. The job that checks them runs the commit's code and a compiler, and holds no right at all. The job that uploads checks out nothing and runs no code of the repository's: it holds the wheels to `SHA256SUMS` and to the attestation again, then uploads them in the environment `release`, by trusted publishing. No job holds a stored secret or restores a cache.
+- **What each job holds.** The job that fetches the files reads the repository and runs no code of the commit's. The job that checks them runs the commit's code and a compiler, and the run's token gives it no permission. The job that uploads checks out nothing and runs no code of the repository's: it holds the wheels to `SHA256SUMS` and to the attestation again, checks the maintainer's signature, then uploads them in the environment `release`, by trusted publishing. No job holds a stored secret or restores a cache.
 - **A dry run** (`publish=nothing`) does all of that and lists what it would upload, in a run in which no job can publish. It may start from another ref, to try a change to the workflow.
 - **Two attestations.** The one that PyPI shows names `release.yml`, the workflow that uploaded the wheels; the one on the pre-release names `dev-build.yml`, the workflow that built them.
+
+### The maintainer's signature
+
+Nothing goes to a registry until the maintainer has signed what goes, with a key held in hardware. The signature is an OpenSSH one, under the namespace `firstorder-release`, over this text, each line ending in a line feed:
+
+```text
+firstorder release v1
+repository multistable/firstorder
+commit <the commit, in full>
+sha256sums <the SHA-256 of the pre-release's SHA256SUMS>
+```
+
+The upload rebuilds the text from its own run, and takes only the signature from the run's inputs, so a signature lets out the bytes that the signed sums name and no others. The version is not in the text: each wheel's name in the sums states it. It checks the signature against [`.github/allowed_signers`](../.github/allowed_signers) as `main` holds it, never as the run's own ref holds it. Every line of that file must be of the one form that the file's comment gives: one login, the namespace alone, a key held in hardware. The signature must also say that a person touched the key. Where any of this fails, or the file holds no key, the run stops and says what is missing, and nothing is uploaded. A change to the signers' file is a change to a held path, which waits for the maintainer.
+
+To sign the development build of `<commit>`, with the key's file or its handle in `<key>`, at a terminal:
+
+```sh
+commit=<commit>
+gh release download "dev-$commit" --repo multistable/firstorder --dir "dev-$commit"
+(cd "dev-$commit" && sha256sum --check SHA256SUMS)
+for wheel in "dev-$commit"/*.whl; do
+  gh attestation verify "$wheel" --repo multistable/firstorder \
+    --signer-workflow multistable/firstorder/.github/workflows/dev-build.yml \
+    --source-ref refs/heads/main --source-digest "$commit"
+done
+printf 'firstorder release v1\nrepository multistable/firstorder\ncommit %s\nsha256sums %s\n' \
+  "$commit" "$(sha256sum "dev-$commit/SHA256SUMS" | cut -d' ' -f1)" > approval
+ssh-keygen -Y sign -f <key> -n firstorder-release approval     # writes approval.sig; touch the key
+ssh-keygen -Y verify -f .github/allowed_signers -I <login> -n firstorder-release -s approval.sig < approval
+base64 < approval.sig | tr -d '\n'                                # the signature, on one line
+```
+
+The last line prints what the upload takes as `-f signature=…`. A signature is good for that commit and those bytes alone. PyPI takes a file's name once, so starting the upload again with the same signature uploads nothing new.
 
 ### Checking a file
 

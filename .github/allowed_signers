@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who may sign an upload to a registry, in ssh-keygen's ALLOWED SIGNERS format.
+# `.github/workflows/release.yml` reads this file as `main` holds it, never as the
+# run's own ref holds it, and uploads nothing unless a key of it signed the text
+# that names the repository, the commit and the sums of what is uploaded
+# (`packaging/README.md` says how). A line is one person's key, held in hardware
+# (an `sk-` key type), for one GitHub login, restricted to the namespace of that
+# signature, as
+#
+#   <login> namespaces="firstorder-release" sk-ssh-ed25519@openssh.com AAAA...
+#
+# No other form is admitted: no software key, no pattern or list of principals,
+# and no other option. A file that holds no key refuses every upload. This file is
+# a held path: a change to it waits for the maintainer.
