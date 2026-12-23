@@ -31,7 +31,7 @@ Owns:
 - **finding**: one fault as it is reported, with what to do about it. The tool prints each as one line; a review writes one as [`REVIEW.md`](../REVIEW.md) says.
 - **rule**: what must hold of the tree, with its reason and what holds it. A finding names the one that is broken: a rule of ours by its id, as `MAP-001`, which `xtask/rules.toml` states; another tool's by that tool's name for it, as `clippy/unwrap_used`; or a check's own name.
 - **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
-- **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the specification and the licences.
+- **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the page of the contexts and the licences.
 - **remainder (of a head)**: what a head holds beyond git's own merge of a commit that was read with `main`: how its tree differs from that merge, and the messages of its commits that neither holds. What a reader of that commit has not read of the head.
 
 Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
