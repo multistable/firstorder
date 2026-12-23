@@ -120,7 +120,7 @@ What must not happen is made impossible by rights and types, not caught by a rev
 
 ### 9. The cloud runs the open source
 
-Everything in the path of a request or a turn is public under Apache-2.0. Any hosted service that the maintainers run is a deployment of the public release and nothing else, and the maintainers use it under the rules that every customer has. There is no enterprise edition, no private overlay and no setting for one organisation.
+Everything of firstorder's own in the path of a request or a turn is public under Apache-2.0. Any hosted service that the maintainers run is a deployment of the public release and nothing else, and the maintainers use it under the rules that every customer has. There is no enterprise edition, no private overlay and no setting for one organisation.
 
 - **It rules out** an enterprise edition; a private overlay; a setting for one organisation.
 - **Held today by** the Apache-2.0 licence that firstorder's own files carry, as each file's licence line or `REUSE.toml` states.
