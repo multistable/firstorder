@@ -140,7 +140,7 @@ fn whence(server: &Server) -> String {
     }
 }
 
-/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, or an address that does not read; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
+/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
 fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     match error {
         ureq::Error::Io(_)
@@ -178,8 +178,14 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
             )),
             fix: Some(serving(server)),
         },
+        ureq::Error::Http(_) => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Usage,
+                &format!("The line names what no request of HTTP can carry, so nothing was sent: {error}."),
+            )),
+            fix: Some("Name the card by its id or its key, as its card view gives them, and give the token as it was written for you.".to_owned()),
+        },
         ureq::Error::StatusCode(_)
-        | ureq::Error::Http(_)
         | ureq::Error::RedirectFailed
         | ureq::Error::InvalidProxyUrl
         | ureq::Error::BodyExceedsLimit(_)

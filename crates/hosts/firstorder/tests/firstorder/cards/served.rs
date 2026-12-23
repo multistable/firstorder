@@ -316,6 +316,27 @@ async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
     }
 }
 
+/// A card's name that no request of HTTP can carry is the caller's to mend: the command line refuses it `usage` before any call, and never as its own fault.
+///
+/// Scenario: the program serves on an empty test database and writes the first token; `card show` runs with a card's name of 70,000 letters, which no address of a request can hold.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, with no status in its details, since nothing was sent.
+#[tokio::test]
+async fn a_card_name_that_no_request_can_carry_is_usage() {
+    let test = fresh().await;
+    let policy = folder("commands long", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "commands long", First::Token, &[]);
+
+    let (exit, said) = commanded(&server, &["card", "show", &"a".repeat(70_000)]);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(exit, Some(2), "{}", said["error"]);
+    assert_eq!(said["error"]["code"], "usage", "{}", said["error"]);
+    assert!(said["error"].get("details").is_none(), "{}", said["error"]);
+}
+
 /// Writes `request` to the program at `listen`, as it is, and returns the status that it answers and its body, read to the end of the connection. Its write and its read are each bounded by [`WAIT`].
 fn raw(listen: SocketAddr, request: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(listen).unwrap();
