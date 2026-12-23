@@ -26,7 +26,7 @@ fn at(second: i64) -> Time {
 
 /// GitHub's statuses that hold no pull are read as the failure (of the forge) that says why, and a limit as the time when GitHub takes questions again.
 ///
-/// Scenario: each pull is asked in a call of its own, since a limit ends a call's asking; the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 403 with a date and the message of GitHub's secondary limit, and with that of its primary limit; 403 with a date and another message; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
+/// Scenario: each pull is asked in a call of its own, since a failure of the forge ends a call's asking; the stand-in answers one pull each: 401; 403 with `retry-after: 30` and a date; 403 with no question remaining and the reset `1797869381`; 403 with questions remaining and that reset; 403 with neither; 403 with a date and the message of GitHub's secondary limit, and with that of its primary limit; 403 with a date and another message; 429 with a date and nothing else; 429 with `retry-after` and the reset both; 404; 410; 408; 500; 503; 422; and 304.
 ///
 /// Expected behavior:
 /// - 401 is refused;
@@ -224,6 +224,47 @@ async fn a_limit_ends_the_asking_of_its_call() {
             raw_three(timeless).await,
             (unreachable.clone(), 1),
             "{timeless}"
+        );
+    }
+}
+
+/// Once GitHub itself fails a question, refusing the token, failing as it answers or answering in a form that the adapter cannot read, the call asks no further: each pull after it is answered as that pull was, with no question; a pull that GitHub does not hold is that pull's own answer, and the asking goes on.
+///
+/// Scenario: for each of 401, 503 and 422, a stand-in answers the first of three pulls 404, the second that status, and would answer the third 404; the three are asked in one call.
+///
+/// Expected behavior:
+/// - the first is missing, and the second and the third are refused, unreachable or unreadable, as the status says;
+/// - each stand-in was asked two questions.
+#[tokio::test]
+async fn a_failure_of_the_forge_ends_the_asking_of_its_call() {
+    let missing = || answer(404, &json!({"message": "planted"}));
+    for (status, failure) in [
+        (401, ForgeFailure::Refused),
+        (503, ForgeFailure::Unreachable),
+        (422, ForgeFailure::Unreadable),
+    ] {
+        let server = answering(vec![
+            (path_of(1), missing()),
+            (path_of(2), answer(status, &json!({"message": "planted"}))),
+            (path_of(3), missing()),
+        ])
+        .await;
+
+        let answers = read(&server, &[pull(1), pull(2), pull(3)]).await;
+
+        assert_eq!(
+            answers,
+            [
+                Err(ForgeFailure::Missing),
+                Err(failure.clone()),
+                Err(failure)
+            ],
+            "{status}"
+        );
+        assert_eq!(
+            server.received_requests().await.unwrap().len(),
+            2,
+            "{status}"
         );
     }
 }
