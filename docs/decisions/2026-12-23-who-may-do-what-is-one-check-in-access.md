@@ -32,7 +32,7 @@ Status: accepted
 - **A credential's ceiling narrows its principal.** A laptop's token holds its person's permissions less the personal and the configuring ones. An extension and an automation hold what their object declares. A turn is checked against its kind's table, on its own card.
 - **One check.** Every endpoint and command runs `check(caller, permission, resource)` before it acts, and takes from it a permit, which only the check can make, in place of the caller. Its steps, in order: the caller's organisation is the resource's; the credential's ceiling allows the permission; where the permission is personal, the act is a person's own; and a grant of a role that holds it, or a relation that the table lists, gives it. It answers allow, with the grant or the relation that allowed, or deny, with the step, what is missing and who can grant it.
 - **A closed board is closed on every face.** The feed, the stream, lists and search give a caller the boards that it may read, and a refusal about a board that it may not read is the one that an unknown card gets.
-- **The install's role `owner` becomes the organisation's `admin`,** since an owner is now a card's, and the four built roles become four of the default roles. Nothing is deployed, so nothing is migrated: the policy's reader refuses the old word and names the new one.
+- **The install's role `owner` becomes the organisation's `admin`,** since an owner is now a card's, and the four built roles become four of the default roles. No policy is migrated: the policy's reader refuses the old word and names the new one.
 
 ## Alternatives
 

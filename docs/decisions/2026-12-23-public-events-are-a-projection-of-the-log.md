@@ -23,7 +23,7 @@ Status: accepted
 - **A webhook that only fails for five days is disabled,** and whoever made it and the organisation's admins are told once. Its disabling is itself an event. While it is disabled nothing is sent to it, and only a replay fills the gap.
 - **Replay** sends a webhook the events after a `seq`, or within a span of time, under their own ids, and skips any that is already sent or waiting. It first says how many it would send. It sends what the catalogue lists now, so a consumer may be sent a past fact whose kind was not yet public when it happened.
 - **A webhook's secret is made by the server,** shown once and kept sealed. A new webhook is `pending`, and is sent nothing, until its secret has been shown, so that nothing is signed with a secret that nobody holds. A rotation keeps the old secret valid for a day, with both signatures sent.
-- **Sending is guarded.** HTTPS alone, on port 443 unless the install allows another. The address is resolved, checked and connected to as checked, and no redirect is followed. Private, loopback, link-local, metadata, carrier-grade, multicast, broadcast and unspecified ranges are refused, in IPv4 and in IPv6, and an IPv6 address that carries an IPv4 one is read as that one. A self-hosted install may allow subnets of its own.
+- **Sending is guarded.** HTTPS alone, on port 443 unless the deployment allows another. The address is resolved, checked and connected to as checked, and no redirect is followed. Private, loopback, link-local, metadata, carrier-grade, multicast, broadcast and unspecified ranges are refused, in IPv4 and in IPv6, and an IPv6 address that carries an IPv4 one is read as that one. A self-hosted deployment may allow subnets of its own.
 - **Local work needs no tunnel:** a command reads the stream and posts each event to a local address, signed as the server would sign it.
 - **Who may make one.** A board's maintainer makes a webhook for that board, and only an admin makes one for every board, so that no webhook is sent a board's events that its maker could not read.
 - **The feed stays,** for extensions and desks that follow the work closely, and the stream is its public projection. Inwards, an outside system's events become demand through a `program` channel.
@@ -34,7 +34,7 @@ Status: accepted
 - **A whole line in each payload.** Refused: every webhook would then need a classification of what it may be sent, and a leaked address would leak a card's words.
 - **Order promised across events.** Refused: one slow or failed send would hold every later one. The stream gives the order to whoever needs it.
 - **A signature scheme of the program's own.** Refused: every consumer would write a verifier, where a public standard has libraries already.
-- **A delivery service run by someone else.** Refused: a self-hosted install would need it too, and the log already holds what a dispatcher needs.
+- **A delivery service run by someone else.** Refused: a self-hosted deployment would need it too, and the log already holds what a dispatcher needs.
 - **Retrying for an hour, or for ever.** Refused: an hour loses a receiver's day of downtime, and for ever keeps a dead address busy. About three days covers a long weekend, and replay covers the rest.
 
 ## Consequences
