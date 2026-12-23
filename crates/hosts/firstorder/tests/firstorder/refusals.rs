@@ -101,7 +101,7 @@ async fn each_refusal_answers_its_classs_status() {
 
 /// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the command's name, its key, its query, its body, and then the board.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it with no key, whose query expects the revision 1, and a body that is no JSON; a comment by it, under a key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
+/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it with no key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
 ///
 /// Expected behavior:
 /// - each is refused by its first step: `bad_request` that no endpoint reads the path; `not_signed_in` for each of the three with no token, so that a caller with no token learns nothing of which cards exist; `bad_request` that the program knows no such command; `bad_key`, four times, before the query or any byte of the body is read; `bad_request` that the query expects no revision, before the body is read; `bad_request` that the body is not the comment's arguments.
@@ -137,7 +137,7 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
         http(
             listen,
             "POST",
-            &format!("/v1/cards/{CARD}/comment?{EXPECT}=1"),
+            &format!("/v1/cards/{CARD}/comment?{EXPECT}=0"),
             &pairs(&by(&token, None)),
             "no JSON",
         ),
