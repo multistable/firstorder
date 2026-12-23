@@ -55,6 +55,7 @@ pub(crate) fn serve(words: &[&str]) -> Command {
         .arg("serve")
         .args(words)
         .env_remove(VARIABLE)
+        .env_remove(cli::FORGE_TOKEN_VARIABLE)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
