@@ -101,15 +101,15 @@ pub(super) fn given(tree: &Tree) -> Vec<String> {
     said.lines().map(str::to_owned).collect()
 }
 
-/// Returns the folder that the label of the repository's container names.
-pub(super) fn labelled(given: &[String]) -> String {
+/// Returns what the label `key` of the repository's container holds: `firstorder.checkout`, its checkout's folder, or `firstorder.host`, the host that the run saw it from.
+pub(super) fn labelled(given: &[String], key: &str) -> String {
     let run = given.iter().find(|line| line.starts_with("run "));
     let words = run.map(|line| line.split_whitespace().collect::<Vec<_>>());
+    let opening = format!("{key}=");
     let label = words.and_then(|words| {
-        let at = words.iter().position(|word| *word == "--label")?;
-        words
-            .get(at + 1)?
-            .strip_prefix("firstorder.checkout=")
+        let mut pairs = words.windows(2).filter(|pair| pair[0] == "--label");
+        pairs
+            .find_map(|pair| pair[1].strip_prefix(&opening))
             .map(str::to_owned)
     });
     label.unwrap_or_default()

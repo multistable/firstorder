@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The throwaway Postgres that `verify` starts for the tests that need one: when it starts, what the tests are given, how it goes, and what a run says where none can be had. A stand-in `docker` answers, and writes down each command that it is given.
 
+use std::os::unix::fs::MetadataExt as _;
+
 use super::{IMAGE, container, given, labelled, needing, passwords};
 
 /// A run whose tests need a Postgres starts one beside the lints, gives the address to the tests of the member that holds the crate, and removes it.
@@ -9,7 +11,7 @@ use super::{IMAGE, container, given, labelled, needing, passwords};
 ///
 /// Expected behavior:
 /// - each run exits 0, and its note names the image that the tests ran on;
-/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory, a password by name and a label that names the checkout, asks for its address, waits inside it until its server answers, lists the containers that runs of other checkouts left behind, and removes its own at the end;
+/// - the first pulls the pinned image, removes what an earlier run may have left under the container's name, starts the container on the loopback address with its data in memory, a password by name, and labels that name the checkout and the host that it was seen from, the machine's name and the device and inode of its root folder, asks for its address, waits inside it until its server answers, lists the containers that runs of other checkouts left behind, and removes its own at the end;
 /// - the second pulls nothing;
 /// - Docker's client is given the password in its variables, 32 hex digits, and a new one for each run;
 /// - both test checks of `crates` are given the address, as the superuser with the password and the maintenance database, and the container's name, and that of `other` is given neither.
@@ -28,6 +30,9 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
 
     let name = container(&first_given);
     let root = tree.run("pwd -P").out.trim().to_owned();
+    let top = std::fs::metadata("/").unwrap();
+    let machine = tree.run("hostname").out.trim().to_owned();
+    let host = format!("{machine}:{}:{}", top.dev(), top.ino());
     let note = format!(
         "note: the tests of `crates` ran on a throwaway Postgres of `{IMAGE}`, which `verify` started and then removed\n"
     );
@@ -37,7 +42,7 @@ fn a_run_whose_tests_need_a_postgres_starts_one_and_removes_it() {
     }
     assert!(name.starts_with("firstorder-verify-postgres-"), "{name}");
     let run = format!(
-        "run --detach --rm --name {name} --label firstorder.checkout={root} --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD --env POSTGRES_USER=firstorder --env POSTGRES_DB=postgres --tmpfs /var/lib/postgresql/data {IMAGE}"
+        "run --detach --rm --name {name} --label firstorder.checkout={root} --label firstorder.host={host} --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD --env POSTGRES_USER=firstorder --env POSTGRES_DB=postgres --tmpfs /var/lib/postgresql/data {IMAGE}"
     );
     let started = [
         format!("rm --force {name}"),
@@ -243,35 +248,45 @@ fn a_removal_that_fails_says_to_remove_the_container_by_hand() {
 }
 
 /// How the stand-in writes down the listing of the containers that runs left behind: Docker is given the template whole, and the stand-in parts its words.
-const LISTING: &str = "ps --all --filter name=firstorder-verify-postgres- --filter label=firstorder.checkout --format {{.Names}} {{.Label \"firstorder.checkout\"}}";
+const LISTING: &str = "ps --all --filter name=firstorder-verify-postgres- --filter label=firstorder.checkout --format {{.Names}} {{.Label \"firstorder.checkout\"}} {{.Label \"firstorder.host\"}}";
 
 /// A run removes the server that a run of a checkout which is gone left behind, and no other.
 ///
-/// Scenario: two other checkouts are checked once each, so that their containers' names and labels are known, and one of them is then deleted. Docker then lists, as left behind: the server of the deleted checkout; that of the one that remains; the deleted one's name under the folder of the one that remains; the other's name under the deleted folder; and a name under a folder that is not whole. The first checkout is then checked; then again where Docker refuses to list.
+/// Scenario: three other checkouts are checked once each, so that their containers' names and labels are known, and two of them are then deleted. Docker then lists, as left behind, each from this host but where it says otherwise: the server of the first deleted checkout; that of the one that remains; the deleted one's name under the folder of the one that remains; the other's name under the deleted folder; a name under a folder that is not whole; the server of the second deleted checkout, from another host, as a run on another filesystem that shares the daemon would have labelled it; and the first deleted one's under no host. The first checkout is then checked; then again where Docker refuses to list.
 ///
 /// Expected behavior:
 /// - each run exits 0;
-/// - the first lists the containers once, after its own server answers, removes the deleted checkout's server, and says so; it removes no other but its own;
+/// - the first lists the containers once, after its own server answers, removes the first deleted checkout's server, and says so; it removes no other but its own;
 /// - the second removes nothing but its own, and says that it could not list what was left behind.
 #[test]
 fn a_run_removes_the_server_of_a_checkout_that_is_gone_and_no_other() {
     let tree = needing("postgres-sweeps");
-    let [gone, kept] = ["postgres-gone", "postgres-kept"].map(|name| {
+    let [gone, kept, afar] = ["postgres-gone", "postgres-kept", "postgres-afar"].map(|name| {
         let other = needing(name);
         assert_eq!(other.xtask("verify").exit, Some(0));
         let given = given(&other);
-        (container(&given), labelled(&given))
+        let label = |key| labelled(&given, key);
+        (
+            container(&given),
+            label("firstorder.checkout"),
+            label("firstorder.host"),
+        )
     });
-    let ((gone, gone_at), (kept, kept_at)) = (gone, kept);
+    let ((gone, gone_at, here), (kept, kept_at, _), (afar, afar_at, _)) = (gone, kept, afar);
     assert!(gone_at.ends_with("/postgres-gone") && kept_at.ends_with("/postgres-kept"));
-    tree.run(&format!("rm -rf {gone_at}"));
+    assert!(afar_at.ends_with("/postgres-afar") && !here.is_empty());
+    tree.run(&format!("rm -rf {gone_at} {afar_at}"));
     let unwhole = "firstorder-verify-postgres-0000000000000000";
-    tree.write(
-        "listed",
-        &format!(
-            "{gone}\t{gone_at}\n{kept}\t{kept_at}\n{gone}\t{kept_at}\n{kept}\t{gone_at}\n{unwhole}\tsomewhere\n"
-        ),
-    );
+    let lines = [
+        format!("{gone}\t{gone_at}\t{here}"),
+        format!("{kept}\t{kept_at}\t{here}"),
+        format!("{gone}\t{kept_at}\t{here}"),
+        format!("{kept}\t{gone_at}\t{here}"),
+        format!("{unwhole}\tsomewhere\t{here}"),
+        format!("{afar}\t{afar_at}\telsewhere:1:2"),
+        format!("{gone}\t{gone_at}\t"),
+    ];
+    tree.write("listed", &(lines.join("\n") + "\n"));
 
     let swept = tree.xtask("verify");
     let swept_given = given(&tree);

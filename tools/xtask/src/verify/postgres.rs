@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A throwaway Postgres for the tests that need one: those of the member that holds the crate [`CRATE`], whose helper every test of a store takes its database from.
 //!
-//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`], and the container's name in [`CONTAINER`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. Each container carries the label [`CHECKOUT`], which names the checkout's folder. Once its own server answers, a run removes each container of this kind whose label names a folder that is gone and whose name is that folder's, and no other: the server of a checkout that still exists is left, and so is a container that carries no such label, which `verify` did not start or started before it labelled one. It says in a note what it removed, and why it could not list or remove one: a run is never failed for what another left. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install, to try again or to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
+//! Where a run owes that member's tests and the caller has not set [`VARIABLE`], the run takes the checkout's lock, [`LOCK`], and starts a container of the image that `tools/xtask/tools.toml` pins by its digest, beside the lints: published on the loopback address alone, with its data in memory and a password made for the run from the system's randomness, which Docker's client is given in its variables and the tests in the address: so no other process of the machine can log in as its superuser. The door masks the password in every line of a check that it quotes, so that no line that it prints holds it; the log that a check leaves under `target/xtask` holds what the check wrote. Before the member's first test check it waits until the server answers over TCP, and it gives the member's test checks the address in [`VARIABLE`], and the container's name in [`CONTAINER`]. It removes the container once every check has run, and where it is told to end; a container of an earlier run that was killed, which has the same name, it removes before it starts its own. It holds the lock until its container is gone, so that two runs of one checkout never remove each other's server: a second run waits, and says so; the system gives the lock back however a run ends. Each container carries two labels: [`CHECKOUT`], which names the checkout's folder, and [`HOST`], which names where the run saw that folder from: the machine's name, and the device and the inode of its root folder, `/`. Two clients of one Docker daemon that see two filesystems, such as a machine and a container on it that is given the daemon's socket, or two such containers, see two roots, each a filesystem with a device and an inode of its own, even where they share the machine's name and its network; two machines that share a daemon have two names. Once its own server answers, a run removes each container of this kind whose host is its own, whose label names a folder that is gone and whose name is that folder's, and no other: the server of a checkout that still exists is left, and so is one whose folder this run cannot see, and a container that carries no such labels, which `verify` did not start or started before it labelled one. A checkout whose folder's path is not text, or a run that cannot read its host, labels nothing, since a label is text and would name another folder; and a run never removes its own container. It says in a note what it removed, and why it could not list or remove one: a run is never failed for what another left. Where no server can be had, the checks that need one are not run, and are a failed tool, in words that say what to install, to try again or to set: no test is passed over. Where Cargo cannot list the crates, no run can tell which tests need a server, and no test check runs. A caller that sets [`VARIABLE`] gives its own server, and nothing is started. The member is read before the start and apart from it, so that only its test checks wait for the server, and the other members' checks run meanwhile.
 //!
-//! Every program that it runs has a limit, in a process group of its own, and a call that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, counted from when the run holds the lock, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. A second run of the checkout first waits at the lock, with no limit, for as long as the first holds it. The limits are handed to the start as one value, a limit for each call, so that a test gives a short one to the call that it never answers, and none that is answered races it.
+//! Every program that it runs has a limit, in a process group of its own, and a call of the server's start that outlasts its limit ends the start: it is a failed tool, never tried again and never passed over. Whether the server answers is asked in one call, which waits inside the container until it does, and ends the start where the container stops or its limit runs out. So the start ends within the sum of its calls' limits, counted from when the run holds the lock, each call made once, whether a call never answers or fails just before its limit. As [`LIMITS`] gives them, that is 60 s each for the image's inspection, the removal of what an earlier run left, the start, its address and the wait for its server; and for the pulls, [`PULLS`] tries of 600 s with a pause of [`PAUSE`] s between two, 1810 s: 2110 s in all, and 60 s more to remove a container that did not answer. Once its server answers, and before the tests are given it, the start lists what other checkouts left, within 60 s, and removes each that is gone, within 60 s each: so a start that removes `n` adds 60 s and `n` times 60 s to that sum. Neither the listing nor a removal ends the start or fails the run, whatever it answers or however long it takes within its limit: it is said in a note. A second run of the checkout first waits at the lock, with no limit, for as long as the first holds it. The limits are handed to the start as one value, a limit for each call, so that a test gives a short one to the call that it never answers, and none that is answered races it.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -15,12 +15,14 @@ use std::thread::JoinHandle;
 
 use serde_json::Value;
 
-use crate::finding::{Failure, Form};
+use crate::finding::Failure;
 use crate::tool::asked;
 
 mod container;
+mod left;
 
-use container::{labelled, removed, up};
+use container::{removed, up};
+use left::swept;
 
 /// The variable that gives the tests the address of their server: its maintenance database, as its superuser, with the password.
 pub(crate) const VARIABLE: &str = crate::checks::queries::VARIABLE;
@@ -36,6 +38,9 @@ const LOCK: &str = "target/xtask/postgres.lock";
 
 /// The label that each container carries: the folder of the checkout whose run started it.
 const CHECKOUT: &str = "firstorder.checkout";
+
+/// The label that each container carries beside [`CHECKOUT`]: the host that the run saw that folder from ([`left::host`]).
+const HOST: &str = "firstorder.host";
 
 /// How the name of each container begins: the hash of its checkout's build folder follows ([`named`]).
 const NAMED: &str = "firstorder-verify-postgres-";
@@ -263,45 +268,6 @@ fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
             Server::Failed(failure)
         }
     }
-}
-
-/// Removes each container that a run of a checkout that is gone left behind: one whose label names a folder that no longer exists, and whose name is that folder's. Leaves every other, the run's own among them, whose folder is there. Says in a note what it removed, and why it could not list or remove one, each call within `limit` seconds.
-fn swept(place: (&Path, &OsStr), limit: u64) {
-    let left = match labelled(place, limit) {
-        Ok(left) => left,
-        Err(failure) => {
-            let why = failure.print(Form::Text);
-            return noted(&format!(
-                "the throwaway Postgres servers of checkouts that are gone could not be listed, so none was removed: {why}"
-            ));
-        }
-    };
-    for (name, folder) in left {
-        // A folder that cannot be read may still be there: only one that the system says is not there is gone.
-        let gone = folder.is_absolute() && matches!(folder.try_exists(), Ok(false));
-        if !gone || named(&folder) != name {
-            continue;
-        }
-        let shown = folder.display();
-        noted(&match removed(place, &name, limit) {
-            Ok(()) => format!(
-                "removed the throwaway Postgres `{name}` of `{shown}`, a checkout that is gone"
-            ),
-            Err(failure) => format!(
-                "the throwaway Postgres `{name}` of `{shown}`, a checkout that is gone, could not be removed: {}",
-                failure.print(Form::Text)
-            ),
-        });
-    }
-}
-
-/// Says `what` as a note on standard error, at once.
-#[expect(
-    clippy::print_stderr,
-    reason = "the start runs beside the checks, and says what it removed as it removes it"
-)]
-fn noted(what: &str) {
-    eprintln!("note: {what}");
 }
 
 /// Returns the checkout's lock, [`LOCK`], once no other run holds it; and says, while another does, that this one waits.
