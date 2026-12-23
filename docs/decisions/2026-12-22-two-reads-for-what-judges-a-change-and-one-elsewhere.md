@@ -14,8 +14,8 @@ The list held the files that judge a change, the licences, every page of the spe
 
 ## Decision
 
-- **A held path is what judges a change, or a licence.** What builds the tool judges a change with it, so the root manifest stays on the list, as `.cargo` and `rust-toolchain.toml` do. The lock, `Cargo.lock`, which is generated, stays off it: what it brings in is judged by `cargo-deny` under the policy of [`deny.toml`](../../deny.toml), a held path.
-- Of the specification the list keeps one page, [`docs/spec/contexts.md`](../spec/contexts.md): the contexts, their order, and the table of words, which each context's own page is held to. A context's own page is no held path.
+- **A held path is what judges a change, the page of the contexts, or a licence.** What builds the tool judges a change with it, so the root manifest stays on the list, as `.cargo` and `rust-toolchain.toml` do. The lock, `Cargo.lock`, which is generated, stays off it: what it brings in is judged by `cargo-deny` under the policy of [`deny.toml`](../../deny.toml), a held path.
+- Of the specification the list keeps one page, [`docs/spec/contexts.md`](../spec/contexts.md): the contexts, their order, and the table of the words that change meaning, which points at each part's term. They change only in a pull request of their own, which the maintainer approves: [`docs/AGENTS.md`](../AGENTS.md). A context's own page is no held path.
 - What a held path owes is as it was: two reads, all of CI, the maintainer in [`.github/CODEOWNERS`](../../.github/CODEOWNERS), and no edit by a session that can ask nobody. Any other change owes one read.
 - One read is the least that a change owes. Whoever lands a change may ask a second read of it first.
 
@@ -30,7 +30,7 @@ The list held the files that judge a change, the licences, every page of the spe
 
 - A change to a context's rules, with the laws that its page gains, owes one read. Its one reader holds the page's sentences to the code, as question 6 of [`REVIEW.md`](../../REVIEW.md) asks.
 - **A second read finds what a first one passed.** Under this list such a fault of a change that owes one read lands, and is found later: by a test, by a later read, or in use.
-- A change that adds a crate or a dependency changes the root manifest, and still owes two reads.
+- A change that adds a crate to the workspace lists it in `members` of the root manifest, and still owes two reads. A dependency from outside is written in its crate's own manifest and in `Cargo.lock`, neither of them held, and owes one read and the check `dependencies`. It owes two where it changes a held path: [`deny.toml`](../../deny.toml), for a driver's line or a new licence; the root manifest, for a dependency that crates share under `[workspace.dependencies]`; or the tool's own manifest, under `tools/xtask`.
 - A change to a context's page alone owes the checks of the whole repository and no member's, where it owed all of CI: the member `docs` owes no check of its own. The list of known findings is not judged on such a run. Held by CI-001.
 - A change to a context's page that someone else opens no longer waits for the maintainer's approval on GitHub.
 - A session that can ask nobody may edit a context's page. Held by HOOK-001.
