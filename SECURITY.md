@@ -12,9 +12,9 @@ Each time counts in days from your report.
 
 - **Within 7 days**, a first answer: the report was read, and who will handle it.
 - **Within 21 days**, an assessment: whether it is a vulnerability, how severe it is, and what will be done about it. A report that is not a vulnerability is closed with the reason.
-- **Within 90 days**, a fix or a mitigation is released, and the advisory is published with it.
-- A vulnerability stays under embargo for at most 90 days from the report. Where a fix is being made and needs longer, the embargo is extended once, and only if you agree. The advisory is published when the fix is released, or when the embargo ends, whichever comes first.
-- The advisory is published through GitHub, with a CVE identifier that GitHub is asked for. It states the versions that the vulnerability affects and the version that fixes it, and it credits you if you wish.
+- **Within 90 days**, a fix is released. Where a fix needs longer, a mitigation is released in its place within the 90 days. The advisory is published with the fix or the mitigation.
+- A vulnerability stays under embargo until the advisory is published, and for 90 days from the report at the latest. The embargo is not extended.
+- The advisory is published through GitHub, with a CVE identifier that GitHub is asked for. It states the versions that the vulnerability affects and the version that fixes or mitigates it, and it credits you if you wish.
 
 ## What is in scope
 
@@ -30,4 +30,4 @@ Nothing is released yet. Until the first release, a fix lands on `main` and reac
 
 ## How firstorder is kept safe
 
-[`docs/security/`](docs/security/threat-model.md) holds the threat model, the security architecture, who secures what in each way of running firstorder, and a hardening guide. Most of what they describe is designed and not built yet, and each page says which is which.
+[`docs/security/`](docs/security/threat-model.md) holds the threat model and who secures what in each way of running firstorder. Most of what they describe is designed and not built yet, and each says which is which.

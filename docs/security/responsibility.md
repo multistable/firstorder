@@ -1,8 +1,10 @@
 # Who secures what
 
-Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and none of these shapes runs today: this page states what the design commits each side to, and nothing on it is a control that a build has. [`threat-model.md`](threat-model.md) says what each shape is, and what a build does today.
+Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and none of these shapes runs today: this document states what the design commits each side to, and nothing in it is a control that a build has. [`threat-model.md`](threat-model.md) says what each shape is, and what a build does today.
 
 ## By shape
+
+The **self-test** is a job that a pool's runner starts when it registers. It tries the cloud's metadata address, the cluster's API, a host off the pool's list and a direct lookup of a name, and reads which runtime it ran under. The result is part of the pool's status, as the pool's own report.
 
 | | Hosted | Your own pool | Self-hosted | One machine |
 |---|---|---|---|---|
@@ -11,8 +13,6 @@ Who secures what in each way of running firstorder, as the design divides it. fi
 | **Who can read code and transcripts at rest** | the hosted service can, and [the threat model](threat-model.md#hosted-what-the-service-reaches) says so | the hosted service cannot | nobody but the team | the developer |
 | **Between organisations** | the hosted service's to prove: a test over every endpoint with another organisation's token, a pool for each organisation, and keys by organisation | one organisation for each pool | the team's own | none: one person |
 | **What firstorder owes** | isolation between organisations, a line in an organisation's log for any access by the service's operator, and limits on abuse | secure defaults, the pool's report, patches and advisories | the same, and a kit to verify a release offline | to say plainly what it protects |
-
-The **self-test** is a job that a pool's runner starts when it registers. It tries the cloud's metadata address, the cluster's API, a host off the pool's list and a direct lookup of a name, and reads which runtime it ran under. The result is part of the pool's status, as the pool's own report.
 
 ## What the team secures
 
