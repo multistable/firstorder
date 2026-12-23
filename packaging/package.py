@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Packs the program, built once for a platform, into the wheel that carries it.
+"""Packs the program, built once for a platform, into the wheel that carries it, and the Linux wheels' programs into one image.
 
 Run with `uv run --no-project packaging/package.py <command>`:
 
@@ -33,6 +33,19 @@ Run with `uv run --no-project packaging/package.py <command>`:
   to this checkout by the sums of what its notices were written from, as for
   `platform`; cargo is not asked here. A wheel is checked so when it is
   written, and again where every platform's are brought together.
+- `image --wheels W --notices N --out D` writes into D the container image of
+  the Linux wheels in W, each held first to its one list with the notices of
+  N: their programs and licence files, on the base that `release.toml` pins,
+  built twice by `docker buildx` and refused unless both builds hold those
+  files and pack the same bytes. It writes the image as one tar of its OCI
+  layout, `firstorder-<version>-image.oci.tar`, and its index as
+  `firstorder-<version>-image-index.json`, whose SHA-256 is the image's
+  digest, and prints that digest.
+- `image-pin base|buildkit|buildx` prints the image's base or BuildKit, by
+  its digest, or the version of `buildx`, as `release.toml` pins them.
+- `image-matrix` prints, as JSON, the Linux platforms as the matrix of a
+  workflow's job: for each its target, its runner, its wheel's name and the
+  architecture that an OCI platform names.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix` prints, as JSON, the platforms as the matrix of a workflow's job:
@@ -69,6 +82,7 @@ if sys.version_info < (3, 11):
     sys.exit("package.py needs Python 3.11 or later, which reads TOML.")
 
 import argparse
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -98,6 +112,7 @@ def own(name: str) -> ModuleType:
 
 own("producer")
 from producer.cases.run import self_check
+from producer.image import image, linux
 from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
 from producer.pypi import upload_plan
@@ -127,6 +142,12 @@ def main() -> None:
     commands.add_parser("matrix")
     commands.add_parser("version")
     commands.add_parser("runtime").add_argument("name", choices=["python"])
+    built = commands.add_parser("image")
+    built.add_argument("--wheels", required=True, type=Path)
+    built.add_argument("--notices", required=True, type=Path)
+    built.add_argument("--out", required=True, type=Path)
+    commands.add_parser("image-pin").add_argument("name", choices=["base", "buildkit", "buildx"])
+    commands.add_parser("image-matrix")
     args = parser.parse_args()
 
     release = Release()
@@ -156,6 +177,24 @@ def main() -> None:
         print(json.dumps({"include": include}))
     elif args.command == "runtime":
         print(release.python)
+    elif args.command == "image":
+        written = image(release, args.wheels, read_notices(args.notices, release), args.out)
+        for path in written:
+            print(path)
+        print(f"sha256:{hashlib.sha256(written[1].read_bytes()).hexdigest()}")
+    elif args.command == "image-pin":
+        print(release.image[args.name])
+    elif args.command == "image-matrix":
+        include = [
+            {
+                "target": platform["target"],
+                "runner": platform["runner"],
+                "wheel": release.wheel_name(platform),
+                "architecture": architecture,
+            }
+            for platform, architecture in linux(release)
+        ]
+        print(json.dumps({"include": include}))
     elif args.command == "version":
         print(
             json.dumps(
