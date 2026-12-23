@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The log's entries and their events against `contracts/events.json`.
 
+#[cfg(test)]
+mod kinds;
+
 use std::num::{NonZeroU16, NonZeroU64};
 
 use firstorder_wire::board::{Bytes, CardMoved, GREATEST_EXACT, Seq, Why};
@@ -12,7 +15,7 @@ use serde_json::{Value, json};
 use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The kinds of event that the brief of this crate declares, in its order.
-const KINDS: [&str; 34] = [
+const KINDS: &[&str] = &[
     "card.created",
     "card.edited",
     "card.moved",
@@ -107,7 +110,7 @@ fn the_known_kinds_are_the_briefs_each_with_a_definition_and_a_sample() {
     sampled.dedup();
 
     assert_eq!(known, KINDS);
-    for kind in KINDS {
+    for &kind in KINDS {
         assert!(root["$defs"].get(kind).is_some(), "{kind}");
     }
     assert_eq!(sampled, KINDS);
