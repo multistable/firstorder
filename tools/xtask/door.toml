@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# The files and the folders that judge a change, from the repository's root, which
-# `.github/CODEOWNERS` gives to the maintainer and a change to which owes all of CI. A session
-# that can ask nobody for leave is refused its edit tools on them (`tools/xtask/src/hook.rs`);
-# what its shell writes is not seen.
+# The held paths, from the repository's root: the files and the folders that judge a change,
+# the page of the contexts and the licences. `.github/CODEOWNERS` gives them to the maintainer,
+# and a change to one owes two reads and all of CI. A session that can ask nobody for leave is
+# refused its edit tools on them (`tools/xtask/src/hook.rs`); what its shell writes is not seen.
 held = [
     ".cargo",
     # A session's hooks and leave are read from these; its cards and skills judge nothing.
@@ -23,8 +23,9 @@ held = [
     "crates/cli/cli/examples/takes.rs",
     "crates/map.toml",
     "deny.toml",
-    # The specification: what the program promises.
-    "docs/spec",
+    # The contexts, their order and the table of the words that change meaning, which points at
+    # each part's term: changed only in a pull request of their own, which the maintainer approves.
+    "docs/spec/contexts.md",
     "known.toml",
     "members.toml",
     "rust-toolchain.toml",
