@@ -111,6 +111,7 @@ path = [
     ".claude/rules/review.md",
     ".claude/rules/skills.md",
     "crates/cli/AGENTS.md",
+    "crates/cli/cli/AGENTS.md",
     "docs/AGENTS.md",
 ]
 precedence = "aggregate"

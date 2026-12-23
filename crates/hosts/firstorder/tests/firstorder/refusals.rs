@@ -245,14 +245,14 @@ fn read_and_create() -> Vec<Met> {
             "GET",
             card.clone(),
             String::new(),
-            "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner.",
+            "Call with a live token of ours: today the first token alone, which `serve --first-token` writes, with the server's address, for the first owner.",
         ),
         (
             "token_ended",
             "GET",
             card.clone(),
             String::new(),
-            "Send the request with a token of ours that has not ended, as `Authorization: Bearer <token>`: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.",
+            "Call with a token of ours that has not ended: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.",
         ),
         (
             "bad_ref",
@@ -266,7 +266,7 @@ fn read_and_create() -> Vec<Met> {
             "GET",
             format!("/v1/cards/{OTHER}"),
             String::new(),
-            "Name a card that the board holds, by its id or its key: `POST /v1/cards` makes one.",
+            "Name a card that the board holds, by its id or its key: the command `create` makes one.",
         ),
         (
             "bad_ref",
@@ -299,7 +299,7 @@ fn sent() -> Vec<Met> {
             "POST",
             format!("/v1/cards/{OTHER}/comment"),
             comment("Words."),
-            "Name a card that the board holds, by its id or its key, and send the command again under a new key: `POST /v1/cards` makes a card.",
+            "Name a card that the board holds, by its id or its key, and send the command again under a new key: the command `create` makes a card.",
         ),
         (
             "empty_words",

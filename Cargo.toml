@@ -7,6 +7,7 @@
 resolver = "3"
 members = [
     "crates/cli/cli",
+    "crates/cli/client",
     "crates/contexts/access/application",
     "crates/contexts/access/domain",
     "crates/contexts/access/infrastructure",
@@ -20,6 +21,7 @@ members = [
     "crates/contexts/flow/domain",
     "crates/contexts/flow/infrastructure",
     "crates/contexts/flow/ports",
+    "crates/contexts/flow/processes",
     "crates/contexts/landing/application",
     "crates/contexts/landing/domain",
     "crates/contexts/landing/infrastructure",
@@ -60,11 +62,13 @@ board-domain = { package = "firstorder-board-domain", path = "crates/contexts/bo
 board-infrastructure = { package = "firstorder-board-infrastructure", path = "crates/contexts/board/infrastructure" }
 board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
+client = { package = "firstorder-client", path = "crates/cli/client" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 flow-application = { package = "firstorder-flow-application", path = "crates/contexts/flow/application" }
 flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow/domain" }
 flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crates/contexts/flow/infrastructure" }
 flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
+flow-processes = { package = "firstorder-flow-processes", path = "crates/contexts/flow/processes" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
 landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/landing/ports" }

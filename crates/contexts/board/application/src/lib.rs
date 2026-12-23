@@ -29,7 +29,7 @@ pub use act::{Act, Acted, act};
 pub use board_domain::{
     Card, Decision, Declared, Engineer, Gate, Presence, in_effect, platform_moves_open,
 };
-pub use board_ports::{Failure, Fed, Followed, Read, Replayed, Store};
+pub use board_ports::{Failure, Fed, Followed, Read, Replay, Store};
 pub use caller::{bearer, caller};
 pub use commit::commit;
 pub use first_token::{Unkept, first_token};

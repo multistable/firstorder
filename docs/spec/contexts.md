@@ -7,7 +7,7 @@ The page of the program's contexts: what a context is, which four there are, the
 1. A **context** is a part of the program that decides, with its own words and its own code.
 2. A context is a language. Its boundary stands where a word changes meaning: a part earns a context by that test, and is never made one by splitting code.
 3. No longer held: statement 1.4 says how a word that two contexts use is treated.
-4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 lists every such word.
+4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 points at such words, without listing them all.
 
 ## 2. The four
 
@@ -30,39 +30,41 @@ A core context is what the program is for. A generic one answers a question that
 
 ## 4. Where a word changes meaning
 
-Each sense of a word whose meaning changes from one part to the next has a row, and so has the word one part says in place of another's. A word with one sense everywhere is stated in its part's `## Language` alone.
+This table points at words that two parts state in two senses, and at the words that one part says in place of another's. A row names the part and the term as that part states it. What the term means is said there.
 
-| Word | Part | What it means there |
+The table is an aid to a reader and claims no completeness. Each part states its own words in its `## Language`, and a word with no row is read there. A word gains a row only once a reader has in fact taken one sense of it for another, in a pull request of its own that says where.
+
+| Word | Part | Stated there as |
 |---|---|---|
-| role | the context board | what a column means to the program, stated as **role (of a column)** |
-| role | the context access | what a person may do, stated as **role (of a person)** |
-| effect | the context board | what a tag makes the program do, stated as **effect (of a tag)** |
-| effect | the context flow | an act that the program owes the outside, stated as **effect (an act owed outside)** |
-| effect | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | what a command does to what it reaches: it reads, it writes or it destroys; stated as **effect (of a command)** |
-| check | the context board | a condition of the program's own on a card or on its change |
-| check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | a command that a change to a member owes |
-| status | the context landing | a result that the forge, the service that holds the repositories, reports on a pull: what the forge itself calls a check |
-| hold | the context flow | a tag's effect that stops turns, writes or landing |
-| mark | the context landing | what keeps a merged change from production, as `prod-hold`, where another might say hold |
-| session | the context flow | an agent's conversation |
-| sign-in | the context access | a person signed in to the web pages, where another might say session |
-| kind | the context access | what a session may read and do, building or investigating, stated as **kind (of session)**; kind alone means this one |
-| kind | the context board | which sort an entry, an ask or a link is, where it only names a field, stated as **kind (of an entry, an ask or a link)** |
-| type | the context board | what a tag gives a card, where another might say kind |
-| rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | what must hold of the tree, with its reason and what holds it |
-| rule | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | a named decision of the program that a recorded case asks, and that the host's table of rules answers |
-| driver | the context flow | what wakes flow for a card that is due, stated as **driver (of the engine)**; the engine is flow at work, what takes a card from one step to the next |
-| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | a library that speaks to an outside system, stated as **driver (of an outside system)** |
-| record | the repository, in [`AGENTS.md`](../../AGENTS.md) | the comment by which a reader accepts a change at one commit, stated as **record (of a review)** |
-| record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | one file of `decisions/`, which says why a decision was made |
-| command | the commands, in [`crates/cli/AGENTS.md`](../../crates/cli/AGENTS.md) | one entry of `COMMANDS`, what a caller types after the program's name, stated as **command (of the command line)** |
-| command | the context board | what a caller asks of the board, which the board's rules judge, stated as **command (to the board)** |
-| reporter | the context access | a role whose holder may only create cards, comment, and answer what is asked of them, stated as **reporter (a role)** |
-| reporter | the context board | the person who asked for a card, whatever their role, stated as **reporter (of a card)** |
-| reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | a finer cause, in a refusal, where its code groups several, stated as **reason (of a refusal)** |
-| reason | the context board | why, given in words, as a decline's or a withdrawal's, stated as **reason (in words)** |
-| line | the context flow | the cards that wait for a slot, in their order |
-| line | the context board | one record of the log, about one card or about the install, stated as **line (of the log)** |
+| role | the context board, on [`board.md`](board.md) | **role (of a column)** |
+| role | the context access, on [`access.md`](access.md) | **role (of a person)** |
+| effect | the context board, on [`board.md`](board.md) | **effect (of a tag)** |
+| effect | the context flow, on [`flow.md`](flow.md) | **effect (an act owed outside)** |
+| effect | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **effect (of a command)** |
+| check | the context board, on [`board.md`](board.md) | **check** |
+| check | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | check, which it reads from [`members.toml`](../../members.toml) |
+| status | the context landing, on [`landing.md`](landing.md) | **status**, said where the forge says check |
+| hold | the context flow, on [`flow.md`](flow.md) | **hold** |
+| mark | the context landing, on [`landing.md`](landing.md) | **mark**, said where another might say hold |
+| session | the context flow, on [`flow.md`](flow.md) | **session** |
+| sign-in | the context access, on [`access.md`](access.md) | **sign-in**, said where another might say session |
+| kind | the context access, on [`access.md`](access.md) | **kind (of session)** and **kind (of a token)** |
+| kind | the context board, on [`board.md`](board.md) | **kind (of an entry, an ask or a link)** |
+| type | the context board, on [`board.md`](board.md) | **type (of a card)**, said where another might say kind |
+| rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | **rule** |
+| rule | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **rule** |
+| driver | the context flow, on [`flow.md`](flow.md) | **driver (of the engine)** |
+| driver | the workspace, in [`crates/AGENTS.md`](../../crates/AGENTS.md) | **driver (of an outside system)** |
+| record | the repository, in [`AGENTS.md`](../../AGENTS.md) | **record (of a review)** |
+| record | the public prose, in [`docs/AGENTS.md`](../AGENTS.md) | **record** |
+| command | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **command (of the command line)** |
+| command | the context board, on [`board.md`](board.md) | **command (to the board)** |
+| reporter | the context access, on [`access.md`](access.md) | **reporter (a role)** |
+| reporter | the context board, on [`board.md`](board.md) | **reporter (of a card)** |
+| reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | **reason (of a refusal)** |
+| reason | the context board, on [`board.md`](board.md) | **reason (in words)** |
+| line | the context flow, on [`flow.md`](flow.md) | **line** |
+| line | the context board, on [`board.md`](board.md) | **line (of the log)** |
 
 Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
 

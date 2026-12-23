@@ -8,7 +8,7 @@ How a word of the program gets its meaning and its home. Open this before you na
 
 **A part's words have one home, the one place they are stated: a context's, its page of `docs/spec/`, since the specification is the published language an outside reader reads; any other part's, its hub, its `AGENTS.md`.** A hub that needs a context's words reads them from the page, with a link, and never restates a definition.
 
-The parts that are no context each state their words in a hub: the workspace in [`crates/AGENTS.md`](../../../../crates/AGENTS.md), as row, layer and crate; the command line in [`crates/cli/AGENTS.md`](../../../../crates/cli/AGENTS.md), as a command's name; the published shapes in [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md), as a field of an answer; the repository's tools in [`tools/AGENTS.md`](../../../../tools/AGENTS.md), as a word of a rule; the specification in [`docs/AGENTS.md`](../../../../docs/AGENTS.md); and the repository as a whole in the root [`AGENTS.md`](../../../../AGENTS.md). A further word enters with the change that first makes it a type, a field of the published language or a command: its owner states it first, and the code is named from it.
+The parts that are no context each state their words in a hub: the workspace in [`crates/AGENTS.md`](../../../../crates/AGENTS.md), as row, layer and crate; the command line in [`crates/cli/cli/AGENTS.md`](../../../../crates/cli/cli/AGENTS.md), as a command's name; the published shapes in [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md), as a field of an answer; the repository's tools in [`tools/AGENTS.md`](../../../../tools/AGENTS.md), as a word of a rule; the specification in [`docs/AGENTS.md`](../../../../docs/AGENTS.md); and the repository as a whole in the root [`AGENTS.md`](../../../../AGENTS.md). A further word enters with the change that first makes it a type, a field of the published language or a command: its owner states it first, and the code is named from it.
 
 1. **Search before you coin.** Read the `## Language` of the four contexts' pages and of the hubs, and section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md). A word already stated is not coined again for the same thing: read it in the sense its part states. Where this part means something else, it keeps its own sense in its own `## Language`.
 2. **Find its home:** the context that decides the thing, or the part that is no context and holds it. A word that is said of the workspace and not of the program, as row, layer and crate are, is no context's: the hub of the workspace owns those, and [`crates/map.toml`](../../../../crates/map.toml) lists what each one names.
@@ -47,7 +47,9 @@ Held by review.
 | one sense has a plain word of its own | that context takes the other word, and lists the first under Never says | landing says **status** for what the forge calls a check |
 | the word reads two ways to any reader | no context says it | lane |
 
-Then the word gains a row for each sense in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md): the word, the part, and what it means there. The same holds between a context and the map of the workspace.
+The same holds between a context and the map of the workspace.
+
+Section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) points at words that two parts state in two senses: a row names the word, the part, and the term as the part states it, and restates no meaning. The table lists no such word for the sake of being whole. A word gains a row there only once a reader has in fact taken one sense of it for another, in a pull request that says where, and never because it has two senses: each sense is stated once, in its part's `## Language`.
 
 That table, the contexts and their order change only in a pull request of their own: [`a-change.md`](a-change.md#the-contexts-their-order-and-the-word-table).
 

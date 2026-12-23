@@ -49,7 +49,10 @@ pub use numbers::{
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
-pub use rebuild::the_log_holds_what_append_returned_and_rebuilds_each_card;
+pub use rebuild::{
+    a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone,
+    the_log_holds_what_append_returned_and_rebuilds_each_card,
+};
 pub use receipts::{
     a_keys_call_out_of_the_units_order_is_misused,
     a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none,

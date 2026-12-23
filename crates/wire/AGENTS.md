@@ -51,22 +51,21 @@ Owns:
 - **next action**: a command that can be run next: its `command`, a `description` in one sentence, and its `params` where the command has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
-- **served**: what `serve` answers last, `Served`: `listened` and `policy`.
-- **saying**: a line that `serve` says before it, `Saying`, sorted under `said`.
+- **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
-Reads from other parts: command, case and rule, which the hub of [`cli/`](../cli/AGENTS.md) owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`docs/spec/board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`docs/spec/contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
+Reads from other parts: command, case and rule, which [`cli/cli/`](../cli/cli/AGENTS.md)'s hub owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
 
 Never says: lane; ledger.
 
 ## Commands
 
 ```sh
-cargo xtask gen  # writes each file of contracts/ from its type
-cargo xtask gen --check  # writes nothing, and names each file that is stale
+cargo xtask gen  # writes contracts/ from the types
+cargo xtask gen --check  # names each stale file, writing nothing
 cargo test --package firstorder-wire  # the crate's tests
 ```
 
 ## Pointers
 
-- [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md), how a command fills these shapes: [`the-answer.md`](../../.agents/skills/writing-clis/references/the-answer.md) and [`refusals-and-exits.md`](../../.agents/skills/writing-clis/references/refusals-and-exits.md)
+- [`writing-clis`](../../.agents/skills/writing-clis/SKILL.md): how a command fills these shapes, as its answer and its refusal.

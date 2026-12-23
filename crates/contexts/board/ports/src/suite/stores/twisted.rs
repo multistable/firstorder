@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
-use crate::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replayed, Store, Wanted,
-};
+use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
@@ -197,7 +195,7 @@ impl<S: Store> Store for Twisted<S> {
         self.store.follow(after, limit).await
     }
 
-    async fn replay(&self) -> Result<Replayed, Failure> {
+    async fn replay(&self) -> Result<Replay, Failure> {
         self.store.replay().await
     }
 }

@@ -81,7 +81,7 @@ const NO_ENDPOINT: &str =
     "No endpoint refuses with this code today: report the refusal, with the request that met it.";
 
 /// The fix of a request whose command's key is missing or is not a key.
-pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, in the header `Idempotency-Key`, and the same key again only with the same command.";
+pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which this door never serves.
 const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.";
@@ -112,10 +112,10 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Send the request with a live token of ours, as `Authorization: Bearer <token>`: today the first token alone, which `serve --first-token` writes for the first owner.";
+const NOT_SIGNED_IN: &str = "Call with a live token of ours: today the first token alone, which `serve --first-token` writes, with the server's address, for the first owner.";
 
 /// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Send the request with a token of ours that has not ended, as `Authorization: Bearer <token>`: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.";
+const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.";
 
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
@@ -149,8 +149,8 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
     match *code {
         Code::NoCard => by_endpoint(
             endpoint,
-            "Name a card that the board holds, by its id or its key, and send the command again under a new key: `POST /v1/cards` makes a card.",
-            "Name a card that the board holds, by its id or its key: `POST /v1/cards` makes one.",
+            "Name a card that the board holds, by its id or its key, and send the command again under a new key: the command `create` makes a card.",
+            "Name a card that the board holds, by its id or its key: the command `create` makes one.",
         ),
         Code::NoComment => NO_COMMENT,
         Code::NoAsk => NO_ASK,
@@ -178,7 +178,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::BadRequest => by_endpoint(
             endpoint,
             "Send the command again as the refusal's sentence says, under a new key.",
-            "Read a card by `GET /v1/cards/{card}`, with its id or its key.",
+            "Name the card by its id or by its key.",
         ),
         Code::BadKey => BAD_KEY,
         Code::Busy => by_endpoint(
@@ -210,6 +210,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::NotACase
         | Code::UnknownRule
         | Code::BadPolicy
+        | Code::Drifted
         | Code::Usage => NO_ENDPOINT,
     }
 }

@@ -6,7 +6,7 @@
 use std::num::NonZeroU32;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet,
@@ -17,7 +17,7 @@ use crate::sample::Sample;
 use crate::{Grows, Open, Time};
 
 /// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardView {
     /// Its id.
     pub id: CardId,
@@ -81,7 +81,7 @@ pub struct CardView {
 }
 
 /// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Gate {
@@ -96,7 +96,7 @@ pub enum Gate {
 impl Grows for Gate {}
 
 /// When and how a card was closed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClosedView {
     /// When it entered done or dropped.
     pub at: Time,
@@ -106,7 +106,7 @@ pub struct ClosedView {
 }
 
 /// A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentView {
     /// Its id.
     pub comment: CommentId,
@@ -133,7 +133,7 @@ pub struct CommentView {
 }
 
 /// Whether a comment or an ask still stands, from a set that may grow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
@@ -146,7 +146,7 @@ pub enum Standing {
 impl Grows for Standing {}
 
 /// An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskView {
     /// Its id.
     pub ask: AskId,
@@ -171,7 +171,7 @@ pub struct AskView {
 }
 
 /// How an ask was settled, from a set that may grow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Settling {
@@ -184,7 +184,7 @@ pub enum Settling {
 impl Grows for Settling {}
 
 /// A check on a card: its latest state, and its setter.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckView {
     /// The actor that first set it on the card, who alone sets its state after.
     pub setter: ActorId,
@@ -193,7 +193,7 @@ pub struct CheckView {
 }
 
 /// A card's brief.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BriefView {
     /// The comment that holds it.
     pub comment: CommentId,

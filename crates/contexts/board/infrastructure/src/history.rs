@@ -20,7 +20,7 @@ pub async fn migrate(database: &Database) -> Result<(), Failure> {
         .map_err(unmigrated)
 }
 
-/// Reads whether the history that `database` keeps fits the board's migrations, in a transaction that only reads, and writes nothing, as `firstorder-pg`'s `fits` says: `Fits` where each ran as it is now, later ones beside them or not, and `Behind`, with the versions that have not run, where some have not, every one where the database keeps no history of the board's.
+/// Reads whether the history that `database` keeps fits the board's migrations, in a transaction that only reads, and writes nothing, as `firstorder-pg`'s `fits` says: `Fits` where each ran as it is now, later ones beside them or not, `Behind`, with the versions that have not run, where some have not, and `Unkept`, with every version, where the database keeps no history of the board's.
 ///
 /// # Errors
 ///
