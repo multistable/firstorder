@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`.
+
+mod token;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -53,6 +55,7 @@ pub(crate) fn serve(words: &[&str]) -> Command {
         .arg("serve")
         .args(words)
         .env_remove(VARIABLE)
+        .env_remove(cli::FORGE_TOKEN_VARIABLE)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

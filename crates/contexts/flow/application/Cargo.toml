@@ -16,5 +16,6 @@ workspace = true
 board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true
+landing-application.workspace = true
 wire.workspace = true
 

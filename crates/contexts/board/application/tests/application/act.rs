@@ -176,7 +176,7 @@ fn split(pieces: &[u8]) -> Command {
 }
 
 /// Returns whether `failure` is `Misused`.
-const fn misused(failure: Option<&Failure>) -> bool {
+pub(crate) const fn misused(failure: Option<&Failure>) -> bool {
     match failure {
         Some(Failure::Misused(_)) => true,
         Some(Failure::Busy | Failure::Lost | Failure::Raced | Failure::Corrupt(_)) | None => false,
