@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
+use crate::access::OrganisationId;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
@@ -84,6 +85,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/doctor-replay.json",
             text: written(replayed()),
+        },
+        Generated {
+            path: "contracts/organisation-id.json",
+            text: written(schema::<OrganisationId>()),
         },
         Generated {
             path: "contracts/boards.json",
