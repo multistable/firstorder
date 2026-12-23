@@ -22,12 +22,12 @@ An agent that reads text from outside can be made to follow it. No model, classi
 - The record of work and the transcripts.
 - **The power to land a change**, which is a place in the organisation's supply chain.
 - The program's own keys, above all the key of its app at the forge.
-- firstorder's release pipeline, which reaches every install.
+- firstorder's release pipeline, which reaches every deployment.
 - Compute and model spend.
 
 ## Who attacks
 
-1. **Anyone who can put words where an agent reads them:** an issue, a guest's message, an error report, a web page, a dependency, or a repository's own files. This is the default adversary, and the design assumes that it succeeds: a session is hijacked.
+1. **Anyone who can put words where an agent reads them:** an issue, a guest's message, the text of an error, a web page, a dependency, or a repository's own files. This is the default adversary, and the design assumes that it succeeds: a session is hijacked.
 2. **A hostile organisation**, where one cell serves several.
 3. **An outsider on the network.**
 4. **A part of the program that was taken over:** the front above all, since the internet reaches it.
@@ -47,7 +47,7 @@ Between a sandbox and its egress. Between a pool and the control plane. Between 
 4. **One way out, and every host on it is a power granted.**
 5. **The builder never judges, and the judge reads the forge, never the builder's word.**
 6. **A repository is input, never configuration.** What agents are told and what they load comes from the reviewed default branch, never from the working tree.
-7. **No secret of one install in another, and none shipped as a default.** Within a cell, the forge app's key and the keys that a pool obeys live in a key service, each used by one small part, and none by what the internet reaches.
+7. **No secret of one deployment in another, and none shipped as a default.** Within a cell, the forge app's key and the keys that a pool obeys live in a key service, each used by one small part, and none by what the internet reaches.
 8. **Every act has an actor, and the record can be checked** by the organisation whose record it is, a cell operator's access to it included.
 9. **Secure by default in every shape.** A weaker mode says so where the team looks, and in the record where a turn ran weaker.
 10. **firstorder is attacked in the open:** by a permanent suite of hostile turns, and by this document, which says what each shape does not protect.
@@ -74,7 +74,7 @@ Any hosted service that the maintainers run is a deployment of the public releas
 | **Transcripts and the lake** | nothing. They are stored in the organisation's own account, and people read them from its gateway, directly from their browser | it could reach them in two ways: by forging the sign-in that the gateway trusts, where the gateway is public; or by serving a web page that reads them through the browser of a person of the organisation, even where the gateway is private. A gateway that checks the organisation's own identity provider, and that serves the screens which show content from its own address, closes both; it is a later part of the design |
 | **Model and cloud credentials** | nothing. They never leave the data plane | nothing directly. But it briefs every turn, so it could tell an agent to print what its pod holds. So a pod holds little: no model credential and no forge token, which its egress adds on the way out. It does hold what its organisation gave its kind of session: the session secrets, and the cloud role of the session's identity, whose credentials the design makes work only from inside the cluster's network |
 | **What agents are told to do** | everything: the control plane briefs every turn | it could tell an agent to copy code into a comment, or to send it to a host that the pool allows. The boundary between the planes protects what is kept at home, at rest and in bulk. It is no wall against a control plane turned hostile |
-| **Which image a turn runs, which hosts it may reach, where it writes** | nothing. The organisation's own cluster sets them, in its pool's chart, and the control plane only reads what the pool's runner reports | nothing more: it cannot change the image or widen the network |
+| **Which image a turn runs, which hosts it may reach, where it writes** | nothing. The organisation's own cluster sets them, in its pool's chart, and the control plane only reads what the pool's runner tells it | nothing more: it cannot change the image or widen the network |
 
 **The organisation's own switch.** Whatever the control plane says, a team can stop everything on its side: scale its pool's runner to nothing, or remove the namespace in which its sessions run.
 
@@ -85,7 +85,7 @@ The front holds no key of the forge's app, and it cannot write what the engine w
 - forge what a person, or an extension, says to the program. So it can cause a merge wherever an organisation relies on firstorder's own go, and not on a review that the forge requires;
 - write policy, among it turning off a board's rule that a person of the organisation sends on an agent's words to someone outside it. It cannot lift a **protected touch**, a kind of change that always needs an engineer's go, such as one to dependencies, the build, CI or what an agent loads, or one that removes a test: only a file on the repository's default branch lifts one ([`architecture.md`](architecture.md#landing));
 - sign a token that opens a read, and so read any organisation's transcripts through a gateway that it can reach;
-- put false reports in the inbox: a delivery that the forge never sent, or a turn's end that no pod reported. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such a report can cost a turn begun, or one lost;
+- put false arrivals in the inbox, where what reaches the control plane from outside is kept: a delivery that the forge never sent, or the end of a turn that no pod sent. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such an arrival can cost a turn begun, or one lost;
 - read the narrowed forge token of each live turn, which passes through it on its way to the pool.
 
 What binds it, in every shape, is a repository's own rules at the forge.
@@ -153,7 +153,7 @@ What a build of firstorder, or this repository, does today. Each item names the 
 
 - A token of firstorder's is `fo_`, its kind, `_` and 43 characters, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1).
 - `main` changes only by pull request, squashed: no force push, no deletion, and the one required check, `ci-ok`, from GitHub Actions alone ([`.github/rules.toml`](../../.github/rules.toml)).
-- A change to a held path, a file that judges a change, the specification or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. firstorder's own agents open their changes under the maintainer's account, so for theirs the hold is two reads, by readers who wrote none of the change, which the repository's tool that lands a change counts ([`REVIEW.md`](../../REVIEW.md)). The maintainer, as the repository's administrator, can merge past the rule on reviews ([`GOVERNANCE.md`](../../GOVERNANCE.md)).
+- A change to a held path, a file that judges a change, the specification or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. firstorder's own agents open their changes under the maintainer's account, so for theirs the hold is two records of a review, comments that name the commit that was read, which the repository's tool that lands a change counts. That they are two reads, by readers who wrote none of the change, is owed by review, and no tool shows it ([`REVIEW.md`](../../REVIEW.md)). The maintainer, as the repository's administrator, can merge past the rule on reviews ([`GOVERNANCE.md`](../../GOVERNANCE.md)).
 - Every workflow grants no permission at its top, `permissions: {}`, and each job states the permissions that it needs ([`.github/workflows/`](../../.github/workflows/ci.yml)). Every action from outside the repository is pinned by its full commit ([`zizmor.yml`](../../zizmor.yml)), and the check `workflows` of [`members.toml`](../../members.toml) runs zizmor's audits over every workflow, one of which finds an expression from outside that reaches a shell. No job of CI holds a secret, and none runs on `pull_request_target` ([`ci.yml`](../../.github/workflows/ci.yml)).
 - A scan for secrets reads the checkout in every run of the checks, in CI too, and each commit before a push where the checkout has installed the hook of [`tools/hooks/`](../../tools/hooks/pre-push). It scans with the scanner's default rules alone ([`betterleaks.toml`](../../tools/xtask/betterleaks.toml)), which have no rule for firstorder's own token.
 - Dependabot proposes no update of a crate or a GitHub action whose release is younger than 14 days ([`.github/dependabot.yml`](../../.github/dependabot.yml)).
