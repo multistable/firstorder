@@ -4,6 +4,8 @@
 
 firstorder is owned and published by the organisation that holds its repository on GitHub. It has one maintainer today.
 
+The holder of the name firstorder is the maintainer who started firstorder, until this page names a body that holds it. [`TRADEMARKS.md`](TRADEMARKS.md) says how the name may be used.
+
 ## Who decides what
 
 - **The maintainer** approves firstorder's intent, which [the charter](docs/charter.md) states, its public contracts, each release and each change to who may approve one.
@@ -15,7 +17,7 @@ firstorder is owned and published by the organisation that holds its repository 
 - A change arrives by pull request, and is squashed when it merges. Deletion and force pushes are refused.
 - Review threads are resolved before a change merges.
 - A change to a held path waits for the maintainer's approval on GitHub where someone else opened it. The held paths are the files that judge a change, the specification and the licences: [`.github/CODEOWNERS`](.github/CODEOWNERS) lists them.
-- The maintainer, as the repository's administrator, can merge a pull request past the rule on reviews, its open threads included. The project's agents work under the same account, so for them it is this page that forbids it, and not GitHub. Deletion and force pushes are refused to everyone.
+- The maintainer, as the repository's administrator, can merge a pull request past the rule on reviews, its open threads included. The open-source project's agents work under the same account, so for them it is this page that forbids it, and not GitHub. Deletion and force pushes are refused to everyone.
 
 ## Who merges
 
@@ -31,6 +33,6 @@ The maintainers may ask a person whose changes and reviews have been taken over 
 
 ## firstorder stays open source
 
-firstorder is licensed under Apache-2.0, and stays under an open-source licence. Every release, and every file in the path of a request or a turn, is published under it, with no enterprise edition and no second licence. firstorder's owner and its maintainers will not relicense firstorder, or any part of it, under a licence that is not open source, and will not publish a version of it under one. No contributor is asked to sign an agreement that would allow it: a contribution comes in under Apache-2.0 and the Developer Certificate of Origin, and nothing else.
+firstorder's own code is licensed under Apache-2.0, and stays under an open-source licence: one that the Open Source Initiative approves. Every release of firstorder, and every file of firstorder's own in the path of a request or a turn, is published under Apache-2.0, with no enterprise edition and no second licence of firstorder's own. What a release carries of other authors stays under its authors' licences, which the release's notices list.
 
-The name is held as [`TRADEMARKS.md`](TRADEMARKS.md) says.
+Apache-2.0 would permit firstorder's own code to be relicensed. This statement is the commitment not to: firstorder's owner and its maintainers will not relicense firstorder's own code, or any part of it, under a licence that the Open Source Initiative does not approve, and will not publish a version of firstorder under one. No contributor is asked to sign any agreement beyond Apache-2.0 and the Developer Certificate of Origin.
