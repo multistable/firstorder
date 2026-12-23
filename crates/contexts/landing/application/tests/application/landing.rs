@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pulls read in one asking, what each link's pull owes the card's log, and a reading that the forge failed, over a stand-in forge.
+//! A card's pulls read in one asking, what each link's pull owes the card's log, and an asking that the forge failed, over a stand-in forge.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -180,7 +180,7 @@ async fn a_link_of_another_kind_names_no_pull_of_the_card() {
 /// - the forge was asked once, for the three;
 /// - the links to pulls 1 and 2 owe nothing, whatever the last line holds;
 /// - the link to pull 3 owes it closed, with no line of it and after one that holds it open, and nothing after one that holds it closed;
-/// - the reading reached each link, and did not fail.
+/// - the asking reached each link, and no failure (of the forge) ended it.
 #[tokio::test]
 async fn a_pull_not_found_leaves_the_others_found() {
     let (landing, asked) = over(vec![(pull(3), Ok(found(3, PullState::Closed)))]);
@@ -205,16 +205,16 @@ async fn a_pull_not_found_leaves_the_others_found() {
     assert_eq!(read.failed(), None);
 }
 
-/// The first answer that the forge itself failed ends the reading: the pulls answered before it owe what they owe, and those after it, found or not, are not reached.
+/// The first answer that the forge itself failed ends the asking: the pulls answered before it owe what they owe, and those after it, found or not, are not reached.
 ///
 /// Scenario: a card's links to pulls 1, 2, 3 and 4, and the link 5, of the kind `related`, which names no pull; the stand-in holds pull 1 open, no pull 2, which is missing, answers pull 3 limited until 19 December 2026, 08:00 UTC, and holds pull 4 merged. The link 6 is not among those read.
 ///
 /// Expected behavior:
-/// - the reading failed limited until that time;
+/// - the asking answers that it ended limited until that time;
 /// - the link to pull 1 owes it open; the links to pulls 2, 3 and 4 owe nothing;
-/// - the reading reached the links 1, 2 and 5, and not 3, 4 or 6.
+/// - the asking reached the links 1, 2 and 5, and not 3, 4 or 6.
 #[tokio::test]
-async fn a_failure_of_the_forge_ends_the_reading() {
+async fn a_failure_of_the_forge_ends_the_asking() {
     let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
     let merged = PullState::Merged {
         commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
@@ -241,14 +241,14 @@ async fn a_failure_of_the_forge_ends_the_reading() {
     assert_eq!(reached, [true, true, false, false, true, false]);
 }
 
-/// Each failure (of the forge) but a missing pull is the reading's failure of the same name.
+/// Each failure (of the forge) but a missing pull ends the asking, which answers the failure of the same name.
 ///
 /// Scenario: for each failure of the forge, a card's link to pull 1, which the stand-in answers with it.
 ///
 /// Expected behavior:
-/// - missing fails nothing; refused, limited until a time, unreachable and unreadable each fail the reading as the same, limited until the same time.
+/// - missing ends nothing; refused, limited until a time, unreachable and unreadable each end the asking, which answers the same, limited until the same time.
 #[tokio::test]
-async fn each_failure_of_the_forge_but_a_missing_pull_fails_the_reading() {
+async fn each_failure_of_the_forge_but_a_missing_pull_ends_the_asking() {
     let until = serde_json::from_value(serde_json::json!("2026-12-19T08:00:00Z")).unwrap();
     let table = [
         (ForgeFailure::Missing, None),

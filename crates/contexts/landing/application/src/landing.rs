@@ -45,7 +45,7 @@ impl Landing {
         }
     }
 
-    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none; the first answer that the forge itself failed ends the reading, as [`Read::failed`] says.
+    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none; the first answer that the forge itself failed ends the asking, as [`Read::failed`] says.
     pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded> + Clone) -> Read {
         let pulls = asked(links.clone());
         let answers = self.forge.ask(&pulls).await;
