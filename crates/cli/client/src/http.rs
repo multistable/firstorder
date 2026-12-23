@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, and the revision that a command expects in its query, as `wire::endpoints` publishes them.
 
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::endpoints::{CARD, COMMAND, CREATE, KEY, TOKEN};
+use wire::endpoints::{CARD, COMMAND, CREATE, EXPECT, KEY, TOKEN};
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
@@ -45,11 +45,19 @@ impl Transport for Http {
         let server = self.server.as_ref().map_err(Clone::clone)?;
         let (path, key, body) = match *call {
             Call::Create { create, key } => (CREATE.to_owned(), Some(key), Some(json(create)?)),
-            Call::Send { card, command, key } => {
+            Call::Send {
+                card,
+                command,
+                key,
+                expect,
+            } => {
                 let (name, args) = named(command)?;
-                let path = COMMAND
+                let mut path = COMMAND
                     .replace("{card}", &segment(card))
                     .replace("{command}", &segment(&name));
+                if let Some(expect) = expect {
+                    path = format!("{path}?{EXPECT}={expect}");
+                }
                 (path, Some(key), Some(args))
             }
             Call::Read { card } => (CARD.replace("{card}", &segment(card)), None, None),

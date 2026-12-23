@@ -23,8 +23,13 @@ impl Transport for Recording {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let written = match *call {
             Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
-            Call::Send { card, command, key } => {
-                json!({"card": card, "command": command, "key": key.as_str()})
+            Call::Send {
+                card,
+                command,
+                key,
+                expect,
+            } => {
+                json!({"card": card, "command": command, "key": key.as_str(), "expect": expect})
             }
             Call::Read { card } => json!({"read": card}),
         };
@@ -159,12 +164,12 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
     assert_eq!(links[0].to_string(), links[1].to_string());
 }
 
-/// A line whose words do not read is refused before any call: a role that is none is `usage`, and a key that is none `bad_key`.
+/// A line whose words do not read is refused before any call: a role that is none is `usage`, a key that is none `bad_key`, and a revision expected that is none `usage`.
 ///
-/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card and `card link ABC-1 --kind pull` with no target run against a server that answers nothing.
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, and `card link` expecting `+2`, run against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2;
+/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
@@ -174,6 +179,12 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
         ("card move ABC-1 working --key café", "bad_key", 6),
         ("card show", "usage", 2),
         ("card link ABC-1 --kind pull", "usage", 2),
+        ("card move ABC-1 working --expect 0", "usage", 2),
+        (
+            "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
+            "usage",
+            2,
+        ),
     ];
 
     for (line, code, status) in lines {
@@ -218,7 +229,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     });
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
-        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 
@@ -245,6 +256,46 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "next_actions": [describe],
     });
     assert_eq!((exit, said), (4, expected));
+}
+
+/// `card move` and `card link` send the revision of the card that `--expect` names, print it among their arguments, and offer it again in the line to run again.
+///
+/// Scenario: `card move ABC-1 working --expect 3 --key k5` runs against a server that nothing answered; then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3` against one that answers what a command committed.
+///
+/// Expected behavior:
+/// - each call expects the revision 3, and each line prints `expect` 3 among its arguments;
+/// - the move is `away`, and its first next action is the same line, `--expect 3 --key k5`;
+/// - the link exits 0.
+#[test]
+fn move_and_link_send_the_revision_that_they_expect() {
+    let away = Stop {
+        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+        fix: Some("Send it again under the same key.".to_owned()),
+    };
+    let server = recording(vec![
+        Err(Box::new(away)),
+        Ok(answering(sample::<Committed>())),
+    ]);
+
+    let moved = answered("card move ABC-1 working --expect 3 --key k5", &server);
+    let linked = answered(
+        "card link ABC-1 --kind pull --address example/widgets#12 --expect 3",
+        &server,
+    );
+
+    let calls = server.calls.borrow();
+    assert_eq!(calls.len(), 2);
+    for call in calls.iter() {
+        assert_eq!(call["expect"], 3, "{call}");
+    }
+    assert_eq!(moved.0, 7);
+    assert_eq!(moved.1["args"]["expect"], 3);
+    assert_eq!(
+        first(&moved.1),
+        "firstorder card move ABC-1 working --expect 3 --key k5"
+    );
+    assert_eq!(linked.0, 0);
+    assert_eq!(linked.1["args"]["expect"], 3);
 }
 
 /// A fix that says how to write the credentials file quotes a line that the program takes, its placeholders filled.
