@@ -20,6 +20,8 @@ A port is a trait that a context's `application` calls and its `infrastructure` 
 2. a second one is decided;
 3. the outside world stands behind it, and a test needs a stand-in for that world.
 
+A context's store is the one port that the map itself earns: `application` may not import `infrastructure`, so a use case reaches the database through its store's trait, however many stores there are.
+
 Anything else is called directly. Where a test wants to stand in for a part and none of the three holds, split the function into one that decides and one that applies, as [`decide-apart-from-apply.md`](decide-apart-from-apply.md) says, and test the first.
 
 ## The parts of a port
