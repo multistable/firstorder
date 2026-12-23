@@ -13,13 +13,15 @@ use serde::Serialize;
 pub enum Row {
     /// The program: it puts the parts together, and decides nothing.
     Hosts,
-    /// One outside place each, joined to the published language.
+    /// One provider each: an outside system where a board's people are met, which the program hears and tells.
+    Desks,
+    /// No crate stands in this row any longer: it is kept because it was published.
     Connectors,
     /// No crate stands in this row any longer: it is kept because it was published.
     Pages,
     /// The commands, and the typed client.
     Cli,
-    /// The four contexts: the parts that decide, each with its own words.
+    /// The five contexts: the parts that decide, each with its own words.
     Contexts,
     /// Closed languages and their readers, which know no word of the program.
     Mechanisms,
@@ -33,7 +35,7 @@ impl Row {
     /// Every row, in the map's order: from the top down.
     pub const ALL: [Self; 7] = [
         Self::Hosts,
-        Self::Connectors,
+        Self::Desks,
         Self::Cli,
         Self::Contexts,
         Self::Mechanisms,

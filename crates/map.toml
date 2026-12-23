@@ -10,8 +10,8 @@
 # Crates from outside the workspace are not listed here: `deny.toml` holds those
 # that only the crates it lists for each may name.
 
-rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
-contexts = ["flow", "landing", "board", "access"]
+rows = ["hosts", "desks", "cli", "contexts", "mechanisms", "wire", "utils"]
+contexts = ["lake", "flow", "landing", "board", "access"]
 layers = ["api", "processes", "application", "infrastructure", "ports", "domain"]
 
 # `holds` is what the row's folder holds: `crates`, a folder each; `itself`, the
@@ -21,12 +21,12 @@ layers = ["api", "processes", "application", "infrastructure", "ports", "domain"
 [row.hosts]
 says = "The program: it puts the parts together, and decides nothing."
 holds = "crates"
-may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+may_import = ["desks", "cli", "contexts", "mechanisms", "wire", "utils"]
 
-[row.connectors]
-says = "One outside place each, joined to the published language."
+[row.desks]
+says = "One provider each: an outside system where a board's people are met, which the program hears and tells."
 holds = "crates"
-may_import = ["mechanisms", "wire", "utils"]
+may_import = ["desks", "mechanisms", "wire", "utils"]
 
 [row.cli]
 says = "The commands, and the typed client."
@@ -34,7 +34,7 @@ holds = "crates"
 may_import = ["cli", "wire", "utils"]
 
 [row.contexts]
-says = "The four contexts: the parts that decide, each with its own words."
+says = "The five contexts: the parts that decide, each with its own words."
 holds = "contexts"
 may_import = ["mechanisms", "wire", "utils"]
 
@@ -55,6 +55,10 @@ may_import = []
 
 # `may_import` names the contexts that this one may reach. A crate reaches another
 # context only where its layer says so, with `reaches`.
+
+[context.lake]
+says = "The analytical store of the work: its files, and the tables published from them."
+may_import = []
 
 [context.flow]
 says = "What happens next to a piece of work."
@@ -99,7 +103,7 @@ reaches = ["application"]
 
 [layer.infrastructure]
 says = "The adapters: they implement the ports, and speak to outside systems."
-may_import = ["ports", "domain", "wire", "utils/pg"]
+may_import = ["ports", "domain", "wire", "mechanisms/webhooks", "utils/objects", "utils/pg", "utils/sandbox"]
 reaches = []
 
 [layer.ports]

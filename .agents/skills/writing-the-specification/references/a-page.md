@@ -40,7 +40,7 @@ The page of an area states one thing that runs across contexts, or that belongs 
 - **A section has a number, and its statements theirs.** The second statement of section 3 is cited `3.2`.
 - **A number names one statement, and never a second.** The pages cite it, and so do the hubs, each folder's `AGENTS.md`. So a statement that goes stays at its number as one line, the last of its section too, and a new statement is added last in its section, never between two: [`a-change.md`](a-change.md#a-statement-that-no-longer-holds).
 - **One fact to a statement.** A sentence that states two is two statements.
-- **A table is for members that have the same parts:** the four contexts, the words that change meaning. Each row is a statement.
+- **A table is for members that have the same parts:** the contexts, the words that change meaning. Each row is a statement.
 - **A statement is one that could be shown false.** If you cannot name what a reader would see where it did not hold, it states nothing: say what the reader would see.
 
 Exemplar: section 3 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md), five statements, each with its reason where it needs one.

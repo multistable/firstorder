@@ -9,7 +9,7 @@ use crate::tree::{Said, Tree};
 mod tests_may_import;
 
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
-const CRATES: [(&str, &[(&str, &str)]); 17] = [
+const CRATES: [(&str, &[(&str, &str)]); 20] = [
     (
         "crates/hosts/firstorder",
         &[
@@ -36,7 +36,9 @@ const CRATES: [(&str, &[(&str, &str)]); 17] = [
     ),
     ("crates/utils/text", &[]),
     ("crates/utils/pg", &[]),
+    ("crates/utils/objects", &[]),
     ("crates/mechanisms/rules", &[("crates/utils/text", "")]),
+    ("crates/mechanisms/webhooks", &[]),
     (
         "crates/contexts/flow/application",
         &[
@@ -45,6 +47,10 @@ const CRATES: [(&str, &[(&str, &str)]); 17] = [
             (
                 "crates/contexts/board/infrastructure",
                 "of another context, the layer `application` may import `application` alone",
+            ),
+            (
+                "crates/contexts/lake/application",
+                "the context `flow` may reach `landing`, `board`, `access` alone",
             ),
             (
                 "crates/utils/text",
@@ -93,17 +99,36 @@ const CRATES: [(&str, &[(&str, &str)]); 17] = [
         "crates/contexts/board/infrastructure",
         &[
             ("crates/utils/pg", ""),
+            ("crates/utils/objects", ""),
+            ("crates/mechanisms/webhooks", ""),
             (
                 "crates/utils/text",
-                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `utils/pg` alone",
+                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/pg`, `utils/sandbox` alone",
             ),
             (
                 "crates/contexts/board/application",
-                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `utils/pg` alone",
+                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/pg`, `utils/sandbox` alone",
             ),
         ],
     ),
-    ("crates/connectors/place", &[("crates/wire", "")]),
+    (
+        "crates/contexts/lake/application",
+        &[(
+            "crates/contexts/board/application",
+            "the context `lake` may reach nothing",
+        )],
+    ),
+    (
+        "crates/desks/place",
+        &[
+            ("crates/wire", ""),
+            ("crates/mechanisms/rules", ""),
+            (
+                "crates/contexts/board/application",
+                "the row `desks` may import `desks`, `mechanisms`, `wire`, `utils` alone",
+            ),
+        ],
+    ),
     ("tools/xtask", &[("crates/wire", "")]),
 ];
 
@@ -260,8 +285,8 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
             "unknown field `reach`",
         ),
         (
-            "\"wire\", \"utils/pg\"]",
-            "\"wire\", \"helpers/pg\"]",
+            "\"utils/objects\", \"utils/pg\",",
+            "\"utils/objects\", \"helpers/pg\",",
             "`infrastructure` names `helpers/pg`, which the map does not list",
         ),
         (
@@ -275,9 +300,9 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
             "context `access` may import `flow`, which the map lists above it",
         ),
         (
-            "contexts = [\"flow\",",
-            "contexts = [\"lake\", \"flow\",",
-            "lists the context `lake`, and says nothing of it",
+            "contexts = [\"lake\",",
+            "contexts = [\"extra\", \"lake\",",
+            "lists the context `extra`, and says nothing of it",
         ),
         (
             "tests_may_import = [\"infrastructure\"]",

@@ -1,6 +1,6 @@
 # access
 
-Who is asking, and what they may do. access is a generic context, and the lowest of [the four](contexts.md#3-the-order): every context asks it, and it uses none.
+Who is asking, and what they may do. access is a generic context, and the lowest of [the four](contexts.md#3-the-order): every other of the four asks it, and it uses none.
 
 ## Language
 
