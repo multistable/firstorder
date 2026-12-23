@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
 
 #[cfg(test)]
 mod address;
@@ -46,4 +46,12 @@ async fn kept(database: &Database, statements: &'static str) -> Result<(), Failu
         .await
         .map_err(|error| Failure::of(&error))?;
     transaction.finish().await
+}
+
+/// Returns the server's session that `transaction` runs on.
+async fn session(transaction: &mut Transaction) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(transaction.connection())
+        .await
+        .unwrap()
 }

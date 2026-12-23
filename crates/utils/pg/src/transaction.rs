@@ -11,17 +11,17 @@ use crate::{Failure, Key};
 ///
 /// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
 ///
-/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
+/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key (of a step) that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
 ///
 /// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
     /// The driver's transaction, which rolls back when it is dropped.
     inner: sqlx::Transaction<'static, Postgres>,
-    /// The steps taken, each a rank and a key; the last one taken is the greatest.
+    /// The steps taken, each a rank and a key (of a step); the last one taken is the greatest.
     steps: BTreeSet<(u16, Vec<u8>)>,
     /// Its one time, in microseconds since the Unix epoch, once it has been read.
     time: Option<i64>,
-    /// The key that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did.
+    /// The key (of a database) that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did.
     key: Option<Key>,
 }
 
@@ -47,13 +47,13 @@ impl Transaction {
         }
     }
 
-    /// Returns the key that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did, so that a store that writes in a transaction that its caller began can tell whose rows it reaches.
+    /// Returns the key (of a database) that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did, so that a store that writes in a transaction that its caller began can tell whose rows it reaches.
     #[must_use]
     pub const fn key(&self) -> Option<&Key> {
         self.key.as_ref()
     }
 
-    /// Takes the step of `key` at `rank`: ranks rise, and within one rank keys rise, compared byte by byte. The last step taken, taken again, is already taken and is no step back.
+    /// Takes the step of `key`, a key (of a step), at `rank`: ranks rise, and within one rank keys (of a step) rise, compared byte by byte. The last step taken, taken again, is already taken and is no step back.
     ///
     /// # Errors
     ///
@@ -70,7 +70,7 @@ impl Transaction {
         Ok(())
     }
 
-    /// Returns whether the step of `key` at `rank` was taken.
+    /// Returns whether the step of `key`, a key (of a step), at `rank` was taken.
     #[must_use]
     pub fn taken(&self, rank: u16, key: &[u8]) -> bool {
         self.steps

@@ -4,9 +4,9 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
-use crate::{fresh, kept};
+use crate::{fresh, kept, session};
 
 /// Returns the number of tables of `database`, and its name, as the server says them.
 async fn tables_and_name(database: &Database) -> (i64, String) {
@@ -165,12 +165,4 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 
     assert_eq!(second_session, first_session);
     assert_ne!(first_session, maker_session);
-}
-
-/// Returns the server's session that `transaction` runs on.
-async fn session(transaction: &mut Transaction) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(transaction.connection())
-        .await
-        .unwrap()
 }

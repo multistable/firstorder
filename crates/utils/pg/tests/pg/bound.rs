@@ -6,20 +6,12 @@ use std::time::Duration;
 
 use firstorder_pg::{Bound, Key, Timeouts, Transaction};
 
-use crate::fresh;
+use crate::{fresh, session};
 
 /// What a transaction reads of the key: the setting, where it holds one, and none where it holds none or the empty text, as a row rule compares it.
 async fn read_key(transaction: &mut Transaction) -> Option<String> {
     sqlx::query_scalar("SELECT nullif(current_setting($1, true), '')")
         .bind(Bound::SETTING)
-        .fetch_one(transaction.connection())
-        .await
-        .unwrap()
-}
-
-/// Returns the server's session that `transaction` runs on.
-async fn session(transaction: &mut Transaction) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(transaction.connection())
         .await
         .unwrap()
