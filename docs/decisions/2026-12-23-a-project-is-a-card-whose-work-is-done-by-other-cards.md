@@ -21,7 +21,7 @@ A **project** is a card whose type produces cards. Its brief is its **plan**, an
 - **A piece is cut only once what it needs has landed,** so no card ever waits on another card, and no link between cards is added for it.
 - **A project's holds and budget are read, never copied.** When a card that came `from` a project is judged, its project's standing is read in the same unit, without a lock. A line that changes a project's holds makes every card under it due.
 - **Decisions are numbered** by an ask's place among its card's asks. An answered ask that a plan cites is a **decision**, and a plan says which earlier decision each one reverses.
-- **Who plans** is the holder: a session of the kind `plan`, which never writes code, or the person who holds the project.
+- **Who plans follows the holder:** where the program holds the project, a session of the kind `plan`, which never writes code; where a person holds it, that person.
 - **A milestone is signed by a person:** its named signer, the owner unless the plan says otherwise. The project's engineer and an admin may also sign it.
 
 ## Alternatives
