@@ -15,9 +15,9 @@ Status: accepted
 - **A board scopes no data.** The log, the feed and the lake are the organisation's. A line and a row carry their board, and a reader is shown the boards that they may read. Repositories, pools, installations and members are the organisation's, and a board refers to them.
 - **Every organisation is born with one board,** so a newcomer never meets the idea until a second flow, a second group of people or a second budget calls for one.
 - **There is no namespace and no other level beside the board.** A grouping above boards is added when a team with many boards asks, as inheritance alone. Every scoped record already carries its board, so nothing moves when it comes.
-- **A team's way of working is data.** Five primitives are built, and no arrangement is: **states** (a board's columns, each with a role), **moves** (who may take a card from where to where), **requirements** (what must hold before a stage, and who can make it hold: a tag's requirement, a sign-off by class, an extension's check), **asks** (who is called, about what, with which options) and **assignment** (who becomes a card's owner and its engineer).
+- **A team's way of working is data.** It is said with five primitives, and no arrangement is built into the program: **states** (a board's columns, each with a role), **moves** (who may take a card from where to where), **requirements** (what must hold before a stage, and who can make it hold: a tag's requirement, a sign-off by class, an extension's check), **asks** (who is called, about what, with which options) and **assignment** (who becomes a card's owner and its engineer).
 - **An ask goes to whoever answers for what it needs:** a decision of the product to the card's owner; a fact of the request to its reporter; access, friction and risk to its engineer. The table is the policy's, and an ask may name its addressee outright.
-- **The default policy and three other arrangements are fixtures,** and each takes a card from request to done in the board's scenarios. An arrangement that needs a sixth primitive is a finding against the model, not a new setting.
+- **The default policy and three other arrangements are kept as fixtures,** and each is to take a card from request to done in the board's scenarios. An arrangement that needs a sixth primitive is a finding against the model, not a new setting.
 
 ## Alternatives
 
@@ -29,5 +29,5 @@ Status: accepted
 ## Consequences
 
 - A team that wants a second flow makes a second board. Data stays one, so a report across boards needs no join of two stores.
-- An arrangement is tested as a fixture, so a change to the board's laws is held to every arrangement at once.
-- Not built yet: the board's scopes beyond names and flow, the owner, and the ask's routing by need. The change that brings each writes it into the board's page ([`docs/spec/board.md`](../spec/board.md)), and points here.
+- Once the fixtures exist, a change to the board's laws is held to every arrangement at once.
+- Not built yet: the board's scopes beyond names and flow, the five primitives as one model, the requirement of a sign-off by class, the assignment of an owner, the ask's routing by need, and the fixtures of the four arrangements. The change that brings each writes it into the board's page ([`docs/spec/board.md`](../spec/board.md)), and points here.

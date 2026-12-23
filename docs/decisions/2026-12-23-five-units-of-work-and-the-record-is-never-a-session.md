@@ -23,12 +23,12 @@ Work has five units, each the unit of one thing, and nothing else is a unit of w
 | **attempt** | scheduling: one pod's or one process's try at a turn | a turn |
 
 - **A card's outcome is one of three:** a change (the pull requests that land together, at most one in each repository), an answer, or cards. A pull request is an outcome of a card, and never a unit of work.
-- **A card has several sessions over time,** one after another: an investigation, then a build, then a review for each read. Sessions that can change code never overlap on one card, and a session never serves two cards.
+- **A card has several sessions over time:** an investigation, then a build, then a review for each read. Sessions that can change code never overlap on one card, and a session never serves two cards.
 - **A session is disposable.** Stopping one, losing its pod or starting it afresh loses no fact, because the card holds the brief, the conversation with people, the checks, the hand-over and the log.
 - **Above the card there is one construct, the project,** which is itself a card: [`2026-12-23-a-project-is-a-card-whose-work-is-done-by-other-cards.md`](2026-12-23-a-project-is-a-card-whose-work-is-done-by-other-cards.md).
 - **Three things group work, and nothing else does.** A plan groups cards under an aim, and makes a project. A tag groups cards by a theme that has no plan. A board groups a team's flow, with its people, policy and budget. There is no group of sessions.
 - **No session runs without a card.** Work that is begun on a calendar is a card too.
-- **A person's own session,** on their own machine, is no unit of the program's work. It acts on cards through commands, and it may hold a card or a project.
+- **A person's own session,** on their own machine, is no unit of the program's work. It acts on cards through commands, and through it its person may hold a card or a project.
 
 ## Alternatives
 
@@ -36,7 +36,7 @@ Work has five units, each the unit of one thing, and nothing else is a unit of w
 - **A group of sessions above the card.** Refused: it would be a second record of the same work, kept in step with the cards that the sessions serve.
 - **A card sized by what an agent can do.** Refused: a card is sized by what a person can review, which is the scarcer thing.
 - **A session that coordinates and also builds.** Refused: a session that plans never writes code, so that its plan is judged by others than the builder.
-- **Hidden cards for turns that serve no card.** Refused: every turn then has a card that people can see, read and stop.
+- **A hidden board for turns that serve no card.** Refused: every turn has a card instead, which people can see, read and stop.
 
 ## Consequences
 
