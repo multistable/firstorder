@@ -8,7 +8,7 @@
 # Rows, contexts and layers are listed top to bottom, and imports run downward.
 # A name is listed here before it has code, and only what has code gets a folder.
 # Crates from outside the workspace are not listed here: `deny.toml` holds those
-# that only one place may name.
+# that only the crates it lists for each may name.
 
 rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
 contexts = ["flow", "landing", "board", "access"]
