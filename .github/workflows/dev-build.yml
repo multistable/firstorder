@@ -45,11 +45,13 @@
 # What builds holds nothing worth taking. Every job that runs the repository's
 # code, a compiler or a package manager has no permission, no environment, no
 # secret and no cache: it reads the public repository as anyone can, and hands
-# its files on as artifacts, whose sums `sums` writes. Only the two jobs that
-# run with `pre-release` hold a right, and neither checks out or runs any code
-# of the repository's: each holds the files to those sums first; `attest`
-# signs with the run's identity, and `publish` writes the pre-release and its
-# tag.
+# its files on as artifacts. `sums` writes the wheels' sums alone. The notices
+# and the image have none, since no job that publishes takes them: the notices
+# reach a pre-release only inside the wheels, and `image-agree` holds the two
+# runners' images to the same bytes. Only the two jobs that run with
+# `pre-release` hold a right, and neither checks out or runs any code of the
+# repository's: each holds the wheels to their sums first; `attest` signs with
+# the run's identity, and `publish` writes the pre-release and its tag.
 name: dev-build
 
 on:
