@@ -18,6 +18,8 @@ A first-order system answers a change of its setpoint by converging on the new v
 
 ## A production system
 
+This section describes the design. firstorder is not ready for use, and little of it is built; each principle below says what holds it today.
+
 ```
                       ┌────────────── the developer: sees, decides, re-aims ──────────────┐
                       ▼                                                                    │
@@ -29,7 +31,7 @@ A first-order system answers a change of its setpoint by converging on the new v
 
 - **Stations** do work: investigate, plan, build, verify, land, deploy, judge. Agents staff most of them; people staff the ones where a decision is theirs.
 - **Buffers** are where work waits: for a slot, for CI, for a review, for a person, for the merge. Waiting is recorded in the log, with its time, and is never a hidden state.
-- **The constraint** is the station where most work waits. In a factory of agents it is rarely building. The first thing firstorder reports is where the constraint is today.
+- **The constraint** is the station where most work waits. In a factory of agents it is rarely building. The first thing firstorder is designed to report is where the constraint is today.
 
 | Part | What it is | Who works it | Where work waits there |
 |---|---|---|---|
@@ -40,13 +42,13 @@ A first-order system answers a change of its setpoint by converging on the new v
 | **build** | makes the change, and proves it | a building session | a slot; a person's answer |
 | **verify** | CI, the acceptance criteria, an independent review, a trial | the repository's CI; a reviewing session; a person | CI; a review; a sign-off |
 | **land** | merges, repository by repository, in their order | the program; a person where a path says so | the forge's word; whoever must merge |
-| **deploy** | the change reaches an environment | the team's own pipeline, which firstorder observes and never drives | the deployment |
-| **judge** | whether it is right where it runs: a trial, production's word | the owner or the reporter; an investigating session | a person's verdict |
+| **deploy** | the change reaches an environment | the team's own pipeline, which firstorder is designed to observe and never to drive | the deployment |
+| **judge** | whether it is right where it runs: a trial, production's word | whoever answers for the outcome, or the reporter; an investigating session | a person's word |
 | **the arrow back** | what each landed card taught, which the plan's next revision takes in | the planner | — |
 | **the arrow to the lake** | telemetry from every station | the lake's writer | — |
 | **the bar above** | the developer, who sees every station, decides wherever the system asks, and re-aims any part | the developer | their own list of questions |
 
-A **project** is a body of work with an aim, a living plan, decisions, milestones and an owner. A **card** is one outcome with one owner and one definition of done; it is the unit of flow. A session is one agent's context, and always works on exactly one card.
+A **project** is a body of work with an aim, a living plan, decisions, milestones and someone who answers for its outcome. A **card** is one outcome with one definition of done; it is the unit of flow. A session is one agent's context, and always works on exactly one card.
 
 ## Ten principles
 
@@ -57,8 +59,8 @@ Each principle is a sentence that firstorder states in public, with what it rule
 The factory runs by itself, and its developer stays as close to the work as before, in a different way: they decide what it aims at, see any part of it, and re-aim it while it runs. More autonomy is not less involvement; it is involvement of another kind.
 
 - **It rules out** a run that cannot be inspected or stopped; a decision taken with no record; a state that the developer cannot read.
-- **Held today by** a log of every event on a card, each with who acted.
-- **Held by design, not built yet:** every act a logged command with its actor; a comment, a stop, a pause and a take on any card or project, and a pause for the whole organisation; nothing on a screen that a command cannot do.
+- **Held today by** a log of every event on a card, each with who acted; the board's commands `comment`, by which anyone comments on a card, and `take`, by which an engineer takes one.
+- **Held by design, not built yet:** every act a logged command with its actor; a stop and a pause on any card, every one of these on a project, and a pause for the whole organisation; nothing on a screen that a command cannot do.
 
 ### 2. The plan is alive
 
@@ -73,8 +75,8 @@ A project is planned, built, deployed and planned again in one run, and unfinish
 A change is accepted on what was proven of it, by someone other than its builder.
 
 - **It rules out** counting pull requests as success; an agent that approves or merges its own work; a builder who can edit its judge.
-- **Held today by** the board's rules: an agent cannot accept a card, sign off a change, or waive CI or a sign-off. Those acts are a person's.
-- **Held by design, not built yet:** checks with owners; reviews by a separate session; a status on the commit that only the program sets, without which nothing merges; acceptance scenarios that a build cannot see.
+- **Held today by** the board's rules: a turn may accept a card, or waive a check, only where it cites an engineer's own words; and nobody waives CI, a sign-off or an approval, which the code lists as never waived.
+- **Held by design, not built yet:** checks that someone answers for; reviews by a separate session; a status on the commit that only the program sets, without which nothing merges; acceptance scenarios that a build cannot see.
 
 ### 4. Design for flow
 
@@ -102,7 +104,7 @@ Every surface is a command with one envelope, that describes itself, bounds its 
 
 ### 7. One record, owned
 
-firstorder's log is the record of work. Chats, trackers and error trackers (Slack, Linear and Sentry first) are desks: views and conversations kept in step with it.
+firstorder's log is the record of work. Chats, trackers and error trackers (Slack, Linear and Sentry first) are desks, the places outside firstorder where people meet the work: views and conversations kept in step with it.
 
 - **It rules out** two sources of truth; a rule that lives in a tracker.
 - **Held today by** the store's rules: a card is what its log says, and the log is written by commands alone.
@@ -121,7 +123,7 @@ What must not happen is made impossible by rights and types, not caught by a rev
 Everything in the path of a request or a turn is public under Apache-2.0. Any hosted service that the maintainers run is a deployment of the public release and nothing else, and the maintainers use it under the rules that every customer has. There is no enterprise edition, no private overlay and no setting for one organisation.
 
 - **It rules out** an enterprise edition; a private overlay; a setting for one organisation.
-- **Held today by** the licence of every file in this repository.
+- **Held today by** the Apache-2.0 licence that firstorder's own files carry, as each file's licence line or `REUSE.toml` states.
 - **Held by design, not built yet:** release images pinned by digest, with attestations that name a commit of the public default branch.
 
 ### 10. Simple to meet, deep to master
@@ -129,13 +131,13 @@ Everything in the path of a request or a turn is public under Apache-2.0. Any ho
 Language is the design: one word for one concept on every face. A first success needs only a request, because everything else has a default or is found out. Depth is one step away and never in the way. A mechanism, an option or a word is added only if it removes more than it adds.
 
 - **It rules out** a second name for a thing; a setting where a default or a derivation would do; an input that the program could find out itself; a limit for what has not happened; two copies of a fact kept in step where one could go.
-- **Held today by** the map of contexts and the table of words whose meaning changes between them; the rule that a fact has one home and every other place points at it, which every review asks: which two copies does this change keep in step, and can one of them go?
-- **Held by design, not built yet:** a test of the first run, and budgets on what a first run asks.
+- **Held today by** the map of contexts and the table of words whose meaning changes between them; the rule that a fact has one home and every other place points at it, which review holds.
+- **Held by design, not built yet:** a question that every review asks: which two copies does this change keep in step, and can one of them go? A test of the first run, and budgets on what a first run asks.
 
 ## What firstorder is not
 
-- **Not a coding agent, a model, an editor or a sandbox.** It runs the agents that others make, behind one contract; Claude's first.
-- **Not a tracker.** It holds what a factory needs of one, and mirrors the rest to the tracker that a team already has.
+- **Not a coding agent, a model, an editor or a sandbox vendor.** It is designed to run the agents that others make, behind one contract; Claude's first.
+- **Not a tracker.** It is designed to hold what a factory needs of one, and to mirror the rest to the tracker that a team already has.
 - **Not for building a quick app.** Its users run platforms with several repositories, infrastructure as code, environments, and people who must sign off.
 - **Not specification as source.** A plan is short, revised and proven on a pilot. It is not a pile of documents to review in place of code.
 - **Not a general workflow engine.** Its engine knows cards, turns and landing, and nothing else.
@@ -145,18 +147,18 @@ Language is the design: one word for one concept on every face. A first success 
 It also declines:
 
 - **Counting pull requests.** Volume is not success; what was proven of a change is.
-- **Dropping review altogether.** A person signs off where a path is sensitive.
-- **Depending on a layer between the agents and the cluster.** firstorder depends on the agents' own kits and on Kubernetes, and on nothing in between.
+- **Dropping review altogether.** firstorder is designed to keep a person's sign-off where a path is sensitive.
+- **Depending on a layer between the agents and the cluster.** firstorder is designed to depend on the agents' own kits and on Kubernetes, and on nothing in between.
 
 ## What firstorder commits to
 
 These are promises of the design, and each holds from the first release that brings what it is about.
 
-- **Open source, all of it.** Every line in the path of a request or a turn is public under Apache-2.0: the server, the separation of organisations, quotas, sign-in, the runner, the isolation of a turn, migrations, the images and charts, and the tests that gate a release. There is no enterprise folder and no second licence, and firstorder stays under an open-source licence, as [`GOVERNANCE.md`](../GOVERNANCE.md#firstorder-stays-open-source) commits.
+- **Open source, all of it.** Every line of firstorder's own code in the path of a request or a turn is public under Apache-2.0: the server, the separation of organisations, quotas, sign-in, the runner, the isolation of a turn, migrations, the images and charts, and the tests that gate a release. There is no enterprise folder and no second licence of firstorder's own, and firstorder stays under an open-source licence, as [`GOVERNANCE.md`](../GOVERNANCE.md#firstorder-stays-open-source) commits. What a release carries of other authors keeps its authors' licences.
 - **The name means what it says.** Anyone may say that what they run is firstorder when it is, and nobody but the maintainers may name a hosted service after it: [`TRADEMARKS.md`](../TRADEMARKS.md).
 - **The data is the team's.** Transcripts and the lake stay in the organisation's own storage, open to its own SQL, and the record of work can be exported at any time.
 - **Security in the open.** Keeping the isolation code public is the security argument, not a liability. [`SECURITY.md`](../SECURITY.md) says how to report a vulnerability.
 
 ## How it is decided
 
-[`GOVERNANCE.md`](../GOVERNANCE.md) says who decides and how to propose a change. A decision that a reader will ask "why" about gets a record in [`decisions/`](decisions/README.md).
+[`GOVERNANCE.md`](../GOVERNANCE.md) says who decides. A decision that a reader will ask "why" about gets a record in [`decisions/`](decisions/README.md).
