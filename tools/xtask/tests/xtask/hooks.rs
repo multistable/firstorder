@@ -169,10 +169,10 @@ fn a_call_that_cannot_be_read_is_refused() {
 
 /// A session that can ask nobody does not write the files that judge a change.
 ///
-/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, the page of the contexts, a file of a crate, a context's own page, the root manifest and a card of guidance are edited, by a session that asks nobody and by each of the four whose edits of those files go ahead.
+/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, the page of the contexts, the root manifest, a file of a crate, a context's own page and a card of guidance are edited, by a session that asks nobody and by each of the four whose edits of those files go ahead.
 ///
 /// Expected behavior:
-/// - the first six are refused to the first session;
+/// - the first seven are refused to the first session;
 /// - nothing is refused to a session of `default`, `plan`, `acceptEdits` or `auto`; a session of a mode that is not known, or of none, is refused as the first.
 #[test]
 fn the_files_that_judge_a_change_are_written_with_leave() {
@@ -184,11 +184,11 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
         ".claude/settings.json",
         ".claude/settings.local.json",
         "docs/spec/contexts.md",
+        "Cargo.toml",
     ];
     let free = [
         "crates/wire/src/lib.rs",
         "docs/spec/board.md",
-        "Cargo.toml",
         ".claude/rules/card.md",
     ];
     for file in held.into_iter().chain(free) {

@@ -8,6 +8,7 @@
 /.claude/settings.local.json @raufer
 /.config/ @raufer
 /.github/ @raufer
+/Cargo.toml @raufer
 /GOVERNANCE.md @raufer
 /LICENSE @raufer
 /LICENSES/ @raufer
