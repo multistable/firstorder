@@ -4,7 +4,7 @@ The root hub: each hub down to the file that you change adds to it.
 ## Rules
 
 - **Read the hubs, then load the skill for the work, before you plan or write,** so that a change starts from the rules as written: [`.claude/rules/skills.md`](.claude/rules/skills.md) names them. Held by review.
-- **`cargo xtask verify` runs every check that a change owes, and nothing goes round it,** so that a fault is found before it merges. Held by HOOK-001 before a push, CI-001 in CI, LAND-001, which lands a head that `ci-ok` passed, each as far as `cargo xtask explain` says.
+- **`cargo xtask verify` runs every check that a change owes, and nothing goes round it,** so that a fault is found before it merges. Held by HOOK-001 before a push, for the checks that run no test, CI-001 in CI, and LAND-001, each as far as `cargo xtask explain` says.
 - **A part states its words in its `## Language` before the code says them, one sense each; two contexts may each keep their own sense of a word:** [`a-word.md`](.agents/skills/writing-the-specification/references/a-word.md). Held by review.
 - **A fact has one home, and every other place points at it,** so that no two copies drift. Held by review.
 - **A part that owns a word or a rule has a hub,** so that an agent finds them where it works: two lines that say what the part is, then `## Rules`, `## Map`, `## Language`, `## Commands` and `## Pointers`, each left out where it has nothing to say. A rule gives its reason and what holds it. A hub holds no date, no history and no promise, and no `CLAUDE.md` stands beside one. [`crates/AGENTS.md`](crates/AGENTS.md) says when one is owed. Held by review.

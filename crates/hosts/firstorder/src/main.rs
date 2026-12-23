@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, what `dev read` asks, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
@@ -19,12 +19,12 @@ fn main() -> std::io::Result<ExitCode> {
     let words: Vec<_> = std::env::args_os().skip(1).collect();
     let server = serve::Server {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
+        forge: read::OnGitHub {
+            address: landing_infrastructure::ADDRESS,
+            token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
+        },
         settings: serve::SETTINGS,
         errors: said,
-    };
-    let dev_read = read::OnGitHub {
-        address: landing_infrastructure::ADDRESS,
-        token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
     };
     let credentials = card::place(
         std::env::var_os("XDG_CONFIG_HOME"),
@@ -43,7 +43,7 @@ fn main() -> std::io::Result<ExitCode> {
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         serve: &server,
-        dev_read: &dev_read,
+        dev_read: &server.forge,
         doctor_replay: &doctor::Doctor {
             timeouts: serve::SETTINGS.timeouts,
         },

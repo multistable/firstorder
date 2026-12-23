@@ -2,6 +2,7 @@
 //! Advancing a card that is due, on one database that holds the board's store and the flow's: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
 
 mod clauses;
+mod reads;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -9,7 +10,9 @@ use std::str::FromStr;
 
 use board_application::{Card, Declared, Judging, Read, read_card};
 use board_ports::Line;
-use flow_application::{Advanced, Begin, Failure, LeaseNumber, Platform, Step, Unable, advance};
+use flow_application::{
+    Advanced, Begin, Failure, LeaseNumber, Platform, Reading, Step, Unable, advance,
+};
 use wire::access::Kind;
 use wire::board::{
     ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, PolicyNumber,
@@ -71,7 +74,7 @@ impl Held {
 }
 
 impl Both {
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under `held`, as the platform's actor.
+    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under `held`, as the platform's actor, its pulls not read.
     async fn advance(
         &self,
         seconds: u32,
@@ -84,7 +87,16 @@ impl Both {
             judging: &held.judging,
             tags: &held.tags,
         };
-        advance(&self.board(seconds), &self.flow(), platform, lease, card).await
+        let unread = Reading::Unread { until: None };
+        advance(
+            &self.board(seconds),
+            &self.flow(),
+            platform,
+            lease,
+            card,
+            &unread,
+        )
+        .await
     }
 
     /// Returns `card` as the board reads it now.
