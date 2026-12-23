@@ -6,7 +6,7 @@ use std::env;
 use std::ffi::OsString;
 use std::net::SocketAddr;
 use std::num::NonZeroU16;
-use std::path::Path;
+use std::panic::{self, AssertUnwindSafe};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -16,13 +16,14 @@ use board_infrastructure::PostgresStore;
 use client::{Client, Filed, Http, Server};
 use pg::TestDatabase;
 use serde_json::{Value, json};
+use tokio::runtime;
 use wire::board::{CardId, Committed, Seq};
 
 use self::writers::{Call, Heard, sent, writer};
-use crate::calls::{First, served};
+use crate::calls::{First, Served, served};
 use crate::policy::folder;
 use crate::running::{Running, WAIT};
-use crate::serve::{LOOPBACK, VARIABLE, asked, ended, fresh, on, serve, started};
+use crate::serve::{VARIABLE, ended, fresh};
 
 mod writers;
 
@@ -43,6 +44,21 @@ const SPAN: u64 = 24;
 
 /// How many times a call that no one answered is sent again, under its key, after the program starts again.
 const TRIES: usize = 3;
+
+/// Runs `step`, the part of the test at `place`, and returns what it gives; where it fails, whichever check or helper fails it, fails the test again with `place` and the seed beside what failed it, so that no failure leaves either out.
+fn at<T>(place: &str, step: impl FnOnce() -> T) -> T {
+    match panic::catch_unwind(AssertUnwindSafe(step)) {
+        Ok(done) => done,
+        Err(failure) => {
+            let said = failure
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| failure.downcast_ref::<&str>().copied())
+                .unwrap_or("a failure with no words");
+            panic!("The test failed at {place}, of the seed {SEED}: {said}")
+        }
+    }
+}
 
 /// The schedule of kills: for each, how many answers the program gives before it, drawn by `SplitMix64` from [`SEED`].
 struct Schedule(u64);
@@ -181,15 +197,6 @@ fn replayed(test: &TestDatabase) -> (Option<i32>, Value) {
     ended(&mut command)
 }
 
-/// Starts the program again as every start after the first is made: `serve` of `policy` on `test`, on a port of the loopback; and returns it, with where it listens, once it says so and answers that it is ready.
-fn restarted(test: &TestDatabase, policy: &Path) -> (Running, SocketAddr) {
-    let mut command = serve(&on(policy, LOOPBACK).each_ref().map(String::as_str));
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
-    assert_eq!(asked(listen, "/readyz"), 200);
-    (running, listen)
-}
-
 /// Returns how many times the program is killed: the number that [`COUNT`] gives, else [`KILLS`].
 fn kills() -> usize {
     env::var(COUNT).map_or(KILLS, |count| {
@@ -201,7 +208,6 @@ fn kills() -> usize {
 
 /// After a kill and a start, checks one round, and adds what it kept to `kept`: the calls that nothing answered are sent again and each commits, and those of them that the program had kept before the kill are told by their lines, which the log's head read after the start holds; `doctor --replay`, run before any call was sent again, exits 0 with the counts of what was kept at the kill; and each answered call, sent again, answers as it did.
 async fn checked(
-    kill: usize,
     round: Round,
     client: &Client<'_>,
     (test, store): (&TestDatabase, &PostgresStore),
@@ -213,7 +219,7 @@ async fn checked(
     let at = head(store).await;
     let (exit, answer) = replayed(test);
     for (call, committed) in &round.answered {
-        assert_eq!(&committed.card, &call.card, "kill {kill} of seed {SEED}");
+        assert_eq!(&committed.card, &call.card);
         kept.add(committed);
     }
     let mut later = Vec::new();
@@ -227,26 +233,14 @@ async fn checked(
             later.push(committed);
         }
     }
-    assert_eq!(exit, Some(0), "kill {kill} of seed {SEED}: {answer}");
-    assert_eq!(
-        answer["result"],
-        kept.replayed(),
-        "kill {kill} of seed {SEED}"
-    );
-    assert_eq!(
-        at.as_ref(),
-        kept.seqs.iter().max(),
-        "kill {kill} of seed {SEED}"
-    );
+    assert_eq!(exit, Some(0), "{answer}");
+    assert_eq!(answer["result"], kept.replayed());
+    assert_eq!(at.as_ref(), kept.seqs.iter().max());
     for committed in &later {
         kept.add(committed);
     }
     for (call, committed) in &round.answered {
-        assert_eq!(
-            &again(client, call),
-            committed,
-            "kill {kill} of seed {SEED}"
-        );
+        assert_eq!(&again(client, call), committed);
     }
 }
 
@@ -261,16 +255,27 @@ async fn checked(
 /// - last, every card reads at a revision of as many lines as were kept of it;
 /// - at every kill, calls had been sent that the program had not yet answered: no kill fell while the writers waited.
 ///
+/// Wherever it fails, the failure names the kill, or the step before the first kill or after the last, and the seed.
+///
 /// It cannot tell whether a kill fell inside a unit of the store or before one began: a call kept and never answered shows the first, and its window, between the commit and the answer, is narrow. The store's own suite kills a command at each lock of its unit.
-#[tokio::test]
-async fn serve_killed_while_it_writes_loses_nothing() {
+#[test]
+fn serve_killed_while_it_writes_loses_nothing() {
     let kills = kills();
-    let test = fresh().await;
+    let runtime = runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (test, policy, token, mut running, mut listen) = at("the first start", || {
+        let test = runtime.block_on(fresh());
+        let policy = folder("killed", "OPS", "grace@example.com");
+        let Served {
+            running,
+            listen,
+            token,
+        } = served(&test, &policy, "killed", First::Token, &[]);
+        (test, policy, token.unwrap(), running, listen)
+    });
     let store = PostgresStore::new(test.database().clone());
-    let policy = folder("killed", "OPS", "grace@example.com");
-    let first = served(&test, &policy, "killed", First::Token, &[]);
-    let token = first.token.clone().unwrap();
-    let (mut running, mut listen) = (first.running, first.listen);
     let (told, heard) = mpsc::channel();
     let orders: Vec<Sender<Option<Server>>> = (0..WRITERS)
         .map(|n| {
@@ -282,28 +287,44 @@ async fn serve_killed_while_it_writes_loses_nothing() {
         .collect();
     let (mut schedule, mut kept, mut fell) = (Schedule(SEED), Kept::default(), Fell::default());
     for kill in 1..=kills {
-        for order in &orders {
-            order.send(Some(server(listen, &token))).unwrap();
-        }
-        let round = round(&heard, schedule.next(), running);
-        (running, listen) = restarted(&test, &policy);
-        let http = Http::new(Ok(server(listen, &token)), WAIT);
-        let client = Client::new(&http);
-        checked(kill, round, &client, (&test, &store), &mut kept, &mut fell).await;
+        (running, listen) = at(&format!("kill {kill} of {kills}"), || {
+            for order in &orders {
+                order.send(Some(server(listen, &token))).unwrap();
+            }
+            let round = round(&heard, schedule.next(), running);
+            let Served {
+                running, listen, ..
+            } = served(&test, &policy, "killed", First::Nothing, &[]);
+            let http = Http::new(Ok(server(listen, &token)), WAIT);
+            let client = Client::new(&http);
+            runtime.block_on(checked(
+                round,
+                &client,
+                (&test, &store),
+                &mut kept,
+                &mut fell,
+            ));
+            (running, listen)
+        });
     }
-    let http = Http::new(Ok(server(listen, &token)), WAIT);
-    let client = Client::new(&http);
-    for (card, lines) in &kept.cards {
-        let view = client.card(&card.to_string()).unwrap().value;
-        assert_eq!(view.revision.get(), *lines, "{card} of seed {SEED}");
-    }
-    drop(running);
-    drop(orders);
-    test.remove().await.unwrap();
+    at(
+        &format!("the reads after the last of {kills} kills"),
+        || {
+            let http = Http::new(Ok(server(listen, &token)), WAIT);
+            let client = Client::new(&http);
+            for (card, lines) in &kept.cards {
+                let view = client.card(&card.to_string()).unwrap().value;
+                assert_eq!(view.revision.get(), *lines, "{card}");
+            }
+            drop(running);
+            drop(orders);
+            runtime.block_on(test.remove()).unwrap();
 
-    assert_eq!(
-        fell.idle, 0,
-        "{} of {kills} kills of seed {SEED} came with no call in flight; {} calls were in flight in all, and of those that nothing answered {} had been kept and {} had left nothing",
-        fell.idle, fell.in_flight, fell.kept, fell.absent
+            assert_eq!(
+                fell.idle, 0,
+                "{} of {kills} kills came with no call in flight; {} calls were in flight in all, and of those that nothing answered {} had been kept and {} had left nothing",
+                fell.idle, fell.in_flight, fell.kept, fell.absent
+            );
+        },
     );
 }
