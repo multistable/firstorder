@@ -30,4 +30,4 @@ Nothing is released yet. Until the first release, a fix lands on `main` and reac
 
 ## How firstorder is kept safe
 
-[`docs/security/`](docs/security/threat-model.md) holds the threat model and who secures what in each way of running firstorder. Most of what they describe is designed and not built yet, and each says which is which.
+[`docs/security/`](docs/security/threat-model.md) holds the threat model, the security architecture, and who secures what in each way of running firstorder. Most of what they describe is designed and not built yet, and each says which is which.
