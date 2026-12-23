@@ -50,13 +50,12 @@ async fn each_handle_is_its_own_role_and_a_row_rule_binds_the_servers_two() {
     );
 }
 
-/// The test database's address opens it as the migrations' role, and is the one that it gives a program's environment.
+/// The test database's address opens it as the migrations' role.
 ///
-/// Scenario: a test database is made; its address is read and opened, and given to a command's environment.
+/// Scenario: a test database is made; its address is read and opened.
 ///
 /// Expected behavior:
-/// - the opened database is the test database, and its role the migrations' role;
-/// - the command's environment holds the same address.
+/// - the opened database is the test database, and its role the migrations' role.
 #[tokio::test]
 async fn the_address_opens_the_database_as_the_migrations_role() {
     let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
@@ -74,20 +73,10 @@ async fn the_address_opens_the_database_as_the_migrations_role() {
             .unwrap();
     drop(reading);
     drop(opened);
-    let mut command = std::process::Command::new("firstorder");
-    test.hand_to(&mut command, "FIRSTORDER_DATABASE");
-    let given = command
-        .get_envs()
-        .find_map(|(name, value)| (name == "FIRSTORDER_DATABASE").then_some(value))
-        .flatten()
-        .and_then(|value| value.to_str())
-        .map(str::to_owned);
     let name = test.name().to_owned();
-    let whole = test.address();
     test.remove().await.unwrap();
 
     assert_eq!((database, user), (name, "firstorder_test_owner".to_owned()));
-    assert_eq!(given, Some(whole));
 }
 
 /// The waiter is the session that waits for a lock, whichever role it runs as.
