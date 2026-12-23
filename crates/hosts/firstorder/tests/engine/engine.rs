@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here and advancing a card in `advance`, run on one database that holds the board's store and the flow's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over both.
+//! The engine's use cases, holding the lease and following the log here and advancing a card in `advance`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all.
 
 mod advance;
 
@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
+use access_infrastructure::PostgresStore as AccessStore;
 use board_domain::ROLES;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::Empty;
@@ -26,7 +27,7 @@ const EPOCH: i64 = 1_798_761_600;
 /// The most lines that a test follows at once, where it states no fewer.
 const MANY: u16 = 100;
 
-/// One database of its own on the tests' server, of the board's shape and the flow's.
+/// One database of its own on the tests' server, of the board's shape, the flow's and access's.
 struct Both {
     /// The database, made empty, of the board's shape.
     empty: Empty,
@@ -35,17 +36,26 @@ struct Both {
 }
 
 impl Both {
-    /// Makes the database, runs the board's migrations and the flow's on it, and keeps a policy of one board.
+    /// Makes the database, runs the board's migrations, the flow's and access's on it, and keeps a policy of one board.
     async fn create() -> Self {
         let empty = Empty::create().await.unwrap();
         flow_infrastructure::migrate(empty.database())
             .await
             .unwrap();
-        let board = empty.store();
+        access_infrastructure::migrate(empty.database())
+            .await
+            .unwrap();
+        let both = Self { empty, next: 1 };
+        both.keep(&policy()).await;
+        both
+    }
+
+    /// Keeps the policy that `files` state as the next, the last kept from then on.
+    async fn keep(&self, files: &BTreeMap<String, String>) {
+        let board = self.empty.store();
         let unit = board.begin().await.unwrap();
-        let (unit, _) = board.keep_policy(unit, &policy()).await.unwrap();
+        let (unit, _) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
-        Self { empty, next: 1 }
     }
 
     /// Drops the database from the server.
@@ -62,6 +72,11 @@ impl Both {
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
         FlowStore::new(self.empty.database().clone())
+    }
+
+    /// Returns access's store.
+    fn access(&self) -> AccessStore {
+        AccessStore::new(self.empty.database().clone())
     }
 
     /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.
