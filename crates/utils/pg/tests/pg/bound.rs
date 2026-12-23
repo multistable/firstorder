@@ -41,27 +41,30 @@ async fn a_bound_transaction_holds_its_key_from_its_first_statement_and_no_later
     let mut kept = acme.begin().await.unwrap();
     let kept_read = read_key(&mut kept).await;
     let kept_key = kept.key().map(|key| key.as_str().to_owned());
-    let first = session(&mut kept).await;
+    let first = session(&mut kept).await.unwrap();
     kept.finish().await.unwrap();
     let mut after_kept = alone.begin().await.unwrap();
     let after_kept_read = (
         read_key(&mut after_kept).await,
         after_kept.key().is_none(),
-        session(&mut after_kept).await,
+        session(&mut after_kept).await.unwrap(),
     );
     drop(after_kept);
     let mut dropped = acme.begin().await.unwrap();
-    let dropped_session = session(&mut dropped).await;
+    let dropped_session = session(&mut dropped).await.unwrap();
     drop(dropped);
     let mut after_dropped = alone.begin().await.unwrap();
     let after_dropped_read = (
         read_key(&mut after_dropped).await,
         after_dropped.key().is_none(),
-        session(&mut after_dropped).await,
+        session(&mut after_dropped).await.unwrap(),
     );
     drop(after_dropped);
     let mut other = beta.begin().await.unwrap();
-    let other_read = (read_key(&mut other).await, session(&mut other).await);
+    let other_read = (
+        read_key(&mut other).await,
+        session(&mut other).await.unwrap(),
+    );
     drop(other);
     drop((acme, beta, alone));
     test.remove().await.unwrap();
@@ -91,7 +94,10 @@ async fn two_bound_databases_each_read_their_own_key_at_once() {
     let mut first = acme.begin().await.unwrap();
     let mut second = beta.begin().await.unwrap();
     let reads = (read_key(&mut first).await, read_key(&mut second).await);
-    let sessions = (session(&mut first).await, session(&mut second).await);
+    let sessions = (
+        session(&mut first).await.unwrap(),
+        session(&mut second).await.unwrap(),
+    );
     drop((first, second));
     test.remove().await.unwrap();
 

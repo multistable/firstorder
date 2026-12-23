@@ -144,11 +144,11 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
     let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
 
     let mut maker = test.database().begin().await.unwrap();
-    let maker_session = session(&mut maker).await;
+    let maker_session = session(&mut maker).await.unwrap();
     let mut first = alone.begin().await.unwrap();
-    let first_session = session(&mut first).await;
+    let first_session = session(&mut first).await.unwrap();
     let (second_session, ()) = tokio::join!(
-        async { session(&mut alone.begin().await.unwrap()).await },
+        async { session(&mut alone.begin().await.unwrap()).await.unwrap() },
         async {
             for _ in 0..PAUSES {
                 sqlx::query("SELECT pg_sleep(0.005)")

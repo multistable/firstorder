@@ -49,9 +49,9 @@ async fn kept(database: &Database, statements: &'static str) -> Result<(), Failu
 }
 
 /// Returns the server's session that `transaction` runs on.
-async fn session(transaction: &mut Transaction) -> i32 {
+async fn session(transaction: &mut Transaction) -> Result<i32, Failure> {
     sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(transaction.connection())
         .await
-        .unwrap()
+        .map_err(|error| Failure::of(&error))
 }
