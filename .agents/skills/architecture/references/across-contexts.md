@@ -2,7 +2,7 @@
 
 How one context asks another, in which words, and what never crosses. Open this before you make one context call another, and before you use a word or a shape in two of them.
 
-[`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) states the order and the rule, in its section 3, and lists the words that change meaning, in its section 4. This file says what to do about them.
+[`docs/spec/contexts.md`](../../../../docs/spec/contexts.md) states the order and the rule, in its section 3, and points at words that two parts state in two senses, in its section 4. This file says what to do about them.
 
 ## Downward, and by one way
 
@@ -33,7 +33,7 @@ Held by MAP-001.
 **A word keeps one meaning inside a context.** Before you use a word of another context:
 
 1. Read the word on the page of the context that states it, in that context's sense. What the asking context reads from below is listed on its own page, under Reads from below.
-2. Where the word is listed in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md), read there which sense is whose, and the other word that a context says in its place.
+2. Where the word has a row in section 4 of [`docs/spec/contexts.md`](../../../../docs/spec/contexts.md), read there which part states which term, and the other word that a context says in its place. What a term means is on its part's page.
 3. A word that the page lists under Never says is not used in that context: not in a name, a comment or a message.
 
 A context that begins to read a word of a lower one gains the word under Reads from below on its page, in the same change.
