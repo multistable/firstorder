@@ -152,7 +152,8 @@ It also declines:
 
 These are promises of the design, and each holds from the first release that brings what it is about.
 
-- **Open source, all of it.** Every line in the path of a request or a turn is public under Apache-2.0: the server, the separation of organisations, quotas, sign-in, the runner, the isolation of a turn, migrations, the images and charts, and the tests that gate a release. There is no enterprise folder and no second licence.
+- **Open source, all of it.** Every line in the path of a request or a turn is public under Apache-2.0: the server, the separation of organisations, quotas, sign-in, the runner, the isolation of a turn, migrations, the images and charts, and the tests that gate a release. There is no enterprise folder and no second licence, and firstorder stays under an open-source licence, as [`GOVERNANCE.md`](../GOVERNANCE.md#firstorder-stays-open-source) commits.
+- **The name means what it says.** Anyone may say that what they run is firstorder when it is, and nobody but the maintainers may name a hosted service after it: [`TRADEMARKS.md`](../TRADEMARKS.md).
 - **The data is the team's.** Transcripts and the lake stay in the organisation's own storage, open to its own SQL, and the record of work can be exported at any time.
 - **Security in the open.** Keeping the isolation code public is the security argument, not a liability. [`SECURITY.md`](../SECURITY.md) says how to report a vulnerability.
 
