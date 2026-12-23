@@ -131,10 +131,7 @@ async fn a_limit_whose_time_has_passed_rests_the_forge_a_minute() {
         }) => rested,
         other => panic!("the beat did not hold: {other:?}"),
     };
-    assert_eq!(
-        rested,
-        Some((card(1), Failed::Limited { until: passed }))
-    );
+    assert_eq!(rested, Some((card(1), Failed::Limited { until: passed })));
     assert_eq!(engine.asked(), [vec![pull(1)]]);
     assert_eq!(
         engine.readings(),
