@@ -7,16 +7,10 @@ from collections.abc import Callable
 from producer.files import Entry
 from producer.notices import Notices
 from producer.release import LIBRARY, NOTICES, PROGRAM, Platform, Release, licence_files
-from producer.wheels import record_line
+from producer.wheels import places, record_line
 
 Change = Callable[[list[Entry]], list[Entry]]
 """A fault, planted in a wheel's entries."""
-
-
-def places(release: Release) -> tuple[str, str]:
-    """Where a wheel holds the program, and its `.dist-info`."""
-    stem = f"{release.project.replace('-', '_')}-{release.python_version}"
-    return f"{stem}.data/scripts/{PROGRAM}", f"{stem}.dist-info"
 
 
 def stand_in_notices(release: Release, *more: str) -> Notices:
@@ -35,7 +29,7 @@ def laid_out(release: Release, platform: Platform, program: bytes, notices: Noti
     """A wheel's entries as hatchling lays them out, for the cases, which run
     with no hatchling installed: the program as a regular file, and each file
     of `.dist-info/` with its mode and no kind. `recorded` adds `RECORD`."""
-    script, info = places(release)
+    script, info, licences = places(release)
     said = "".join(f"{name}: {value}\n" for name, value in release.fields())
     tags = "".join(f"Tag: py3-none-{tag}\n" for tag in platform["wheel"])
     return [
@@ -43,7 +37,7 @@ def laid_out(release: Release, platform: Platform, program: bytes, notices: Noti
         (f"{info}/METADATA", f"{said}\n{release.readme}".encode(), 0o644),
         (f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: false\n{tags}".encode(), 0o644),
         *(
-            (f"{info}/licenses/{name}", data, 0o644)
+            (f"{licences}/{name}", data, 0o644)
             for name, data in licence_files(notices.text, notices.library)
         ),
     ]
@@ -51,7 +45,7 @@ def laid_out(release: Release, platform: Platform, program: bytes, notices: Noti
 
 def recorded(release: Release, files: list[Entry]) -> list[Entry]:
     """`files`, and the `RECORD` that gives each of them."""
-    record = f"{places(release)[1]}/RECORD"
+    record = f"{places(release).info}/RECORD"
     lines = [record_line(name, data) for name, data, _ in files] + [f"{record},,"]
     return [*files, (record, "".join(f"{line}\n" for line in lines).encode(), 0o644)]
 
@@ -162,18 +156,18 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
     """Each fault that is planted before `RECORD` is written, so that `RECORD`
     gives the wheel as it is: what the wheel then does, the fault, and what
     the wheel is refused for."""
-    script, info = places(release)
+    script, _, licences = places(release)
     pure = "Root-Is-Purelib: false\n"
     return [
         ("holds one more file", one_more(f"{PROGRAM}/__init__.py"), "which no wheel may hold"),
         ("holds a file of pathspec", one_more("pathspec/__init__.py"), "`pathspec/__init__.py`,"),
         ("holds a file of hatchling", one_more("hatchling/build.py"), "`hatchling/build.py`,"),
         ("lacks the program", without(script), f"it lacks `{script}`"),
-        ("lacks the notices", without(NOTICES), f"it lacks `{info}/licenses/{NOTICES}`"),
+        ("lacks the notices", without(NOTICES), f"it lacks `{licences}/{NOTICES}`"),
         (
             "lacks the standard library's account",
             without(LIBRARY),
-            f"it lacks `{info}/licenses/{LIBRARY}`",
+            f"it lacks `{licences}/{LIBRARY}`",
         ),
         ("holds the program unexecutable", other(script, mode=0o100644), "mode 0o100644, and"),
         ("holds the program with the setuid bit", other(script, mode=0o104755), "mode 0o104755,"),
@@ -233,7 +227,7 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
 def late_faults(release: Release) -> list[tuple[str, Change, str]]:
     """Each fault that is planted after `RECORD` is written, so that `RECORD`
     gives the wheel as it was."""
-    script, _ = places(release)
+    script = places(release).program
     return [
         ("holds the program twice", lambda entries: [entries[0], *entries], "twice"),
         (
