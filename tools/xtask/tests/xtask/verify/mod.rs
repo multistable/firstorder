@@ -9,7 +9,7 @@ mod unhad;
 
 use crate::tree::Tree;
 
-/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `stopped`, `failing`, `waiting`, `unremoved` or `slow` say otherwise. Where it is `slow`, the next removal takes a second, and then writes `removed` as a line of `docker.log`. Where it is `down`, it says what that file holds, and fails. A start writes the password of its variables as a line of `password.seen`. Where it is `failing`, the wait until the server answers writes `asking`, lasts until `go` is there, and then fails as where it is `stopped`, once. Where it is `waiting`, the wait until the server answers lasts until the test check of `other` has run, and then says so in `asked.seen`.
+/// A stand-in for Docker. It writes its words as a line of `docker.log`, and answers as a daemon that holds no image would, but where the files `held`, `down`, `unpulled`, `stopped`, `failing`, `waiting`, `unremoved` or `slow` say otherwise. Where it is `slow`, the next removal takes a second, and then writes `removed` as a line of `docker.log`. Where it is `down`, it says what that file holds, and fails. A start writes the password of its variables as a line of `password.seen`. Where it is `failing`, the wait until the server answers writes `asking`, lasts until `go` is there, and then fails as where it is `stopped`, once. Where it is `waiting`, the wait until the server answers lasts until the test check of `other` has run, and then says so in `asked.seen`. A listing of containers prints what `listed` holds, and fails where `unlisted` is there.
 const DOCKER: &str = r"#!/bin/sh
 echo $* >> docker.log
 if [ -e down ]; then
@@ -22,6 +22,7 @@ case $1 in
     rm) [ -e unremoved ] && { echo 'Error response from daemon: cannot remove container: could not kill: permission denied' >&2; exit 1; }; [ -e slow ] && { rm slow; sleep 1; echo removed >> docker.log; }; exit 0 ;;
     run) echo ${POSTGRES_PASSWORD:-} >> password.seen; echo 0123abcd; exit 0 ;;
     port) echo 127.0.0.1:49153; echo '[::1]:49153'; exit 0 ;;
+    ps) [ -e unlisted ] && { echo 'Error response from daemon: listing is not allowed' >&2; exit 1; }; [ -e listed ] && cat listed; exit 0 ;;
     exec) [ -e stopped ] && { echo 'Error response from daemon: No such container:' $2 >&2; exit 1; }; [ -e failing ] && { touch asking; until [ -e go ]; do sleep 0.02; done; rm failing; echo 'Error response from daemon: No such container:' $2 >&2; exit 1; }; [ -e waiting ] && { until [ -e other.seen ]; do sleep 0.02; done; touch asked.seen; }; exit 0 ;;
 esac
 exit 1
@@ -98,6 +99,20 @@ pub(super) fn given(tree: &Tree) -> Vec<String> {
     let said = tree.run("sh says.sh docker.log 0 1").out;
     tree.run("rm -f docker.log");
     said.lines().map(str::to_owned).collect()
+}
+
+/// Returns the folder that the label of the repository's container names.
+pub(super) fn labelled(given: &[String]) -> String {
+    let run = given.iter().find(|line| line.starts_with("run "));
+    let words = run.map(|line| line.split_whitespace().collect::<Vec<_>>());
+    let label = words.and_then(|words| {
+        let at = words.iter().position(|word| *word == "--label")?;
+        words
+            .get(at + 1)?
+            .strip_prefix("firstorder.checkout=")
+            .map(str::to_owned)
+    });
+    label.unwrap_or_default()
 }
 
 /// Returns the name that `verify` gives the container of the repository.
