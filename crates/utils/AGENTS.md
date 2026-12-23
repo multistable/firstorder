@@ -11,7 +11,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 ## Map
 
 <!-- begin generated map -->
-- [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, the run of a context's migrations under a history of its own and the reading of whether a history fits them, and an empty database for each test.
+- [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, its transactions with the order of their steps and their one time, how long a connection waits, the failures that a caller tells apart, the run of a context's migrations under a history of its own and the reading of whether a history fits them, and an empty database for each test, which three roles reach.
 <!-- end generated map -->
 - [`pg/src/address.rs`](pg/src/address.rs): `Address`, a database's address, read once. [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, how long a role's connections wait for a lock and let a transaction sit idle.
 - [`pg/src/transaction.rs`](pg/src/transaction.rs): `Transaction`. [`pg/src/failure.rs`](pg/src/failure.rs): `Failure`.
