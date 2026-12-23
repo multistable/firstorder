@@ -4,8 +4,8 @@
 use std::num::NonZeroU16;
 
 use board_application::{
-    Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, access, act, begin, finish,
-    gate, in_effect, lines, lock, now, platform_moves_open, read_judging,
+    Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, access, act, begin, finish, gate,
+    in_effect, lines, lock, now, platform_moves_open, read_judging,
 };
 use flow_domain::{
     Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, due_a_read, fold, next_read,
@@ -87,9 +87,7 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
     A: access::Store,
 {
-    let judging = read_judging(board, access)
-        .await
-        .map_err(Failure::Board)?;
+    let judging = read_judging(board, access).await.map_err(Failure::Board)?;
     let unit = begin(board).await.map_err(Failure::Board)?;
     let (unit, read) = lock(board, unit, card).await.map_err(Failure::Board)?;
     let unit = match flow.fence(unit, lease).await {

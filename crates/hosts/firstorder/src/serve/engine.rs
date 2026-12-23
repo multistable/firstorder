@@ -12,11 +12,8 @@ use super::first_token::drawn;
 use crate::refusals::{unkept, unstored};
 
 /// The engine's value that the program runs: its use cases on the program's database.
-pub(super) type Engine = Bound<
-    PostgresStore,
-    flow_infrastructure::PostgresStore,
-    access_infrastructure::PostgresStore,
->;
+pub(super) type Engine =
+    Bound<PostgresStore, flow_infrastructure::PostgresStore, access_infrastructure::PostgresStore>;
 
 /// Returns the engine's value on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
 ///

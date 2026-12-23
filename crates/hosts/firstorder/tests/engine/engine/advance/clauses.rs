@@ -32,7 +32,10 @@ fn into_working(card: CardId) -> Line {
 /// Returns the files of the tests' policy, but that its one board is `ot`, and not the board of the tests' cards.
 fn elsewhere() -> BTreeMap<String, String> {
     let mut files = policy();
-    let board = files["board.toml"].replace("id = \"fo\"\nprefix = \"FO\"", "id = \"ot\"\nprefix = \"OT\"");
+    let board = files["board.toml"].replace(
+        "id = \"fo\"\nprefix = \"FO\"",
+        "id = \"ot\"\nprefix = \"OT\"",
+    );
     files.insert("board.toml".to_owned(), board);
     files
 }

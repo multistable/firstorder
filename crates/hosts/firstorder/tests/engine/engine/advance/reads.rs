@@ -310,8 +310,7 @@ async fn a_card_not_read_is_due_when_it_may_be_read() {
     let until = Reading::Unread {
         until: Some(at(70)),
     };
-    both.advance_reading(10, lease, resting, &until)
-        .await;
+    both.advance_reading(10, lease, resting, &until).await;
     let now = Reading::Unread { until: None };
     both.advance_reading(10, lease, spent, &now).await;
 
@@ -345,8 +344,7 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     let first = Reading::Read(both.reading(9, away, &forge).await);
     both.advance_reading(10, lease, away, &first).await;
     let second = Reading::Read(both.reading(9, limited, &forge).await);
-    both.advance_reading(10, lease, limited, &second)
-        .await;
+    both.advance_reading(10, lease, limited, &second).await;
 
     assert_eq!(both.due(909).await, []);
     assert_eq!(both.due(910).await, [away]);
