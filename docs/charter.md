@@ -10,7 +10,7 @@ What firstorder is for, the ten principles that every decision about it is held 
 
 ## Vision
 
-Software will be built the way anything serious is built at volume: by a production system. A plan that changes as the team learns. Stations that are measured. Limits on work in process. And an engineer at the controls, who sees every part of it and re-aims it while it runs. Source code is that system's output: produced in volume, accepted on evidence, read where it matters. firstorder is that system as open-source software, with the record of work and its data in the hands of the team that owns them.
+Software will be built the way anything serious is built at volume: by a production system. A plan that changes as the team learns. Stations that are measured. Limits on work in process. And an engineer at the controls, who sees every part of it and re-aims it while it runs. That is steered autonomy, and it is the first of firstorder's principles. Source code is that system's output: produced in volume, accepted on evidence, read where it matters. firstorder is that system as open-source software, with the record of work and its data in the hands of the team that owns them.
 
 ### The name
 
