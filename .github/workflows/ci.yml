@@ -161,7 +161,7 @@ jobs:
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
+          path: &built |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
@@ -202,15 +202,15 @@ jobs:
       - name: Clear what the checks wrote, before the build is kept
         if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         run: rm -rf target/xtask target/tmp target/nextest target/doc
+      # Under the key that the restore computed, before the checks ran, and of the same
+      # folders: a key or a folder written twice could drift, and `main` would then keep
+      # what no run restores, with every check green.
       - name: Keep the build for later runs
         if: ${{ success() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'clippy.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'tools/xtask/tools.toml') }}
+          path: *built
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a manifest or the policy.
