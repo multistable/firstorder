@@ -2,7 +2,7 @@
 
 This page states firstorder's security design: what each way of running it is meant to protect, and what it is not. firstorder has no release yet, and most of what follows is designed and not built. [Built today](#built-today) names what a build does now. A control that is not named there is not built, however plainly a sentence above states it: every such sentence describes the design.
 
-[`responsibility.md`](responsibility.md) says who secures what in each way of running firstorder, and [`SECURITY.md`](../../SECURITY.md) how to report a vulnerability.
+[`architecture.md`](architecture.md) says how each part of the design holds, [`responsibility.md`](responsibility.md) who secures what in each way of running firstorder, and [`SECURITY.md`](../../SECURITY.md) how to report a vulnerability.
 
 ## The starting point
 
@@ -83,7 +83,7 @@ Any hosted service that the maintainers run is a deployment of the public releas
 The front holds no key of the forge's app, and it cannot write what the engine writes, so it cannot merge by itself. Since the engine signs each work order and a runner checks it against a key that its chart pins, the front cannot choose a turn's kind or redirect a session either. But it can:
 
 - forge what a person, or an extension, says to the program. So it can cause a merge wherever an organisation relies on firstorder's own go, and not on a review that the forge requires;
-- write policy, among it turning off a board's rule that a member sends an agent's words to someone outside the organisation. It cannot lift a protected touch, which only a file on the repository's default branch lifts;
+- write policy, among it turning off a board's rule that a member sends an agent's words to someone outside the organisation. It cannot lift a protected touch, which only a file on the repository's default branch lifts ([`architecture.md`](architecture.md#landing));
 - sign a token that opens a read, and so read any organisation's transcripts through a gateway that it can reach;
 - put false reports in the inbox: a delivery that the forge never sent, or a turn's end that no pod reported. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such a report can cost a turn begun, or one lost;
 - read the narrowed forge token of each live turn, which passes through it on its way to the pool.
