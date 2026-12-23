@@ -19,7 +19,7 @@
 /crates/cli/cli/examples/takes.rs @raufer
 /crates/map.toml @raufer
 /deny.toml @raufer
-/docs/spec/ @raufer
+/docs/spec/contexts.md @raufer
 /known.toml @raufer
 /members.toml @raufer
 /rust-toolchain.toml @raufer
