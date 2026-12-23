@@ -200,12 +200,12 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../../../../../contracts/dev-read.json")).unwrap();
     let stand_in = StandIn::start();
-    let forge = OnGitHub {
-        address: &stand_in.address,
-        token: Some(OsString::from_vec(vec![0xff])),
-    };
     let server = crate::serve::Server {
         variable: None,
+        forge: OnGitHub {
+            address: &stand_in.address,
+            token: Some(OsString::from_vec(vec![0xff])),
+        },
         settings: crate::serve::SETTINGS,
         errors: |_| {},
     };
@@ -214,7 +214,7 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         rules: &crate::cases::Recorded,
         judgements: &crate::policy::Contexts,
         serve: &server,
-        dev_read: &forge,
+        dev_read: &server.forge,
         doctor_replay: &crate::doctor::Doctor {
             timeouts: crate::serve::SETTINGS.timeouts,
         },

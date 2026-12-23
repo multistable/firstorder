@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree.
 
+use landing_application::Failed;
 use wire::Refusal;
 use wire::board::CardId;
 
@@ -39,5 +40,16 @@ impl Failure {
             Self::NoSuchCard(_) => "no_such_card",
             Self::Refused(_) => "refused",
         }
+    }
+}
+
+/// Returns the code of a reading that the forge itself failed, `failed`, a word that names its case: what a line about the failed reading says of it.
+#[must_use]
+pub const fn read_code(failed: Failed) -> &'static str {
+    match failed {
+        Failed::Refused => "forge_refused",
+        Failed::Limited { until: _ } => "forge_limited",
+        Failed::Unreachable => "forge_unreachable",
+        Failed::Unreadable => "forge_unreadable",
     }
 }
