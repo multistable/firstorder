@@ -8,7 +8,7 @@ The context `landing`, which holds four crates today, each in the package `first
 - **What the program does not know of the forge waits, and never passes:** a state of a status that it does not know is one that runs, a pull that the read did not reach waits for nobody, and a pull as read refuses a key that it does not know. Held by the tests of laws 1 and 4, and by `each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know`. The one thing that it cannot hold is a status of an apply that has not reported at all: an apply is read from the statuses that have, as law 6 says, and `an_apply_is_read_from_the_statuses_that_have_reported` holds it.
 - **Each port is earned, and named here with the reason that earned it,** so that no port stands for nothing: `Forge`, since the forge stands outside the program and a test needs a stand-in for it. Held by review.
 - **A recorded answer of GitHub keeps only the headers that the adapter reads, and is read whole before it is committed,** so that nothing of the account that asked is published. Held by `infrastructure/examples/record.rs` and by review.
-- **A context above reaches landing through `application/`'s `Landing` and `Read` and the published language alone,** so that it holds no port of landing's. Held by review.
+- **A context above reaches landing through `application/`'s `Landing`, `Read` and `Failed` and the published language alone,** so that it holds no port of landing's. Held by review.
 - **A limit is a named constant that the page states,** such as `BEHIND_MOST`, so that a reader finds it in one place. Held by review.
 
 ## Map
