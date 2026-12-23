@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Fit, TestDatabase, Timeouts, Unmigrated, fits, migrate};
+use firstorder_pg::{Failure, Fit, TestDatabase, Timeouts, Unmigrated, fits, migrate};
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
@@ -25,17 +25,6 @@ async fn empty() -> TestDatabase {
         .unwrap()
 }
 
-/// Returns the names of the tables that `database` holds, in order, as a new transaction reads them.
-async fn tables(database: &Database) -> Vec<String> {
-    let mut reading = database.begin().await.unwrap();
-    sqlx::query_scalar(
-        "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
-    )
-    .fetch_all(reading.connection())
-    .await
-    .unwrap()
-}
-
 /// A database that keeps no history is unkept, behind every migration, and the reading makes no table.
 ///
 /// Scenario: on an empty database, whether the history fits the tests' migrations is read, and the database's tables are listed before and after.
@@ -48,9 +37,9 @@ async fn a_database_that_keeps_no_history_is_behind_every_migration_and_nothing_
     let test = empty().await;
     let database = test.database();
 
-    let before = tables(database).await;
+    let before = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
-    let after = tables(database).await;
+    let after = test.tables().await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(
@@ -75,9 +64,9 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     let database = test.database();
     migrate(database, HISTORY, migrations()).await.unwrap();
 
-    let ran = tables(database).await;
+    let ran = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
-    let read = tables(database).await;
+    let read = test.tables().await.unwrap();
     kept(
         database,
         "CREATE TABLE third (n integer);
@@ -86,9 +75,9 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     )
     .await
     .unwrap();
-    let later = tables(database).await;
+    let later = test.tables().await.unwrap();
     let later_fit = fits(database, HISTORY, migrations()).await;
-    let later_read = tables(database).await;
+    let later_read = test.tables().await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!((fit, later_fit), (Ok(Fit::Fits), Ok(Fit::Fits)));

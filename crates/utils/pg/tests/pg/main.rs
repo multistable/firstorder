@@ -14,6 +14,8 @@ mod fits;
 #[cfg(test)]
 mod migrate;
 #[cfg(test)]
+mod roles;
+#[cfg(test)]
 mod test_database;
 #[cfg(test)]
 mod timeouts;
