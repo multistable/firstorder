@@ -34,21 +34,21 @@ pub struct Platform<'a> {
 /// What one advance of a card did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Advanced {
-    /// The card was moved by the platform's move into `to`, for `why`, and is due at no time: the move's own line makes it due again.
+    /// The card was moved by the platform's move into `to`, for `why`, and is due at the time for its read, where a link of it is still due one, or at no time: the move's own line makes it due again.
     Moved {
         /// The role that the card entered.
         to: Role,
         /// The platform's code for the move.
         why: Why,
     },
-    /// The card waits, and is next due at `until`, or at no time where it waits for a line (of the log).
+    /// The card waits until `until`, or for a line (of the log) where none, and is next due at the earlier of that time and the time for its read, where a link of it is still due one.
     Waits {
         /// When it is next due.
         until: Option<Time>,
     },
-    /// The card is closed and owes nothing: its run is retired, and the card is due at no time.
+    /// The card is closed and owes nothing: its run is retired, and the card is due at no time, whatever its links.
     Retired,
-    /// The step is one that the program cannot take yet: nothing of the card changed, no line was written, and the card is due at no time.
+    /// The step is one that the program cannot take yet: it wrote no line of its own and changed nothing more of the card, which keeps the lines of the reading, and is due at the time for its read, where a link of it is still due one, or at no time.
     Left {
         /// The step.
         step: Step,
@@ -77,7 +77,7 @@ pub enum Unable {
     NoHandOn,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, in one unit fenced for that lease, with what the beat read of its pulls, `reading`: locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it; a wait keeps its time as the card's due time; any other step leaves the card due at no time. Where a link of the card is still due a read, the card is due for its read too, as [`next_read`] says, whichever comes first; a retired run is due at no time. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
+/// Advances `card` for the engine whose lease is numbered `lease`, in one unit fenced for that lease, with what the beat read of its pulls, `reading`: locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
 ///
 /// No slot is free for a card while no runner runs, so no card moves into working for `begun`: a step that the program cannot take is left, and answered so.
 ///

@@ -21,12 +21,15 @@ pub const READS_A_BEAT: NonZeroU16 = NonZeroU16::new(10).unwrap();
 /// How long, in seconds, the engine asks the forge nothing after an asking that the forge itself failed, where the forge named no time when it takes questions again: the rest, which bounds how often a forge that is away is asked, once a minute at most.
 pub const REST_SECONDS: u32 = 60;
 
-/// Returns when the forge's rest ends, after an asking at `at` that it failed, `failed`: at the time that the forge named, where it named one, and else [`REST_SECONDS`] after `at`.
+/// Returns when the forge's rest ends, after an asking at `at` that it failed, `failed`: at the time that the forge named, where it named one after `at`, and else [`REST_SECONDS`] after `at`, so that a limit whose named time has already passed rests the forge as one that named none.
 #[must_use]
 pub fn rest_until(failed: Failed, at: Time) -> Time {
     match failed {
-        Failed::Limited { until } => until,
-        Failed::Refused | Failed::Unreachable | Failed::Unreadable => at.plus_seconds(REST_SECONDS),
+        Failed::Limited { until } if until > at => until,
+        Failed::Limited { until: _ }
+        | Failed::Refused
+        | Failed::Unreachable
+        | Failed::Unreadable => at.plus_seconds(REST_SECONDS),
     }
 }
 

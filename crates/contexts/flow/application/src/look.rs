@@ -9,7 +9,7 @@ use wire::board::{CardId, LinkAdded, LinkKind};
 
 use crate::Failure;
 
-/// What the engine found of a card before it reads its pulls.
+/// The look (at a card): what the engine found of a card before it reads its pulls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Look {
     /// The card's live links of the kind `pull` whose pull is due a read, by what its run holds of each, in the order of their ids.

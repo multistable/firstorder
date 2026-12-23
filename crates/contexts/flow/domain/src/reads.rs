@@ -7,7 +7,7 @@ use wire::landing::PullState;
 
 use crate::run::Run;
 
-/// The longest that a card with a pull not yet merged waits for its next read, in minutes, once a read reached every link of it: the floor of its due time, so that a pull that changes with no line of the card's is found within it.
+/// The floor (of a card's reads), in minutes: the longest that a card with a pull not yet merged waits for its next read once a read reached every link of it, so that a pull that changes with no line of the card's is found within it.
 pub const READ_EVERY_MINUTES: u32 = 15;
 
 /// Returns whether the pull that `link` ties to the card of `run` is due a read: where the run holds no state of it, or holds it open or closed, since a closed pull may be opened again; a merged pull is final, and never read again.
@@ -19,7 +19,7 @@ pub fn due_a_read(run: &Run, link: &LinkId) -> bool {
     }
 }
 
-/// What the beat read of a card's pulls before the unit that advances it, as that unit judges it against the links that it finds due a read.
+/// What the unit that advances a card finds of the reading that followed its look (at a card), judged against the links that it finds due a read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Looked {
     /// The reading reached every link that the unit finds due a read.
@@ -38,7 +38,7 @@ pub enum Looked {
     },
 }
 
-/// Returns when a card that holds a link due a read is next due for it, as `looked` says, at the unit's time `at`: [`READ_EVERY_MINUTES`] after `at` where the read reached every link; at once where it fell short; the later of that floor and the time that the forge named where it failed the reading, so that a pull that the forge cannot answer is not asked first after every rest; and when the card may be read where it was not read.
+/// Returns when a card that holds a link due a read is next due for it, as `looked` says, at the unit's time `at`: the floor (of a card's reads), [`READ_EVERY_MINUTES`] after `at`, where the read reached every link; at once where it fell short; the later of that floor and the time that the forge named where it failed the reading, so that a pull that the forge cannot answer is not asked first after every rest; and when the card may be read where it was not read.
 #[must_use]
 pub fn next_read(looked: Looked, at: Time) -> Time {
     let floor = at.plus_seconds(READ_EVERY_MINUTES * 60);
