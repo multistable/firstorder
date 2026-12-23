@@ -15,6 +15,8 @@ mod endpoints;
 #[cfg(test)]
 mod first_token;
 #[cfg(test)]
+mod killed;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;
