@@ -38,15 +38,15 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 
 **Built today:** nothing of this part.
 
-## The sandbox, and what a pool reports
+## The sandbox, and what a pool says of itself
 
 **The abuse:** a hijacked agent reaches the node it runs on, the cluster's API, the cloud's metadata address, or another session's files.
 
 - **Admission.** Only the pool's runner creates jobs in the sessions' namespace, and only the cluster's own job controller creates pods there. Images are pinned by digest. No host path, host namespace, privilege or added capability; a read-only root and the pool's runtime class. Requests equal limits, and scratch space is a sized volume. The rule checks the fields that are dangerous, never only whether a field is present.
 - **Nodes.** Sessions never share a node with what holds secrets: the pool's runner, the egress, the gateway and the lake's writer run on other nodes, since a node that was taken over can take the role of any pod on it. The sessions' nodes deny the network by default, so a pod that starts before its own rule is loaded reaches nothing.
 - **The micro virtual machine.** In a hosted pool, each session's pod runs in a micro virtual machine, so that two organisations never share a kernel.
-- **What a pool reports.** When a pool's runner registers, it starts a **self-test**: a job that tries the metadata address, the cluster's API, a host off the list and a direct lookup of a name, and reads which runtime it ran under. The result is part of the pool's status, as the pool's own report.
-- **Defaults warn.** A pool whose self-test fails, a machine where no sandbox can start, a repository whose CI gives secrets to any branch, and a policy that lands changes with no person on a repository that deploys, are each reported where the team looks. Nothing is refused for a risk that is the team's own. What is firstorder's to refuse stays refused: a job that admission does not admit, a host off the list, a push to another branch.
+- **What a pool says of itself.** When a pool's runner registers, it starts a **self-test**: a job that tries the metadata address, the cluster's API, a host off the list and a direct lookup of a name, and reads which runtime it ran under. The result is part of the pool's status: what the pool found of itself.
+- **Defaults warn.** A pool whose self-test fails, a machine where no sandbox can start, a repository whose CI gives secrets to any branch, and a policy that lands changes with no person on a repository that deploys, are each shown where the team looks. Nothing is refused for a risk that is the team's own. What is firstorder's to refuse stays refused: a job that admission does not admit, a host off the list, a push to another branch.
 - **One machine.** Each turn works in a clone of its own, never a worktree, which would share the developer's git hooks; with a scrubbed environment, but for the model credential that the pool read as it started; and under the operating system's sandbox where the machine has one, which forbids reading credential stores and firstorder's own configuration, and writing outside the clone and a scratch folder. Where no sandbox can start, the turn runs and says so, in the record and on its card.
 - **Saved state.** A pod restores a conversation's own files and nothing else, and a saved tree is extracted with its real paths resolved, so a symbolic link cannot write outside it.
 
@@ -81,16 +81,16 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 
 **The abuse:** a hijacked build edits what judges it, deletes the test that would fail, writes "approve this change" into its own diff, or adds a dependency that runs code at install.
 
-- **The builder never judges, and the judge reads the forge, never the builder's word.** A change lands on what the forge reports of it, and on reads by sessions that did not write it.
+- **The builder never judges, and the judge reads the forge, never the builder's word.** A change lands on what the forge says of it, and on reads by sessions that did not write it.
 - **Touches.** From the forge's list of a pull request's files, landing derives what a change **touches**: dependency manifests or lockfiles; build scripts, install hooks, container files or toolchains; CI; what an agent loads (settings, hooks, tool servers, skills); guides; tests that it deletes or skips; binary files; hidden text; a file whose text the forge's list leaves out; and paths outside those that its brief expected. The reviewing session, and the person who signs, are shown them.
 - **Protected touches.** A change that touches dependencies or the build, CI, what an agent loads, guides, removed tests or hidden text, or that holds a file that the forge did not show, always needs an engineer's go, whatever the policy says. Only a repository's own file on its default branch lifts one of them, by name: a change that a person merges, and that nothing the internet reaches can make.
-- **A policy that lands with no person** on a repository whose default branch requires no check, or that has an environment which deploys, is reported. It is not refused.
+- **A policy that lands with no person** on a repository whose default branch requires no check, or that has an environment which deploys, is shown where the team looks. It is not refused.
 - **The reviewing session** reads the change from the forge, is shown its touches, and is told the repository's guides as they stand on the default branch.
 - **The statement.** Each landed change has a **statement**: the merged commits; the card; each session's kind, model, instructions' commit and image; the policy's number; the checks, reads and sign-offs; the touches. It is in the log and the lake, and the merge commit names the card. No standard exists yet for a statement of what produced an agent's change, so its shape is firstorder's own.
-- **A repository's workflows.** A check reads each repository's workflow files with the permissions that the app already has, and reports: privileged triggers; a default workflow token that writes; secrets that a job on any branch can reach; a cache shared between pull requests and releases; no lockfile; and firstorder's app named as one that may pass the rules by. It says whether the required check that firstorder sets is pinned to firstorder's app as its source, since without that anyone who may write to the repository can set it. It refuses nothing, and asks for no further permission.
+- **A repository's workflows.** A check reads each repository's workflow files with the permissions that the app already has, and names: privileged triggers; a default workflow token that writes; secrets that a job on any branch can reach; a cache shared between pull requests and releases; no lockfile; and firstorder's app named as one that may pass the rules by. It says whether the required check that firstorder sets is pinned to firstorder's app as its source, since without that anyone who may write to the repository can set it. It refuses nothing, and asks for no further permission.
 - **firstorder's own repository** marks its security paths as needing a person: the egress, admission, access, signing and the release pipeline never land without one.
 
-**Built today:** landing judges a pull from what the forge reports of it ([`landing.md`](../spec/landing.md)), and merges nothing yet. Touches, protected touches, the statement and the check of workflows are not built.
+**Built today:** landing judges a pull from what the forge says of it ([`landing.md`](../spec/landing.md)), and merges nothing yet. Touches, protected touches, the statement and the check of workflows are not built.
 
 ## Detection and response
 
@@ -109,7 +109,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 
 ## The release pipeline
 
-**The abuse:** someone poisons a build, a cache or a publishing credential, and every install takes what they made.
+**The abuse:** someone poisons a build, a cache or a publishing credential, and every deployment takes what they made.
 
 - A release is built by a job that holds no secret and restores no cache, and published by a small job apart. No workflow runs on a privileged trigger. Releases cannot be changed once made.
 - The checksums of a release are signed by a maintainer's hardware key before anything reaches a registry or gets a version tag. Development builds stay automatic, each with an attestation of its provenance.
