@@ -40,10 +40,10 @@ fn a_declared_tag_carries_its_hold_as_the_policy_writes_it() {
         tag("Plain.", None),
     ];
 
-    let held = written.map(|written| one(&written, &BTreeMap::new()).hold);
+    let carried = written.map(|written| one(&written, &BTreeMap::new()).hold);
 
     assert_eq!(
-        held,
+        carried,
         [
             hold(Stops::Turns),
             hold(Stops::Writes),
