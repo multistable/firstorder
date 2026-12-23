@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - **What the log is.** The record of what happened, in the order it happened. Each line has its `seq` in the whole log, the card and the card's revision where it is about one, and an event of a kind that may grow: [`docs/spec/board.md`](../spec/board.md), and the word **entry** of [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md). The schema of a line is published, in [`contracts/events.json`](../../contracts/events.json).
-- **Who reads it today.** The **feed** is the log as a reader outside follows it, from the place that the reader names, and a **follower** keeps its own place in it: the board's page. It carries the whole of each line, a card's own words included, to callers that may read them.
+- **Who reads it today.** The **feed** is the log as a reader outside follows it, from the place that the reader names, and a **follower** keeps its own place in it: the board's page. Its one follower today is flow's engine, inside the program ([`crates/contexts/flow/application/src/follow.rs`](../../crates/contexts/flow/application/src/follow.rs)), and no endpoint serves it yet. A line carries the whole of its event, a card's own words included: [`contracts/events.json`](../../contracts/events.json).
 - **Two words are the board's already.** An **event** is what happened on a card, and an **endpoint** is a method and a path of the program's own API: the board's page.
 - **A team that builds on the program needs to be told what happened,** without following the whole feed and without being given words that it may not read: a deployment pipeline, a chat bot, a report.
 - **A message sent over the network can be lost, repeated or late,** and a receiver that is down for a day must not lose a day of events.
@@ -26,7 +26,7 @@ Status: accepted
 - **Sending is guarded.** HTTPS alone, on port 443 unless the deployment allows another. The address is resolved, checked and connected to as checked, and no redirect is followed. Private, loopback, link-local, metadata, carrier-grade, multicast, broadcast and unspecified ranges are refused, in IPv4 and in IPv6, and an IPv6 address that carries an IPv4 one is read as that one. A self-hosted deployment may allow subnets of its own.
 - **Local work needs no tunnel:** a command reads the stream and posts each event to a local address, signed as the server would sign it.
 - **Who may make one.** A board's maintainer makes a webhook for that board, and only an admin makes one for every board, so that no webhook is sent a board's events that its maker could not read.
-- **The feed stays,** for extensions and desks that follow the work closely, and the stream is its public projection. Inwards, an outside system's events become demand through a `program` channel.
+- **The feed stays the whole log,** which extensions and desks are to follow closely, and the stream is its public projection. Inwards, an outside system's events become demand through a `program` channel.
 
 ## Alternatives
 
