@@ -59,7 +59,7 @@ pub enum Code {
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
-    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key.
+    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. Or the object is not at the etag that a write sent: it changed, or is gone, since the caller read it. Read it again, and write what is still wanted under its etag.
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
@@ -67,6 +67,8 @@ pub enum Code {
     NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
+    /// A write would make an object whose id another object holds already.
+    AlreadyExists,
     /// The request shows no token of ours that the program keeps: none, one that does not read as a token, or one that it does not know.
     NotSignedIn,
     /// The token that the request shows has ended.
@@ -81,6 +83,8 @@ pub enum Code {
     NotAnEngineer,
     /// The cited words are not the reporter's, and only the reporter's drop a card.
     NotTheReporter,
+    /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
+    ManagedElsewhere,
     /// The move takes no citation.
     NotCitable,
     /// The cited words are not on the card.
@@ -109,6 +113,8 @@ pub enum Code {
     Drifted,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
+    /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
+    Invalid,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
     Away,
     /// The program failed, and its trace says where.
@@ -145,6 +151,7 @@ impl Code {
         Self::KeyReused,
         Self::NewerCard,
         Self::AddressTaken,
+        Self::AlreadyExists,
         Self::NotSignedIn,
         Self::TokenEnded,
         Self::NotYours,
@@ -152,6 +159,7 @@ impl Code {
         Self::NeverWaivable,
         Self::NotAnEngineer,
         Self::NotTheReporter,
+        Self::ManagedElsewhere,
         Self::NotCitable,
         Self::NotOnCard,
         Self::NotAPerson,
@@ -166,6 +174,7 @@ impl Code {
         Self::BadPolicy,
         Self::Drifted,
         Self::Busy,
+        Self::Invalid,
         Self::Away,
         Self::Bug,
         Self::Usage,
@@ -199,13 +208,15 @@ impl Code {
             | Self::Stale
             | Self::KeyReused
             | Self::NewerCard
-            | Self::AddressTaken => Class::Conflict,
+            | Self::AddressTaken
+            | Self::AlreadyExists => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
             | Self::NeverWaivable
             | Self::NotAnEngineer
-            | Self::NotTheReporter => Class::Forbidden,
+            | Self::NotTheReporter
+            | Self::ManagedElsewhere => Class::Forbidden,
             Self::NotCitable
             | Self::NotOnCard
             | Self::NotAPerson
@@ -218,7 +229,8 @@ impl Code {
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy
-            | Self::Drifted => Class::Invalid,
+            | Self::Drifted
+            | Self::Invalid => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
