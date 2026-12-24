@@ -46,10 +46,17 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `image-matrix` prints, as JSON, the Linux platforms as the matrix of a
   workflow's job: for each its target, its runner, its wheel's name and the
   architecture that an OCI platform names.
+- `program --wheel W --out P` writes the program that the wheel W carries to
+  P, byte for byte, where a person or a workflow can run it.
+- `merge-version` prints the number of the build of the checkout's commit:
+  the workspace's version, which must be a pre-release, a dot, and the count
+  of commits on the first-parent line since the commit that last moved the
+  version (`producer/merges.py`). It needs the whole history.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
-- `matrix` prints, as JSON, the platforms as the matrix of a workflow's job:
-  for each its target, its runner and its wheel's name.
+- `matrix [--others]` prints, as JSON, the platforms as the matrix of a
+  workflow's job: for each its target, its runner and its wheel's name. With
+  `--others`, the platforms that `image-matrix` does not name alone.
 - `version` prints, as JSON, the workspace's version, PyPI's spelling of it, the
   project on PyPI and the repository.
 - `runtime python` prints the exact Python that `release.toml` pins to build the
@@ -112,12 +119,15 @@ def own(name: str) -> ModuleType:
 
 own("producer")
 from producer.cases.run import self_check
+from producer.files import write_bytes
 from producer.image import image, linux
+from producer.merges import merge_version
 from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
 from producer.pypi import upload_plan
-from producer.release import Release
-from producer.wheels import check_wheels, wheel
+from producer.release import ROOT, Release
+from producer.wheels import check_wheels, places, wheel
+from producer.zips import read_zip
 
 
 def main() -> None:
@@ -139,7 +149,7 @@ def main() -> None:
     check = commands.add_parser("check")
     check.add_argument("--format", choices=["text", "json"], default="text")
     commands.add_parser("files")
-    commands.add_parser("matrix")
+    commands.add_parser("matrix").add_argument("--others", action="store_true")
     commands.add_parser("version")
     commands.add_parser("runtime").add_argument("name", choices=["python"])
     built = commands.add_parser("image")
@@ -148,6 +158,10 @@ def main() -> None:
     built.add_argument("--out", required=True, type=Path)
     commands.add_parser("image-pin").add_argument("name", choices=["base", "buildkit", "buildx"])
     commands.add_parser("image-matrix")
+    program = commands.add_parser("program")
+    program.add_argument("--wheel", required=True, type=Path)
+    program.add_argument("--out", required=True, type=Path)
+    commands.add_parser("merge-version")
     args = parser.parse_args()
 
     release = Release()
@@ -166,6 +180,7 @@ def main() -> None:
         for name in sorted(release.wheel_name(platform) for platform in release.platforms):
             print(name)
     elif args.command == "matrix":
+        apart = [platform["target"] for platform, _ in linux(release)] if args.others else []
         include = [
             {
                 "target": platform["target"],
@@ -173,6 +188,7 @@ def main() -> None:
                 "wheel": release.wheel_name(platform),
             }
             for platform in release.platforms
+            if platform["target"] not in apart
         ]
         print(json.dumps({"include": include}))
     elif args.command == "runtime":
@@ -195,6 +211,15 @@ def main() -> None:
             for platform, architecture in linux(release)
         ]
         print(json.dumps({"include": include}))
+    elif args.command == "program":
+        _, files, why = read_zip(args.wheel.read_bytes())
+        script = places(release)[0]
+        if script not in files:
+            said = "; ".join(why) or "it holds no such entry"
+            sys.exit(f"package.py: `{args.wheel}` holds no program at `{script}`: {said}.")
+        write_bytes(args.out, files[script], 0o755)
+    elif args.command == "merge-version":
+        print(merge_version(ROOT))
     elif args.command == "version":
         print(
             json.dumps(
