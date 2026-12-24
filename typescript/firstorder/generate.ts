@@ -17,8 +17,8 @@
 // imports from may make the same. Two contracts that refer to one another import from one
 // another, which TypeScript resolves, since an import of types is erased; two definitions that
 // are each a reference to the other alone name no type, and fail. A title stands at a contract's
-// root alone: the compiler names a part below it by its title and declares that type nowhere, so
-// such a contract fails.
+// root alone: the compiler names a definition's type by it, in place of its key, and another
+// part's, which it then declares nowhere, so such a contract fails, and says to remove it.
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
@@ -389,8 +389,12 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   }
   const [title] = titled(raw);
   if (title !== undefined) {
+    // A definition of the root is declared by its title; any other part, nowhere.
+    const what = /^#\/(?:\$defs|definitions)\/[^/]+$/u.test(title)
+      ? "the definition's type, in place of its key"
+      : "the part's type, where it reads the part, and declares it nowhere";
     throw new Error(
-      `\`${schema}\` gives \`${title}\` a title, by which the compiler would name a type that it declares nowhere: a title stands at a contract's root alone, so make the part a definition of \`$defs\` and refer to it`,
+      `\`${schema}\` gives \`${title}\` a title, by which the compiler names ${what}: a title stands at a contract's root alone, so remove it. In a contract that \`cargo xtask gen\` writes, a title comes from a doc comment that opens with \`#\`, from a \`title\` given to schemars, or from \`crates/wire/src/generated.rs\``,
     );
   }
   const taken = await borrowed(place, schema, raw);
