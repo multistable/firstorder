@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::tree::Tree;
 
 mod grown;
+mod unfollowed;
 
 /// A file with two tests, as rustfmt lays them out.
 const TESTS: &str = "#[test]
