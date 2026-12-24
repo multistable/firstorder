@@ -28,7 +28,7 @@ The first comment of the map says which folder a crate stands in, for each place
 
 Exemplar: [`crates/cli/cli/Cargo.toml`](../../../../crates/cli/cli/Cargo.toml) names `firstorder-cli`, and [`crates/wire/Cargo.toml`](../../../../crates/wire/Cargo.toml) names `firstorder-wire`.
 
-Held by MAP-002, whose finding stands at the manifest's `name`, or at its first line where the folder is no place of the map.
+Held by MAP-002, whose finding stands at the manifest's `name`, or at its first line where the folder is no place of the map. MAP-002 also refuses a crate below `crates/` that is no member of the workspace, at its manifest's first line, since no check would build it, test it or hold it to the map.
 
 ## What a crate may import
 
@@ -82,6 +82,6 @@ The check `dependencies` holds the source, the licence and the crates that name 
 - **A context's list, or a layer's `reaches`.** [`across-contexts.md`](across-contexts.md) says how one context asks another.
 - **A tool, or a crate that is no member of the workspace.** Take the import of a tool out. List the other crate in `members`, where it stands at a place of the map.
 
-A finding of MAP-002 says that the crate stands at no place of the map, or names the package that its folder asks for: move the crate, or name it so.
+A finding of MAP-002 says one of three things. The crate stands at no place of the map: move it to the folder of its row, or of its context and layer. Its package has another name than its folder gives it, which the finding names: name it so, or move it to the folder that its name is of. Or it is no member of the workspace: list its folder in `members` of the root `Cargo.toml`, or take the crate away.
 
 **A finding of the map is never answered by a change to the map in the pull request that it would let through,** and never by moving a crate to a row or a layer whose sentence does not describe it. Where the map is what is wrong, it changes first, in a pull request of its own, ahead of the code.

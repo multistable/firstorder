@@ -73,7 +73,7 @@ fn an_unpinned_action_is_refused() {
 ///
 /// Expected behavior:
 /// - the first exits 0;
-/// - each other exits 1, with one finding of `CI-003` that names what differs, at the line of the rule it is about, or at the head for the rule not named.
+/// - each other exits 1, with one finding of `CI-003` that names what differs, at the line of the rule it is about, or at the head for the rule not named, and says what `explain CI-003` says to do.
 #[test]
 fn the_rules_of_main_are_those_the_file_names() {
     let tree = repository("ci-rules");
@@ -142,6 +142,7 @@ fn the_rules_of_main_are_those_the_file_names() {
             "{live}: {}",
             said.out
         );
+        tree.says_explained(&said.out, &start, "CI-003");
     }
 }
 

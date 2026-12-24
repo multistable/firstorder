@@ -117,8 +117,41 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let crates = workspace::crates(root)?;
     let members: BTreeSet<&str> = crates.iter().map(|one| one.folder.as_str()).collect();
     let mut found = swapped(root);
+    found.extend(unlisted(root, &members));
     found.extend(crates.iter().flat_map(|one| map.faults(one, &members)));
     Ok(found)
+}
+
+/// Returns a finding for each crate below `crates/` that is no member of the workspace, `members`: no check builds it, tests it or holds it to the map, and cargo does not say so.
+fn unlisted(root: &Path, members: &BTreeSet<&str>) -> Vec<Finding> {
+    let mut folders = Vec::new();
+    let mut unread = vec![root.join("crates")];
+    while let Some(folder) = unread.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let skipped = name == "target" || name.to_string_lossy().starts_with('.');
+            if path.is_dir() && !skipped {
+                unread.push(path);
+            } else if name == "Cargo.toml" {
+                let place = folder.strip_prefix(root).unwrap_or(&folder);
+                folders.push(place.to_string_lossy().into_owned());
+            }
+        }
+    }
+    folders.sort();
+    folders
+        .into_iter()
+        .filter(|folder| !members.contains(folder.as_str()))
+        .map(|folder| {
+            let what = "the crate is no member of the workspace, so no check builds it, tests it or holds it to the map";
+            let fix = "add its folder to `members` of the root `Cargo.toml`, or take the crate away";
+            finding(&format!("{folder}/Cargo.toml"), 1, "MAP-002", what, fix)
+        })
+        .collect()
 }
 
 /// Returns a finding for each table of the root manifest that puts another crate in the place of one.

@@ -2,3 +2,4 @@
 # What a build leaves behind, and what an install of a package puts beside it.
 /target/
 node_modules/
+/python/.venv/
