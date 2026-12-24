@@ -33,10 +33,17 @@ const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no 
 /// What the board says of a tag `paused` whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
 
-/// Returns what the board says of a tag `paused` that declares `key`, its group or an effect other than its hold.
-fn beside_the_hold(key: &str) -> String {
+/// Why the board says that the tag `paused` declares no group and no route, type, acceptance or runner.
+const CLASHES: &str = "it declares no group and no route, type, acceptance or runner, so that a person can put it on every card";
+
+/// Why the board says that the tag `paused` declares no scope and no requirement.
+const ONLY_ITS_HOLD: &str =
+    "it declares no scope and no requirement, since a pause is its hold and nothing else";
+
+/// Returns what the board says of a tag `paused` that declares `key`, its group or an effect other than its hold, for the reason `why`.
+fn beside_the_hold(key: &str, why: &str) -> String {
     format!(
-        "The tag `paused` declares `{key}`, and it declares no group and no effect but its hold, so that a person can put it on every card: take `{key}` out of `[tag.paused]` in `tags.toml`."
+        "The tag `paused` declares `{key}`, and {why}: take `{key}` out of `[tag.paused]` in `tags.toml`."
     )
 }
 
@@ -164,7 +171,7 @@ type Gift = fn(&mut Tag, &Tag);
 /// Scenario: the default policy, given the sample's people, gives its `paused` one key of the sample's `channel:night` at a time: its `group`, `route`, `type`, `accept`, `runner`, `scope` and `require`; then `paused` becomes a copy of `channel:night` whole, with its meaning, a kind of session among its setters, and a hold of writes.
 ///
 /// Expected behavior:
-/// - each key alone is one problem, at `/tag/paused/<key>` of `tags.toml`, which names the key and says to take it out;
+/// - each key alone is one problem, at `/tag/paused/<key>` of `tags.toml`, which names the key, says why, and says to take it out: of a group, a route, a type, an acceptance and a runner, so that a person can put the tag on every card; of a scope and a requirement, since a pause is its hold and nothing else;
 /// - the copy is a problem at its `group`, its `set_by`, its `route`, `type` and `accept`, its `hold`, and its `runner`, `scope` and `require`, in that order, and none at its `means`.
 #[test]
 fn a_paused_that_declares_a_group_or_an_effect_but_its_hold_is_a_problem_at_each_key() {
@@ -176,36 +183,50 @@ fn a_paused_that_declares_a_group_or_an_effect_but_its_hold_is_a_problem_at_each
         gift(paused(&mut policy), &night);
         problems(&policy)
     };
-    let gifts: [(&str, Gift); 7] = [
-        ("group", |tag, night| tag.group = night.group.clone()),
-        ("route", |tag, night| tag.route = night.route.clone()),
-        ("type", |tag, night| tag.card_type = night.card_type.clone()),
-        ("accept", |tag, night| tag.accept = night.accept.clone()),
-        ("runner", |tag, night| tag.runner = night.runner.clone()),
-        ("scope", |tag, night| tag.scope = night.scope.clone()),
-        ("require", |tag, night| tag.require = night.require.clone()),
+    let gifts: [(&str, &str, Gift); 7] = [
+        ("group", CLASHES, |tag, night| {
+            tag.group = night.group.clone();
+        }),
+        ("route", CLASHES, |tag, night| {
+            tag.route = night.route.clone();
+        }),
+        ("type", CLASHES, |tag, night| {
+            tag.card_type = night.card_type.clone();
+        }),
+        ("accept", CLASHES, |tag, night| {
+            tag.accept = night.accept.clone();
+        }),
+        ("runner", CLASHES, |tag, night| {
+            tag.runner = night.runner.clone();
+        }),
+        ("scope", ONLY_ITS_HOLD, |tag, night| {
+            tag.scope = night.scope.clone();
+        }),
+        ("require", ONLY_ITS_HOLD, |tag, night| {
+            tag.require = night.require.clone();
+        }),
     ];
 
     let found = (
-        gifts.map(|(_, gift)| given(gift)),
+        gifts.map(|(_, _, gift)| given(gift)),
         given(|tag, night| *tag = night.clone()),
     );
 
-    let at = |key: &str| of_paused(&[key], &beside_the_hold(key));
+    let at = |key: &str, why: &str| of_paused(&[key], &beside_the_hold(key, why));
     assert_eq!(
         found,
         (
-            gifts.map(|(key, _)| vec![at(key)]),
+            gifts.map(|(key, why, _)| vec![at(key, why)]),
             vec![
-                at("group"),
+                at("group", CLASHES),
                 of_paused(&["set_by"], SET_BY_A_KIND),
-                at("route"),
-                at("type"),
-                at("accept"),
+                at("route", CLASHES),
+                at("type", CLASHES),
+                at("accept", CLASHES),
                 of_paused(&["hold"], NOT_TURNS),
-                at("runner"),
-                at("scope"),
-                at("require"),
+                at("runner", CLASHES),
+                at("scope", ONLY_ITS_HOLD),
+                at("require", ONLY_ITS_HOLD),
             ],
         )
     );
