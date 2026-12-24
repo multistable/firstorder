@@ -17,11 +17,11 @@ Status: accepted
   - The reason names the release that holds the older shape, or says that none does.
   - Any commit of the change may carry it.
 - **One trailer answers for one file, in one change.** It excuses that file of every finding of OUT-003 that the change brings. These are a field or a known value taken away, a type changed, a field newly required, the schema gone, and a shape that the check cannot compare.
-- **The trailer has a bound.** The check still refuses:
-  - a trailer with no reason;
-  - a trailer that names another file;
-  - a trailer in a commit made before the change left `main`, which is not the change's own;
-  - every finding of a file that no trailer names.
+- **The trailer has a bound.** The check still refuses a file's losses where:
+  - its trailer gives no reason;
+  - its trailer names another file;
+  - its trailer is in a commit made before the change left `main`, which is not the change's own;
+  - no trailer names it at all.
 
   The trailer does not touch the check `gen`. The contract must still be what its type in `crates/wire` writes.
 - **The merge carries the trailer.** Landing writes each `Shape-Change` trailer of the change's commits into the merge's message, so that the history of `main` names each loss and why: [`tools/xtask/src/ci/land/words.rs`](../../tools/xtask/src/ci/land/words.rs).
