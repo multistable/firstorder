@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that stands in for the real one when a test makes calls, written once: the crate hands it up under the feature `testing`, for its own tests and the command line's.
+//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests and the command line's. The command line's default program carries a server of its own that no test calls, since it must be a static.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
