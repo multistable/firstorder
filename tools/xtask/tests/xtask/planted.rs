@@ -382,13 +382,13 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
         installed.out,
         installed.err
     );
-    // The tools of Python come from the cache that the checkout's own runs of them filled, and from no index.
+    // The tools of Python come from the cache that the checkout's install filled, and from no index.
     let sync = "target/tools/bin/uv sync --directory python --locked";
     let synced = tree.run_with(sync, &set);
     assert_eq!(
         synced.exit,
         Some(0),
-        "uv's cache at `{}` does not hold every tool of `python/uv.lock`, and this test asks no index: run `uv sync --directory python --locked` in the checkout, which fills it, and run the test again. uv said: {}{}",
+        "uv's cache at `{}` does not hold every tool of `python/uv.lock`, and this test asks no index: run `cargo xtask doctor --install` in the checkout, which fills it, and run the test again. uv said: {}{}",
         cached[0].1,
         synced.out,
         synced.err
