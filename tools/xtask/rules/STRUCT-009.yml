@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# The compiler's `missing_docs` asks it of Rust. It follows kinegraph's
+# `documented-export` at d1a5293.
+id: STRUCT-009
+language: tsx
+severity: error
+message: The export does not say what it is.
+note: Say it in a `/** */` comment above it.
+files: ["**/src/**"]
+rule:
+  kind: export_statement
+  has: { field: declaration, regex: '.' }
+  not: { follows: { kind: comment, regex: '^/\*\*', stopBy: { not: { kind: comment } } } }

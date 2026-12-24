@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, CardId, Via};
+use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
 mod permission;
@@ -34,15 +35,9 @@ impl OrganisationId {
 impl TryFrom<String> for OrganisationId {
     type Error = Refusal;
 
-    /// Reads an organisation's id, and refuses any text but a lower-case letter followed by 1 to 38 lower-case letters, digits or hyphens.
+    /// Reads an organisation's id, and refuses any text but a lower-case letter followed by 1 to 38 lower-case letters, digits or hyphens: a slug of 2 to 39 characters that may end with a hyphen, as its published pattern has it.
     fn try_from(text: String) -> Result<Self, Refusal> {
-        let mut characters = text.chars();
-        let first = characters
-            .next()
-            .is_some_and(|first| first.is_ascii_lowercase());
-        let rest = characters
-            .all(|later| later.is_ascii_lowercase() || later.is_ascii_digit() || later == '-');
-        if !(first && rest && (2..=39).contains(&text.len())) {
+        if !slug(&text, 2..=39, Ending::OrHyphen) {
             return Err(Refusal::new(
                 Code::BadRef,
                 &format!(
