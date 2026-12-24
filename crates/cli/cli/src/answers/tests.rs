@@ -235,7 +235,7 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
             "retryable": false,
             "details": {"flag": "--flga", "closest": ["--flag"]},
         },
-        "fix": "Give `dev planted` no flag but `--flag`.",
+        "fix": "Give `dev planted` no flag but `--flag`; give a path that opens with `--` as `./--…`.",
         "next_actions": describe,
     });
     assert_eq!(misspelt, (refused, 2));
@@ -306,6 +306,41 @@ impl Write for Refusing {
 
     fn flush(&mut self) -> io::Result<()> {
         Err(io::Error::from(self.0))
+    }
+}
+
+/// No usage refusal holds a value that a line gave a flag, so that a secret given as one, a database's address with its password among them, is printed nowhere: a flag is named, and never written with its value.
+///
+/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`.
+///
+/// Expected behavior:
+/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, and as naming no command where it takes none;
+/// - no part of the line printed holds the secret.
+#[test]
+fn no_usage_refusal_holds_a_value_given_to_a_flag() {
+    const SECRET: &str = "keeper_s3cret";
+    for command in COMMANDS {
+        let words = command.words;
+        let mut lines = vec![(format!("{words} --nosuch={SECRET}"), "--nosuch")];
+        for flag in command.form.flags {
+            let name = flag.name;
+            lines.push((format!("{words} {name}={SECRET}"), name));
+            lines.push((format!("{words} {name} {SECRET} {name} again"), name));
+        }
+        for (line, flag) in lines {
+            let (said, exit) = answer(COMMANDS, &line);
+
+            assert_eq!(
+                (exit, &said["error"]["code"]),
+                (2, &json!("usage")),
+                "{line}"
+            );
+            assert!(!said.to_string().contains(SECRET), "{line}: {said}");
+            if !command.form.takes_nothing() {
+                assert_eq!(said["command"], format!("firstorder {words}"), "{line}");
+                assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
+            }
+        }
     }
 }
 

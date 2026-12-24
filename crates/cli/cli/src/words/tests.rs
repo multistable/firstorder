@@ -186,7 +186,6 @@ fn a_declared_choice_refuses_a_value_outside_its_set_with_the_set() {
     let valid = vec!["low".to_owned(), "high".to_owned()];
     let outside = |what| Unread::NotOneOf {
         what,
-        given: "middle".to_owned(),
         valid: valid.clone(),
     };
     assert_eq!(by_place, Some(outside("size")));
@@ -195,11 +194,11 @@ fn a_declared_choice_refuses_a_value_outside_its_set_with_the_set() {
 
 /// Each way in which a form does not take a line is read as its own reason, with the facts that its refusal gives.
 ///
-/// Scenario: by the form of one word by place and `--key` and `--expect`, a word that is no UTF-8 text, no word, two words, `--kye` and `--zzz`, which are no flags of the form, `--key` twice and `--key` with no value are read; and the details of each reason, and of a value outside a choice, are asked.
+/// Scenario: by the form of one word by place and `--key` and `--expect`, a word that is no UTF-8 text, no word, two words, `--kye` and `--zzz`, which are no flags of the form, `--kye=secret`, `--key=secret`, `--key` twice and `--key` with no value are read; and the details of each reason, and of a value outside a choice, are asked.
 ///
 /// Expected behavior:
-/// - each is refused with its own reason: no text; 0 and 2 words by place; `--kye` with `--key` as the closest, and `--zzz` with none close; `--key` twice; `--key` with no value;
-/// - the details name the count of words by place, the flag given with the closest under `closest`, the flag given twice or with no value, and for a value outside a choice the argument, the value given, and the set under `valid`; a word that is no text has none.
+/// - each is refused with its own reason: no text; 0 and 2 words by place; `--kye` with `--key` as the closest, and `--zzz` with none close; `--kye=secret` as `--kye`, named up to its `=`; `--key=secret` as `--key` joined to its value; `--key` twice; `--key` with no value;
+/// - the details name the count of words by place, the flag given with the closest under `closest`, the flag joined, given twice or with no value, and for a value outside a choice the argument and the set under `valid`; a word that is no text has none, and no reason holds `secret` or the value outside the choice.
 #[test]
 fn each_reason_is_read_with_its_facts() {
     let read = |line: &str| why(&ONE_AND_TWO_NAMES, &words(line));
@@ -223,6 +222,16 @@ fn each_reason_is_read_with_its_facts() {
             json!({"flag": "--zzz", "closest": []}),
         ),
         (
+            read("card --kye=secret"),
+            flag("--kye", &["--key"]),
+            json!({"flag": "--kye", "closest": ["--key"]}),
+        ),
+        (
+            read("card --key=secret"),
+            Unread::Joined("--key"),
+            json!({"flag": "--key"}),
+        ),
+        (
             read("card --key k --key j"),
             Unread::Twice("--key"),
             json!({"flag": "--key"}),
@@ -236,14 +245,13 @@ fn each_reason_is_read_with_its_facts() {
     for (read, reason, details) in reasons {
         assert_eq!(read, Some(reason.clone()), "{reason:?}");
         assert_eq!(Value::Object(reason.details()), details, "{reason:?}");
+        let said = format!("{} {details}", reason.message("dev planted"));
+        assert!(!said.contains("secret"), "{said}");
     }
-    let outside = Unread::NotOneOf {
-        what: "size",
-        given: "middle".to_owned(),
-        valid: vec!["low".to_owned(), "high".to_owned()],
-    };
-    let details = json!({"argument": "size", "given": "middle", "valid": ["low", "high"]});
+    let outside = why(&SIZED, &words("middle")).unwrap();
+    let details = json!({"argument": "size", "valid": ["low", "high"]});
     assert_eq!(Value::Object(outside.details()), details);
+    assert!(!outside.message("dev planted").contains("middle"));
 }
 
 /// The closest guesses are those alike enough to what was given, best first, at most three, and those as alike keep their order.

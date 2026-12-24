@@ -136,7 +136,7 @@ pub(crate) struct Given<'a> {
     pub(crate) alone: BTreeSet<&'a str>,
 }
 
-/// Why a form does not take a line: what a usage refusal says, with its facts.
+/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password: a flag is named by what comes before its `=`, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unread {
     /// A word is no UTF-8 text.
@@ -145,11 +145,13 @@ pub(crate) enum Unread {
     Places(usize),
     /// A word that opens with `--` is none of the form's flags.
     NoSuchFlag {
-        /// The word, as given.
+        /// The word, as given, up to its first `=`: the flag's name, and never the value that it joins.
         given: String,
         /// The form's flags that are closest to it, best first; none where none is close.
         closest: Vec<&'static str>,
     },
+    /// A flag of the form is given its value after `=`, in one word, where the form takes the value as the next word.
+    Joined(&'static str),
     /// A flag is given twice.
     Twice(&'static str),
     /// A flag that takes a value is the last word, with none after it.
@@ -158,8 +160,6 @@ pub(crate) enum Unread {
     NotOneOf {
         /// What the value was given for: a word by place, by what it names, or a flag.
         what: &'static str,
-        /// The value, as given.
-        given: String,
         /// Each value of the choice, in its order.
         valid: Vec<String>,
     },
@@ -176,18 +176,17 @@ impl Unread {
             Self::NoSuchFlag { given, closest: _ } => {
                 format!("`{command}` takes no flag `{given}`.")
             }
+            Self::Joined(flag) => format!(
+                "This line gives `{flag}` its value after `=`, and `{command}` takes it as the next word."
+            ),
             Self::Twice(flag) => {
                 format!("This line gives `{flag}` twice, and `{command}` takes each flag once.")
             }
             Self::NoValue(flag) => {
                 format!("This line gives `{flag}` no value, and `{command}` takes one after it.")
             }
-            Self::NotOneOf {
-                what,
-                given,
-                valid: _,
-            } => {
-                format!("`{given}` is no value of `{what}` that `{command}` takes.")
+            Self::NotOneOf { what, valid: _ } => {
+                format!("This line gives `{what}` a value that `{command}` does not take for it.")
             }
         }
     }
@@ -201,10 +200,11 @@ impl Unread {
                 ("flag", Value::from(given.as_str())),
                 ("closest", Value::from(closest.clone())),
             ],
-            Self::Twice(flag) | Self::NoValue(flag) => vec![("flag", Value::from(*flag))],
-            Self::NotOneOf { what, given, valid } => vec![
+            Self::Joined(flag) | Self::Twice(flag) | Self::NoValue(flag) => {
+                vec![("flag", Value::from(*flag))]
+            }
+            Self::NotOneOf { what, valid } => vec![
                 ("argument", Value::from(*what)),
-                ("given", Value::from(given.as_str())),
                 ("valid", Value::from(valid.clone())),
             ],
         };
@@ -217,11 +217,11 @@ impl Unread {
 
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
-/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, and the rest are words by place.
+/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form joined to a value by `=` among them, and the rest are words by place: a path that opens with `--` is given as `./--…`.
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag twice, a flag with no value, a value outside its choice, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag joined to its value by `=`, a flag twice, a flag with no value, a value outside its choice, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -233,9 +233,13 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     while let Some(word) = rest.next() {
         let Some(flag) = form.flags.iter().find(|flag| flag.name == word) else {
             if word.starts_with("--") {
-                let flags = form.flags.iter().map(|flag| (flag.name, word));
+                let name = word.split_once('=').map_or(word, |(name, _)| name);
+                if let Some(flag) = form.flags.iter().find(|flag| flag.name == name) {
+                    return Err(Unread::Joined(flag.name));
+                }
+                let flags = form.flags.iter().map(|flag| (flag.name, name));
                 return Err(Unread::NoSuchFlag {
-                    given: word.to_owned(),
+                    given: name.to_owned(),
                     closest: closest(flags),
                 });
             }
@@ -291,11 +295,7 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
             if valid.iter().any(|value| value == word) {
                 Ok(())
             } else {
-                Err(Unread::NotOneOf {
-                    what,
-                    given: word.to_owned(),
-                    valid,
-                })
+                Err(Unread::NotOneOf { what, valid })
             }
         }
     }

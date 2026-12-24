@@ -194,7 +194,7 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
 ///
 /// Expected behavior:
 /// - each role is taken;
-/// - `sideways` is refused `usage`, exit 2, for `card move`, naming the argument `role`, the value given, and each role under `valid`, in the order of the board's columns;
+/// - `sideways` is refused `usage`, exit 2, for `card move`, naming the argument `role` and each role under `valid`, in the order of the board's columns, and never `sideways`;
 /// - `describe` alone is offered to run next, and the server is never called.
 #[test]
 fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
@@ -218,8 +218,46 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(said["command"], "firstorder card move");
-    let details = json!({"argument": "role", "given": "sideways", "valid": roles});
+    let details = json!({"argument": "role", "valid": roles});
     assert_eq!(said["error"]["details"], details);
+    assert!(!said.to_string().contains("sideways"), "{said}");
     assert_eq!(said["next_actions"], describe());
+    assert_eq!(server.calls.get(), 0);
+}
+
+/// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`.
+///
+/// Scenario: `policy check --odd` and `card show ABC-1 --brief` are answered by a program whose server counts its calls; then `policy check ./--odd` is asked whether the program takes it.
+///
+/// Expected behavior:
+/// - `policy check --odd` is refused `usage`, exit 2, as taking no flag `--odd`, none close; its fix says that it takes no flag but its words and one folder, and how to give a path that opens with `--`;
+/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and the same clause;
+/// - `policy check ./--odd` is taken; the server is never called.
+#[test]
+fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
+    let server = Counting::default();
+
+    let (odd, exit) = answered("policy check --odd", &server);
+    let (brief, _) = answered("card show ABC-1 --brief", &server);
+
+    let refused = json!({
+        "ok": false,
+        "command": "firstorder policy check",
+        "error": {
+            "code": "usage",
+            "class": "usage",
+            "message": "`policy check` takes no flag `--odd`.",
+            "retryable": false,
+            "details": {"flag": "--odd", "closest": []},
+        },
+        "fix": "Give `policy check` no flag: it takes nothing but its words and one folder; give a path that opens with `--` as `./--…`.",
+        "next_actions": describe(),
+    });
+    assert_eq!((odd, exit), (refused, 2));
+    assert_eq!(
+        brief["fix"],
+        "Give `card show` no flag: it takes nothing but its words and one card; give a path that opens with `--` as `./--…`."
+    );
+    assert!(takes(&words("policy check ./--odd")));
     assert_eq!(server.calls.get(), 0);
 }
