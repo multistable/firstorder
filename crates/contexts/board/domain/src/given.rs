@@ -15,7 +15,7 @@ use wire::policy::{Board, GroupName, Hold, Runner};
 pub struct Given {
     /// The card's board, as the policy states it.
     pub board: Board,
-    /// The declared tags, each with the effects that the board judges.
+    /// The declared tags, each with the effects that the board judges, and those that it keeps as written for the contexts that judge them.
     pub tags: BTreeMap<TagName, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
     pub from_reporter: Option<ActorId>,

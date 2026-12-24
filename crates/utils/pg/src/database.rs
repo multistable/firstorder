@@ -6,7 +6,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::{Address, Failure, Timeouts, Transaction};
 
-/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and starts as its [`Timeouts`] say.
+/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as its user's own settings say, or as the [`Timeouts`] that it was opened with say over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
 ///
 /// A clone is another handle on the same connections, with the same clock.
 #[derive(Clone)]
@@ -27,13 +27,11 @@ enum Clock {
 }
 
 impl Database {
-    /// Connects to the database that `address` names, through connections that `pool` bounds, each set as `timeouts` says, and answers once one connection is open.
+    /// Connects to the database that `address` names, through connections that `pool` bounds, each set as the address and its user's own settings say, and answers once one connection is open.
     pub(crate) async fn connect(
         address: PgConnectOptions,
-        timeouts: Timeouts,
         pool: PgPoolOptions,
     ) -> Result<Self, Failure> {
-        let address = address.options(timeouts.settings());
         let pool = pool
             .connect_with(address)
             .await
@@ -44,13 +42,22 @@ impl Database {
         })
     }
 
-    /// Connects to the database at `address`, each connection set as `timeouts` says, and answers once one connection is open.
+    /// Returns a handle on the database that `address` names, which opens no connection until its first transaction, so that a handle that a test never takes costs the server nothing.
+    pub(crate) fn lazy(address: PgConnectOptions) -> Self {
+        Self {
+            pool: PgPoolOptions::new().connect_lazy_with(address),
+            clock: Clock::Server,
+        }
+    }
+
+    /// Connects to the database at `address`, each connection set as `timeouts` says, over its user's own settings, and answers once one connection is open.
     ///
     /// # Errors
     ///
     /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
     pub async fn open(address: &Address, timeouts: Timeouts) -> Result<Self, Failure> {
-        Self::connect(address.options().clone(), timeouts, PgPoolOptions::new()).await
+        let address = address.options().clone().options(timeouts.settings());
+        Self::connect(address, PgPoolOptions::new()).await
     }
 
     /// Returns another handle on the same connections, whose transactions each answer `micros`, in microseconds since the Unix epoch, as their one time, and never read the server's clock: the clock of a test, which fixes the time that it writes.

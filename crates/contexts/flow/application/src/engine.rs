@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as one value: what the engine's loop calls, each beat, and the value that fills it, bound to the stores and to the policy as its caller holds it.
+//! The engine's use cases as one value: what the engine's loop calls, each beat, and the value that fills it, which holds the stores, landing and the platform's actor. It holds no policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
 
-use board_application::{Judging, Store};
+use board_application::{Store, access};
 use flow_domain::{Lease, LeaseNumber};
 use landing_application::{Landing, Read};
 use wire::board::{ActorId, CardId, LinkAdded};
-use wire::policy::Tags;
 
 use crate::{
-    Advanced, Failure, Following, Look, Platform, Reading, advance, cards_due, follow_once,
-    hold_lease, look,
+    Advanced, Failure, Following, Look, Reading, advance, cards_due, follow_once, hold_lease, look,
 };
 
 /// The engine's use cases, as one value that holds what they run on: the loop calls it, and knows no store.
@@ -68,26 +66,25 @@ pub trait Engine: Send + Sync {
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 }
 
-/// The engine's use cases bound to the board's store, the flow's, landing over the forge that the program built, the platform's actor and the policy as its caller holds it: the value that the program hands its loop.
-pub struct Bound<B, F> {
+/// The engine's parts, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
+pub struct EngineParts<B, F, A> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
     pub flow: F,
+    /// Access's store, which keeps the actor of each person of the policy.
+    pub access: A,
     /// Landing, over the forge that the program built.
     pub landing: Landing,
     /// The platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
-    /// The policy that judges the platform's commands.
-    pub judging: Judging,
-    /// The policy's declared tags as written.
-    pub tags: Tags,
 }
 
-impl<B, F> Engine for Bound<B, F>
+impl<B, F, A> Engine for EngineParts<B, F, A>
 where
     B: Store,
     F: flow_ports::Store<Unit = B::Unit>,
+    A: access::Store,
 {
     fn hold(
         &self,
@@ -122,11 +119,14 @@ where
         card: CardId,
         reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
-        let platform = Platform {
-            actor: self.actor,
-            judging: &self.judging,
-            tags: &self.tags,
-        };
-        advance(&self.board, &self.flow, platform, lease, card, reading)
+        advance(
+            &self.board,
+            &self.flow,
+            &self.access,
+            self.actor,
+            lease,
+            card,
+            reading,
+        )
     }
 }

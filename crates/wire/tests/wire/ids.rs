@@ -2,7 +2,7 @@
 //! The ids, the names, a card's key, a board's prefix and the priority, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::collections::HashSet;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use firstorder_wire::board::{
     CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
@@ -209,6 +209,29 @@ fn an_amount_is_made_up_to_its_bound_and_refused_past_it() {
     );
 }
 
+/// An amount less another stays at nothing, and an amount scaled is rounded down to a whole millionth and stays at the greatest.
+///
+/// Scenario: 2 is taken from 5, and 5 from 2; 7 is scaled by 1 over 2, by 3 over 2 and by 0 over 9; 2^53 − 1 is scaled by 2 over 1, and by 2 over 2.
+///
+/// Expected behavior:
+/// - 5 less 2 is 3, and 2 less 5 is nothing;
+/// - 7 by 1 over 2 is 3, by 3 over 2 is 10, and by 0 over 9 is nothing;
+/// - 2^53 − 1 by 2 over 1 stays at 2^53 − 1, and by 2 over 2 is 2^53 − 1, the product taken whole before it is divided.
+#[test]
+fn an_amount_less_another_stays_at_nothing_and_one_scaled_is_rounded_down() {
+    let amount = |n: u64| UsdMicros::new(n).unwrap();
+    let over = |n: u64| NonZeroU64::new(n).unwrap();
+    let greatest = amount(GREATEST_EXACT);
+
+    assert_eq!(amount(5).saturating_sub(amount(2)), amount(3));
+    assert_eq!(amount(2).saturating_sub(amount(5)), amount(0));
+    assert_eq!(amount(7).scaled(1, over(2)), amount(3));
+    assert_eq!(amount(7).scaled(3, over(2)), amount(10));
+    assert_eq!(amount(7).scaled(0, over(9)), amount(0));
+    assert_eq!(greatest.scaled(2, over(1)), greatest);
+    assert_eq!(greatest.scaled(2, over(2)), greatest);
+}
+
 /// A turn's number is read from 1, and an attempt's next is the number after it, which stays at the greatest number once it is reached.
 ///
 /// Scenario: a turn's number is read from 0 and from 1; the attempt after attempt 1, and after the attempt of the greatest number, is asked.
@@ -280,10 +303,10 @@ fn a_prefix_is_capitals_alone() {
 }
 
 /// The keys that a card's key is read from: a prefix of one capital and of several, the greatest number of a card, and a number of several digits.
-const KEYS: [&str; 4] = ["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
+const KEYS: &[&str] = &["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
 
 /// The texts that are no card's key: small letters, no dash, no prefix, no number, a number of 0, a zero before a number, a sign, two dashes, a space, a digit in the prefix, more after the number, white space before the key, and a space or a line feed after it.
-const NO_KEYS: [&str; 14] = [
+const NO_KEYS: &[&str] = &[
     "fo-12", "FO12", "-12", "FO-", "FO-0", "FO-012", "FO-+12", "FO--12", "FO- 12", "F1-12",
     "FO-12a", " FO-12", "FO-12 ", "FO-12\n",
 ];
@@ -298,14 +321,14 @@ const NO_KEYS: [&str; 14] = [
 /// - the key past the greatest number is refused.
 #[test]
 fn a_cards_key_is_its_boards_prefix_and_its_number_from_one() {
-    for text in KEYS {
+    for &text in KEYS {
         let key: CardKey = text.parse().unwrap();
         assert_eq!(key.to_string(), text);
         assert_eq!(key.as_str(), text);
         assert_eq!(serde_json::to_value(&key).unwrap(), json!(text));
         assert_eq!(serde_json::from_value::<CardKey>(json!(text)).unwrap(), key);
     }
-    for text in NO_KEYS {
+    for &text in NO_KEYS {
         let refusal = text.parse::<CardKey>().unwrap_err();
         assert_eq!(refusal.code(), Code::BadRef, "{text}");
         assert_eq!(
@@ -376,10 +399,10 @@ fn two_keys_are_equal_where_they_are_written_the_same() {
 fn the_schema_of_a_cards_key_admits_the_keys_that_are_read() {
     let schema: Value = schemars::schema_for!(CardKey).into();
 
-    for text in KEYS {
+    for &text in KEYS {
         assert!(admits(&schema, &json!(text)), "{text}");
     }
-    for text in NO_KEYS {
+    for &text in NO_KEYS {
         assert!(!admits(&schema, &json!(text)), "{text}");
     }
     assert!(!admits(&schema, &json!(12)));

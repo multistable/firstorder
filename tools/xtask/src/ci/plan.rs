@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. Every pull request owes `verify`: where it owes no member's check, `members=` is empty and `whole=no`, and `verify` runs the repository's checks alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's check, `members=` is empty and `whole=no`, and `verify` runs the repository's checks alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::within;
 use crate::finding::Failure;
 use crate::{hook, members, tool};
 
@@ -14,6 +15,8 @@ use crate::{hook, members, tool};
 pub(crate) enum Job {
     /// `verify`: whole, or the repository's checks, the scan of every file for secrets among them, and those of each member that the run owes.
     Verify,
+    /// `program`: the program built as a release builds it, and run once, beside `verify`, which reads nothing of it. Every run that owes `verify` owes it.
+    Program,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,
     /// The rules that GitHub applies to `main`, which change with no change here: on the schedule and by hand alone.
@@ -22,12 +25,13 @@ pub(crate) enum Job {
 
 impl Job {
     /// Every job, in the workflow's order.
-    const ALL: [Self; 3] = [Self::Verify, Self::Advisories, Self::Rules];
+    const ALL: [Self; 4] = [Self::Verify, Self::Program, Self::Advisories, Self::Rules];
 
     /// The job's name in the workflow.
     fn name(self) -> &'static str {
         match self {
             Self::Verify => "verify",
+            Self::Program => "program",
             Self::Advisories => "advisories",
             Self::Rules => "rules",
         }
@@ -140,8 +144,8 @@ pub(crate) fn owed(
     }
 }
 
-/// Returns what the change between `base` and `head` owes.
-fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
+/// Returns the files that the change between `base` and `head` changes, from where it leaves its base. A file that moves is two files: the place it left and the place it went to.
+pub(super) fn files(root: &Path, base: &str, head: &str) -> Result<Vec<String>, Failure> {
     let fails = |why: String| {
         Failure::new(
             "git",
@@ -149,7 +153,6 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
             "fetch every commit of the change and of its base",
         )
     };
-    // A file that moves is two files: the place it left and the place it went to.
     let words = [
         "diff",
         "--name-only",
@@ -158,14 +161,18 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
         &format!("{base}...{head}"),
     ];
     let listed = tool::git(root, &words).map_err(fails)?;
-    let listed = String::from_utf8_lossy(&listed).into_owned();
-    let files: Vec<&str> = listed.split('\0').filter(|file| !file.is_empty()).collect();
+    let listed = String::from_utf8_lossy(&listed);
+    let files = listed.split('\0').filter(|file| !file.is_empty());
+    Ok(files.map(str::to_owned).collect())
+}
+
+/// Returns what the change between `base` and `head` owes.
+fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
+    let files = files(root, base, head)?;
     let all = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
     let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;
-    let within =
-        |file: &str, folder: &str| file == folder || file.starts_with(&format!("{folder}/"));
-    let mut jobs = BTreeSet::from([Job::Verify]);
+    let mut jobs = BTreeSet::from([Job::Verify, Job::Program]);
     let mut owed = BTreeSet::new();
     for file in &files {
         let member = all.iter().find(|(name, _)| within(file, name));
@@ -223,7 +230,7 @@ fn everything(root: &Path) -> Result<Plan, Failure> {
     // The file must still be read, so that a run of a tree that cannot be read fails here.
     checked(root)?;
     Ok(Plan {
-        jobs: BTreeSet::from([Job::Verify, Job::Advisories]),
+        jobs: BTreeSet::from([Job::Verify, Job::Program, Job::Advisories]),
         scope: Scope::Whole,
     })
 }

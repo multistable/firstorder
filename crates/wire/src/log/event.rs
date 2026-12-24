@@ -130,7 +130,7 @@ pub enum Event {
 
 impl Event {
     /// Every kind that this program writes, in the order of the kinds, each with the shape of its payload that it writes now, `v`, from 1.
-    pub const KINDS: [(&'static str, NonZeroU16); 34] = [
+    pub const KINDS: &[(&'static str, NonZeroU16)] = &[
         ("card.created", NonZeroU16::MIN),
         ("card.edited", NonZeroU16::MIN),
         ("card.moved", NonZeroU16::MIN),
@@ -179,43 +179,43 @@ impl Event {
         self.listed().1
     }
 
-    /// Returns the event's kind and its `v`, as `KINDS` lists them: each case names its place there, and a new case has no answer until it names one.
+    /// Returns the event's kind and its `v`: each case names its own, and a new case has no answer until it names one. [`Self::KINDS`] lists them again, in the order of the kinds, and a test holds the list to these cases.
     const fn listed(&self) -> (&'static str, NonZeroU16) {
         match self {
-            Self::CardCreated(_) => Self::KINDS[0],
-            Self::CardEdited(_) => Self::KINDS[1],
-            Self::CardMoved(_) => Self::KINDS[2],
-            Self::CardAccepted(_) => Self::KINDS[3],
-            Self::CardDeclined(_) => Self::KINDS[4],
-            Self::CardClosed(_) => Self::KINDS[5],
-            Self::CardReopened(_) => Self::KINDS[6],
-            Self::CardSplit(_) => Self::KINDS[7],
-            Self::CardTaken(_) => Self::KINDS[8],
-            Self::CardHandedBack(_) => Self::KINDS[9],
-            Self::CardAssigned(_) => Self::KINDS[10],
-            Self::CommentAdded(_) => Self::KINDS[11],
-            Self::CommentEdited(_) => Self::KINDS[12],
-            Self::CommentWithdrawn(_) => Self::KINDS[13],
-            Self::NoteAdded(_) => Self::KINDS[14],
-            Self::TagAdded(_) => Self::KINDS[15],
-            Self::TagRemoved(_) => Self::KINDS[16],
-            Self::LinkAdded(_) => Self::KINDS[17],
-            Self::LinkRemoved(_) => Self::KINDS[18],
-            Self::FileAttached(_) => Self::KINDS[19],
-            Self::AskPut(_) => Self::KINDS[20],
-            Self::AskShown(_) => Self::KINDS[21],
-            Self::AskAnswered(_) => Self::KINDS[22],
-            Self::AskWithdrawn(_) => Self::KINDS[23],
-            Self::CheckSet(_) => Self::KINDS[24],
-            Self::CheckWaived(_) => Self::KINDS[25],
-            Self::TurnStarted(_) => Self::KINDS[26],
-            Self::AttemptLost(_) => Self::KINDS[27],
-            Self::TurnStopping(_) => Self::KINDS[28],
-            Self::TurnEnded(_) => Self::KINDS[29],
-            Self::CardHandedOn(_) => Self::KINDS[30],
-            Self::PullOpened(_) => Self::KINDS[31],
-            Self::PullMerged(_) => Self::KINDS[32],
-            Self::PullClosed(_) => Self::KINDS[33],
+            Self::CardCreated(_) => ("card.created", NonZeroU16::MIN),
+            Self::CardEdited(_) => ("card.edited", NonZeroU16::MIN),
+            Self::CardMoved(_) => ("card.moved", NonZeroU16::MIN),
+            Self::CardAccepted(_) => ("card.accepted", NonZeroU16::MIN),
+            Self::CardDeclined(_) => ("card.declined", NonZeroU16::MIN),
+            Self::CardClosed(_) => ("card.closed", NonZeroU16::MIN),
+            Self::CardReopened(_) => ("card.reopened", NonZeroU16::MIN),
+            Self::CardSplit(_) => ("card.split", NonZeroU16::MIN),
+            Self::CardTaken(_) => ("card.taken", NonZeroU16::MIN),
+            Self::CardHandedBack(_) => ("card.handed_back", NonZeroU16::MIN),
+            Self::CardAssigned(_) => ("card.assigned", NonZeroU16::MIN),
+            Self::CommentAdded(_) => ("comment.added", NonZeroU16::MIN),
+            Self::CommentEdited(_) => ("comment.edited", NonZeroU16::MIN),
+            Self::CommentWithdrawn(_) => ("comment.withdrawn", NonZeroU16::MIN),
+            Self::NoteAdded(_) => ("note.added", NonZeroU16::MIN),
+            Self::TagAdded(_) => ("tag.added", NonZeroU16::MIN),
+            Self::TagRemoved(_) => ("tag.removed", NonZeroU16::MIN),
+            Self::LinkAdded(_) => ("link.added", NonZeroU16::MIN),
+            Self::LinkRemoved(_) => ("link.removed", NonZeroU16::MIN),
+            Self::FileAttached(_) => ("file.attached", NonZeroU16::MIN),
+            Self::AskPut(_) => ("ask.put", NonZeroU16::MIN),
+            Self::AskShown(_) => ("ask.shown", NonZeroU16::MIN),
+            Self::AskAnswered(_) => ("ask.answered", NonZeroU16::MIN),
+            Self::AskWithdrawn(_) => ("ask.withdrawn", NonZeroU16::MIN),
+            Self::CheckSet(_) => ("check.set", NonZeroU16::MIN),
+            Self::CheckWaived(_) => ("check.waived", NonZeroU16::MIN),
+            Self::TurnStarted(_) => ("turn.started", NonZeroU16::MIN),
+            Self::AttemptLost(_) => ("attempt.lost", NonZeroU16::MIN),
+            Self::TurnStopping(_) => ("turn.stopping", NonZeroU16::MIN),
+            Self::TurnEnded(_) => ("turn.ended", NonZeroU16::MIN),
+            Self::CardHandedOn(_) => ("card.handed_on", NonZeroU16::MIN),
+            Self::PullOpened(_) => ("pull.opened", NonZeroU16::MIN),
+            Self::PullMerged(_) => ("pull.merged", NonZeroU16::MIN),
+            Self::PullClosed(_) => ("pull.closed", NonZeroU16::MIN),
         }
     }
 }

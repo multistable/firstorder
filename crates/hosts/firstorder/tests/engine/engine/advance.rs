@@ -1,97 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store and the flow's: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
+//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
 
 mod clauses;
 mod reads;
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use board_application::{Card, Declared, Judging, Read, read_card};
+use board_application::{Card, Read, read_card};
 use board_ports::Line;
-use flow_application::{
-    Advanced, Begin, Failure, LeaseNumber, Platform, Reading, Step, Unable, advance,
-};
+use flow_application::{Advanced, Begin, Failure, LeaseNumber, Reading, Step, Unable, advance};
 use wire::access::Kind;
 use wire::board::{
-    ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, PolicyNumber,
-    Role, Via, Why,
+    ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, Role, Via, Why,
 };
 use wire::flow::{
     AttemptNumber, Ending, Occasion, SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted,
     UsdMicros,
 };
 use wire::log::Event;
-use wire::policy::{Policy, Tags};
 use wire::{Open, Sample, Time};
 
-use super::{Both, at, card, line, policy};
-
-/// The policy in force, as the engine holds it: what judges the platform's commands, and the declared tags as written.
-struct Held {
-    /// What judges the platform's commands.
-    judging: Judging,
-    /// The declared tags as written.
-    tags: Tags,
-}
-
-impl Held {
-    /// Returns the policy of the tests' database, the first that its store keeps.
-    fn read() -> Self {
-        Self::under(&policy())
-    }
-
-    /// Returns the policy that `files` state, numbered as the first, each of its tags declared with no effect that the board judges.
-    fn under(files: &BTreeMap<String, String>) -> Self {
-        let policy = Policy::read(files).unwrap();
-        let declared = Declared {
-            group: None,
-            setters: Vec::new(),
-            route: None,
-            card_type: None,
-            acceptance: None,
-            hold: None,
-            runner: None,
-            requires: Vec::new(),
-        };
-        Self {
-            judging: Judging {
-                policy: PolicyNumber::new(NonZeroU32::MIN),
-                boards: policy.boards.board,
-                tags: policy
-                    .tags
-                    .tag
-                    .keys()
-                    .map(|name| (name.clone(), declared.clone()))
-                    .collect(),
-                engineers: Vec::new(),
-                roles: BTreeMap::new(),
-            },
-            tags: policy.tags,
-        }
-    }
-}
+use super::{Both, at, card, line};
 
 impl Both {
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under `held`, as the platform's actor, its pulls not read.
+    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, its pulls not read.
     async fn advance(
         &self,
         seconds: u32,
         lease: LeaseNumber,
         card: CardId,
-        held: &Held,
     ) -> Result<Advanced, Failure> {
-        let platform = Platform {
-            actor: platform(),
-            judging: &held.judging,
-            tags: &held.tags,
-        };
         let unread = Reading::Unread { until: None };
         advance(
             &self.board(seconds),
             &self.flow(),
-            platform,
+            &self.access(),
+            platform(),
             lease,
             card,
             &unread,
@@ -177,12 +122,12 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
     ]
 }
 
-/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner runs.
+/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner (of a pool) runs.
 fn left_investigation() -> Advanced {
     left_first(Kind::Investigate)
 }
 
-/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner runs.
+/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner (of a pool) runs.
 fn left_first(kind: Kind) -> Advanced {
     let one = NonZeroU32::MIN;
     Advanced::Left {
@@ -192,7 +137,7 @@ fn left_first(kind: Kind) -> Advanced {
             kind,
             occasion: Occasion::First,
         }),
-        why: Unable::NoRunner,
+        why: Unable::NoPoolRunner,
     }
 }
 
@@ -219,7 +164,6 @@ fn waits_until(advanced: &Advanced) -> Option<Time> {
 #[tokio::test]
 async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -227,7 +171,7 @@ async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
     both.written(6, &[accepted(made)]).await;
     both.follow(8, lease, 10).await;
 
-    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(
@@ -248,12 +192,11 @@ async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; a person links it as a duplicate at 6 s and removes the link at 7 s; the engine advances it at 10 s.
 ///
 /// Expected behavior:
-/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner runs;
+/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner (of a pool) runs;
 /// - the card stays in intake, with its three lines.
 #[tokio::test]
 async fn a_move_that_the_board_does_not_offer_is_not_sent() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -262,7 +205,7 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
     both.written(6, &[linked]).await;
     both.written(7, &[unlinked]).await;
 
-    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(advanced, left_investigation());
@@ -277,12 +220,11 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
 ///
 /// Expected behavior:
 /// - before the advance, the card is due by 8 s;
-/// - the advance leaves the beginning of the card's investigation, since no runner runs;
+/// - the advance leaves the beginning of the card's investigation, since no runner (of a pool) runs;
 /// - the card stays in intake, with its one line, and is due at no time.
 #[tokio::test]
 async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -290,7 +232,7 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     both.follow(8, lease, 10).await;
     let due = both.due(8).await;
 
-    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(due, [made]);
@@ -311,7 +253,6 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
 #[tokio::test]
 async fn a_wait_keeps_its_time_as_the_cards_due_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -322,7 +263,7 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
     both.written(20, &[line(made, Event::CommentAdded(comment))])
         .await;
 
-    let advanced = both.advance(21, lease, made, &held).await.unwrap();
+    let advanced = both.advance(21, lease, made).await.unwrap();
 
     let until = waits_until(&advanced).unwrap();
     let seconds = seconds(until);
@@ -342,15 +283,14 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
 #[tokio::test]
 async fn advancing_twice_leaves_what_once_leaves() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
     both.written(6, &[accepted(made)]).await;
 
-    let first = both.advance(10, lease, made, &held).await.unwrap();
-    let second = both.advance(11, lease, made, &held).await.unwrap();
+    let first = both.advance(10, lease, made).await.unwrap();
+    let second = both.advance(11, lease, made).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(
@@ -376,7 +316,6 @@ async fn advancing_twice_leaves_what_once_leaves() {
 #[tokio::test]
 async fn a_superseded_engine_advances_nothing() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let first = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -384,7 +323,7 @@ async fn a_superseded_engine_advances_nothing() {
     both.written(6, &[accepted(made)]).await;
     both.hold(50, None).await.unwrap();
 
-    let advanced = both.advance(51, first, made, &held).await.unwrap();
+    let advanced = both.advance(51, first, made).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(advanced, Advanced::Superseded);
@@ -402,10 +341,9 @@ async fn a_superseded_engine_advances_nothing() {
 #[tokio::test]
 async fn a_card_that_the_board_does_not_hold_is_an_error() {
     let both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
 
-    let failed = both.advance(10, lease, card(99), &held).await;
+    let failed = both.advance(10, lease, card(99)).await;
 
     assert_eq!(failed, Err(Failure::NoSuchCard(card(99))));
     both.remove().await;
