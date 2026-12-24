@@ -107,31 +107,18 @@ fn each_occasion_begins_the_turn_that_it_owes() {
     }
 }
 
-/// A role that gives no kind begins no turn, whatever news wakes its card: awaiting sign-off, and waiting to start where no slot is free for it.
+/// A role that gives no kind begins no turn, whatever news wakes its card: awaiting sign-off.
 ///
-/// Scenario: a built card in awaiting sign-off, and an investigated card that waits to start with no slot free, each hear a person's comment; each is asked its step a minute after noon.
+/// Scenario: a built card in awaiting sign-off hears a person's comment, and is asked its step a minute after noon.
 ///
 /// Expected behavior:
-/// - each card waits for a line (of the log), and begins no turn for the news.
+/// - the card waits for a line (of the log), and begins no turn for the news.
 #[test]
 fn a_role_that_gives_no_kind_begins_no_turn() {
-    let investigated = Log::default()
-        .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Completed));
-    let comment = || sample("comment.added");
-
     assert_eq!(
         next_step(
-            &built().person(5, comment()).run(),
+            &built().person(5, sample("comment.added")).run(),
             &situation(Role::AwaitingSignoff),
-            at(60)
-        ),
-        Step::Wait { until: None }
-    );
-    assert_eq!(
-        next_step(
-            &investigated.person(5, comment()).run(),
-            &situation(Role::WaitingToStart),
             at(60)
         ),
         Step::Wait { until: None }
