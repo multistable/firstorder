@@ -92,9 +92,11 @@ fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
         {
             Some((ended.session, *occasion))
         }
-        (Open::Known(Ending::Stopped | Ending::Lost | Ending::Completed) | Open::Unknown(_), _) => {
-            None
-        }
+        (
+            Open::Known(Ending::Stopped | Ending::Lost | Ending::Completed | Ending::OverDeadline)
+            | Open::Unknown(_),
+            _,
+        ) => None,
     }
 }
 
@@ -113,23 +115,22 @@ pub(crate) fn declining<'a>(run: &'a Run, situation: &Situation) -> Option<(&'a 
     acted(run, ended).map(|kind| (ended, kind))
 }
 
-/// Returns the kind of the card's next turn, as its role gives it: none where the role gives none. Needs a person gives the kind that acted last, but a build only where working would give one.
+/// Returns the kind of the card's next turn, as its role gives it: none where the role gives none. Waiting to start gives what working gives, since a card waits to start until a pool claims its turn. Needs a person gives the kind that acted last, but a build only where working would give one.
 fn kind_of(run: &Run, situation: &Situation) -> Option<Kind> {
     match &situation.role {
         Open::Known(Role::Intake | Role::WaitingForYes) => Some(Kind::Investigate),
-        Open::Known(Role::Working | Role::Landing) => working(situation),
+        Open::Known(Role::WaitingToStart | Role::Working | Role::Landing) => working(situation),
         Open::Known(Role::NeedsPerson) => settled(&run.turn)
             .and_then(|ended| acted(run, ended))
             .filter(|kind| match kind {
                 Kind::Build => working(situation) == Some(Kind::Build),
                 Kind::Investigate => true,
             }),
-        Open::Known(Role::WaitingToStart | Role::AwaitingSignoff | Role::Done | Role::Dropped)
-        | Open::Unknown(_) => None,
+        Open::Known(Role::AwaitingSignoff | Role::Done | Role::Dropped) | Open::Unknown(_) => None,
     }
 }
 
-/// Returns the kind that working and landing give, by the gate: an investigation where the card is ungated, and a build where it is gated or untyped and carries a yes; else none.
+/// Returns the kind that waiting to start, working and landing give, by the gate: an investigation where the card is ungated, and a build where it is gated or untyped and carries a yes; else none.
 const fn working(situation: &Situation) -> Option<Kind> {
     match (situation.gate, situation.decided) {
         (Gate::Ungated, Decided::Awaited | Decided::Yes | Decided::No) => Some(Kind::Investigate),

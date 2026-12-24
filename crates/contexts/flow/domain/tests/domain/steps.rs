@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_flow_domain::{Begin, Run, Session, Situation, Step, Wake, next_step};
+use firstorder_flow_domain::{Begin, Decided, Run, Session, Situation, Step, Wake, next_step};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -11,14 +11,14 @@ use wire::board::{Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, begun, declined, ended, into, person, sample, seq, session, situation,
-    started, stopping, turn,
+    Log, at, attempt, begun, claimed, declined, ended, into, person, sample, seq, session,
+    situation, started, stopping, turn,
 };
 
 /// One case of the table: its name, its log, its situation, and the step that it expects.
 type Case = (&'static str, Log, Situation, Step);
 
-/// Returns the cases where a turn runs: the first and the second rows.
+/// Returns the cases where a turn runs that no pool has claimed: the second and the fourth rows.
 fn turns_run() -> Vec<Case> {
     let going = Log::default().program(started(1, 1, Kind::Build));
     let stop = Step::Stop {
@@ -78,7 +78,7 @@ fn turns_run() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs: the third row and those below it.
+/// Returns the cases where no turn runs: the fifth row and those below it.
 fn turns_settled() -> Vec<Case> {
     let lost = Log::default()
         .program(started(1, 1, Kind::Build))
@@ -88,7 +88,6 @@ fn turns_settled() -> Vec<Case> {
         .program(ended(1, 1, Ending::Completed));
     let held = |role, offered| Situation {
         turns_held: true,
-        slot_free: true,
         offered,
         ..situation(role)
     };
@@ -118,7 +117,7 @@ fn turns_settled() -> Vec<Case> {
             },
         ),
         (
-            "a held card that waits to start, with a free slot",
+            "a held card that waits to start, offered `begun`",
             investigated.clone(),
             held(Role::WaitingToStart, vec![into(Role::Working, Why::Begun)]),
             Step::Wait { until: None },
@@ -130,17 +129,18 @@ fn turns_settled() -> Vec<Case> {
             Step::Retire,
         ),
         (
-            "a card that waits to start, with a free slot",
+            "a card that waits to start, offered `begun`, on which no turn runs",
             investigated.clone(),
             Situation {
-                slot_free: true,
                 offered: vec![into(Role::Working, Why::Begun)],
                 ..situation(Role::WaitingToStart)
             },
-            Step::Move {
-                to: Role::Working,
-                why: Why::Begun,
-            },
+            Step::Begin(Begin {
+                turn: turn(2),
+                session: session(2),
+                kind: Kind::Build,
+                occasion: Occasion::First,
+            }),
         ),
         (
             "an accepted card in working with no build session",
@@ -162,7 +162,7 @@ fn turns_settled() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the fifth and the seventh rows.
+/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the seventh and the tenth rows.
 fn cards_wait() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
@@ -178,9 +178,12 @@ fn cards_wait() -> Vec<Case> {
             Step::Wait { until: None },
         ),
         (
-            "a card that waits to start, with no slot free",
+            "a gated card that waits to start with no yes",
             investigated.person(0, sample("comment.added")),
-            situation(Role::WaitingToStart),
+            Situation {
+                decided: Decided::Awaited,
+                ..situation(Role::WaitingToStart)
+            },
             Step::Wait { until: None },
         ),
     ]
@@ -188,18 +191,19 @@ fn cards_wait() -> Vec<Case> {
 
 /// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
 ///
-/// Scenario: a build's turn goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start with a slot free; a person took a card in intake that no turn worked; an investigated card waits to start with no slot free and hears a comment; a done card hears a comment; a card waits to start with a slot free, as do two more, one offered `begun` into another role and one offered no `begun`; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. The board offers `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start with a slot free.
+/// Scenario: a build's turn, which no pool claimed, goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start; a person took a card in intake that no turn worked; an investigated card that waits to start, gated with no yes, hears a comment; a done card hears a comment; an investigated card waits to start with no turn running; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. Five investigated cards wait to start while their build's turn 2 runs: one whose turn no pool has claimed; three whose turn's first attempt a pool claimed at noon, offered `begun` into working, into needs a person, or not at all; and one so claimed whose turn is stopping. The board offers `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start where the case does not say otherwise. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or retires the run;
-/// - the stopping turn and the decline's telling wait for their ends;
+/// - the stopping turn and the decline's telling wait for their ends, for no time, since no pool claimed them;
 /// - the lost turn's card is handed on, though a person took it;
 /// - the accepted card is moved into waiting to start, for `accepted`, though it is held;
-/// - the held card that waits to start waits, though a slot is free;
-/// - the card in intake that a person took waits, though it owes a first session; the card with no slot free waits, though it heard a comment;
+/// - the held card that waits to start waits, though it is offered `begun`;
+/// - the card in intake that a person took waits, though it owes a first session; the card with no yes waits, though it heard a comment;
 /// - the done card retires its run, though it heard a comment;
-/// - the card that waits to start moves into working, for `begun`; the one offered `begun` into another role moves into that role, as offered; the one offered no `begun` waits for no time;
-/// - the accepted card in working begins turn 2, a build's first, in session 2;
+/// - the card that waits to start with no turn running begins turn 2, a build's first, in session 2, and does not move for `begun`; so does the accepted card in working;
+/// - the card whose turn no pool has claimed waits for no time, and does not move for `begun`;
+/// - the claimed card moves into working, for `begun`, and the one offered `begun` into needs a person moves there, as offered; the one offered no `begun`, and the one whose turn is stopping, wait until the turn's limit, four hours after noon;
 /// - the card that waits for a yes waits, for no time.
 #[test]
 fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
@@ -376,35 +380,56 @@ fn the_same_inputs_built_in_another_order_give_the_same_step() {
     assert_eq!(next_step(&backward, &card, at(18)), begin);
 }
 
-/// Returns the cases of an investigated card that waits to start with a free slot, on which the board offers `begun` into another role than working, or offers no `begun`.
+/// Returns the cases of an investigated card that waits to start while its build's turn 2 runs, offered and claimed or not, on which the board offers `begun` into working, into another role, or not at all: the third and the fourth rows.
 fn begun_as_offered() -> Vec<Case> {
-    let investigated = || {
-        Log::default()
-            .program(started(1, 1, Kind::Investigate))
-            .program(ended(1, 1, Ending::Completed))
+    let offer = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .program(started(2, 2, Kind::Build));
+    let claim = offer.clone().program(claimed(2, 1));
+    let begun = |to| Situation {
+        offered: vec![into(to, Why::Begun)],
+        ..situation(Role::WaitingToStart)
+    };
+    let limit = Step::Wait {
+        until: Some(at(14_400)),
     };
     vec![
         (
-            "a card that waits to start, with a free slot, offered `begun` into the role that the board says",
-            investigated(),
-            Situation {
-                slot_free: true,
-                offered: vec![into(Role::NeedsPerson, Why::Begun)],
-                ..situation(Role::WaitingToStart)
+            "a card that waits to start, whose turn no pool has claimed",
+            offer,
+            begun(Role::Working),
+            Step::Wait { until: None },
+        ),
+        (
+            "a card that waits to start, whose turn a pool claimed",
+            claim.clone(),
+            begun(Role::Working),
+            Step::Move {
+                to: Role::Working,
+                why: Why::Begun,
             },
+        ),
+        (
+            "a claimed card that waits to start, offered `begun` into the role that the board says",
+            claim.clone(),
+            begun(Role::NeedsPerson),
             Step::Move {
                 to: Role::NeedsPerson,
                 why: Why::Begun,
             },
         ),
         (
-            "a card that waits to start, with a free slot, and no `begun` offered",
-            investigated(),
-            Situation {
-                slot_free: true,
-                ..situation(Role::WaitingToStart)
-            },
-            Step::Wait { until: None },
+            "a claimed card that waits to start, with no `begun` offered",
+            claim.clone(),
+            situation(Role::WaitingToStart),
+            limit,
+        ),
+        (
+            "a card that waits to start, whose claimed turn is stopping",
+            claim.program(stopping(2, 1)),
+            begun(Role::Working),
+            limit,
         ),
     ]
 }

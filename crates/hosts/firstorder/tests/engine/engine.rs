@@ -38,9 +38,16 @@ impl Both {
     /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
     async fn create() -> Self {
         let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
-        access_infrastructure::migrate(empty.database())
-            .await
-            .unwrap();
+        let role = empty.database().role();
+        access_infrastructure::migrate(
+            empty.database(),
+            access_infrastructure::DatabaseRoles {
+                callers: &role,
+                platform: &role,
+            },
+        )
+        .await
+        .unwrap();
         board_infrastructure::migrate(empty.database())
             .await
             .unwrap();
@@ -81,12 +88,12 @@ impl Both {
     /// Returns the board's store, whose units each take `seconds` as their time.
     fn board(&self, seconds: u32) -> BoardStore {
         let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
-        BoardStore::new(self.empty.database().fixed(micros))
+        BoardStore::new(self.empty.bound().fixed(micros))
     }
 
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
-        FlowStore::new(self.empty.database().clone())
+        FlowStore::new(self.empty.bound())
     }
 
     /// Returns access's store.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a failure of Postgres, or of its driver, reads as a failure of the store.
+//! How a failure of Postgres, or of its driver, or a run of migrations that did not end well, reads as a failure of the store.
 
 use board_ports::Failure;
-use pg::{Failure as Postgres, Reading};
+use pg::{Failure as Postgres, Reading, Unmigrated};
 
 /// The unique key of a card's id: a second unit that creates a card of an id that another kept first, on another board, meets it.
 pub(crate) const CARD_ID: &str = "cards_pkey";
@@ -34,7 +34,17 @@ pub(crate) fn raced_on(failure: Postgres, race: Option<&str>) -> Failure {
     {
         return Failure::Raced;
     }
-    match Reading::from(failure) {
+    stored(Reading::from(failure))
+}
+
+/// Reads why the board's migrations did not run, or why whether they fit could not be read, as the store's, as `pg`'s `Reading` reads it for every store: a history that does not fit them is [`Failure::Corrupt`].
+pub(crate) fn unmigrated(unmigrated: Unmigrated) -> Failure {
+    stored(unmigrated.into())
+}
+
+/// Returns the store's failure of `reading`, case by case.
+fn stored(reading: Reading) -> Failure {
+    match reading {
         Reading::Busy => Failure::Busy,
         Reading::Lost => Failure::Lost,
         Reading::Misused(sentence) => Failure::Misused(sentence),

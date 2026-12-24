@@ -4,7 +4,30 @@
 use std::ffi::OsString;
 
 use cli::{Reading, Refused};
-use pg::Address;
+use pg::{Address, Bound, Database, Key};
+use wire::access::OrganisationId;
+
+/// The id of the one organisation that the program serves, until each of its endpoints names one.
+const LOCAL: &str = "local";
+
+/// Returns `database` bound to the one organisation that the program serves, by its id, [`LOCAL`], as its key: what the board's and the flow's stores are built from.
+///
+/// # Errors
+///
+/// `bug` where [`LOCAL`] does not read as an organisation's id, or the id as a key, which no caller meets.
+pub(crate) fn local(database: &Database) -> Result<Bound, Box<Refused>> {
+    let id: OrganisationId = LOCAL.parse().map_err(|refusal: wire::Refusal| {
+        Refused::bug(&format!(
+            "The one organisation's id, `{LOCAL}`, does not read: {refusal}"
+        ))
+    })?;
+    let key = Key::read(id.as_str()).map_err(|unread| {
+        Refused::bug(&format!(
+            "The one organisation's id, `{id}`, is no key: {unread}"
+        ))
+    })?;
+    Ok(Bound::new(database.clone(), key))
+}
 
 /// Returns the address of `text`, which this reader read as one before the command was answered, as the command line hands it on: the same reader reads it to the same address, so a text that does not read here is a `bug`, and no caller meets it.
 ///
@@ -41,3 +64,6 @@ impl cli::Database for Reader {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

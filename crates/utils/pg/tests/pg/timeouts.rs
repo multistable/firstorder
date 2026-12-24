@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, TestDatabase, Timeouts, Transaction};
 
-use crate::fresh;
+use crate::{fresh, fresh_with};
+
+/// The two roles that the first test names.
+const NAMED: [&str; 2] = ["firstorder_test_bound", "firstorder_test_other"];
 
 /// What a transaction shows of its connection: its wait for a lock, its idle time and its time zone, then where the wait was set, as `pg_settings` names it.
 const SHOWN: &str = "SELECT current_setting('lock_timeout') || ' ' || current_setting('idle_in_transaction_session_timeout') || ' ' || current_setting('TimeZone') || ' ' || source FROM pg_settings WHERE name = 'lock_timeout'";
@@ -22,8 +25,12 @@ const SHOWN: &str = "SELECT current_setting('lock_timeout') || ' ' || current_se
 #[tokio::test]
 async fn every_role_waits_and_sits_idle_as_its_own_settings_say_and_in_utc() {
     let (briefest, rounded) = tokio::join!(
-        fresh(Duration::from_nanos(1), Duration::ZERO),
-        fresh(Duration::from_nanos(1_000_001), Duration::from_millis(2001)),
+        fresh_with(Duration::from_nanos(1), Duration::ZERO, &NAMED),
+        fresh_with(
+            Duration::from_nanos(1_000_001),
+            Duration::from_millis(2001),
+            &NAMED
+        ),
     );
     let (briefest, rounded) = (briefest.unwrap(), rounded.unwrap());
 
@@ -80,8 +87,8 @@ async fn shown(test: &TestDatabase) -> [String; 5] {
     [
         show(&mut both.0).await,
         show(&mut both.1).await,
-        alone(&test.as_role("firstorder_test_bound").await.unwrap()).await,
-        alone(&test.as_role("firstorder_test_other").await.unwrap()).await,
+        alone(&test.as_role(NAMED[0]).unwrap()).await,
+        alone(&test.as_role(NAMED[1]).unwrap()).await,
         alone(test.superuser()).await,
     ]
 }

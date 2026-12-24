@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::pin::pin;
 use std::time::Duration;
 
+use access_infrastructure::DatabaseRoles;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -83,7 +84,7 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the one organisation that it serves, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -116,7 +117,8 @@ where
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
     migrated(&database, &address).await?;
-    let store = PostgresStore::new(database.clone());
+    let bound = crate::database::local(&database)?;
+    let store = PostgresStore::new(bound.clone());
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let policy = board_application::keep_policy_files(&store, &files)
         .await
@@ -124,8 +126,7 @@ where
     if let Some(file) = first_token {
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine =
-        engine::engine(store.clone(), access.clone(), &database, &address, landing).await?;
+    let engine = engine::engine(store.clone(), access.clone(), &bound, &address, landing).await?;
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -219,7 +220,15 @@ async fn beside(
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
-    access_infrastructure::migrate(database)
+    // The front serves the callers, and the engine the platform. Both run as the one role
+    // that the server connects as, the migrations' role, until each runs as a database
+    // role of its own, so access's migrations are told that role for each.
+    let role = database.role();
+    let roles = DatabaseRoles {
+        callers: &role,
+        platform: &role,
+    };
+    access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
     board_infrastructure::migrate(database)

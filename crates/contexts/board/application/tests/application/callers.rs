@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use firstorder_board_application::access::{Bearer, TokenKind};
+use firstorder_board_application::access::{Bearer, TokenType};
 use firstorder_board_application::caller;
 use wire::access::{Caller, Role};
 use wire::board::ActorId;
@@ -23,7 +23,7 @@ fn a_laptops_token_is_its_person_with_the_policys_role() {
     let stranger = ActorId::from_str("00000000-0000-0000-0000-00000000e0ff").unwrap();
     let laptop = |actor| Bearer {
         actor,
-        kind: TokenKind::Laptop,
+        r#type: TokenType::Laptop,
     };
 
     let callers = [
