@@ -9,7 +9,8 @@ use crate::tree::Tree;
 ///
 /// Expected behavior:
 /// - outside a repository the command exits 2, and names no fault;
-/// - then the three folders of 16 are findings, and the one of two languages, and the one of what a person wrote, and each line of TypeScript that holds the word, the generator's among them, and the two crates that do not take the lints, and nothing else: no folder of what the generator wrote.
+/// - then the three folders of 16 are findings, and the one of two languages, and the one of what a person wrote, and each line of TypeScript that holds the word, the generator's among them, and the two crates that do not take the lints, and nothing else: no folder of what the generator wrote;
+/// - each finding of a folder or of a crate's lints says what `explain` says to do of its rule.
 #[test]
 fn the_shape_is_read_from_what_is_there() {
     let tree = Tree::new("shape", "");
@@ -86,6 +87,8 @@ fn the_shape_is_read_from_what_is_there() {
         "{}",
         shape.err
     );
+    tree.says_explained(&shape.out, "[STRUCT-006]", "STRUCT-006");
+    tree.says_explained(&shape.out, "[LINTS-001]", "LINTS-001");
 }
 
 /// The shape is a check of the repository, which every change owes: it counts the files of code of every member, so a change to one member's alone, as to TypeScript's, runs it.

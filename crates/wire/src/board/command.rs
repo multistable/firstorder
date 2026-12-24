@@ -75,7 +75,7 @@ pub enum Command {
 
 impl Command {
     /// The name of each command, as it is written, in the order of the commands.
-    pub const NAMES: [&str; 26] = [
+    pub const NAMES: &[&str] = &[
         "create",
         "edit",
         "move",

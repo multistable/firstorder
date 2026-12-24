@@ -17,6 +17,9 @@ pub(crate) const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 /// The variable that names the server's container, where `verify` started the server.
 pub(crate) const CONTAINER: &str = "FIRSTORDER_TEST_POSTGRES_CONTAINER";
 
+/// What mends a step that `psql` refuses, where the step is the check's own, such as making or removing a database.
+pub(super) const CORRECTED: &str = "Correct what `psql` says";
+
 /// The options of an address that name its password and its database, which libpq and sqlx take beside the address's own parts.
 const PASSWORD: &str = "password";
 
@@ -54,7 +57,7 @@ impl Server {
         let unset = || {
             let what = format!("no Postgres is named: `{VARIABLE}` is not set");
             let fix = format!(
-                "run `cargo xtask verify`, which starts one, or set `{VARIABLE}` to the address of a Postgres 17 whose user is a superuser"
+                "run `cargo xtask verify`, which starts one, or set `{VARIABLE}` to the address of a Postgres of the major release that `tools/xtask/tools.toml` pins, whose user is a superuser"
             );
             Failure::new("xtask", &what, &fix)
         };
@@ -115,8 +118,13 @@ impl Server {
         written(self.given.clone(), database, &[DATABASE]).into()
     }
 
-    /// Runs `sql` in the database by `psql`, and returns, where it fails, the failure of `what`, the step that it was asked.
-    pub(super) fn ask(&self, root: &Path, what: &str, sql: &str) -> Result<(), Failure> {
+    /// Runs `sql` in the database by `psql`, and returns, where it fails, the failure of `what`, the step that it was asked, whose fix opens with `correct`, what mends the step where `psql` refuses it, such as [`CORRECTED`].
+    pub(super) fn ask(
+        &self,
+        root: &Path,
+        (what, correct): (&str, &str),
+        sql: &str,
+    ) -> Result<(), Failure> {
         let (program, mut psql) = self.psql();
         inside(&mut psql, root);
         let said = psql
@@ -126,7 +134,7 @@ impl Server {
             .stdin(Stdio::null())
             .output();
         let fix = format!(
-            "Correct what `psql` says; where it cannot be run, install it, or leave `{VARIABLE}` unset, so that `verify` starts a server in Docker and runs its own"
+            "{correct}; where `psql` cannot be run, install it, or leave `{VARIABLE}` unset, so that `verify` starts a server in Docker and runs its own"
         );
         let said = said.map_err(|error| {
             let what = format!("`{program}` cannot be run to {what}: {error}");
