@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests of `cargo xtask ci owed`: what a change owes, read from a workspace's manifests and its crates' literal includes.
 
+use super::commit;
 use crate::tree::Tree;
 
 /// Two members: `crates` publishes the contracts, and `packaging` reads it.
@@ -51,14 +52,6 @@ fn repository(name: &str) -> Tree {
     tree.write("README.md", "a\n");
     commit(&tree);
     tree
-}
-
-/// Commits all that is there, and returns the commit.
-fn commit(tree: &Tree) -> String {
-    tree.run("git add --all");
-    let said = tree.run("git commit --quiet --allow-empty --message all");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
-    tree.run("git rev-parse HEAD").out.trim().to_owned()
 }
 
 /// Returns what `ci owed` prints of a change to `file`.

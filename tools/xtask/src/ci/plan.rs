@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::within;
 use crate::finding::Failure;
 use crate::{hook, members, tool};
 
@@ -168,8 +169,6 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     let all = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
     let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;
-    let within =
-        |file: &str, folder: &str| file == folder || file.starts_with(&format!("{folder}/"));
     let mut jobs = BTreeSet::from([Job::Verify]);
     let mut owed = BTreeSet::new();
     for file in &files {

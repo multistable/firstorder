@@ -113,6 +113,12 @@ fn read(path: &Path) -> Result<String, String> {
         .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
 }
 
+/// Whether `path` is `folder`, or stands within it: the one test of a path against a folder that a member, a crate or a held path names.
+fn within(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// Returns the findings as text, one a line, and the exit: 1 for any.
 fn printed(found: &[Finding]) -> Result<(String, u8), Failure> {
     let mut text = String::new();

@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
+use super::within;
 use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::Failure;
 use crate::members::{self, Member};
@@ -338,12 +339,6 @@ pub(crate) fn locked(
         .iter()
         .filter(|one| reached.contains(one.name.as_str()));
     Ok(ours.map(|one| one.folder.clone()).collect())
-}
-
-/// Whether `path` is `folder`, or stands within it.
-fn within(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 #[cfg(test)]
