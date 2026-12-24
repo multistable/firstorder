@@ -208,7 +208,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
 /// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and `describe` alone to run next.
 #[test]
 fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
-    let planted = [BARE.as_slice(), &[PLANTED]].concat();
+    let planted = [BARE, &[PLANTED]].concat();
     let describe = json!([{
         "command": "firstorder describe",
         "description": "Say what the program is, and the parts that it is made of.",
