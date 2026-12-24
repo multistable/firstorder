@@ -14,7 +14,7 @@ use toml::Table;
 use crate::tree::{Said, Tree};
 
 #[cfg(test)]
-mod oxlint;
+mod census;
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
 const PLACES: [(&str, &str); 2] = [
@@ -362,7 +362,7 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
     assert_eq!(
         installed.exit,
         Some(0),
-        "pnpm's store at `{}` does not hold every package of the client's lock, and this test asks no registry: run `pnpm --dir typescript/firstorder install --frozen-lockfile` in the checkout, which fills it, and run the test again. pnpm said: {}{}",
+        "pnpm's store at `{}` does not hold every package of the client's lock, and this test asks no registry: run `cargo xtask doctor --install` in the checkout, which fills it, and run the test again. pnpm said: {}{}",
         fetched[0].1,
         installed.out,
         installed.err
