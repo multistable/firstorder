@@ -282,7 +282,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// Expected behavior:
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
-async fn a_database_that_cannot_be_reached_is_away() {
+async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
     let unserved = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
 
     let (code, _, fix, details) = refused(&unserved);

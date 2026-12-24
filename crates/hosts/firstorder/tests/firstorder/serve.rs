@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -17,9 +17,9 @@ use board_infrastructure::PostgresStore;
 use pg::{TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
-use crate::line;
+use crate::calls::admitted;
 use crate::policy::folder;
-use crate::running::{Running, WAIT};
+use crate::running::{Running, WAIT, ended, program};
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -50,15 +50,8 @@ pub(crate) async fn fresh() -> TestDatabase {
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.
 pub(crate) fn serve(words: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .arg("serve")
-        .args(words)
-        .env_remove(VARIABLE)
-        .env_remove(cli::FORGE_TOKEN_VARIABLE)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut command = program(&["serve"]);
+    command.args(words);
     command
 }
 
@@ -211,18 +204,6 @@ pub(crate) fn halted(
     )
 }
 
-/// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
-pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
-    let output = Running::spawn(command).output();
-    (output.status.code(), line(&output).unwrap())
-}
-
-/// Returns whether the committed schema of `serve` admits `answer`.
-pub(crate) fn admitted(answer: &Value) -> bool {
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
-}
-
 /// `serve` brings its database's tables to the board's, takes its policy, answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened and the policy's number.
 ///
 /// Scenario: the program serves a made-up policy that holds on an empty test database, named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves the same policy on the same database again, now migrated, and is sent an interrupt.
@@ -253,7 +234,7 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
 
         assert_eq!((health, ready, kept), (200, 200, Some(1)), "{signal}");
         assert_eq!(exit, Some(0), "{signal}: {answer}");
-        assert!(admitted(&answer), "{answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!(
             answer,
             json!({
@@ -422,7 +403,7 @@ fn an_address_that_another_program_holds_is_taken() {
     let (exit, answer) = ended(&mut command);
 
     assert_eq!(exit, Some(4), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         (&answer["error"]["code"], &answer["error"]["retryable"]),
         (&json!("address_taken"), &json!(false))
@@ -481,7 +462,7 @@ fn a_policy_that_does_not_hold_is_refused_before_anything_connects() {
     let (exit, answer) = ended(&mut command);
 
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("bad_policy"));
     assert_eq!(
         answer["next_actions"][0]["command"],

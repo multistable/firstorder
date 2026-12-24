@@ -15,10 +15,10 @@ use wire::Credentials;
 use wire::board::ActorId;
 use wire::policy;
 
+use crate::calls::admitted;
 use crate::policy::folder;
-use crate::serve::{
-    LOOPBACK, VARIABLE, admitted, asked, ended, fresh, on, serve, started, stopped,
-};
+use crate::running::ended;
+use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, on, serve, started, stopped};
 
 /// Returns where the files of the test `name` go, emptied or not.
 fn spot(name: &str) -> PathBuf {
@@ -89,7 +89,7 @@ async fn serve_writes_the_first_token_once() {
     };
     assert_eq!((*ready, *again), (200, 200));
     assert_eq!((*exit, *exit_again), (Some(0), Some(0)), "{answer}");
-    assert!(admitted(answer), "{answer}");
+    assert!(admitted(SCHEMA, answer), "{answer}");
     assert_eq!(
         answer["args"]["first_token"],
         json!(first.to_str().unwrap())
@@ -133,7 +133,7 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
     test.remove().await.unwrap();
 
     assert_eq!(exit, Some(2), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("usage"));
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("exists already"), "{message}");
@@ -187,7 +187,7 @@ async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_ke
     test.remove().await.unwrap();
 
     assert_eq!(exit, Some(2), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("usage"), "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(

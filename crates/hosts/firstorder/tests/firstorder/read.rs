@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev read` as the built program answers a line that names no pull. A line that names one is never run here, since the built program asks the real forge: the host's forge is tested at a stand-in's address, in the program's own tests, and what the forge answers in the adapter's.
 
-use std::process::{Command, Stdio};
-
 use serde_json::Value;
 
-use crate::line;
-use crate::running::Running;
+use crate::running::{Running, line, program};
 
 /// The schema of `dev read`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/dev-read.json");
@@ -21,15 +18,7 @@ const SCHEMA: &str = include_str!("../../../../../contracts/dev-read.json");
 #[test]
 fn a_line_that_names_no_pull_is_refused_as_the_contract_says() {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(["dev", "read"])
-        .env_remove(cli::FORGE_TOKEN_VARIABLE)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    let output = Running::spawn(&mut command).output();
+    let output = Running::spawn(&mut program(&["dev", "read"])).output();
 
     let answer = line(&output).unwrap();
     assert_eq!(
