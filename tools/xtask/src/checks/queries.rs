@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stored descriptions of the crates' queries, held to what sqlx's macros write now. A crate builds each of its checked queries against its description in its folder's `.sqlx/`, and never against a database (`.cargo/config.toml`), so a description that a migration has outdated builds as well as one that it has not. For each crate of the workspace whose folder holds `.sqlx/`, this makes a database of its own on the tests' server, runs in it the crate's migrations, those of its folder `migrations/`, builds the crate again with the macros describing each query against that database into a folder of the run's own, removes the database, and compares, file by file and byte for byte, what they wrote with what `.sqlx/` holds. It is what `cargo sqlx prepare --check` does, with no program of sqlx's but its macros; and a description that no query has, which that command lets pass, is a finding here.
 //!
-//! A crate whose migrations read settings that a run of them is told says so in its manifest, once, as the keys of `told` under `[package.metadata.migrations]`; each migration is then told, as the setting `firstorder.` and the key, the name of the role that its own session runs as, which may grant to itself, as `pg::migrate` tells a run the names that its caller gives. No SQL is read to find them, and a migration that reads a setting that its crate does not declare fails the run in its own words.
+//! A crate whose migrations read settings that a run of them is told says so in its manifest, once, as the keys of `told` under `[package.metadata.migrations]`; each migration is then told, as the setting `firstorder.` and the key, the name of the role that its own session runs as, which may grant to itself, as `pg::migrate` tells a run the names that its caller gives. No SQL is read to find them, and a migration that reads a setting that its crate does not declare fails the run in its own words; the fix of every failed migration names both mends, the migration and the manifest's `told`.
 //!
 //! The server is the one that [`VARIABLE`] names, which `verify` gives the test checks of its member. Postgres's own `psql` makes the database and runs each migration: inside the server's container, by its socket, with no password, where `verify` started the server and names its container in [`CONTAINER`]; and else on the `PATH`, by the server's address, with its password in `psql`'s variables and never in its arguments.
 
@@ -17,7 +17,7 @@ use crate::checks::workspace::{self, Crate};
 use crate::finding::{Failure, Finding};
 use crate::tool::{Scratch, inside};
 
-use server::Server;
+use server::{CORRECTED, Server};
 
 pub(crate) use server::{CONTAINER, VARIABLE};
 
@@ -74,7 +74,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let described = described(root, &server, (one, &database), &written);
         // The database goes whether or not the crate could be described in it.
         let sql = format!("DROP DATABASE IF EXISTS {database}");
-        let removed = server.ask(root, &format!("remove the database `{database}`"), &sql);
+        let what = format!("remove the database `{database}`");
+        let removed = server.ask(root, (&what, CORRECTED), &sql);
         described?;
         removed?;
         findings.extend(compared(root, one, &written)?);
@@ -93,12 +94,18 @@ fn described(
     made.map_err(|error| unwritten(written, &error))?;
     let told = told(one)?;
     let sql = format!("CREATE DATABASE {database}");
-    server.ask(root, &format!("make the database `{database}`"), &sql)?;
+    let what = format!("make the database `{database}`");
+    server.ask(root, (&what, CORRECTED), &sql)?;
+    // `psql` cannot say whether a migration failed for a setting that it was not told, so the fix of each says both mends.
+    let correct = format!(
+        "Correct the migration as `psql` says, and where it reads a setting `{TOLD}<key>`, declare its key in `told` under `[package.metadata.migrations]` in `{}/Cargo.toml`, so that the check tells it",
+        one.folder
+    );
     for (name, migration) in migrations(&root.join(&one.folder).join(MIGRATIONS))? {
         let what = format!("run the migration `{}/{MIGRATIONS}/{name}`", one.folder);
         server
             .on(database)
-            .ask(root, &what, &format!("{told}{migration}"))?;
+            .ask(root, (&what, &correct), &format!("{told}{migration}"))?;
     }
     // Nothing that the macros read is tracked but the migrations, so a crate that is built already would write nothing.
     cargo(root, &["clean", "--quiet", "--package", &one.name], &[])?;

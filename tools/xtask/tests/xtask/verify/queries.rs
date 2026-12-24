@@ -460,6 +460,7 @@ fn a_crate_that_declares_what_its_migrations_are_told_has_them_told() {
 ///
 /// Expected behavior:
 /// - it exits 2 and finds nothing, and its failure names the migration and quotes the migration's sentence;
+/// - its fix says to correct the migration, and where it reads a setting, to declare its key in `told` under `[package.metadata.migrations]` in the crate's manifest, by path;
 /// - no migration is given a statement that sets a setting;
 /// - the last command that Docker is given removes the database.
 #[test]
@@ -483,6 +484,9 @@ fn a_migration_that_reads_a_setting_that_its_crate_does_not_declare_fails_in_its
             )
             && said.err.contains(
                 "The grants were not told the callers' name: tell the run `firstorder.callers`."
+            )
+            && said.err.contains(
+                "— fix: Correct the migration as `psql` says, and where it reads a setting `firstorder.<key>`, declare its key in `told` under `[package.metadata.migrations]` in `crates/store/Cargo.toml`, so that the check tells it; where `psql` cannot be run,"
             ),
         "{}",
         said.err
