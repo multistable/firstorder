@@ -26,7 +26,7 @@ Owns:
 
 - **store (of objects)**: what keeps objects, each under its key, and answers the five calls of `Objects`: `Memory` keeps them in memory, and `Folder` in a folder of the machine's, each object a file whose path from the folder is its key. Another sense than a context's store, which keeps its records in a database.
 - **object (of a store)**: the bytes that a store keeps under one key, written whole and read whole. Another sense than a configured object of the published language, which a store of objects never names.
-- **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, never `.` or `..`, 255 bytes at most, and 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../AGENTS.md) owns.
+- **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, never `.` or `..`, 240 bytes at most, and 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../AGENTS.md) owns.
 - **test folder**: an empty folder of its own for one test, `TestFolder`, under the machine's folder for temporary files, which the test reaches as a store, and which is removed with all that it holds when it drops; so a test of a folder names nothing of the machine, as TEST-002 asks.
 
 Reads from the machine: folder and file, in its own sense.

@@ -108,6 +108,21 @@ async fn a_delete_leaves_no_object_and_a_second_is_no_failure() {
     suite::a_delete_leaves_no_object_and_a_second_is_no_failure(&made.store().unwrap()).await;
 }
 
+/// A key whose last segment is of the longest length is put, read, listed and deleted, as any other.
+///
+/// Scenario: the suite's clause of that name, on a store in an empty test folder.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted() {
+    let made = TestFolder::new().unwrap();
+    suite::a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted(
+        &made.store().unwrap(),
+    )
+    .await;
+}
+
 /// A folder keeps its objects past the store that wrote them.
 ///
 /// Scenario: a store in an empty test folder creates `seals/a/index.json`, and is dropped; a second store is made on the same folder.

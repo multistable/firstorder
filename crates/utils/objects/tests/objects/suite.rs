@@ -18,4 +18,5 @@ pub(crate) use reads::{
     a_delete_leaves_no_object_and_a_second_is_no_failure,
     a_get_and_a_head_of_a_key_that_holds_no_object_answer_none,
     a_get_and_a_head_read_what_a_put_wrote,
+    a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted,
 };
