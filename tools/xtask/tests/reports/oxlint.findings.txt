@@ -1,4 +1,6 @@
 [oxlint/typescript/no-floating-promises] typescript/firstorder/src/a (b), c.ts:5: Promises must be awaited, add void operator to ignore. — fix: See `typescript/no-floating-promises`.
+[oxlint] typescript/firstorder/src/a: b/broken.ts:1: Unexpected token. — fix: Correct the code where the message points, as it says.
+[oxlint] typescript/firstorder/src/broken.ts:1: Unexpected token. — fix: Correct the code where the message points, as it says.
 [oxlint/eslint/no-dupe-keys] typescript/firstorder/src/keys.ts:4: Duplicate key 'a b'. — fix: See `eslint/no-dupe-keys`.
 [oxlint] typescript/firstorder/src/silent.ts:4: Unused oxlint-disable directive (no problems were reported). — fix: Correct the line, or take out the suppression that it is.
 [oxlint/react_perf/jsx-no-new-object-as-prop] typescript/firstorder/tests/page.test.tsx:7: JSX attribute values should not contain objects created in the same scope. — fix: See `react_perf/jsx-no-new-object-as-prop`.
