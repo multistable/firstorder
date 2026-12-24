@@ -76,7 +76,7 @@ export interface Criterion {
   /**
    * Its number, by which the plan's pieces and milestones name it.
    */
-  id: number;
+  number: number;
   /**
    * What will be true, in a sentence.
    */

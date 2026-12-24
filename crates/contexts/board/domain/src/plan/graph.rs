@@ -7,9 +7,9 @@ use std::collections::BTreeSet;
 
 use wire::board::plan::{Id, Plan};
 
-/// Where a piece or a milestone stands in its plan.
+/// A piece or a milestone of a plan, by its index in the plan's pieces or in its milestones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Place {
+pub enum PieceOrMilestone {
     /// The piece at this index of the plan's pieces.
     Piece(usize),
     /// The milestone at this index of the plan's milestones.
@@ -18,25 +18,30 @@ pub enum Place {
 
 /// Returns each circle of `plan`: the pieces and the milestones that need one another, each in the order of the plan, its pieces before its milestones; the circles in the order of their first members. A piece or a milestone that needs itself is a circle of one. Where one id names two of them, its first alone is in the graph.
 #[must_use]
-pub fn circles(plan: &Plan) -> Vec<Vec<Place>> {
-    let mut nodes: Vec<(Place, &Id)> = Vec::new();
+pub fn circles(plan: &Plan) -> Vec<Vec<PieceOrMilestone>> {
+    let mut nodes: Vec<(PieceOrMilestone, &Id)> = Vec::new();
     let pieces = plan.piece.iter().enumerate();
     let milestones = plan.milestone.iter().enumerate();
     let all = pieces
-        .map(|(index, piece)| (Place::Piece(index), &piece.id))
-        .chain(milestones.map(|(index, milestone)| (Place::Milestone(index), &milestone.id)));
-    for (place, id) in all {
+        .map(|(index, piece)| (PieceOrMilestone::Piece(index), &piece.id))
+        .chain(
+            milestones
+                .map(|(index, milestone)| (PieceOrMilestone::Milestone(index), &milestone.id)),
+        );
+    for (node, id) in all {
         if nodes.iter().all(|(_, seen)| *seen != id) {
-            nodes.push((place, id));
+            nodes.push((node, id));
         }
     }
     let index_of = |id: &Id| nodes.iter().position(|(_, node)| node == &id);
     let edges: Vec<Vec<usize>> = nodes
         .iter()
-        .map(|(place, _)| {
-            let (needed, pieces_only) = match place {
-                Place::Piece(index) => (plan.piece.get(*index).map(|piece| &piece.needs), false),
-                Place::Milestone(index) => (
+        .map(|(node, _)| {
+            let (needed, pieces_only) = match node {
+                PieceOrMilestone::Piece(index) => {
+                    (plan.piece.get(*index).map(|piece| &piece.needs), false)
+                }
+                PieceOrMilestone::Milestone(index) => (
                     plan.milestone.get(*index).map(|milestone| &milestone.after),
                     true,
                 ),
@@ -46,13 +51,13 @@ pub fn circles(plan: &Plan) -> Vec<Vec<Place>> {
                 .flatten()
                 .filter_map(index_of)
                 .filter(|to| {
-                    !pieces_only || nodes.get(*to).is_some_and(|(place, _)| is_piece(*place))
+                    !pieces_only || nodes.get(*to).is_some_and(|(node, _)| is_piece(*node))
                 })
                 .collect()
         })
         .collect();
     let reach: Vec<BTreeSet<usize>> = (0..nodes.len()).map(|from| reached(&edges, from)).collect();
-    let mut found: Vec<Vec<Place>> = Vec::new();
+    let mut found: Vec<Vec<PieceOrMilestone>> = Vec::new();
     let mut taken: BTreeSet<usize> = BTreeSet::new();
     for (from, reached_from) in reach.iter().enumerate() {
         if taken.contains(&from) || !reached_from.contains(&from) {
@@ -67,18 +72,18 @@ pub fn circles(plan: &Plan) -> Vec<Vec<Place>> {
         found.push(
             members
                 .iter()
-                .filter_map(|member| nodes.get(*member).map(|(place, _)| *place))
+                .filter_map(|member| nodes.get(*member).map(|(node, _)| *node))
                 .collect(),
         );
     }
     found
 }
 
-/// Returns whether `place` is a piece's.
-const fn is_piece(place: Place) -> bool {
-    match place {
-        Place::Piece(_) => true,
-        Place::Milestone(_) => false,
+/// Returns whether `node` is a piece.
+const fn is_piece(node: PieceOrMilestone) -> bool {
+    match node {
+        PieceOrMilestone::Piece(_) => true,
+        PieceOrMilestone::Milestone(_) => false,
     }
 }
 

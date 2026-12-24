@@ -110,7 +110,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "id": {
+        "number": {
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
@@ -131,7 +131,7 @@
         }
       },
       "required": [
-        "id",
+        "number",
         "says",
         "oracle"
       ],
