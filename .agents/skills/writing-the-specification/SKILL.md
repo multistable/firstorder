@@ -12,7 +12,7 @@ The specification is the pages of [`docs/spec/`](../../../docs/spec/contexts.md)
 ## Before you change what a page states
 
 1. **Ask whether the change brings a word.** A type, a field, a command and a concept each have a name, and the name is a word that its part states, or becomes one first: a context on its page, and a part that is no context in its hub, its `AGENTS.md`: [`a-word.md`](references/a-word.md).
-2. **Search before you coin:** the `## Language` of the four contexts' pages and of the hubs, and the table of the words that change meaning.
+2. **Search before you coin:** the `## Language` of the contexts' pages and of the hubs, and the table of the words that change meaning.
 3. **Find the page and the statement.** A behaviour that a page states changes there first. A law enters its context's page with the test that holds it.
 4. **Write the statement in the page's form:** [`a-page.md`](references/a-page.md).
 5. **Write its tests,** with the exact value that the page gives, and see them fail. Then write the code: [`a-change.md`](references/a-change.md).
