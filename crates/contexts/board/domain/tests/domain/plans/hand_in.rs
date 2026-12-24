@@ -24,10 +24,10 @@ fn a_plan_that_holds_answers_no_problem() {
 
 /// Each refusal of a plan at hand-in is given by the smallest plan that earns it, at the value that it is said of.
 ///
-/// Scenario: the least plan, each time with one fault: no aim; an aim of spaces; nothing said of what keeps the work from users; no criterion; a criterion's number twice; a piece's id twice; a piece's id taken again by a milestone; a piece that neither proves nor says when it is done; a piece that proves criterion 9; a milestone that asks for criterion 9; a piece that needs `ghost`; a milestone that follows `ghost`; a milestone that follows a milestone.
+/// Scenario: the least plan, each time with one fault: no aim; an aim of spaces; nothing said of what keeps the work from users; no criterion; a criterion's number twice; a piece's id twice; a piece's id taken again by a milestone; a piece that neither proves nor says when it is done; a piece that says when it is done in spaces alone; a piece that proves criterion 9; a milestone that asks for criterion 9; a piece that needs `ghost`; a milestone that follows `ghost`; a milestone that follows a milestone.
 ///
 /// Expected behavior:
-/// - each answers its one problem, as the board's law of the plan at hand-in states it: `plan_without_aim` at `/aim` twice; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `plan_shape` at `/criterion/1/id`, `/piece/1/id` and `/milestone/0/id`; `piece_without_proof` at `/piece/0`; `criterion_unknown` at `/piece/0/proves/0` and `/milestone/0/criteria/0`; `piece_needs_unknown` at `/piece/0/needs/0`; `milestone_follows_unknown` at `/milestone/0/after/0` and `/milestone/1/after/0`.
+/// - each answers its one problem, as the board's law of the plan at hand-in states it: `plan_without_aim` at `/aim` twice; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `plan_shape` at `/criterion/1/id`, `/piece/1/id` and `/milestone/0/id`; `piece_without_proof` at `/piece/0` twice; `criterion_unknown` at `/piece/0/proves/0` and `/milestone/0/criteria/0`; `piece_needs_unknown` at `/piece/0/needs/0`; `milestone_follows_unknown` at `/milestone/0/after/0` and `/milestone/1/after/0`.
 #[test]
 fn each_refusal_is_given_by_the_smallest_plan_that_earns_it() {
     let piece = "\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nproves = [1]\n";
@@ -62,6 +62,10 @@ fn each_refusal_is_given_by_the_smallest_plan_that_earns_it() {
         ),
         (
             format!("{LEAST}\n[[piece]]\nid = \"one\"\ntitle = \"One\"\n"),
+            said("piece_without_proof", "/piece/0"),
+        ),
+        (
+            format!("{LEAST}\n[[piece]]\nid = \"one\"\ntitle = \"One\"\ndone_when = \"  \"\n"),
             said("piece_without_proof", "/piece/0"),
         ),
         (
@@ -244,4 +248,33 @@ fn a_circle_through_a_milestone_is_found_as_a_circle() {
         )]
     );
     assert_eq!(messages(&chain), []);
+}
+
+/// A plan that earns a refusal of each group is answered in the order that the law states: the plan's own, the ids named twice, piece by piece, milestone by milestone, then the circles.
+///
+/// Scenario: a plan with no aim names criterion 1 twice; its piece `a` neither proves nor says when it is done, and needs `ghost` and itself; its piece `b` proves criterion 9 and needs `ghost`; its milestone `m` follows `ghost` and asks for criterion 9.
+///
+/// Expected behavior:
+/// - it answers, in this order: `plan_without_aim` at `/aim`; `plan_shape` at `/criterion/1/id`; `piece_without_proof` at `/piece/0`; `piece_needs_unknown` at `/piece/0/needs/0`; `criterion_unknown` at `/piece/1/proves/0`; `piece_needs_unknown` at `/piece/1/needs/0`; `milestone_follows_unknown` at `/milestone/0/after/0`; `criterion_unknown` at `/milestone/0/criteria/0`; `piece_cycle` at `/piece/0/needs`.
+#[test]
+fn the_refusals_come_in_the_order_that_the_law_states() {
+    let text = format!(
+        "{}[[criterion]]\nid = 1\nsays = \"Again.\"\noracle = \"trial\"\n\n[[piece]]\nid = \"a\"\ntitle = \"A\"\nneeds = [\"ghost\", \"a\"]\n\n[[piece]]\nid = \"b\"\ntitle = \"B\"\nproves = [9]\nneeds = [\"ghost\"]\n\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\nafter = [\"ghost\"]\ncriteria = [9]\n",
+        LEAST.replace("aim = \"The log can be exported.\"\n", "")
+    );
+
+    assert_eq!(
+        problems(&text, &PlanGiven::default()),
+        [
+            said("plan_without_aim", "/aim"),
+            said("plan_shape", "/criterion/1/id"),
+            said("piece_without_proof", "/piece/0"),
+            said("piece_needs_unknown", "/piece/0/needs/0"),
+            said("criterion_unknown", "/piece/1/proves/0"),
+            said("piece_needs_unknown", "/piece/1/needs/0"),
+            said("milestone_follows_unknown", "/milestone/0/after/0"),
+            said("criterion_unknown", "/milestone/0/criteria/0"),
+            said("piece_cycle", "/piece/0/needs"),
+        ]
+    );
 }

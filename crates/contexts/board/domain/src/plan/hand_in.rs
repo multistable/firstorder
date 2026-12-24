@@ -83,12 +83,17 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
     found
 }
 
-/// Returns the problems of each piece of `plan`, in its order: one that neither proves a criterion nor says when it is done; each criterion that it proves and the plan does not hold; each id that it needs and that is no piece and no milestone of the plan, nor a piece of `given` that is cut or a milestone that has passed.
+/// Returns the problems of each piece of `plan`, in its order: one that neither proves a criterion nor says when it is done, in words that are more than spaces; each criterion that it proves and the plan does not hold; each id that it needs and that is no piece and no milestone of the plan, nor a piece of `given` that is cut or a milestone that has passed.
 fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, piece) in plan.piece.iter().enumerate() {
         let place = index.to_string();
-        if piece.proves.is_empty() && piece.done_when.is_none() {
+        if piece.proves.is_empty()
+            && piece
+                .done_when
+                .as_deref()
+                .is_none_or(|said| said.trim().is_empty())
+        {
             found.push(at(
                 Code::PieceWithoutProof,
                 &format!("The piece `{}` neither proves a criterion nor says when it is done: give it `proves` or `done_when`.", piece.id),
