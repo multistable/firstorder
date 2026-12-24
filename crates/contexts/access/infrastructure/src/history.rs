@@ -18,15 +18,14 @@ pub struct DatabaseRoles<'a> {
     pub platform: &'a str,
 }
 
-/// Runs each migration of access, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations grant the database roles of `roles` what they may do; with none, as where a deployment runs its server as the migrations' role, they grant it to the role that runs them, which owns the tables already.
+/// Runs each migration of access, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations grant the database roles of `roles` what they may do. A server that runs as one role, as the migrations' role, names that role for both, as the role that its database names.
 ///
 /// # Errors
 ///
-/// [`Failure::Busy`] where the lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, or where the history that the database keeps does not fit access's migrations, as one that was run and has since changed, or failed partway.
-pub async fn migrate(database: &Database, roles: Option<DatabaseRoles<'_>>) -> Result<(), Failure> {
-    let told = roles.map_or_else(Vec::new, |DatabaseRoles { callers, platform }| {
-        vec![("callers", callers), ("platform", platform)]
-    });
+/// [`Failure::Busy`] where the lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, as one that grants does where `roles` names an empty name, or where the history that the database keeps does not fit access's migrations, as one that was run and has since changed, or failed partway.
+pub async fn migrate(database: &Database, roles: DatabaseRoles<'_>) -> Result<(), Failure> {
+    let DatabaseRoles { callers, platform } = roles;
+    let told = [("callers", callers), ("platform", platform)];
     pg::migrate(database, HISTORY, sqlx::migrate!(), &told)
         .await
         .map_err(unmigrated)

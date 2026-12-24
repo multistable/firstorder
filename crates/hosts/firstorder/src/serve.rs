@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::pin::pin;
 use std::time::Duration;
 
+use access_infrastructure::DatabaseRoles;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -224,9 +225,15 @@ async fn beside(
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
-    // The server connects as the migrations' role until each part runs as a role of its
-    // own, so access's migrations are told no other, and grant to the role that runs them.
-    access_infrastructure::migrate(database, None)
+    // The front serves the callers, and the engine the platform. Both run as the one role
+    // that the server connects as, the migrations' role, until each runs as a database
+    // role of its own, so access's migrations are told that role for each.
+    let role = database.role();
+    let roles = DatabaseRoles {
+        callers: &role,
+        platform: &role,
+    };
+    access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
     board_infrastructure::migrate(database)

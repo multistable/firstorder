@@ -6,18 +6,18 @@
 -- reads a request's token, and reads the actors that a policy names. The platform's keeps
 -- the platform's actor, and reads the actors that a policy names; it reaches no token.
 -- Neither updates or deletes a row, and neither reads the history of migrations, which the
--- migrations' role alone writes. A run that is told no names, as one by hand is, grants
--- to the role that runs it, which owns the tables already: the database roles then hold
--- nothing, and are refused at their first read.
+-- migrations' role alone writes. A run that is not told both names, as one by hand is
+-- unless it sets them, is refused, and keeps nothing: a run that granted nothing would be
+-- kept, and no later run would grant again.
 DO $$
+DECLARE
+    callers text := nullif(current_setting('firstorder.callers', true), '');
+    platform text := nullif(current_setting('firstorder.platform', true), '');
 BEGIN
-    EXECUTE format(
-        'GRANT SELECT, INSERT ON actors, tokens TO %I',
-        coalesce(nullif(current_setting('firstorder.callers', true), ''), current_user)
-    );
-    EXECUTE format(
-        'GRANT SELECT, INSERT ON actors TO %I',
-        coalesce(nullif(current_setting('firstorder.platform', true), ''), current_user)
-    );
+    IF callers IS NULL OR platform IS NULL THEN
+        RAISE EXCEPTION 'Access''s migrations grant to the callers'' database role and to the platform''s, and were not told both names: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which access''s `migrate` sets from its `DatabaseRoles`.';
+    END IF;
+    EXECUTE format('GRANT SELECT, INSERT ON actors, tokens TO %I', callers);
+    EXECUTE format('GRANT SELECT, INSERT ON actors TO %I', platform);
 END
 $$;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The roles of a test database: the migrations' role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser.
+//! The roles of a test database: the migrations' role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser; and the role that a database's handle names.
 
 use std::time::Duration;
 
@@ -180,4 +180,33 @@ async fn a_role_that_a_test_database_was_not_made_with_is_not_handed_out() {
     without.remove().await.unwrap();
 
     assert_eq!(handed, [true, false, false]);
+}
+
+/// A database names the role that its connections log in as, which is the role that its transactions run as.
+///
+/// Scenario: a test database is made with the role `firstorder_test_bound`; its handle as the migrations' role and its handle as that role each name their role, and a transaction of each reads its own.
+///
+/// Expected behavior:
+/// - each names the role that its transaction reads: the migrations' role, then the named one.
+#[tokio::test]
+async fn a_database_names_the_role_that_its_connections_log_in_as() {
+    let test = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[BOUND])
+        .await
+        .unwrap();
+    let mut named = Vec::new();
+    let mut read = Vec::new();
+    for database in [test.database().clone(), test.as_role(BOUND).unwrap()] {
+        named.push(database.role());
+        let mut reading = database.begin().await.unwrap();
+        let role: String = sqlx::query_scalar("SELECT current_user::text")
+            .fetch_one(reading.connection())
+            .await
+            .unwrap();
+        drop(reading);
+        read.push(role);
+    }
+    test.remove().await.unwrap();
+
+    assert_eq!(named, ["firstorder_test_owner", BOUND]);
+    assert_eq!(named, read);
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
 
 use access_domain::TokenKind;
 use access_ports::suite::{Stores, actor, at, email, token};
-use access_ports::{Failure, Store};
-use pg::{Failure as Postgres, catalogue};
+use access_ports::{Failure, Found, Store};
+use firstorder_access_infrastructure::{PostgresStore, migrate};
+use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue};
 
 use crate::fresh::{DatabaseRole, Fresh, ROLES};
+
+/// Access's history of migrations, as its crate names it, for a run that a test makes by hand.
+const HISTORY: &str = "access_migrations";
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 6] = [
@@ -121,6 +125,42 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         histories,
         [Some("42501".to_owned()), Some("42501".to_owned())]
     );
+}
+
+/// A run of access's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.
+///
+/// Scenario: on an empty database made with access's two database roles, access's migrations are run under their history, told no name, as a run by hand is; then told only the callers'; then told both, after which the callers' database role reads a token.
+///
+/// Expected behavior:
+/// - each of the first two runs is refused by the migration that grants, with the code of a raised exception, `P0001`, and the sentence that says what to tell it; it keeps no table and no history;
+/// - the third runs, and the callers' database role finds no token kept.
+#[tokio::test]
+async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
+        .await
+        .unwrap();
+    let untold = pg::migrate(test.database(), HISTORY, sqlx::migrate!(), &[]).await;
+    let half = pg::migrate(
+        test.database(),
+        HISTORY,
+        sqlx::migrate!(),
+        &[("callers", ROLES.callers)],
+    )
+    .await;
+    let tables = test.tables().await.unwrap();
+    migrate(test.database(), ROLES).await.unwrap();
+    let found = PostgresStore::new(test.as_role(ROLES.callers).unwrap())
+        .token(&token(1).hash())
+        .await;
+    test.remove().await.unwrap();
+
+    let refused = Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "Access's migrations grant to the callers' database role and to the platform's, and were not told both names: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which access's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    }));
+    assert_eq!([untold, half], [refused.clone(), refused]);
+    assert_eq!(tables, Vec::<String>::new());
+    assert_eq!(found, Ok(Found::NotKept));
 }
 
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.

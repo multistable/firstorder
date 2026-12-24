@@ -42,9 +42,16 @@ impl Both {
         flow_infrastructure::migrate(empty.database())
             .await
             .unwrap();
-        access_infrastructure::migrate(empty.database(), None)
-            .await
-            .unwrap();
+        let role = empty.database().role();
+        access_infrastructure::migrate(
+            empty.database(),
+            access_infrastructure::DatabaseRoles {
+                callers: &role,
+                platform: &role,
+            },
+        )
+        .await
+        .unwrap();
         let both = Self { empty, next: 1 };
         both.keep(&policy()).await;
         both
