@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published shapes, which only grow: a program that was written to read an answer reads the answer of a newer one.
 //!
-//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was, so that a program that reads the older shape reads the newer one. A type that was published requires no field that it did not, so that a program that writes the older shape writes what the newer one accepts; a type that is new requires what it likes. Each known value of an open set stays. What an answer can be besides may be narrowed, and never widened. A reference is read as what it names, in the file or in another contract of the folder, on each side alike, so that a reference to an equal schema is no change; and a change that means to alter a shape says so, for each file, in a `Shape-Change` trailer of its own commits. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+//! Each schema is compared with the one that it was where the change starts. Each field stays, with its type, and stays required where it was, so that a program that reads the older shape reads the newer one. A type that was published requires no field that it did not, so that a program that writes the older shape writes what the newer one accepts; a type that is new requires what it likes. Each known value of an open set stays, and each published permission with what is said of it, as any of either may be added. What an answer can be besides may be narrowed, and never widened. A reference is read as what it names, in the file or in another contract of the folder, on each side alike, so that a reference to an equal schema is no change; and a change that means to alter a shape says so, for each file, in a `Shape-Change` trailer of its own commits. The idea is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -281,6 +281,9 @@ fn keywords(
                         .push(format!("{at} no longer knows the value `{name}`"));
                 }
             }
+            ("x-permissions", Value::Object(old), Value::Object(new)) => {
+                permissions(at, old, new, &mut sides.broken);
+            }
             ("required", Value::Array(old), Value::Array(new)) => {
                 for name in old.iter().filter(|name| !new.contains(name)) {
                     sides.broken.reads.push(format!("{at} may now lack {name}"));
@@ -312,6 +315,20 @@ fn keywords(
     // A type that required nothing says no `required`, so the loop above meets none.
     if let (None, Some(Value::Array(new))) = (was.get("required"), is.get("required")) {
         required(at, new.iter(), &mut sides.broken);
+    }
+}
+
+/// Adds to `broken` each permission that `was` published and `is` does not, or publishes with other facts, at the place `at`; a permission added is growth.
+fn permissions(at: &str, was: &Map<String, Value>, is: &Map<String, Value>, broken: &mut Broken) {
+    for (name, facts) in was {
+        let lost = match is.get(name) {
+            None => format!("{at} no longer publishes the permission `{name}`"),
+            Some(now) if now != facts => {
+                format!("{at} said of the permission `{name}` `{facts}`, and says `{now}`")
+            }
+            Some(_) => continue,
+        };
+        broken.reads.push(lost);
     }
 }
 
