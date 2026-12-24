@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One call of the server, what answered it, and the transport that carries it.
 
+use std::num::NonZeroU32;
+
 use wire::Refusal;
 use wire::board::{Command, CommandKey, Create};
 
@@ -14,7 +16,7 @@ pub enum Call<'a> {
         /// The command's key.
         key: &'a CommandKey,
     },
-    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key.
+    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key, expecting the card at the revision `expect`, where it is given.
     Send {
         /// The card, by its id or its key.
         card: &'a str,
@@ -22,6 +24,8 @@ pub enum Call<'a> {
         command: &'a Command,
         /// The command's key.
         key: &'a CommandKey,
+        /// The revision of the card that the caller expects, where it gives one: the server refuses the command `stale` where the card is at another.
+        expect: Option<NonZeroU32>,
     },
     /// Reads the card that `card` names, by its id or its key.
     Read {
@@ -40,6 +44,7 @@ impl Call<'_> {
                 card: _,
                 command: _,
                 key,
+                expect: _,
             } => format!(
                 "Send the command again under the same key, `{}`, once the server answers: it is then answered from its receipt, and written once.",
                 key.as_str()

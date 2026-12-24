@@ -113,7 +113,7 @@ impl Script {
 pub(super) fn sent(client: &Client<'_>, call: &Call) -> Result<Read<Committed>, Box<Stop>> {
     match &call.command {
         Sent::Create(create) => client.create(create, &call.key),
-        Sent::To(command) => client.send(&call.card.to_string(), command, &call.key),
+        Sent::To(command) => client.send(&call.card.to_string(), command, &call.key, None),
     }
 }
 
