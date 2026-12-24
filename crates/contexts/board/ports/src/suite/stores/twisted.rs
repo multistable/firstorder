@@ -22,6 +22,8 @@ pub struct Twisted<S: Store> {
 pub enum Twist<U> {
     /// After a read of a card outside any unit, the unit held here finishes, once: what it made is kept between that read and a lock of the card.
     FinishedAfterTheRead(Mutex<Option<U>>),
+    /// After a read of the last policy kept, the unit held here finishes, once: a policy that it kept is kept between that read and the next.
+    FinishedAfterThePolicy(Mutex<Option<U>>),
     /// A key's lock reads this receipt under the key.
     Kept(Box<KeptReceipt>),
     /// `finish` keeps the unit, and answers that the connection went.
@@ -59,6 +61,7 @@ impl<S: Store> Store for Twisted<S> {
                 Err(Failure::Lost)
             }
             Twist::FinishedAfterTheRead(_)
+            | Twist::FinishedAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::FailedAtNow(_)
             | Twist::Newer => self.store.finish(unit).await,
@@ -75,6 +78,7 @@ impl<S: Store> Store for Twisted<S> {
         match &self.twist {
             Twist::Kept(kept) => Ok((unit, Some(*kept.clone()))),
             Twist::FinishedAfterTheRead(_)
+            | Twist::FinishedAfterThePolicy(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
             | Twist::FailedAtNow(_)
@@ -101,6 +105,7 @@ impl<S: Store> Store for Twisted<S> {
                 }),
             )),
             Twist::FinishedAfterTheRead(_)
+            | Twist::FinishedAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
@@ -116,6 +121,7 @@ impl<S: Store> Store for Twisted<S> {
         match &self.twist {
             Twist::FailedAtNow(failure) => Err(failure.clone()),
             Twist::FinishedAfterTheRead(_)
+            | Twist::FinishedAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
@@ -158,7 +164,22 @@ impl<S: Store> Store for Twisted<S> {
     }
 
     async fn policy(&self, unit: S::Unit) -> Result<(S::Unit, Option<KeptPolicy>), Failure> {
-        self.store.policy(unit).await
+        let (unit, kept) = self.store.policy(unit).await?;
+        let holding = match &self.twist {
+            Twist::FinishedAfterThePolicy(held) => {
+                held.lock().unwrap_or_else(PoisonError::into_inner).take()
+            }
+            Twist::FinishedAfterTheRead(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => None,
+        };
+        if let Some(held) = holding {
+            self.store.finish(held).await?;
+        }
+        Ok((unit, kept))
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
@@ -167,7 +188,8 @@ impl<S: Store> Store for Twisted<S> {
             Twist::FinishedAfterTheRead(held) => {
                 held.lock().unwrap_or_else(PoisonError::into_inner).take()
             }
-            Twist::Kept(_)
+            Twist::FinishedAfterThePolicy(_)
+            | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
             | Twist::FailedAtNow(_)
