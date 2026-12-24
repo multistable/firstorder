@@ -3,6 +3,7 @@
 
 use wire::Open;
 use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
+use wire::landing::Commit;
 use wire::log::Event;
 
 use crate::situation::short_of_the_gate;
@@ -31,8 +32,8 @@ pub(crate) enum Said<'a> {
     HandedOn,
     /// The engine found open the pull that this link ties to the card: the platform's `pull_opened` follows.
     PullOpened(&'a LinkId),
-    /// The engine found merged the pull that this link ties to the card: the platform's `last_merged` follows where no other pull of the card is open.
-    PullMerged(&'a LinkId),
+    /// The engine found merged the pull that this link ties to the card, by this commit: the platform's `last_merged` follows where no other pull of the card is open.
+    PullMerged(&'a LinkId, &'a Commit),
     /// The engine found closed without merging the pull that this link ties to the card.
     PullClosed(&'a LinkId),
     /// This link was taken away, and with it any pull that it tied to the card.
@@ -58,7 +59,7 @@ impl<'a> Said<'a> {
             Event::CardReopened(_) => Self::Reopened,
             Event::CardHandedOn(_) => Self::HandedOn,
             Event::PullOpened(opened) => Self::PullOpened(&opened.link),
-            Event::PullMerged(merged) => Self::PullMerged(&merged.link),
+            Event::PullMerged(merged) => Self::PullMerged(&merged.link, &merged.commit),
             Event::PullClosed(closed) => Self::PullClosed(&closed.link),
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
             Event::CardEdited(_)

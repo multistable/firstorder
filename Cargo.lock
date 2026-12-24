@@ -733,6 +733,7 @@ dependencies = [
  "firstorder-board-application",
  "firstorder-flow-domain",
  "firstorder-flow-ports",
+ "firstorder-landing-application",
  "firstorder-wire",
 ]
 

@@ -12,7 +12,7 @@ No part of the program: `xtask` is a crate of the Cargo workspace that stands ou
 - **The tool plans what a run of CI owes, and judges the run:** the checks of each member that the change touches, and of each member that reads one; and everything, for a change to a held path or to a file of no member, so that a change cannot narrow what it is judged by. `ci-ok`, the last job of `.github/workflows/ci.yml`, answers for the whole run. Held by CI-001, and `cargo xtask explain CI-001` says what it does not see; CI-002 holds each workflow to its hardening, and CI-003 the rules that guard `main` to `.github/rules.toml`.
 - **A pull request lands by `cargo xtask land`, which judges it from `main` as GitHub has it and merges it at the head that it judged,** so that what reaches `main` is the head that was judged, by `main`'s tool and never by the change's own. It counts two records for a change to a file of a held path, by either of the file's names: [`REVIEW.md`](../REVIEW.md) says what a record is, and which head it counts for. Held by LAND-001, and `cargo xtask explain LAND-001` says what it does not see.
 - **Nothing of `crates/` imports a tool,** so that the program carries nothing of what judges it. Held by MAP-001.
-- **Git runs `hooks/pre-push` before each push, and a coding session that is started here answers to `hooks/session`,** so that a fault is found before it is pushed: [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what each does, and `cargo xtask explain HOOK-001` what neither sees. Held by HOOK-001, once `cargo xtask doctor --install` has set git's hook.
+- **Git runs `hooks/pre-push` before each push, which runs the checks that run no test, and a coding session that is started here answers to `hooks/session`,** so that a fault that needs no test is found before it is pushed, and the tests run in CI: [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what each does, and `cargo xtask explain HOOK-001` what neither sees. Held by HOOK-001, once `cargo xtask doctor --install` has set git's hook.
 
 ## Map
 
@@ -31,7 +31,7 @@ Owns:
 - **finding**: one fault as it is reported, with what to do about it. The tool prints each as one line; a review writes one as [`REVIEW.md`](../REVIEW.md) says.
 - **rule**: what must hold of the tree, with its reason and what holds it. A finding names the one that is broken: a rule of ours by its id, as `MAP-001`, which `xtask/rules.toml` states; another tool's by that tool's name for it, as `clippy/unwrap_used`; or a check's own name.
 - **planted fault**: a fault that is made on purpose, in `xtask/planted/` or in a test, which its rule must refuse.
-- **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the specification and the licences.
+- **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the page of the contexts and the licences.
 - **remainder (of a head)**: what a head holds beyond git's own merge of a commit that was read with `main`: how its tree differs from that merge, and the messages of its commits that neither holds. What a reader of that commit has not read of the head.
 
 Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.

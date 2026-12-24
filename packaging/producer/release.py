@@ -79,6 +79,9 @@ class Release:
         self.project: str = release["pypi-project"]
         self.platforms: list[Platform] = release["platform"]
         self.python: str = release["python"]
+        # The image's base and the BuildKit that builds it, each by its digest,
+        # and the version of `buildx`.
+        self.image: dict[str, str] = release["image"]
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
         self.licence: str = workspace["workspace"]["package"]["license"]
@@ -90,6 +93,14 @@ class Release:
         """The name of a platform's wheel."""
         name = self.project.replace("-", "_")
         return f"{name}-{self.python_version}-py3-none-{'.'.join(platform['wheel'])}.whl"
+
+    def image_archive(self) -> str:
+        """The image's OCI layout, as one tar."""
+        return f"{PROGRAM}-{self.version}-image.oci.tar"
+
+    def image_index(self) -> str:
+        """The image's index, whose SHA-256 is the image's digest."""
+        return f"{PROGRAM}-{self.version}-image-index.json"
 
     def platform(self, target: str) -> Platform:
         """The platform of `target`, refused where `release.toml` has none."""

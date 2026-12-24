@@ -15,6 +15,8 @@ mod endpoints;
 #[cfg(test)]
 mod first_token;
 #[cfg(test)]
+mod killed;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;
@@ -95,7 +97,7 @@ fn describe_says_what_the_program_is() {
         json!(env!("CARGO_PKG_VERSION"))
     );
     assert_eq!(answer["result"]["rows"][0], json!("hosts"));
-    assert_eq!(answer["result"]["contexts"][0], json!("flow"));
+    assert_eq!(answer["result"]["contexts"][0], json!("lake"));
     assert_eq!(answer["result"]["layers"][0], json!("api"));
 }
 

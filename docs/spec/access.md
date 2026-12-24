@@ -1,12 +1,13 @@
 # access
 
-Who is asking, and what they may do. access is a generic context, and the lowest of [the four](contexts.md#3-the-order): every context asks it, and it uses none.
+Who is asking, and what they may do. access is a generic context, and the lowest of [the four](contexts.md#3-the-order): every other of the four asks it, and it uses none.
 
 ## Language
 
 Owns:
 
 - **actor**: who did an act: a person, an agent or the platform, which is the program acting for itself.
+- **organisation**: what holds a policy, a log and cards of its own, apart from every other that the program serves. It is known by its id, a lower-case letter then 1 to 38 lower-case letters, digits or hyphens, which holds no underscore (`OrganisationId`), and is made from its id and the address of the person named first in it (`NewOrganisation`).
 - **identity**: an actor's name in an outside place, by which a connector knows the person who wrote there.
 - **token**: what a caller shows in order to act as an actor, until it ends: a person's own, a turn's for one card and one attempt, an extension's or a connector's.
 - **kind (of a token)**: whom a token is given to, which says how long it lasts: a laptop's, today the one kind, lasts 30 days. A session's kind is the other, below.
