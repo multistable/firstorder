@@ -26,7 +26,6 @@ move none of those sums.
 import hashlib
 import re
 import subprocess
-import sys
 import tempfile
 import tomllib
 from collections.abc import Callable
@@ -35,7 +34,7 @@ from pathlib import Path
 
 from producer.files import write_bytes
 from producer.pins import INSTALLED, Row, pinned_program, pinned_tools
-from producer.release import NOTICES, PROGRAM_CRATE, ROOT, Release
+from producer.release import NOTICES, PROGRAM_CRATE, ROOT, Release, refuse
 
 FOLDER = ROOT / "packaging" / "notices"
 ABOUT = FOLDER / "about.toml"
@@ -99,7 +98,7 @@ def listed(tree: str) -> frozenset[str]:
     for line in filter(None, (line.strip() for line in tree.splitlines())):
         crate = LISTED.fullmatch(line)
         if crate is None:
-            sys.exit(f"package.py: cargo lists a crate in a form that is not read here: `{line}`.")
+            refuse(f"cargo lists a crate in a form that is not read here: `{line}`")
         found.add(f"{crate['name']} {crate['version']}")
     return frozenset(found)
 
@@ -159,10 +158,10 @@ def kept_files(records: list[Kept], folder: Path = FOLDER) -> dict[str, bytes]:
         path = folder / record["file"]
         held = path.read_bytes() if path.is_file() else b""
         if hashlib.sha256(held).hexdigest() != record["sha256"]:
-            sys.exit(
-                f"package.py: `{path}` is not the file that `{LINKED.relative_to(ROOT)}` "
+            refuse(
+                f"`{path}` is not the file that `{LINKED.relative_to(ROOT)}` "
                 f"records, from {record['source']}. It is that project's own notice, "
-                "and is carried whole and unchanged."
+                "and is carried whole and unchanged"
             )
         files[record["file"]] = held
     return files
@@ -184,17 +183,17 @@ def placed(text: bytes, kept: dict[str, bytes]) -> bytes:
     lines = text.split(b"\n")
     unkept = sorted(set(unplaced(text)) - set(kept))
     if unkept:
-        sys.exit(
-            f"package.py: what cargo-about writes holds the line `<<< {unkept[0]} >>>`, and "
-            f"`{LINKED.relative_to(ROOT)}` records no kept file of that name to stand there."
+        refuse(
+            f"what cargo-about writes holds the line `<<< {unkept[0]} >>>`, and "
+            f"`{LINKED.relative_to(ROOT)}` records no kept file of that name to stand there"
         )
     for name, held in kept.items():
         line = f"<<< {name} >>>".encode()
         if lines.count(line) != 1:
-            sys.exit(
-                f"package.py: what cargo-about writes holds the line `<<< {name} >>>` "
+            refuse(
+                f"what cargo-about writes holds the line `<<< {name} >>>` "
                 f"{lines.count(line)} times, and the template `{TEMPLATE.relative_to(ROOT)}` "
-                "names each kept file once, where it stands in the notices."
+                "names each kept file once, where it stands in the notices"
             )
         lines[lines.index(line)] = held.removesuffix(b"\n")
     return b"\n".join(lines)
@@ -237,23 +236,23 @@ def read_notices(folder: Path, release: Release, kept: Path = FOLDER) -> Notices
         }
         theirs = set((folder / WRITTEN_FROM).read_text(encoding="utf-8").splitlines())
     except OSError as missing:
-        sys.exit(
-            f"package.py: `{folder}` does not hold the notices, each platform's crates and "
+        refuse(
+            f"`{folder}` does not hold the notices, each platform's crates and "
             f"what they were written from (`{missing.filename}`). "
-            f"`package.py notices --out {folder}` writes them."
+            f"`package.py notices --out {folder}` writes them"
         )
     left = unplaced(text)
     if left:
-        sys.exit(
-            f"package.py: the notices of `{folder}` hold the line `<<< {left[0]} >>>`, where a "
-            f"kept file was to stand. `package.py notices --out {folder}` writes them again."
+        refuse(
+            f"the notices of `{folder}` hold the line `<<< {left[0]} >>>`, where a "
+            f"kept file was to stand. `package.py notices --out {folder}` writes them again"
         )
     moved = sorted({line.partition("  ")[2] for line in theirs ^ ours})
     if moved:
-        sys.exit(
-            f"package.py: the notices of `{folder}` were written from another "
+        refuse(
+            f"the notices of `{folder}` were written from another "
             f"{' and '.join(f'`{name}`' for name in moved)} than this checkout's. "
-            f"`package.py notices --out {folder}` writes them again."
+            f"`package.py notices --out {folder}` writes them again"
         )
     return Notices(text, linked, library_record()["sha256"])
 
@@ -275,9 +274,9 @@ def at_root(line: list[str]) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(line, cwd=ROOT, check=False, capture_output=True, text=True)
     except FileNotFoundError:
-        sys.exit(
-            f"package.py: this machine finds no `{Path(line[0]).name}` to run, and "
-            f"`{' '.join(Path(word).name for word in line[:2])}` is asked here."
+        refuse(
+            f"this machine finds no `{Path(line[0]).name}` to run, and "
+            f"`{' '.join(Path(word).name for word in line[:2])}` is asked here"
         )
 
 
@@ -287,7 +286,7 @@ def printed(run: Run, line: list[str]) -> str:
     done = run(line)
     if done.returncode != 0:
         name = " ".join(Path(word).name for word in line[:2])
-        sys.exit(f"package.py: `{name}` failed: {done.stderr.strip()}")
+        refuse(f"`{name}` failed: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -307,18 +306,18 @@ def toolchain_library(record: Kept, run: Run = at_root) -> bytes:
     `run` runs rustc: `at_root`, but in the producer's own cases."""
     path = Path(printed(run, ["rustc", "--print", "sysroot"]).strip()) / record["path"]
     if not path.is_file():
-        sys.exit(
-            f"package.py: `{path}` is not there, and a wheel carries the standard library's "
+        refuse(
+            f"`{path}` is not there, and a wheel carries the standard library's "
             f"account from it. The `{record['component']}` component of the toolchain that "
             f"`{TOOLCHAIN.relative_to(ROOT)}` pins, Rust {toolchain()}, holds it: "
-            "`rustup toolchain install` at the repository's root installs it."
+            "`rustup toolchain install` at the repository's root installs it"
         )
     held = path.read_bytes()
     if hashlib.sha256(held).hexdigest() != record["sha256"]:
-        sys.exit(
-            f"package.py: `{path}` is not the file that `{LINKED.relative_to(ROOT)}` records "
+        refuse(
+            f"`{path}` is not the file that `{LINKED.relative_to(ROOT)}` records "
             f"for Rust {record['rust']}. It is the Rust project's own account, and is carried "
-            "whole and unchanged; read it again, with its sum, when the compiler moves."
+            "whole and unchanged; read it again, with its sum, when the compiler moves"
         )
     return held
 
@@ -341,11 +340,11 @@ def packing_notices(folder: Path, release: Release, target: str, run: Run = at_r
     now, then = listed(printed(run, tree(target))), notices.linked[target]
     if now != then:
         one = sorted(now ^ then)[0]
-        sys.exit(
-            f"package.py: the notices of `{folder}` were written when cargo listed other "
+        refuse(
+            f"the notices of `{folder}` were written when cargo listed other "
             f"crates for the program of `{target}` than it lists now: {len(then)} then, and "
             f"{len(now)} now, and `{one}` is in one list alone. "
-            f"`package.py notices --out {folder}` writes them again."
+            f"`package.py notices --out {folder}` writes them again"
         )
     return notices
 
@@ -374,7 +373,7 @@ def made_notices(
         text = placed(written.read_bytes(), kept)
     problems = unfit(text, linked)
     if problems:
-        sys.exit("package.py: the notices are wrong: " + "; ".join(problems) + ".")
+        refuse("the notices are wrong: " + "; ".join(problems))
     return Notices(text, linked)
 
 

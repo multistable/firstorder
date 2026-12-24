@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules against the statements of `docs/spec/flow.md`: the turn's table, where an attempt is, the judging of a loss, when a claim lapses and a turn reaches its limit, the sessions and the spend that the run keeps, news, the table of steps, and when a card's pulls are read again.
+//! The flow's rules against the statements of `docs/spec/flow.md`: the turn's table, where an attempt is, the judging of a loss, when a claim lapses and a turn reaches its limit, the sessions and the spend that the run keeps, a turn's share of every budget above it and a lost attempt's allowance, news, the table of steps, and when a card's pulls are read again.
 
 #[cfg(test)]
 mod attempts;
@@ -21,6 +21,8 @@ mod occasions;
 mod reads;
 #[cfg(test)]
 mod sessions;
+#[cfg(test)]
+mod shares;
 #[cfg(test)]
 mod spend;
 #[cfg(test)]

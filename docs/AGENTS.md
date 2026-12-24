@@ -1,4 +1,4 @@
-The public prose: the specification's pages and the records of decisions.
+The public prose: what firstorder promises, decides and stands for.
 
 A member that holds Markdown alone. No code depends on it; the code and the hubs, each folder's `AGENTS.md`, take a context's words from it.
 
@@ -20,6 +20,7 @@ A member that holds Markdown alone. No code depends on it; the code and the hubs
 - [`spec/contexts.md`](spec/contexts.md): the five contexts, their order, and the words whose meaning changes from one to the next.
 - [`spec/flow.md`](spec/flow.md), [`spec/landing.md`](spec/landing.md), [`spec/board.md`](spec/board.md) and [`spec/access.md`](spec/access.md): a page for each of the four contexts of the work, with its words.
 - [`decisions/`](decisions/README.md): the records of decisions, each named for the day it was proposed and for what it decides.
+- [`security/`](security/threat-model.md): the threat model and who secures what, each saying what is designed and what is built.
 
 ## Language
 

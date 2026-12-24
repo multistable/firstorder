@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tarfile
 import tempfile
 import time
@@ -23,6 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 from producer.binaries import stand_in_binary
+from producer.cases.merges import commit
 from producer.cases.outcomes import Cases, refusal
 from producer.cases.planted import laid_out, other, recorded, stand_in_notices
 from producer.files import write_bytes, write_zip
@@ -34,11 +36,13 @@ from producer.image import (
     USER,
     Build,
     build_context,
+    committed,
     held,
     image,
     linux,
     packed,
 )
+from producer.merges import alone, git
 from producer.notices import Notices
 from producer.release import EPOCH_SECONDS, LICENCE_FILES, NOTICES, PROGRAM, Release, licence_files
 
@@ -60,7 +64,11 @@ def stored(
     """Writes `data` as a blob of `layout`, and returns its descriptor."""
     digest = hashlib.sha256(data).hexdigest()
     write_bytes(layout / "blobs" / "sha256" / digest, data)
-    descriptor: dict[str, object] = {"mediaType": media, "digest": f"sha256:{digest}", "size": len(data)}
+    descriptor: dict[str, object] = {
+        "mediaType": media,
+        "digest": f"sha256:{digest}",
+        "size": len(data),
+    }
     if platform:
         descriptor["platform"] = platform
     return descriptor
@@ -123,7 +131,10 @@ def stand_in(
                 "config": stored(
                     layout, json.dumps(config).encode(), "application/vnd.oci.image.config.v1+json"
                 ),
-                "layers": [base, stored(layout, layer(files), "application/vnd.oci.image.layer.v1.tar")],
+                "layers": [
+                    base,
+                    stored(layout, layer(files), "application/vnd.oci.image.layer.v1.tar"),
+                ],
             }
             manifests.append(
                 stored(
@@ -145,7 +156,9 @@ def stand_in(
     return build
 
 
-def wheels(release: Release, folder: Path, notices: Notices, *, wrong: str = "") -> dict[str, bytes]:
+def wheels(
+    release: Release, folder: Path, notices: Notices, *, wrong: str = ""
+) -> dict[str, bytes]:
     """Writes into `folder` a good wheel of each Linux platform, as hatchling
     lays one out, of the program that the build of its target writes, but the
     wheel of `wrong`, whose `METADATA` is a byte longer. Returns each
@@ -182,14 +195,19 @@ def image_cases(release: Release) -> Cases:
         root = Path(folder)
         programs = wheels(release, root / "wheels", notices)
         holds = held(release, root / "wheels", notices)
-        written = {path.relative_to(root / "context").as_posix(): path.read_bytes() for path in build_context(holds, root / "context")}
+        written = {
+            path.relative_to(root / "context").as_posix(): path.read_bytes()
+            for path in build_context(holds, root / "context")
+        }
         licences = dict(licence_files(notices.text, notices.library))
         results.append(
             (
                 "the image's build context holds each Linux wheel's program and licence files",
                 all(written[f"{PROGRAM}-{a}"] == p for a, p in programs.items())
                 and all(
-                    written[f"licenses-{a}/{n}"] == licences[n] for a in programs for n in LICENCE_FILES
+                    written[f"licenses-{a}/{n}"] == licences[n]
+                    for a in programs
+                    for n in LICENCE_FILES
                 ),
             )
         )
@@ -200,8 +218,7 @@ def image_cases(release: Release) -> Cases:
             (
                 "an image whose two builds are the same bytes is written, built twice",
                 len(built) == 2
-                and [path.name for path in made]
-                == [release.image_archive(), release.image_index()]
+                and [path.name for path in made] == [release.image_archive(), release.image_index()]
                 and f"blobs/sha256/{hashlib.sha256(index).hexdigest()}"
                 in tarfile.open(made[0]).getnames(),
             )
@@ -334,3 +351,27 @@ def packed_entries(release: Release, root: Path) -> list[tarfile.TarInfo]:
     archive, _ = packed(folder / "layout", holds)
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
         return tar.getmembers()
+
+
+def label_case() -> Cases:
+    """The image is labelled with the commit of its own checkout, though the
+    environment names another repository, as a hook's `GIT_DIR` does."""
+    with tempfile.TemporaryDirectory() as folder:
+        ours, theirs = Path(folder) / "ours", Path(folder) / "theirs"
+        heads = []
+        for root, text in ((ours, "ours\n"), (theirs, "theirs\n")):
+            root.mkdir()
+            subprocess.run(
+                ["git", "init", "--quiet", "-b", "main", str(root)], check=True, env=alone()
+            )
+            commit(root, {"README.md": text}, "a page")
+            heads.append(git(root, "rev-parse", "HEAD").strip())
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(theirs / ".git")}):
+            label, _ = committed(ours)
+    return [
+        (
+            "the image is labelled with its checkout's commit, though a hook's `GIT_DIR` names "
+            "another repository",
+            heads[0] != heads[1] and label == heads[0],
+        )
+    ]

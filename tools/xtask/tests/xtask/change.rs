@@ -6,6 +6,13 @@ use std::path::Path;
 
 use crate::tree::Tree;
 
+mod grown;
+mod repeated;
+mod unfollowed;
+
+/// What the check of the published shapes says to do where it cannot compare one.
+const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
+
 /// A file with two tests, as rustfmt lays them out.
 const TESTS: &str = "#[test]
 fn one_holds() {
@@ -42,6 +49,14 @@ const SCHEMA: &str = r##"{
   }
 }
 "##;
+
+/// The schema's `Kind`, as it is written there.
+const KIND: &str = r#""Kind": {
+      "type": "string",
+      "description": "A kind. Known values: `a`: One. `b`: Two.",
+      "examples": ["a", "b"],
+      "x-known-values": { "a": "One.", "b": "Two." }
+    }"#;
 
 /// Returns a repository whose `origin/main` holds these files, on a branch of its own.
 fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
@@ -297,6 +312,34 @@ fn a_published_type_requires_no_more() {
         "required-gained",
         &base.replace(open, shut),
         "the shape, `Text` now requires `text`",
+    );
+}
+
+/// A change that means to alter a published shape says so, for the file, in a trailer of its own commits.
+///
+/// Scenario: a schema loses a known value; the change is committed with no trailer, then with a `Shape-Change` trailer for another file, then with one for this file that gives no reason, and then with one that gives a reason.
+///
+/// Expected behavior:
+/// - with no trailer, with another file's and with one of no reason, the loss is a finding;
+/// - with this file's and a reason, it is none.
+#[test]
+fn a_shape_changed_on_purpose_says_so() {
+    let path = "contracts/a.json";
+    let tree = branch("meant", &[(path, SCHEMA)]);
+    tree.write(path, &SCHEMA.replace(", \"b\": \"Two.\"", ""));
+    let exit = |message: &str| {
+        commit(&tree, message);
+        tree.xtask("schemas").exit
+    };
+
+    let silent = exit("narrow");
+    let other = exit("narrow\n\nShape-Change: contracts/b.json no release holds it\n");
+    let bare = exit("narrow\n\nShape-Change: contracts/a.json\n");
+    let meant = exit("narrow\n\nShape-Change: contracts/a.json no release holds the older shape\n");
+
+    assert_eq!(
+        [silent, other, bare, meant],
+        [Some(1), Some(1), Some(1), Some(0)]
     );
 }
 

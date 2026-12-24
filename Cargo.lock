@@ -581,9 +581,9 @@ dependencies = [
  "firstorder-flow-infrastructure",
  "firstorder-flow-ports",
  "firstorder-flow-processes",
+ "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
- "firstorder-landing-ports",
  "firstorder-pg",
  "firstorder-wire",
  "getrandom 0.4.3",
@@ -612,6 +612,8 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "firstorder-wire",
+ "proptest",
+ "serde_json",
  "sha2 0.11.3",
 ]
 
@@ -702,6 +704,7 @@ dependencies = [
 name = "firstorder-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-cli",
  "firstorder-client",
  "firstorder-wire",
  "serde",
@@ -785,6 +788,7 @@ dependencies = [
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-ports",
  "firstorder-wire",
@@ -824,6 +828,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
 ]
+
+[[package]]
+name = "firstorder-objects"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-pg"
@@ -3476,6 +3484,7 @@ version = "0.0.0"
 dependencies = [
  "nix",
  "percent-encoding",
+ "proptest",
  "pulldown-cmark",
  "serde",
  "serde_json",

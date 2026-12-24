@@ -5,7 +5,7 @@ use super::{IMAGE, container, given, needing};
 use crate::tree::{Said, Tree};
 
 /// What every failure of the server says to do.
-const FIX: &str = " — fix: Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg` and of the board's store; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres 16 whose user may make databases and roles.\n";
+const FIX: &str = " — fix: Install Docker and start it, so that `docker info` succeeds as you (on Linux, as a member of the group `docker`, or with a rootless engine) and `verify` starts a throwaway Postgres for the tests of `firstorder-pg` and of the board's store; or set `FIRSTORDER_TEST_POSTGRES_URL` to the address of a Postgres of the major release that `tools/xtask/tools.toml` pins, whose user is a superuser.\n";
 
 /// Holds that a run exited 2 with no finding, that its one failure is of the tool `tool` and opens with `why`, and returns that line. Of the test checks, those of `crates` did not run and that of `other` did.
 fn failed(tree: &Tree, said: &Said, (tool, why): (&str, &str)) -> String {

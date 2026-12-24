@@ -4,9 +4,9 @@
 use std::io;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure};
+use firstorder_pg::{Database, Failure, Reading};
 
-use crate::{fresh, kept, marks};
+use crate::{fresh, marks};
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
 async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
@@ -30,12 +30,9 @@ async fn a_row_that_another_transaction_holds_is_busy_once_the_wait_ends() {
         .await
         .unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let mut holding = database.begin().await.unwrap();
     sqlx::query("SELECT n FROM marks FOR UPDATE")
@@ -97,9 +94,7 @@ async fn a_transaction_whose_session_the_server_ended_is_lost_and_keeps_nothing(
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(database, "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE marks (n integer)").await.unwrap();
 
     let mut ended = database.begin().await.unwrap();
     let session: i32 =
@@ -164,12 +159,9 @@ async fn a_row_whose_unique_key_is_kept_fails_as_unique() {
         .await
         .unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let failure = failure_of(database, "INSERT INTO marks VALUES (1)").await;
     test.remove().await.unwrap();
@@ -247,6 +239,49 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
         [
             "Postgres failed with `22P02`.",
             "The driver failed, and Postgres gave no code."
+        ]
+    );
+}
+
+/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said.
+///
+/// Scenario: each case of a failure, and a database that is not there, are read as a store reads them.
+///
+/// Expected behavior:
+/// - busy and lost are themselves, and a database that is not there is lost;
+/// - a step out of order is misused;
+/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said.
+#[test]
+fn a_store_reads_each_failure_as_one_of_its_four_cases() {
+    let reported = |code: &str| Failure::Reported {
+        code: Some(code.to_owned()),
+        words: "a value that a statement was given".to_owned(),
+    };
+
+    let read = [
+        Failure::Busy,
+        Failure::Lost,
+        reported("3D000"),
+        Failure::OutOfOrder,
+        Failure::Unique {
+            constraint: Some("tokens_pkey".to_owned()),
+        },
+        reported("42P01"),
+    ]
+    .map(Reading::from);
+
+    assert_eq!(
+        read,
+        [
+            Reading::Busy,
+            Reading::Lost,
+            Reading::Lost,
+            Reading::Misused("A step of the unit came before the last one that it took."),
+            Reading::Corrupt(
+                "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
+                    .to_owned()
+            ),
+            Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]
     );
 }

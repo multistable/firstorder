@@ -139,6 +139,18 @@ const KEY_REUSED: &str = "Send this command under a key that no other command wa
 /// The fix of `stale`, which adds to its sentence what to expect next.
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
 
+/// The fixes of `no_card`: where a command is sent, and where a card is read.
+const NO_CARD: (&str, &str) = (
+    "Name a card that the board holds, by its id or its key, and send the command again under a new key: the command `create` makes a card.",
+    "Name a card that the board holds, by its id or its key: the command `create` makes one.",
+);
+
+/// The fixes of `bad_ref`: where a command is sent, and where a card is read.
+const BAD_REF: (&str, &str) = (
+    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+    "Read the card by its id or by its key, as its card view gives both.",
+);
+
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
@@ -150,11 +162,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Open::Unknown(_) => return REPORT,
     };
     match *code {
-        Code::NoCard => by_endpoint(
-            endpoint,
-            "Name a card that the board holds, by its id or its key, and send the command again under a new key: the command `create` makes a card.",
-            "Name a card that the board holds, by its id or its key: the command `create` makes one.",
-        ),
+        Code::NoCard => by_endpoint(endpoint, NO_CARD.0, NO_CARD.1),
         Code::NoComment => NO_COMMENT,
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
@@ -174,11 +182,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
-        Code::BadRef => by_endpoint(
-            endpoint,
-            "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
-            "Read the card by its id or by its key, as its card view gives both.",
-        ),
+        Code::BadRef => by_endpoint(endpoint, BAD_REF.0, BAD_REF.1),
         Code::BadRequest => by_endpoint(
             endpoint,
             "Send the command again as the refusal's sentence says, under a new key.",
@@ -214,6 +218,18 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::UnknownRule
         | Code::BadPolicy
         | Code::Drifted
+        | Code::PlanShape
+        | Code::PlanWithoutAim
+        | Code::PlanWithoutProof
+        | Code::PlanWithoutBehind
+        | Code::CriterionUnknown
+        | Code::PieceWithoutProof
+        | Code::PieceNeedsUnknown
+        | Code::PieceCycle
+        | Code::MilestoneFollowsUnknown
+        | Code::AlreadyExists
+        | Code::ManagedElsewhere
+        | Code::Invalid
         | Code::Usage => NO_ENDPOINT,
     }
 }

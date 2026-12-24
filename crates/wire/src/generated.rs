@@ -7,10 +7,12 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::access::OrganisationId;
+use crate::access::{OrganisationId, Permission};
+use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
+use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
@@ -89,6 +91,18 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/organisation-id.json",
             text: written(schema::<OrganisationId>()),
         },
+        Generated {
+            path: "contracts/permissions.json",
+            text: written(permissions()),
+        },
+        Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
+        },
+        Generated {
+            path: "contracts/plan.json",
+            text: written(plan()),
+        },
     ]
 }
 
@@ -118,6 +132,13 @@ fn commands() -> Map<String, Value> {
     said(root, REFUSED)
 }
 
+/// Returns the schema of a plan as it is read, since a command hands it in: a field that reads with its default is not required; every whole number bounded, and a value of a set that the program does not know refused, as a command's is.
+fn plan() -> Map<String, Value> {
+    let mut root = schema_as_read::<Plan>();
+    root.values_mut().for_each(bounded);
+    said(root, REFUSED)
+}
+
 /// Returns the schema of a receipt, as the store keeps it under a command's key: a sum published closed, a committed command's lines or its refusal.
 fn receipt() -> Map<String, Value> {
     let mut root = schema::<Receipt>();
@@ -137,6 +158,25 @@ fn answered<R: JsonSchema>() -> Map<String, Value> {
             .for_each(|(_, definition)| bounded(definition));
     }
     said(root, KEPT)
+}
+
+/// Returns the schema of a permission, a set that may grow, and under `x-permissions`, for each known permission, whether it is `personal`, of the `configuration`, and given `by_relation`.
+fn permissions() -> Map<String, Value> {
+    let mut root = schema::<Permission>();
+    let published: Map<String, Value> = Permission::ALL
+        .iter()
+        .filter_map(|permission| {
+            let name = serde_json::to_value(permission).ok()?.as_str()?.to_owned();
+            let facts = json!({
+                "personal": permission.personal(),
+                "configuration": permission.configuration(),
+                "by_relation": permission.by_relation(),
+            });
+            Some((name, facts))
+        })
+        .collect();
+    root.insert("x-permissions".to_owned(), published.into());
+    root
 }
 
 /// Returns the schema of what `serve` answers. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what it served are bounded.
@@ -215,6 +255,14 @@ fn replayed() -> Map<String, Value> {
             .filter(|(name, _)| name.as_str() != "Scalar")
             .for_each(|(_, definition)| bounded(definition));
     }
+    said(root, KEPT)
+}
+
+/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
+fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
+    let mut root = schema::<Object<S>>();
+    root.insert("title".to_owned(), kind.into());
+    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 
@@ -305,8 +353,17 @@ fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
 
 /// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft.
 fn schema<T: JsonSchema>() -> Map<String, Value> {
-    let mut root = SchemaSettings::draft2020_12()
-        .for_serialize()
+    schema_by::<T>(SchemaSettings::draft2020_12().for_serialize())
+}
+
+/// Returns the JSON Schema of `T` as it is read, of the 2020-12 draft: a field that reads with its default is not required.
+fn schema_as_read<T: JsonSchema>() -> Map<String, Value> {
+    schema_by::<T>(SchemaSettings::draft2020_12().for_deserialize())
+}
+
+/// Returns the JSON Schema of `T` that `settings` make, with no null where a field may be absent.
+fn schema_by<T: JsonSchema>(settings: SchemaSettings) -> Map<String, Value> {
+    let mut root = settings
         .into_generator()
         .into_root_schema_for::<T>()
         .to_value();

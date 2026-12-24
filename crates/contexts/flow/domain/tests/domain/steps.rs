@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use firstorder_flow_domain::{Begin, Run, Session, Situation, Step, Wake, next_step};
+use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Holder, Role, Why};
@@ -271,6 +272,38 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
     assert_eq!(
         next_step(&investigated.run(), &held(situation(Role::Done)), at(60)),
         Step::Retire
+    );
+}
+
+/// Whether a card is closed is the board's reading of it, which its situation carries, and never the flow's own reading of its role.
+///
+/// Scenario: an investigated card that owes nothing, which the program holds, is asked its step a minute after noon twice: in a role that the program does not know, where the board reads it closed; and in done, where the board reads it open.
+///
+/// Expected behavior:
+/// - the card that the board reads closed retires its run, though the program knows its role as none that closes a card;
+/// - the card that the board reads open waits for a line (of the log), though its role is done.
+#[test]
+fn a_card_is_closed_as_the_board_reads_it_whatever_its_role() {
+    let investigated = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed));
+    let closed = Situation {
+        role: Open::Unknown(json!("newer")),
+        closed: true,
+        ..situation(Role::Working)
+    };
+    let open = Situation {
+        closed: false,
+        ..situation(Role::Done)
+    };
+
+    assert_eq!(
+        next_step(&investigated.run(), &closed, at(60)),
+        Step::Retire
+    );
+    assert_eq!(
+        next_step(&investigated.run(), &open, at(60)),
+        Step::Wait { until: None }
     );
 }
 

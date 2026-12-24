@@ -11,7 +11,7 @@
 //! - no review thread is open;
 //! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
-//! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and the trailers that the commits say, each once: `Test-Change`, `Known-Finding`, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's: of git it asks only the objects of commits that GitHub named, which their ids fix ([`git`]).
+//! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and each once, the trailers of the commits that [`words`] carries: those that the checks read, and those that say who wrote a commit. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's: of git it asks only the objects of commits that GitHub named, which their ids fix ([`git`]).
 //!
 //! The order that judges no record on a head behind `main`, the rule of a record of an earlier commit, and the move of its refusal are from <https://github.com/multistable/kinegraph> at 5c02834e974e5facb296e7e423539c949ee75735, its `tools/xtask/src/land.rs`, by The kinegraph Authors.
 
@@ -23,6 +23,7 @@ mod words;
 use std::io::{self, Write};
 use std::path::Path;
 
+use super::within;
 use crate::finding::{Failure, Finding, Form};
 use crate::{hook, members, tool};
 
@@ -90,7 +91,6 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
     }
     let judging =
         hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it on `main`"))?;
-    let within = |file: &str, path: &str| file == path || file.starts_with(&format!("{path}/"));
     // A moved file owes both its places.
     let names = files.iter().flat_map(|file| {
         ["filename", "previous_filename"]

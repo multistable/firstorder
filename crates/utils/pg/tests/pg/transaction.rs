@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use firstorder_pg::Failure;
 
-use crate::{fresh, kept, marks};
+use crate::{fresh, marks};
 
 /// A transaction's writes are kept by `finish`, and lost when it is dropped.
 ///
@@ -18,9 +18,7 @@ async fn a_transactions_writes_are_kept_by_finish_and_lost_when_it_is_dropped() 
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(database, "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE marks (n integer)").await.unwrap();
 
     let mut finished = database.begin().await.unwrap();
     sqlx::query("INSERT INTO marks VALUES (1)")
@@ -58,12 +56,9 @@ async fn a_transaction_in_which_a_statement_failed_keeps_nothing_and_finish_fail
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let mut failing = database.begin().await.unwrap();
     sqlx::query("INSERT INTO marks VALUES (2)")
@@ -110,12 +105,9 @@ async fn a_failure_with_no_code_leaves_the_transaction_standing_and_finish_keeps
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let mut standing = database.begin().await.unwrap();
     sqlx::query("INSERT INTO marks VALUES (2)")
@@ -155,9 +147,7 @@ async fn a_commit_that_itself_fails_keeps_nothing_and_finish_answers_its_failure
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer UNIQUE DEFERRABLE INITIALLY DEFERRED); INSERT INTO marks VALUES (1)",
+    test.kept("CREATE TABLE marks (n integer UNIQUE DEFERRABLE INITIALLY DEFERRED); INSERT INTO marks VALUES (1)",
     )
     .await
     .unwrap();

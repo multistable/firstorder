@@ -12,6 +12,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Landing's stand-in for the forge, for the tests of the flow's parts, which reach landing
+# through this crate alone.
+testing = ["landing-application/testing"]
+
 [dependencies]
 board-application.workspace = true
 flow-domain.workspace = true

@@ -236,12 +236,12 @@ fn an_import_is_held_to_the_map() {
     assert_eq!((exit, found), (Some(1), refused));
 }
 
-/// A crate stands in a folder that the map gives it, under the name that the folder gives it.
+/// A crate is a member of the workspace, and stands in a folder that the map gives it, under the name that the folder gives it.
 ///
-/// Scenario: a crate is in no row, one is below a row's one crate, one is right in a context, one is in a layer that is none, and one has another name than its folder's.
+/// Scenario: a crate is in no row, one is below a row's one crate, one is right in a context, one is in a layer that is none, and one has another name than its folder's; and a crate in its right folder is no member, as where the workspace's line that names it was dropped.
 ///
 /// Expected behavior:
-/// - each is a finding at its manifest, and the last says both names.
+/// - each is a finding at its manifest: the fifth says both names, and the last that it is no member.
 #[test]
 fn a_crate_stands_where_the_map_puts_it() {
     let stray = [
@@ -255,7 +255,13 @@ fn a_crate_stands_where_the_map_puts_it() {
         .map(|folder| (*folder, manifest(&name(folder), &[])))
         .collect();
     crates.push(("crates/utils/text", manifest("text", &[])));
-    let tree = workspace("map-places", &crates);
+    let dropped = "crates/utils/left";
+    let tree = workspace_with(
+        "map-places",
+        &crates,
+        &[(dropped, manifest(&name(dropped), &[]))],
+        "",
+    );
 
     let (exit, mut found) = said(&tree.xtask("map"));
     found.sort();
@@ -267,6 +273,7 @@ fn a_crate_stands_where_the_map_puts_it() {
         })
         .collect();
     owed.push("[MAP-002] crates/utils/text/Cargo.toml:2: The package is named `text`, and its folder names it `firstorder-text`.".to_owned());
+    owed.push(format!("[MAP-002] {dropped}/Cargo.toml:1: The crate is no member of the workspace, so no check builds it, tests it or holds it to the map."));
     owed.sort();
     assert_eq!((exit, found), (Some(1), owed));
 }

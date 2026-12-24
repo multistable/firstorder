@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `cargo xtask ci`: what `.github/workflows/ci.yml` asks of the tool, so that each of its decisions is code with tests, and none is written in the workflow.
 //!
-//! - `ci plan` says what a run owes: the jobs, and the members whose checks `verify` runs ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: the run owes what either owes. That bounds a change only where it touches none of the tool, the workflow, and what builds and runs the tool; such a change plans and judges itself, and review alone holds it.
+//! - `ci plan` says what a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests of some members and crates ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: the run owes what either owes. That bounds a change only where it touches none of the tool, the workflow, and what builds and runs the tool; such a change plans and judges itself, and review alone holds it.
+//! - `ci image` prints the reference by which the pins name an image, read by the tool's own reader of them, so that the workflow reads that file in no other way.
+//! - `ci owed` says what a change owes beside the checks that run no test, by the crates that it reaches and the members whose paths it changes ([`owed`]). A pull request's plan reads it, with what the base's planner says.
 //! - `ci rules` holds the rules that GitHub applies to `main`, as its API gives them, to `.github/rules.toml` ([`rules`]).
 //! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
 
 pub(crate) mod land;
+mod owed;
 mod plan;
 mod rules;
 mod verdict;
@@ -14,7 +17,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::finding::{Failure, Finding, Form};
-use crate::members;
+use crate::{members, pins, registry};
 
 /// The workflow whose jobs these commands serve, from the root.
 pub(crate) const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -29,6 +32,16 @@ pub(crate) enum Ci {
         between: Option<(String, String)>,
         /// The file that holds what the base's planner answered, on a pull request.
         base: Option<String>,
+    },
+    /// Print the reference by which the pins name an image.
+    Image {
+        /// The image's name in the pins.
+        name: String,
+    },
+    /// Say what a change owes beside the checks that run no test, by what it reaches.
+    Owed {
+        /// The commits that the change runs between: its base, and its head.
+        between: (String, String),
     },
     /// Hold the rules of `main` to the file that names them.
     Rules {
@@ -73,12 +86,23 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             };
             Ok((owed.print(), 0))
         }
+        Ci::Image { name } => {
+            let images = pins::images(root)?;
+            let Some(image) = images.into_iter().find(|image| image.name == *name) else {
+                let what = format!("`{}` pins no image `{name}`", pins::FILE);
+                return Err(Failure::new("xtask", &what, "pin it there by its digest"));
+            };
+            Ok((format!("reference={}\n", image.reference), 0))
+        }
+        Ci::Owed {
+            between: (base, head),
+        } => Ok((owed::of(root, base, head)?.print(), 0)),
         Ci::Rules { live } => {
             let fails =
                 |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
             let named = read(&root.join(rules::FILE)).map_err(fails)?;
-            let found =
-                rules::judge(&named, &read(Path::new(live)).map_err(fails)?).map_err(fails)?;
+            let live = read(Path::new(live)).map_err(fails)?;
+            let found = rules::judge(&named, &live, &registry::fix(rules::RULE)?).map_err(fails)?;
             printed(&found)
         }
         Ci::Verdict { due, jobs } => {
@@ -101,6 +125,12 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
 fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path)
         .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
+}
+
+/// Whether `path` is `folder`, or stands within it: the one test of a path against a folder that a member, a crate or a held path names.
+fn within(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// Returns the findings as text, one a line, and the exit: 1 for any.

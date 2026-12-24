@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
-use crate::{fresh, kept, session};
+use crate::{fresh, session};
 
 /// Returns the number of tables of `database`, and its name, as the server says them.
 async fn tables_and_name(database: &Database) -> (i64, String) {
@@ -32,9 +32,7 @@ async fn two_test_databases_made_at_once_are_empty_and_apart() {
     let wait = Duration::from_secs(1);
     let (first, second) = tokio::join!(fresh(wait, wait), fresh(wait, wait));
     let (first, second) = (first.unwrap(), second.unwrap());
-    kept(first.database(), "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    first.kept("CREATE TABLE marks (n integer)").await.unwrap();
     let (first_tables, first_name) = tables_and_name(first.database()).await;
     let (second_tables, second_name) = tables_and_name(second.database()).await;
 
@@ -97,9 +95,7 @@ async fn a_test_database_is_removed_while_a_transaction_of_it_is_held() {
 async fn a_test_database_opened_by_its_name_is_its_makers_and_outlives_the_opener() {
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
-    kept(test.database(), "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE marks (n integer)").await.unwrap();
     let timeouts = Timeouts {
         lock: wait,
         idle: wait,

@@ -4,89 +4,13 @@
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
-use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::board::{CardId, CommandKey, Replayed};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::policy::{Policy, Problem};
-use wire::{Code, Envelope, Refusal, Saying, Served};
+use wire::{Envelope, Saying};
 
-use super::{Answer, Program, after, answered, sayer, taken};
-use crate::card::Keys;
-use crate::cases::{Ruled, Rules};
+use super::{Answer, after, answered, sayer, taken};
 use crate::commands::{COMMANDS, Command, Effect};
-use crate::doctor::DoctorReplay;
-use crate::policy::Judgements;
-use crate::read::{DevRead, Unasked};
-use crate::serve::{Reading, Serve, Serving, Unserved};
-use crate::words::{Flag, Form, Place, Places, read};
-
-/// A part of the program that no planted command asks.
-struct Nothing;
-
-impl Rules for Nothing {
-    fn answer(&self, _: &str, _: &Value) -> Ruled {
-        Ruled::NoSuchRule
-    }
-}
-
-impl Judgements for Nothing {
-    fn judge(&self, _: &Policy) -> Vec<Problem> {
-        Vec::new()
-    }
-}
-
-impl DevRead for Nothing {
-    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
-        Ok(Vec::new())
-    }
-}
-
-impl Transport for Nothing {
-    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
-        Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Bug, "No test here calls a server.")),
-            fix: None,
-        }))
-    }
-}
-
-impl Keys for Nothing {
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
-        Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Bug, "No test here makes a key.")),
-            fix: None,
-        }))
-    }
-}
-
-impl Serve for Nothing {
-    fn variable(&self) -> Option<OsString> {
-        None
-    }
-
-    fn read(&self, _: &str) -> Reading {
-        Reading::Address
-    }
-
-    fn serve(
-        &self,
-        _: Serving,
-        _: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Unserved>> {
-        let refusal = Refusal::new(Code::Bug, "No planted command serves.");
-        let fix = "Serve in a test of the built program.".to_owned();
-        Err(Box::new(Unserved { refusal, fix }))
-    }
-}
-
-impl DoctorReplay for Nothing {
-    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
-        let refusal = Refusal::new(Code::Bug, "No planted command replays.");
-        let fix = "Replay in a test of the built program.".to_owned();
-        Err(Box::new(Unserved { refusal, fix }))
-    }
-}
+use crate::testing::program;
+use crate::words::{Flag, Form, Place, Places, Takes, read};
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
 const PLANTED: Command = Command {
@@ -133,19 +57,9 @@ fn words(line: &str) -> Vec<OsString> {
 
 /// Returns the line that `list` answers `line` with, read as JSON, and the status to exit with.
 fn answer(list: &[Command], line: &str) -> (Value, u8) {
-    let program = Program {
-        version: "1.2.3",
-        rules: &Nothing,
-        judgements: &Nothing,
-        serve: &Nothing,
-        dev_read: &Nothing,
-        doctor_replay: &Nothing,
-        transport: &Nothing,
-        keys: &Nothing,
-    };
     let answer = answered(
         list,
-        &program,
+        &program(),
         &words(line),
         &mut std::io::empty(),
         &mut |_| true,
@@ -235,7 +149,7 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
             "retryable": false,
             "details": {"flag": "--flga", "closest": ["--flag"]},
         },
-        "fix": "Give `dev planted` no flag but `--flag`; give a path that opens with `--` as `./--…`.",
+        "fix": "Give `dev planted` no flag but `--flag`.",
         "next_actions": describe,
     });
     assert_eq!(misspelt, (refused, 2));
@@ -409,4 +323,42 @@ fn a_line_whose_reader_went_away_is_no_failure() {
 
     assert!(out);
     assert!(unwritten.is_none());
+}
+
+/// A flag that stands alone and is given a value after `=` is refused with the fix that gives it alone, and never with one that asks for a value.
+///
+/// Scenario: `dev alone`, a command of the test's own whose one flag, `--yes`, stands alone, is given `--yes=sure`.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, with `--yes` alone under `details`;
+/// - its fix gives `--yes` alone, with no value, and the line printed never holds `sure`.
+#[test]
+fn a_flag_that_stands_alone_given_a_value_is_refused_with_the_fix_that_gives_it_alone() {
+    const ALONE: Command = Command {
+        words: "dev alone",
+        says: "Answer nothing.",
+        effect: Effect::Reads,
+        given: "and at most `--yes`",
+        form: Form {
+            places: Places::These(&[]),
+            flags: &[Flag {
+                name: "--yes",
+                takes: Takes::Nothing,
+            }],
+        },
+        takes: |words| read(&ALONE.form, words).is_some(),
+        run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder dev alone", (), Vec::new())),
+    };
+
+    let (said, exit) = answer(&[ALONE], "dev alone --yes=sure");
+
+    assert_eq!(
+        (exit, &said["error"]["details"]),
+        (2, &json!({"flag": "--yes"}))
+    );
+    assert_eq!(
+        said["fix"],
+        "Give `dev alone` `--yes` alone, with no value."
+    );
+    assert!(!said.to_string().contains("sure"), "{said}");
 }

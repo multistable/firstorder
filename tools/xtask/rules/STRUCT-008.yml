@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# The first line is the licence's. It follows kinegraph's `opening-text` at d1a5293.
+id: STRUCT-008
+language: tsx
+severity: error
+message: The file does not open with what it is.
+note: Say it in a `//` comment on the second line, under the licence.
+rule:
+  kind: program
+  not: { has: { nthChild: 2, kind: comment, regex: '^// \S' } }

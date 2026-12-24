@@ -7,7 +7,7 @@ use std::os::unix::ffi::OsStringExt;
 use firstorder_cli::{COMMANDS, Effect, Program, Reading, run};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{NoCalls, NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use firstorder_cli::testing::{Addresses, program};
 
 /// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE` and a reader that finds `reading` in every text, and returns the exit status and the one line printed.
 fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, String) {
@@ -15,14 +15,8 @@ fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, St
     let mut output = Vec::new();
     let exit = run(
         &Program {
-            version: "1.2.3",
-            rules: &NoRules,
-            judgements: &NoJudgements,
-            serve: &NoServer { variable, reading },
-            dev_read: &NoDevRead,
-            doctor_replay: &NoReplay,
-            transport: &NoCalls,
-            keys: &OneKey,
+            database: &Addresses { variable, reading },
+            ..program()
         },
         &words,
         std::io::empty(),
