@@ -11,6 +11,7 @@ use crate::access::{OrganisationId, Permission};
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
+use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
@@ -92,6 +93,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/permissions.json",
             text: written(permissions()),
+        },
+        Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
         },
     ]
 }
@@ -238,6 +243,14 @@ fn replayed() -> Map<String, Value> {
             .filter(|(name, _)| name.as_str() != "Scalar")
             .for_each(|(_, definition)| bounded(definition));
     }
+    said(root, KEPT)
+}
+
+/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
+fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
+    let mut root = schema::<Object<S>>();
+    root.insert("title".to_owned(), kind.into());
+    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 
