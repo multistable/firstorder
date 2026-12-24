@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What an open pull touches, as law 14 of landing's page states: what the paths of its files show, as the table of known paths sorts them, a test that it removes, and a file whose text the forge did not show.
+
+mod known;
+
+use std::collections::BTreeSet;
+
+use wire::Open;
+use wire::landing::{Edit, FilePath, PullFile, PullFiles};
+
+pub use known::{KNOWN, Row, Shape};
+
+/// A touch: one thing of a closed set that a change's files show that it reaches, in the order in which a file's touches are said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Touch {
+    /// A manifest or a lockfile of its dependencies.
+    Dependencies,
+    /// A build script, an install hook, a container file or a toolchain's pin.
+    Build,
+    /// A workflow of a CI.
+    Ci,
+    /// What an agent loads: its settings, hooks, tool servers and skills.
+    Agent,
+    /// What an agent is told to read.
+    Guides,
+    /// A test that it removes.
+    Tests,
+    /// A binary file.
+    Binary,
+    /// A file whose text the forge did not show.
+    Unshown,
+}
+
+/// A touch, said with what shows it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Touched {
+    /// A file of the pull shows it.
+    File {
+        /// The touch.
+        touch: Touch,
+        /// The file's path, as the pull leaves it.
+        path: FilePath,
+    },
+    /// The pull's files were not read, or the forge listed only part of them, so that a file that it changes may not be shown: [`Touch::Unshown`], of the whole list.
+    Unlisted,
+}
+
+impl Touched {
+    /// Returns the touch.
+    #[must_use]
+    pub const fn touch(&self) -> Touch {
+        match self {
+            Self::File { touch, path: _ } => *touch,
+            Self::Unlisted => Touch::Unshown,
+        }
+    }
+}
+
+/// Returns what an open pull whose files are `files` touches, none where they were not read: each file's touches, in the order of [`Touch`], in the order of the files; then [`Touched::Unlisted`], once, where the files were not read or the forge listed only part of them.
+///
+/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN`] sorts them. A test file touches [`Touch::Tests`] only where the pull removes it, or renames it to a path that holds no test. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
+#[must_use]
+pub fn touches(files: Option<&PullFiles>) -> Vec<Touched> {
+    let Some(files) = files else {
+        return vec![Touched::Unlisted];
+    };
+    files
+        .listed
+        .iter()
+        .flat_map(|file| {
+            shown(file).into_iter().map(|touch| Touched::File {
+                touch,
+                path: file.path.clone(),
+            })
+        })
+        .chain((!files.whole).then_some(Touched::Unlisted))
+        .collect()
+}
+
+/// Returns what `file` touches, in the order of [`Touch`].
+fn shown(file: &PullFile) -> BTreeSet<Touch> {
+    let paths = || std::iter::once(&file.path).chain(&file.was);
+    let mut found: BTreeSet<Touch> = paths()
+        .flat_map(|path| {
+            KNOWN
+                .iter()
+                .filter(move |row| row.touch != Touch::Tests && row.shape.knows(path))
+                .map(|row| row.touch)
+        })
+        .collect();
+    let removed_test = match &file.edit {
+        Open::Known(Edit::Removed) => test(&file.path),
+        Open::Known(Edit::Renamed) => file.was.as_ref().is_some_and(test) && !test(&file.path),
+        Open::Known(Edit::Added | Edit::Modified | Edit::Copied) | Open::Unknown(_) => false,
+    };
+    let unshown = match &file.edit {
+        Open::Known(Edit::Removed) => false,
+        Open::Known(Edit::Added | Edit::Modified | Edit::Renamed | Edit::Copied) => {
+            file.patch.is_none()
+        }
+        Open::Unknown(_) => true,
+    };
+    if removed_test {
+        found.insert(Touch::Tests);
+    }
+    if unshown {
+        found.insert(Touch::Unshown);
+    }
+    found
+}
+
+/// Returns whether `path` holds a test, as a row of [`KNOWN`] for [`Touch::Tests`] says.
+fn test(path: &FilePath) -> bool {
+    KNOWN
+        .iter()
+        .any(|row| row.touch == Touch::Tests && row.shape.knows(path))
+}

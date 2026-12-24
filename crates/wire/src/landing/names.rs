@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a named status and the beginning of a named status's name.
+//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a file's path, a named status and the beginning of a named status's name.
 //!
 //! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
 
@@ -27,6 +27,11 @@ name!(
     /// A named status, by its name: what the forge calls a check, or a commit's status.
     StatusName,
     "status's name"
+);
+name!(
+    /// A file of a repository, by its path from the repository's root, its folders parted by `/`, as the forge writes it.
+    FilePath,
+    "file's path"
 );
 name!(
     /// The beginning of a named status's name, by which the policy names every named status that begins so: those that report a repository's apply.
