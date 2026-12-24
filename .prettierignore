@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a program writes is laid out by that program. It follows kinegraph's at d1a5293.
+/typescript/firstorder/src/contracts/
+pnpm-lock.yaml
