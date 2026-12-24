@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
 use flow_application::{
-    Advanced, Engine as _, Failure, LeaseNumber, Reading, Rig, Step, Unable, advance,
+    Advanced, Engine as _, EngineParts, Failure, LeaseNumber, Reading, Step, Unable, advance,
 };
 use landing_application::Landing;
 use landing_application::testing::Scripted;
@@ -324,7 +324,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
     let mut both = Both::create().await;
     both.keep(&unheld()).await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let engine = Rig {
+    let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
@@ -361,7 +361,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
 async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_sends() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let engine = Rig {
+    let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),

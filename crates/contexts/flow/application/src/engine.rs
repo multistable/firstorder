@@ -66,8 +66,8 @@ pub trait Engine: Send + Sync {
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 }
 
-/// The engine's rig, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
-pub struct Rig<B, F, A> {
+/// The engine's parts, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
+pub struct EngineParts<B, F, A> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
@@ -80,7 +80,7 @@ pub struct Rig<B, F, A> {
     pub actor: ActorId,
 }
 
-impl<B, F, A> Engine for Rig<B, F, A>
+impl<B, F, A> Engine for EngineParts<B, F, A>
 where
     B: Store,
     F: flow_ports::Store<Unit = B::Unit>,

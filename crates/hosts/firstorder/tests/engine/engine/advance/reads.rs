@@ -4,7 +4,7 @@
 mod steps;
 
 use board_ports::Line;
-use flow_application::{Reading, Rig, look};
+use flow_application::{EngineParts, Reading, look};
 use flow_processes::beat;
 use landing_application::testing::{Scripted, found, pull};
 use landing_application::{Asking, Landing};
@@ -285,7 +285,7 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let engine = |seconds: u32| Rig {
+    let engine = |seconds: u32| EngineParts {
         board: both.board(seconds),
         flow: both.flow(),
         access: both.access(),

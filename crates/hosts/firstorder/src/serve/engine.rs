@@ -3,7 +3,7 @@
 
 use board_infrastructure::PostgresStore;
 use cli::Refused;
-use flow_application::{Rig, read_code};
+use flow_application::{EngineParts, read_code};
 use flow_processes::Told;
 use landing_application::Landing;
 use pg::{Address, Database};
@@ -13,8 +13,11 @@ use super::first_token::drawn;
 use crate::refusals::{unkept, unstored};
 
 /// The engine's value that the program runs: its use cases on the program's database.
-pub(super) type Engine =
-    Rig<PostgresStore, flow_infrastructure::PostgresStore, access_infrastructure::PostgresStore>;
+pub(super) type Engine = EngineParts<
+    PostgresStore,
+    flow_infrastructure::PostgresStore,
+    access_infrastructure::PostgresStore,
+>;
 
 /// Returns the engine's value of the stores `board` and `access`, and of the flow's on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
 ///
@@ -29,7 +32,7 @@ pub(super) async fn engine(
     landing: Landing,
 ) -> Result<Engine, Box<Refused>> {
     let actor = platform(&board, &access, address).await?;
-    Ok(Rig {
+    Ok(EngineParts {
         board,
         flow: flow_infrastructure::PostgresStore::new(database.clone()),
         access,
