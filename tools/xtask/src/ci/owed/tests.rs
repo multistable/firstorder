@@ -348,6 +348,9 @@ const PATHS: [&str; 14] = [
 ];
 
 proptest! {
+    // A failing case is printed and kept nowhere: a unit test writes nothing to the disk.
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
     /// Whatever else a change holds, each crate whose file it changes is owed, or everything is.
     ///
     /// Scenario: any set of the paths that holds at least one.
