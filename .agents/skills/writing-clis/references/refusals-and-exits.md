@@ -57,7 +57,7 @@ Held by the types of `crates/wire`; by the census, for an `ok` and a status that
 - The program run with no word at all is answered the same way: with what to run.
 - Its next action is a command that runs as written, and exits 0.
 - `usage` is never worth trying again unchanged: the line itself is wrong.
-- **Its `details` say what to type, and never run it.** A line of no command gives `closest`, the commands nearest its words, best first. A line that its command's form does not take is refused for that command, before it runs, with the facts of what is wrong: `closest`, the flags nearest one that it does not take, or `valid`, each value of a declared choice. A guess is never offered as a command to run next, since an agent takes what it is offered for a confirmation.
+- **Its `details` say what to type, and never run it.** A line of no command gives `closest`, the commands nearest its words, best first. A line that its command's form does not take is refused for that command, before it runs, with the facts of what is wrong, each key as the command line's hub states it: `places`, `flag`, `closest`, the flags nearest one that it does not take, `argument`, or `valid`, each value of a declared choice. No fact, message or fix writes a value that a word gave, which may be a secret: a flag is named up to any `=`, and a value outside its choice is said to be so. A guess is never offered as a command to run next, since an agent takes what it is offered for a confirmation.
 
 Exemplar: `answer` finds the words in the list of commands before it runs anything, and refuses what it does not find there.
 

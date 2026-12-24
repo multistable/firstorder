@@ -7,17 +7,17 @@ use std::io::{BufRead, ErrorKind, Write};
 use client::Transport;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Refusal, Saying};
+use wire::{Code, Envelope, Refusal, Saying};
 
-use crate::card::Keys;
+use crate::card::{Keys, describe};
 use crate::cases::Rules;
-use crate::commands::{COMMANDS, Command, DESCRIBE};
+use crate::commands::{COMMANDS, Command};
 use crate::database::Database;
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Unread, closest, reading};
+use crate::words::{Places, Unread, closest, reading};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
@@ -231,24 +231,29 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
                 .iter()
                 .map(|flag| format!("`{}`", flag.name))
                 .collect();
-            match flags.split_last() {
-                None => format!("Give `{words}` no flag, and {}.", command.given),
-                Some((last, [])) => format!("Give `{words}` no flag but {last}."),
+            let only = match flags.split_last() {
+                None => format!(
+                    "Give `{words}` no flag: it takes nothing but its words {}",
+                    command.given
+                ),
+                Some((last, [])) => format!("Give `{words}` no flag but {last}"),
                 Some((last, others)) => {
-                    format!(
-                        "Give `{words}` no flag but {} or {last}.",
-                        others.join(", ")
-                    )
+                    format!("Give `{words}` no flag but {} or {last}", others.join(", "))
+                }
+            };
+            match command.form.places {
+                Places::These([]) => format!("{only}."),
+                Places::These([_, ..]) | Places::OneOrMore(_) => {
+                    format!("{only}; give a path that opens with `--` as `./--…`.")
                 }
             }
         }
+        Unread::Joined(flag) => {
+            format!("Give `{words}` `{flag}` and then its value, as the next word.")
+        }
         Unread::Twice(flag) => format!("Give `{words}` `{flag}` once."),
         Unread::NoValue(flag) => format!("Give `{words}` a value after `{flag}`."),
-        Unread::NotOneOf {
-            what,
-            given: _,
-            valid: _,
-        } => format!(
+        Unread::NotOneOf { what, valid: _ } => format!(
             "Give `{words}` one of the values of `{what}` that the refusal's details list under `valid`."
         ),
     };
@@ -265,12 +270,6 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
         &fix,
         vec![describe()],
     )
-}
-
-/// Returns `describe`, as a next action.
-fn describe() -> NextAction {
-    let describe = format!("{PROGRAM} {}", DESCRIBE.words);
-    NextAction::literal(&describe, DESCRIBE.says)
 }
 
 /// Returns each command of `list` with what it takes, as a sentence lists them: commands side by side that take the same are named together, as "`describe` or `dev cases` and nothing after it".
