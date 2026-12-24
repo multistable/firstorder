@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The commands that the brief of this crate declares, in its order.
-const NAMES: [&str; 26] = [
+const NAMES: &[&str] = &[
     "create",
     "edit",
     "move",
@@ -38,7 +38,7 @@ const NAMES: [&str; 26] = [
 ];
 
 /// Each command, with the kind of the event that it writes.
-const WRITES: [(&str, &str); 26] = [
+const WRITES: &[(&str, &str)] = &[
     ("create", "card.created"),
     ("edit", "card.edited"),
     ("move", "card.moved"),
@@ -120,7 +120,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
     names.dedup();
 
     assert_eq!(names, NAMES);
-    for name in NAMES {
+    for &name in NAMES {
         assert!(root["$defs"].get(name).is_some(), "{name}");
     }
     assert_eq!(root.get("oneOf"), None);
@@ -140,8 +140,14 @@ fn a_command_names_each_thing_as_its_event_does() {
     let events = schema(EVENTS);
     let mut named = 0;
 
-    assert_eq!(WRITES.map(|(command, _)| command), NAMES);
-    for (command, kind) in WRITES {
+    assert_eq!(
+        WRITES
+            .iter()
+            .map(|(command, _)| *command)
+            .collect::<Vec<_>>(),
+        NAMES
+    );
+    for &(command, kind) in WRITES {
         let of = &commands["$defs"][command]["properties"];
         let payload = &events["$defs"][kind]["properties"];
         for (field, argument) in of.as_object().into_iter().flatten() {

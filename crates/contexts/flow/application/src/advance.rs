@@ -4,8 +4,8 @@
 use std::num::NonZeroU16;
 
 use board_application::{
-    Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, act, begin, finish, gate,
-    in_effect, lines, lock, now, platform_moves_open,
+    Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, access, act, begin, finish, gate,
+    in_effect, lines, lock, now, platform_moves_open, read_judging,
 };
 use flow_domain::{
     Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, due_a_read, fold, next_read,
@@ -16,20 +16,9 @@ use landing_application::Failed;
 use wire::Time;
 use wire::board::{ActorId, CardId, LinkId, LinkKind, PlatformCommand, Role, Why};
 use wire::landing::PullState;
-use wire::policy::{Stops, Tags};
+use wire::policy::Stops;
 
 use crate::{Failure, Reading};
-
-/// What the platform acts under as the engine advances a card: its actor, and the policy in force as its caller holds it.
-#[derive(Clone, Copy, Debug)]
-pub struct Platform<'a> {
-    /// The platform's actor, which the platform's moves are made by.
-    pub actor: ActorId,
-    /// The policy that judges the platform's commands and reads the card's gate and tags.
-    pub judging: &'a Judging,
-    /// The policy's declared tags as written, whose holds say whether a tag stops the card's turns.
-    pub tags: &'a Tags,
-}
 
 /// What one advance of a card did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,17 +66,18 @@ pub enum Unable {
     NoHandOn,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, in one unit fenced for that lease, with what the beat read of its pulls, `reading`: locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
+/// Advances `card` for the engine whose lease is numbered `lease`, as the platform's actor `platform`, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that `access` keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
 ///
 /// No slot is free for a card while no runner runs, so no card moves into working for `begun`: a step that the program cannot take is left, and answered so.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then.
-pub async fn advance<B, F>(
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then.
+pub async fn advance<B, F, A>(
     board: &B,
     flow: &F,
-    platform: Platform<'_>,
+    access: &A,
+    platform: ActorId,
     lease: LeaseNumber,
     card: CardId,
     reading: &Reading,
@@ -95,7 +85,9 @@ pub async fn advance<B, F>(
 where
     B: Store,
     F: flow_ports::Store<Unit = B::Unit>,
+    A: access::Store,
 {
+    let judging = read_judging(board, access).await.map_err(Failure::Board)?;
     let unit = begin(board).await.map_err(Failure::Board)?;
     let (unit, read) = lock(board, unit, card).await.map_err(Failure::Board)?;
     let unit = match flow.fence(unit, lease).await {
@@ -109,7 +101,7 @@ where
     };
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
-    if situation(&held, platform).is_none() {
+    if situation(&held, &judging).is_none() {
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     }
     let due = due_links(&held, &run);
@@ -120,9 +112,9 @@ where
             let found = Act::Found {
                 card: &held,
                 found: owed,
-                actor: platform.actor,
+                actor: platform,
             };
-            let (unit, acted) = act(board, unit, platform.judging, found)
+            let (unit, acted) = act(board, unit, &judging, found)
                 .await
                 .map_err(Failure::Board)?;
             let acted = acted.map_err(Failure::Refused)?;
@@ -130,7 +122,7 @@ where
             (unit, acted.card.map_or(held, Box::new), run)
         }
     };
-    let Some(situation) = situation(&held, platform) else {
+    let Some(situation) = situation(&held, &judging) else {
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
@@ -141,9 +133,9 @@ where
             let moving = Act::Platform {
                 card: &held,
                 command: PlatformCommand::Move { to, why },
-                actor: platform.actor,
+                actor: platform,
             };
-            let (unit, acted) = act(board, unit, platform.judging, moving)
+            let (unit, acted) = act(board, unit, &judging, moving)
                 .await
                 .map_err(Failure::Board)?;
             acted.map_err(Failure::Refused)?;
@@ -265,9 +257,9 @@ const fn left(step: Step, why: Unable) -> Advanced {
     Advanced::Left { step, why }
 }
 
-/// Returns the situation of `card` as the board reads it under the policy that `platform` holds: its role, its holder, whether a tag in effect on it stops its turns, its decision, its word on the gate, and the platform's moves that the board offers on it. No slot is free while no runner runs. None where the policy states no board of the card's.
-fn situation(card: &Card, platform: Platform<'_>) -> Option<Situation> {
-    let gate = match gate(card, platform.judging)? {
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether a tag in effect on it holds its turns, by the hold that the policy writes of it, its decision, its word on the gate, and the platform's moves that the board offers on it. No slot is free while no runner runs. None where the policy states no board of the card's.
+fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
+    let gate = match gate(card, judging)? {
         BoardGate::Gated => Gate::Gated,
         BoardGate::Ungated => Gate::Ungated,
         BoardGate::Untyped => Gate::Untyped,
@@ -277,14 +269,8 @@ fn situation(card: &Card, platform: Platform<'_>) -> Option<Situation> {
         Decision::Accepted { brief_revision: _ } => Decided::Yes,
         Decision::Declined => Decided::No,
     };
-    let turns_held = in_effect(card.tags.values(), &platform.judging.tags).any(|(name, _)| {
-        platform
-            .tags
-            .tag
-            .get(name)
-            .and_then(|tag| tag.hold)
-            .is_some_and(|hold| hold.what == Stops::Turns)
-    });
+    let turns_held = in_effect(card.tags.values(), &judging.tags)
+        .any(|(_, declared)| declared.hold.is_some_and(|hold| hold.what == Stops::Turns));
     Some(Situation {
         role: card.role.clone(),
         holder: card.holder.clone(),

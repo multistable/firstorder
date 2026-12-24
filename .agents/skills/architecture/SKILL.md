@@ -59,7 +59,9 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 |---|---|
 | A context reaches the contexts below it, and never one above or beside it | MAP-001 |
 | It reaches one from its own `application`, through that one's `application` alone | MAP-001 |
-| Two contexts speak in the types of the published language | review |
+| A context reaches of a lower one only what that one's `application` publishes from its root | MAP-001; the compiler |
+| An application hands up its use cases' values, the `domain` types that a caller reads, its store's port where two stores share a unit, and what its own layers above take from below | review |
+| Two contexts speak in those names and in the types of the published language | review |
 | A context's stored rows are its own: no other context reads or writes them | review |
 | `desks` and `cli` import no context | MAP-001 |
 | A word keeps one meaning inside a context, and each context keeps its own sense of a shared word | review |
