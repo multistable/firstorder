@@ -17,9 +17,9 @@ use board_infrastructure::PostgresStore;
 use pg::{TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
-use crate::calls::admitted;
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
+use crate::schema::admitted;
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -76,11 +76,7 @@ pub(crate) fn started(command: &mut Command) -> (Running, SocketAddr) {
         said["said"], "listening",
         "the program says where it listens in time: {line}"
     );
-    let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    assert!(
-        jsonschema::validator_for(&schema).unwrap().is_valid(&said),
-        "{line}"
-    );
+    assert!(admitted(SAYINGS, &said), "{line}");
     let address: SocketAddr = said["address"].as_str().unwrap().parse().unwrap();
     assert!(address.ip().is_loopback(), "{line}");
     (running, address)
@@ -148,11 +144,7 @@ pub(crate) fn stands_by(running: &mut Running) {
         .expect("the program says that its engine stands by in time");
     let said: Value = serde_json::from_str(&line).unwrap_or_default();
     assert_eq!(said, json!({"said": "standing_by"}), "{line}");
-    let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    assert!(
-        jsonschema::validator_for(&schema).unwrap().is_valid(&said),
-        "{line}"
-    );
+    assert!(admitted(SAYINGS, &said), "{line}");
 }
 
 /// Sends `signal` to the program that `running` runs, as [`stopped`] does, and returns the status that it exits with, its answer, and each line of its standard error, which the caller holds to what may be there.
@@ -181,13 +173,11 @@ pub(crate) fn halted(
     let Some((answer, sayings)) = after.split_last() else {
         panic!("the program answers on a line after what the test read: {printed}");
     };
-    let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    let sayings_admitted = jsonschema::validator_for(&schema).unwrap();
     let mut said = Vec::new();
     for saying in sayings {
         let saying: Value = serde_json::from_str(saying).unwrap_or_default();
         assert!(
-            sayings_admitted.is_valid(&saying),
+            admitted(SAYINGS, &saying),
             "the program says nothing before its answer but sayings: {printed}"
         );
         said.push(saying);

@@ -7,8 +7,8 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use crate::calls::admitted;
 use crate::running::{ended, program};
+use crate::schema::admitted;
 
 /// The schema of `policy check`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/policy-check.json");

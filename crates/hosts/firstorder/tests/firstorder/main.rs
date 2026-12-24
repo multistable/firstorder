@@ -27,6 +27,9 @@ mod refusals;
 #[cfg(test)]
 mod running;
 #[cfg(test)]
+#[path = "../shared/schema.rs"]
+mod schema;
+#[cfg(test)]
 mod serve;
 #[cfg(test)]
 mod served_engine;
@@ -35,8 +38,8 @@ use std::process::Output;
 
 use serde_json::{Value, json};
 
-use crate::calls::admitted;
 use crate::running::{Running, line, program};
+use crate::schema::admitted;
 
 /// The schema of `describe`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");

@@ -8,8 +8,8 @@ use board_ports::Store;
 use board_ports::suite::{board, card, created};
 use serde_json::json;
 
-use crate::calls::admitted;
 use crate::running::{ended, program};
+use crate::schema::admitted;
 use crate::serve::VARIABLE;
 
 /// The schema of `doctor --replay`, as the repository holds it.

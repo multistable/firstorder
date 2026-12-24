@@ -15,9 +15,9 @@ use wire::Credentials;
 use wire::board::ActorId;
 use wire::policy;
 
-use crate::calls::admitted;
 use crate::policy::folder;
 use crate::running::ended;
+use crate::schema::admitted;
 use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, on, serve, started, stopped};
 
 /// Returns where the files of the test `name` go, emptied or not.

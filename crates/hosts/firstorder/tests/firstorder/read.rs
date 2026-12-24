@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::running::{Running, line, program};
+use crate::schema::admitted;
 
 /// The schema of `dev read`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/dev-read.json");
@@ -17,7 +18,6 @@ const SCHEMA: &str = include_str!("../../../../../contracts/dev-read.json");
 /// - the fix shows the form `owner/name#number`.
 #[test]
 fn a_line_that_names_no_pull_is_refused_as_the_contract_says() {
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     let output = Running::spawn(&mut program(&["dev", "read"])).output();
 
     let answer = line(&output).unwrap();
@@ -31,10 +31,5 @@ fn a_line_that_names_no_pull_is_refused_as_the_contract_says() {
             .unwrap()
             .contains("owner/name#number")
     );
-    assert!(
-        jsonschema::validator_for(&schema)
-            .unwrap()
-            .is_valid(&answer),
-        "{answer}"
-    );
+    assert!(admitted(SCHEMA, &answer), "{answer}");
 }

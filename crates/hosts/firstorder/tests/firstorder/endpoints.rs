@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, CARD_VIEW, COMMITTED, First, OTHER, admitted, answer, answer_unread, by, create, http,
-    pairs, read, request, served,
+    CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http, pairs, read,
+    request, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
+use crate::schema::admitted;
 use crate::serve::{LOST, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
