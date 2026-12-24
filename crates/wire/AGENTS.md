@@ -13,7 +13,7 @@ The row `wire`: this one crate, the package `firstorder-wire`, with the schemas 
 - **A field that a shape may leave out is absent, never null,** in what the program writes and in its schema. Held by the tests `each_optional_field_is_left_out_by_a_sample_and_none_writes_null`, `each_shape_with_its_optional_fields_left_out_writes_none_of_them` and `a_field_that_may_be_left_out_is_never_null`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else of the program. Held by MAP-001.
 - **The rows, contexts and layers that the program answers are the map's, with the map's sentences,** so that the program never answers a part the map lacks. Held by the test `the_answer_and_the_map_agree`, which also holds the schema's known values to the answer's and to those its list `KEPT` names.
-- **A shape's name and each of its fields enter `## Language` below before the code says them,** so that a word has one definition. Held by review.
+- **A shape's name and each of its fields enter `## Language` below, and the object's [in its hub](src/object/AGENTS.md), before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
 
