@@ -157,6 +157,13 @@ run = "typescript/firstorder/node_modules/.bin/prettier --list-different typescr
 report = "files"
 fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
 
+# What the generator writes is judged by `gen`, as `.prettierignore` and `.oxlintrc.jsonc`
+# leave it out.
+[member.typescript.check.rules]
+run = "ast-grep scan --json=stream --globs=!typescript/firstorder/src/contracts/** typescript"
+report = "ast-grep"
+fix = "Change the code as `cargo xtask explain {code}` says."
+
 [member.typescript.check.lint]
 run = "pnpm --dir typescript/firstorder exec oxlint --format github ."
 at = "typescript/firstorder"

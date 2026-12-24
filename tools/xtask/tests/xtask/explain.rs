@@ -59,7 +59,7 @@ fn a_rule_is_explained_by_what_the_list_says() {
 /// Scenario: `most` of the two rules that another tool holds is read beside that tool's settings.
 ///
 /// Expected behavior:
-/// - the pattern and the message of ast-grep's rule say the first;
+/// - the pattern and the message of ast-grep's rule say the first, in each language's file of it;
 /// - nextest ends a test after the second.
 #[test]
 fn a_tool_is_set_to_the_number_that_the_rule_gives() {
@@ -68,12 +68,14 @@ fn a_tool_is_set_to_the_number_that_the_rule_gives() {
     let rules: Table = toml::from_str(&read("tools/xtask/rules.toml")).unwrap();
     let most = |rule: &str| rules[rule]["most"].as_integer().unwrap();
 
-    let long = read("tools/xtask/rules/STRUCT-001.yml");
     let lines = most("STRUCT-001");
-    assert!(long.contains(&format!(
-        "\nmessage: The file holds more than {lines} lines.\n"
-    )));
-    assert!(long.contains(&format!("){{{lines}}}\\s*\\S'\n")), "{long}");
+    for language in ["", ".typescript"] {
+        let long = read(&format!("tools/xtask/rules/STRUCT-001{language}.yml"));
+        assert!(long.contains(&format!(
+            "\nmessage: The file holds more than {lines} lines.\n"
+        )));
+        assert!(long.contains(&format!("){{{lines}}}\\s*\\S'\n")), "{long}");
+    }
     let tests: Table = toml::from_str(&read(".config/nextest.toml")).unwrap();
     let slow = &tests["profile"]["default"]["slow-timeout"];
     let seconds = format!("{}s", most("TEST-027"));

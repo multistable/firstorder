@@ -15,6 +15,9 @@ use crate::registry;
 /// The rule that says how many files of code a folder may hold.
 const FULL: &str = "STRUCT-006";
 
+/// The files of code, in each language that the repository is written in.
+const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
+
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
 
@@ -28,12 +31,13 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
         return Err(Failure::new("xtask", &what, "give it one"));
     };
-    let files = tree::files(root, &["*.rs"])?.files;
+    let files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
-    // The planted faults are judged where the tests put them.
+    // The planted faults are judged where the tests put them. In TypeScript, ast-grep's own rule refuses the word.
     for file in files
         .iter()
         .filter(|file| !file.starts_with("tools/xtask/planted/"))
+        .filter(|file| Path::new(file).extension().is_some_and(|it| it == "rs"))
     {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
         found.extend(quieted(file, &text));

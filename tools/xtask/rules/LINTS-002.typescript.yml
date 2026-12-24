@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# A comment that turns oxlint off for what follows it, or that turns ast-grep off at all,
+# which in TypeScript has no form that names its rule and its reason. It follows
+# kinegraph's `suppression-in-place` at d1a5293.
+id: LINTS-002.typescript
+language: tsx
+severity: error
+message: The suppression holds for all that follows it.
+note: 'Silence the one line, by its rule and with the reason: `// oxlint-disable-next-line <plugin>/<rule> -- <reason>`.'
+rule:
+  kind: comment
+  regex: '(oxlint|eslint)-disable([\s*]|$)|ast-grep-ignore'

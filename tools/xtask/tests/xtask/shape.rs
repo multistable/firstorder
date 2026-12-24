@@ -5,11 +5,11 @@ use crate::tree::Tree;
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
-/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
+/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
 ///
 /// Expected behavior:
 /// - outside a repository the command exits 2, and names no fault;
-/// - then the two folders of 16 are findings, and the two crates that do not take the lints, and nothing else.
+/// - then the three folders of 16 are findings, and the one of two languages, and the two crates that do not take the lints, and nothing else.
 #[test]
 fn the_shape_is_read_from_what_is_there() {
     let tree = Tree::new("shape", "");
@@ -19,6 +19,12 @@ fn the_shape_is_read_from_what_is_there() {
     code("even", 15);
     code("full", 16);
     code("gone", 16);
+    (0..16).for_each(|n| tree.write(&format!("typed/{n}.ts"), ""));
+    for n in 0..8 {
+        tree.write(&format!("mixed/{n}.rs"), "");
+        tree.write(&format!("mixed/{n}.tsx"), "");
+    }
+    tree.write("mixed/package.json", "{}");
     let crates = [
         ("on", "[lints]\nworkspace = true\n"),
         ("own", "[lints]\nrust.unsafe_code = \"allow\"\n"),
@@ -50,7 +56,9 @@ fn the_shape_is_read_from_what_is_there() {
     let places: Vec<&str> = places.collect();
     let owed = [
         "[STRUCT-006] full:1",
+        "[STRUCT-006] mixed:1",
         "[STRUCT-006] new:1",
+        "[STRUCT-006] typed:1",
         "[LINTS-001] bare/Cargo.toml:1",
         "[LINTS-001] own/Cargo.toml:1",
     ];

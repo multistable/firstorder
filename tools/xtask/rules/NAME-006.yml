@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# In the code of every package, of the client and of the page. It follows kinegraph's
+# `typed-failure` at d1a5293.
+id: NAME-006
+language: tsx
+severity: error
+message: The failure has no class of its own, so a caller can tell it only by its words.
+note: Throw a class that this package defines and that extends `Error`.
+files: ["typescript/*/src/**", "ui/**/src/**"]
+utils:
+  plain: { regex: '^(Aggregate|Range|Reference|Syntax|Type)?Error$' }
+rule:
+  any:
+    - { kind: new_expression, has: { field: constructor, matches: plain } }
+    - { kind: call_expression, has: { field: function, matches: plain } }
