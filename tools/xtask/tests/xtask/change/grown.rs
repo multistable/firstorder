@@ -332,7 +332,7 @@ fn a_reference_to_another_contract_is_judged_under_the_file_that_makes_it() {
     }
 }
 
-/// A place that the check cannot follow is refused by the change that writes it, and by no change after it, so that a run on `main` judges nothing.
+/// A place that the check cannot follow is refused by the change that writes it, and by no change that leaves it as it was, so that a run on `main` judges nothing.
 ///
 /// Scenario: a contract whose field refers to another contract with an `anyOf` beside the reference, whose reference names no file, is added by a change; then the same contract stands on `main`, and a change writes only a source file.
 ///
