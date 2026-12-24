@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The default roles and what each relation gives, pinned against the whole list of permissions by one golden file.
+//! The default roles, what each relation gives, and whether each permission is personal, of the configuration and given by a relation, pinned against the whole list of permissions by one golden file.
 
 use firstorder_access_domain::{DefaultRole, Relation};
 use wire::access::Permission;
@@ -33,14 +33,14 @@ fn listed(words: &[&str]) -> String {
     }
 }
 
-/// Every default role holds, and every relation gives, exactly what the golden file says, for every permission of the list.
+/// Every default role holds, and every relation gives, exactly what the golden file says, and every permission is personal, of the configuration and given by a relation exactly where it says, for every permission of the list.
 ///
-/// Scenario: for each permission of the published list, in its order, the default roles that hold it and the relations that give it are written as the file writes a line.
+/// Scenario: for each permission of the published list, in its order, the default roles that hold it, the relations that give it, and whether it is personal, of the configuration and given by a relation are written as the file writes a line.
 ///
 /// Expected behavior:
 /// - the lines are those of `roles.txt`, in its order: 73 of them, one for each permission.
 #[test]
-fn every_default_role_and_relation_is_as_the_golden_file_says() {
+fn every_permission_is_held_given_and_published_as_the_golden_file_says() {
     let golden: Vec<&str> = include_str!("roles.txt")
         .lines()
         .filter(|line| !line.starts_with('#'))
@@ -58,11 +58,20 @@ fn every_default_role_and_relation_is_as_the_golden_file_says() {
                 .filter(|relation| relation.gives().contains(permission))
                 .map(|relation| written(*relation))
                 .collect();
+            let published: Vec<&str> = [
+                (permission.personal(), "personal"),
+                (permission.configuration(), "configuration"),
+                (permission.by_relation(), "by_relation"),
+            ]
+            .into_iter()
+            .filter_map(|(is, name)| is.then_some(name))
+            .collect();
             format!(
-                "{} {} {}",
+                "{} {} {} {}",
                 named(*permission),
                 listed(&roles),
-                listed(&relations)
+                listed(&relations),
+                listed(&published)
             )
         })
         .collect();

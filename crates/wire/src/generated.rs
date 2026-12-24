@@ -143,22 +143,22 @@ fn answered<R: JsonSchema>() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of a permission, a set that may grow, and under `x-permissions` the three answers that each known permission gives: whether it is `personal`, of the `configuration`, and given `by_relation`.
+/// Returns the schema of a permission, a set that may grow, and under `x-permissions`, for each known permission, whether it is `personal`, of the `configuration`, and given `by_relation`.
 fn permissions() -> Map<String, Value> {
     let mut root = schema::<Permission>();
-    let answers: Map<String, Value> = Permission::ALL
+    let published: Map<String, Value> = Permission::ALL
         .iter()
         .filter_map(|permission| {
             let name = serde_json::to_value(permission).ok()?.as_str()?.to_owned();
-            let answers = json!({
+            let facts = json!({
                 "personal": permission.personal(),
                 "configuration": permission.configuration(),
                 "by_relation": permission.by_relation(),
             });
-            Some((name, answers))
+            Some((name, facts))
         })
         .collect();
-    root.insert("x-permissions".to_owned(), answers.into());
+    root.insert("x-permissions".to_owned(), published.into());
     root
 }
 
