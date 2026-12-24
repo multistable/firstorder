@@ -31,7 +31,7 @@ const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json"
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
 /// The variable that names the database to serve on.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
+pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// An address of a database whose socket's folder does not exist, which no server answers at once.
 pub(crate) const NOWHERE: &str =
