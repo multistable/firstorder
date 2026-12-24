@@ -3,13 +3,14 @@
 
 use std::ffi::OsString;
 
-use client::{Client, Read, Stop};
+use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Command, Committed, Link, LinkKind, Target};
 use wire::{Envelope, NextAction};
 
+use crate::Refused;
 use crate::answers::Program;
-use crate::card::{answered, expect, key, show, stop, unread};
+use crate::card::{answered, expect, key, refusing, show, unmade, unread};
 use crate::commands::CARD_LINK;
 use crate::shell::quoted;
 use crate::words::read;
@@ -74,7 +75,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         .and_then(|key| Ok((key, link(&given)?, expect(given.expect)?)));
     let (key, (kind, target), expect) = match made {
         Ok(made) => made,
-        Err(stop) => return answered(&command, Err(stop), args, Vec::new(), again(&given, None)),
+        Err(refused) => return unmade(&command, refused, args),
     };
     let id = client::link(&key);
     args.insert("link".to_owned(), Value::from(id.to_string()));
@@ -88,7 +89,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         target,
     });
     let sent = Client::new(program.transport).send(given.card, &linked, &key, expect);
-    let again = again(&given, Some(key.as_str()));
+    let again = again(&given, key.as_str());
     answered(&command, sent, args, vec![show(given.card)], again)
 }
 
@@ -97,12 +98,12 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
 /// # Errors
 ///
 /// The refusal of a kind that is none, or of a card's id that is none, with what to do about it.
-fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Stop>> {
-    let kind = LinkKind::try_from(given.kind.to_owned()).map_err(stop(
+fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Refused>> {
+    let kind = LinkKind::try_from(given.kind.to_owned()).map_err(refusing(
         "Give `--kind` a kind of link, as `pull` or `duplicate`.",
     ))?;
     let target = match given.target {
-        Pointed::Card(card) => Target::Card(card.parse::<CardId>().map_err(stop(
+        Pointed::Card(card) => Target::Card(card.parse::<CardId>().map_err(refusing(
             "Give `--card` the id of the card to link to, as its card view gives it under `id`.",
         ))?),
         Pointed::Address(address) => Target::Address(address.to_owned()),
@@ -111,7 +112,7 @@ fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Stop>> {
 }
 
 /// Returns `card link` as `given` ran it, under `key`, to be run again.
-fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
+fn again(given: &Words<'_>, key: &str) -> NextAction {
     let target = match given.target {
         Pointed::Card(card) => format!("--card {}", quoted(card)),
         Pointed::Address(address) => format!("--address {}", quoted(address)),
@@ -125,8 +126,6 @@ fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
     if let Some(expect) = given.expect {
         line = format!("{line} --expect {}", quoted(expect));
     }
-    if let Some(key) = key.or(given.key) {
-        line = format!("{line} --key {}", quoted(key));
-    }
+    line = format!("{line} --key {}", quoted(key));
     NextAction::literal(&line, CARD_LINK.says)
 }

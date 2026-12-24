@@ -162,6 +162,7 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
 /// Expected behavior:
 /// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
 /// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows;
+/// - the key and each revision offer `describe` alone to run next, and never the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
@@ -203,6 +204,13 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
         if let Some(fix) = fix {
             let given = said["fix"].as_str().unwrap_or_default();
             assert!(given.starts_with(fix), "{line}: {given}");
+            let next: Vec<&str> = said["next_actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action["command"].as_str().unwrap())
+                .collect();
+            assert_eq!(next, ["firstorder describe"], "{line}");
         }
     }
     assert!(server.calls.borrow().is_empty());

@@ -2,7 +2,9 @@
 //! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::Caller;
-use wire::board::{Check, CheckName, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
+use wire::board::{
+    Check, CheckName, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive,
+};
 use wire::log::Event;
 use wire::{Code, Open};
 
@@ -14,7 +16,7 @@ use crate::given::{Author, Given};
 use crate::tags::in_effect;
 
 /// The three checks that board knows by name, continuous integration, a sign-off and an approval: no agent sets them, and no one waives them or says that they are not needed.
-pub const NEVER_WAIVED: [&str; 3] = ["ci", "signoff", "approval"];
+pub const NEVER_WAIVED: [&str; 3] = ["ci", SIGNOFF, "approval"];
 
 /// Every stage, in the order in which a card meets them.
 const STAGES: [Stage; 5] = [
