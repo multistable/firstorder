@@ -330,22 +330,37 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     let zipped = Path::new(url)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    // `unzip` takes no `--` after its archive: the table's reader refuses a program that it could
+    // read as an option or a pattern.
     let (unpacker, words) = if zipped {
         ("unzip", ["-p"].as_slice())
     } else {
         ("tar", ["-xzOf"].as_slice())
     };
     let mut taken = Command::new(unpacker);
-    taken.args(words).arg(archive).arg(program).stdout(out);
-    said(name, &mut taken, &again)?;
-    let runs = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&placed, runs).map_err(unwritten)?;
-    let what = if !placed.is_file() {
-        format!("its archive holds no `{program}`")
+    taken.args(words).arg(archive);
+    if !zipped {
+        taken.arg("--");
+    }
+    taken.arg(program).stdout(out);
+    let started = taken.output().map_err(|error| {
+        let what = format!("`{unpacker}` did not start: {error}");
+        Failure::new(
+            name,
+            &what,
+            &format!("install `{unpacker}`, and {INSTALL} again"),
+        )
+    })?;
+    // The archive is the pinned one, so an unpacker that fails, or that gives nothing (as `tar`
+    // gives of a link), was asked for what the archive does not hold.
+    let gave = fs::metadata(&placed).map_err(unwritten)?.len();
+    let what = if !started.status.success() || gave == 0 {
+        format!("its archive holds no `{program}` that `{unpacker}` can take out")
     } else if sum(&placed)? != *program_sha256 {
         format!("the `{program}` of its archive is not the one that `program_sha256` pins")
     } else {
-        return Ok(());
+        let runs = fs::Permissions::from_mode(0o755);
+        return fs::set_permissions(&placed, runs).map_err(unwritten);
     };
     Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
 }

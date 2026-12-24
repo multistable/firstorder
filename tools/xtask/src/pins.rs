@@ -164,12 +164,14 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     {
         return Err(wrong(&format!("`{url}` is not of the version {version}")));
     }
-    // The program is put at its path in the tools' folder, so the path stays inside it.
+    // The program is put at its path in the tools' folder, so the path stays inside it; and it is
+    // handed to `tar` or `unzip` as a name, so no part of it reads as an option or a pattern.
+    let plain = |part: &str| !part.starts_with('-') && !part.contains(['*', '?', '[', '\\']);
     let within = |program: &str| {
         let mut parts = Path::new(program).components();
         !program.is_empty()
             && parts.all(|part| match part {
-                Component::Normal(_) => true,
+                Component::Normal(part) => part.to_str().is_some_and(plain),
                 Component::Prefix(_)
                 | Component::RootDir
                 | Component::CurDir
@@ -178,7 +180,7 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     };
     if let Some(Tool { name, program, .. }) = all.iter().find(|tool| !within(&tool.program)) {
         return Err(wrong(&format!(
-            "the program `{program}` of `{name}` is not a path within its archive's folder: name it from the archive's top, with no `..`"
+            "the program `{program}` of `{name}` is not a path of plain names within its archive's folder: name it from the archive's top, with no `.` or `..` part, no part that begins with `-`, and none of `*`, `?`, `[` and `\\`"
         )));
     }
     // The rows of one tool share one version, so that every machine runs the same release, and a reader of the file may take any row's.
