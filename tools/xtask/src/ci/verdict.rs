@@ -100,7 +100,9 @@ mod tests {
             r#"{"name": "plan", "conclusion": "success"}"#.to_owned(),
             r#"{"name": "verify", "conclusion": "success"}"#.to_owned(),
         ];
-        jobs.extend(program.map(|ended| format!(r#"{{"name": "program", "conclusion": {ended}}}"#)));
+        jobs.extend(
+            program.map(|ended| format!(r#"{{"name": "program", "conclusion": {ended}}}"#)),
+        );
         format!(r#"{{"jobs": [{}]}}"#, jobs.join(", "))
     }
 
@@ -115,7 +117,11 @@ mod tests {
     fn the_program_s_job_is_summed_as_verify_is() {
         let due = "due=verify program";
 
-        assert!(judge(due, &listed(Some(r#""success""#)), WORKFLOW).unwrap().is_empty());
+        assert!(
+            judge(due, &listed(Some(r#""success""#)), WORKFLOW)
+                .unwrap()
+                .is_empty()
+        );
         for (program, word) in [
             (Some(r#""skipped""#), "`skipped`"),
             (Some(r#""failure""#), "`failure`"),
