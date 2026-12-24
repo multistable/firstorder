@@ -82,7 +82,7 @@ const WITHIN =
 /**
  * A reference within a contract to a part that is neither its root nor one of its definitions is refused, since the compiler reads that part where the reference stands, and names it by its title, which the generator declares nowhere; a reference to the root or to a definition is written.
  *
- * Scenario: beside a field `t` that is the sighting's root, `Seen`, a contract's field `s` refers to a part titled `Seen` under `not`, one's under `dependentSchemas`, one's under a field's `not`, one's under a key that is no keyword, and one's under a definition's `not`; one's field refers to a part titled `When` under `if`; one's refers to a `not` titled `D` beside its own definition `D`; one's field refers to its root, and one's to an untitled definition.
+ * Scenario: beside a field `t` that is the sighting's root, `Seen`, a contract's field `s` refers to a part titled `Seen` under `not`, one's under `dependentSchemas`, one's under a field's `not`, one's under a key that is no keyword, and one's under a definition's `not`; one's field `s` refers to the `not` beside a description, as a field with a doc comment is written, and one's field is `anyOf` that reference and `null`; one's field refers to a part titled `When` under `if`; one's refers to a `not` titled `D` beside its own definition `D`; one's field refers to its root, and one's to an untitled definition.
  *
  * Expected behavior:
  * - each but the last two is refused, by the contract and its reference, with the two forms of a reference within a contract, why, and the fix;
@@ -111,6 +111,16 @@ test("a reference within a contract to neither its root nor a definition is refu
       properties: { s: { $ref: "#/$defs/D/not" }, t },
       $defs: { D: { not: seen } },
     },
+    "described.json": {
+      ...u,
+      properties: { s: { $ref: "#/not", description: "seen" }, t },
+      not: seen,
+    },
+    "any.json": {
+      ...u,
+      properties: { s: { anyOf: [{ $ref: "#/not" }, { type: "null" }] }, t },
+      not: seen,
+    },
     "if.json": { ...u, properties: { s: { $ref: "#/if" } }, if: { title: "When", ...part } },
     "own.json": {
       ...u,
@@ -131,6 +141,8 @@ test("a reference within a contract to neither its root nor a definition is refu
     ["deep.json", "#/properties/r/not"],
     ["other.json", "#/x-parts/P"],
     ["defined-not.json", "#/$defs/D/not"],
+    ["described.json", "#/not"],
+    ["any.json", "#/not"],
     ["if.json", "#/if"],
     ["own.json", "#/not"],
   ].map(([file = "", reference = ""]) =>
