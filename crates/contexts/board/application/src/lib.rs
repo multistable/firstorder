@@ -33,7 +33,7 @@ pub use board_ports::{Failure, Fed, Followed, Read, Replay, Store};
 pub use caller::{bearer, caller};
 pub use commit::commit;
 pub use first_token::{Unkept, first_token};
-pub use in_force::{judging, read_judging};
+pub use in_force::{access_failed, judging, read_judging};
 pub use judging::{Judging, gate};
 pub use lookups::{card, linked};
 pub use policy::keep_policy_files;

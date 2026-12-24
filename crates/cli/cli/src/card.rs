@@ -53,7 +53,7 @@ pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Bo
 /// What to do about a value of `--expect` that is no revision.
 const EXPECT: &str = "Give `--expect` the revision of the card that you read, a whole number from 1, as its card view shows it under `revision`, or leave it out.";
 
-/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given: a whole number from 1, in decimal digits alone, as the endpoint reads it.
+/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given, read as the endpoint reads it: [`wire::endpoints::revision`].
 ///
 /// # Errors
 ///
@@ -62,9 +62,7 @@ pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop
     let Some(given) = given else {
         return Ok(None);
     };
-    Some(given)
-        .filter(|given| given.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|given| given.parse::<NonZeroU32>().ok())
+    wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
             Box::new(Stop {

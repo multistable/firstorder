@@ -20,5 +20,7 @@ sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
+# The check is held by properties over any caller, grants and resource.
+proptest.workspace = true
 # The tests write each permission as the published list names it.
 serde_json.workspace = true

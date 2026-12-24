@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# A suppression of one line that says no reason after ` -- `. One that names no rule is
+# refused by `oxlint/unicorn/no-abusive-eslint-disable`. It follows kinegraph's
+# `suppression-reason` at d1a5293.
+id: LINTS-002.reason
+language: tsx
+severity: error
+message: The suppression does not say why.
+note: 'End it with its reason, as in `// oxlint-disable-next-line <plugin>/<rule> -- <reason>`.'
+rule:
+  kind: comment
+  regex: '(oxlint|eslint)-disable-(next-)?line\s+[@a-z]'
+  not: { regex: ' -- \S' }

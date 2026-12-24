@@ -6,6 +6,8 @@ use board_ports::{Failure, Store};
 use wire::board::ActorId;
 use wire::policy::People;
 
+use crate::in_force::access_failed;
+
 /// Why [`first_token`] kept no first token, or does not know whether it kept one, from a closed set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unkept {
@@ -34,7 +36,7 @@ where
     let unit = board.begin().await.map_err(Unkept::Failed)?;
     let (unit, first) = access_application::first_token(access, unit, people, id, token)
         .await
-        .map_err(|failure| Unkept::Failed(read(failure)))?;
+        .map_err(|failure| Unkept::Failed(access_failed(failure)))?;
     match first {
         First::Kept(_) => {}
         First::Held | First::NoOwner => return Ok(first),
@@ -45,15 +47,5 @@ where
         Err(
             failure @ (Failure::Busy | Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_)),
         ) => Err(Unkept::Failed(failure)),
-    }
-}
-
-/// Reads access's failure as the board's case of the same name.
-fn read(failure: access_application::Failure) -> Failure {
-    match failure {
-        access_application::Failure::Busy => Failure::Busy,
-        access_application::Failure::Lost => Failure::Lost,
-        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
-        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
     }
 }

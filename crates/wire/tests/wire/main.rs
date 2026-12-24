@@ -22,6 +22,11 @@ mod landing;
 #[cfg(test)]
 mod map;
 #[cfg(test)]
+mod objects {
+    mod board;
+    mod write;
+}
+#[cfg(test)]
 mod open;
 #[cfg(test)]
 mod policy;
