@@ -100,20 +100,16 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
     }
 }
 
-/// Whether the answer to a call of the runner (of a pool) reaches it.
-#[derive(Clone, Copy, Debug)]
-enum Answer {
-    /// It reaches the runner (of a pool).
-    Reaches,
-    /// It is lost on the way.
-    Lost,
-}
+/// What the answer to a call asks of the pool: the attempt whose Job is to go, where one is, and the attempts handed out, whose Jobs it starts after.
+type Asks = (Option<u32>, Vec<u32>);
 
 /// One thing that happens, in the program or in the pool, to the one turn of a model.
 #[derive(Clone, Copy, Debug)]
 enum Happens {
-    /// The runner (of a pool) calls: it names every attempt whose Job stands, and its answer reaches it or is lost.
-    Call(Answer),
+    /// A runner (of a pool) calls: it names every attempt whose Job stands, and the answer to the pool's call before, where it has not reached the pool, never will.
+    Call,
+    /// The answer to the pool's last call reaches it.
+    Arrives,
     /// The attempt that runs is heard to run, where its pod lives.
     Heard,
     /// The program finds the claim of its attempt lapsed.
@@ -129,8 +125,8 @@ enum Happens {
 /// Returns any one thing that happens.
 fn happens() -> impl Strategy<Value = Happens> {
     prop_oneof![
-        Just(Happens::Call(Answer::Reaches)),
-        Just(Happens::Call(Answer::Lost)),
+        Just(Happens::Call),
+        Just(Happens::Arrives),
         Just(Happens::Heard),
         Just(Happens::Lapses),
         Just(Happens::Stops),
@@ -145,7 +141,7 @@ fn happens() -> impl Strategy<Value = Happens> {
     ]
 }
 
-/// A model of one turn: the program's side, by the flow's rules, and a pool whose runner (of a pool) keeps its protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed.
+/// A model of one turn: the program's side, by the flow's rules, and a pool that keeps its protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed. The answer to a call reaches the pool at any moment before the pool's next call, or never.
 struct Model {
     /// The turn's log, as the program wrote it.
     log: Vec<Event>,
@@ -157,6 +153,8 @@ struct Model {
     handed: Vec<u32>,
     /// The attempts whose Job stands in the pool, its pod living.
     jobs: BTreeSet<u32>,
+    /// What the answer to the pool's last call asks of it, until it reaches the pool.
+    answer: Option<Asks>,
 }
 
 impl Model {
@@ -168,6 +166,7 @@ impl Model {
             is: Some((Attempt::Offered, Listing::Unlisted)),
             handed: Vec::new(),
             jobs: BTreeSet::new(),
+            answer: None,
         }
     }
 
@@ -214,7 +213,15 @@ impl Model {
     fn play(&mut self, happens: Happens) {
         let runs = self.is.is_some();
         match happens {
-            Happens::Call(answer) => self.call(answer),
+            Happens::Call => self.call(),
+            Happens::Arrives => {
+                if let Some((leaving, handed)) = self.answer.take() {
+                    if let Some(a) = leaving {
+                        self.jobs.remove(&a);
+                    }
+                    self.jobs.extend(handed);
+                }
+            }
             Happens::Heard => {
                 if runs && self.jobs.contains(&self.a) {
                     self.with(Attempt::started);
@@ -240,8 +247,9 @@ impl Model {
         }
     }
 
-    /// Plays one call of the runner (of a pool): it names the Jobs that stand; the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go; and, where the answer reaches the runner (of a pool), it removes what is to go before it starts what was handed out.
-    fn call(&mut self, answer: Answer) {
+    /// Plays one call of a runner (of a pool): the answer to the call before, where it has not reached the pool, never will; the call names the Jobs that stand; and the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go, in an answer that the pool has yet to get.
+    fn call(&mut self) {
+        self.answer = None;
         self.handed.clear();
         if let Some((attempt, listing)) = self.is {
             if self.jobs.contains(&self.a) {
@@ -262,22 +270,14 @@ impl Model {
                 Attempt::Claimed | Attempt::Started => {}
             }
         }
-        match answer {
-            Answer::Reaches => {
-                if let Some(a) = leaving {
-                    self.jobs.remove(&a);
-                }
-                self.jobs.extend(self.handed.iter().copied());
-            }
-            Answer::Lost => {}
-        }
+        self.answer = Some((leaving, self.handed.clone()));
     }
 }
 
 proptest! {
-    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops, where each answer reaches the pool before the runner's next call or never, as a runner (of a pool) keeps.
+    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops, where each answer reaches the pool before the pool's next call or never, as a pool keeps.
     ///
-    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner (of a pool) calls, its answer reaching it before its next call or never; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
+    /// Scenario: a turn starts; then up to 60 things happen in any order: a runner (of a pool) calls; the answer to the pool's last call reaches it, at any moment before the pool's next call, or never; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
     ///
     /// Expected behavior:
     /// - after each thing that happens, at most one pod of the turn lives.
