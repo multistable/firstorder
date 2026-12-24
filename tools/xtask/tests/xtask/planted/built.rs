@@ -12,10 +12,10 @@ use crate::tree::Tree;
 /// The folder in which cargo keeps each build of a package, by its name, as `<package>/<build>/`.
 const BUILT: &str = "target/debug/build";
 
-/// Puts in the copy each build that the checkout holds of a package that is none of the workspace's, where the copy has none of that build yet, and then builds the copy's own tool there.
+/// Puts in the copy each build that the checkout holds of a package that is none of the workspace's, where the copy has none of that build yet, and returns the workspace's packages, by their ids.
 ///
-/// Cargo takes a build only where it is the one that a command asks for, with the same features, settings and compiler, so a verdict is the same as without it: a build that the copy asks for otherwise is made there, as is each build of the workspace's own crates, which are never put there. The tool's build makes nothing again of a package from outside the workspace, or this fails and names each that it made, so that a seed that cargo does not take fails here, and not only at a limit of time.
-pub(super) fn seeded(tree: &Tree) {
+/// Cargo takes a build only where it is the one that a command asks for, with the same features, settings and compiler, so a verdict is the same as without it: a build that the copy asks for otherwise is made there, as is each build of the workspace's own crates, which are never put there.
+pub(super) fn seeded(tree: &Tree) -> BTreeSet<String> {
     let listed = tree.run("cargo metadata --no-deps --format-version 1 --offline --locked");
     assert_eq!(listed.exit, Some(0), "{}", listed.err);
     let listed: Value = serde_json::from_str(&listed.out).unwrap();
@@ -46,21 +46,14 @@ pub(super) fn seeded(tree: &Tree) {
             }
         }
     }
-    let built = tree.run("cargo build --quiet --locked --package xtask --message-format json");
-    assert_eq!(built.exit, Some(0), "{}", built.err);
-    let ids: BTreeSet<&str> = packages
+    packages
         .iter()
-        .map(|package| package["id"].as_str().unwrap())
-        .collect();
-    let again = made_again(&built.out, &ids);
-    assert!(
-        again.is_empty(),
-        "the copy built these crates from outside the workspace again, which the checkout had built: {again:?}"
-    );
+        .map(|package| package["id"].as_str().unwrap().to_owned())
+        .collect()
 }
 
-/// Returns each package that is none of `ours`, by its id, of which cargo's messages in `out` say that it made an artefact again.
-fn made_again(out: &str, ours: &BTreeSet<&str>) -> Vec<String> {
+/// Returns each package that is none of `ours`, by its id, of which cargo's messages in `out`, as `--message-format json` gives them, say that it made an artefact again: so a seed that cargo does not take fails a test, and not only a limit of time.
+pub(super) fn made_again(out: &str, ours: &BTreeSet<String>) -> Vec<String> {
     let mut again = Vec::new();
     for line in out.lines() {
         let one: Value = serde_json::from_str(line).unwrap();

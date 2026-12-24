@@ -18,7 +18,7 @@ mod built;
 mod census;
 mod stores;
 
-use built::seeded;
+use built::{made_again, seeded};
 use stores::{cached, fetched};
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
@@ -139,8 +139,11 @@ fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
 #[test]
 fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let tree = Tree::copy("planted");
-    // A tool judges the checkout that it was built from, and no other: the seed builds the copy's own.
-    seeded(&tree);
+    let ours = seeded(&tree);
+    // A tool judges the checkout that it was built from, and no other.
+    let built = tree.run("cargo build --quiet --locked --package xtask --message-format json");
+    assert_eq!(built.exit, Some(0), "{}", built.err);
+    assert_eq!(made_again(&built.out, &ours), Vec::<String>::new());
     let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
     // The list of known findings that `main` holds names an entry that no planted fault meets, so it holds nothing back; a run of some checks judges no entry.
     let known = tree.read("known.toml");
