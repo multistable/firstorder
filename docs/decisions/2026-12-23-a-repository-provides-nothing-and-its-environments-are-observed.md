@@ -6,7 +6,7 @@ Status: accepted
 
 - **What the policy says of a repository today.** The file `repositories.toml` lists the repositories that a change may touch, each with its name, the statuses that it requires, how it merges and the statuses that report its apply. The order of its entries is the order in which a change lands: landing's law 5, in [`docs/spec/landing.md`](../spec/landing.md), and [`crates/wire/src/policy/repositories.rs`](../../crates/wire/src/policy/repositories.rs).
 - **Configuration becomes objects of one API,** which have no order of their own: [`2026-12-23-one-api-with-three-faces-and-one-shape-of-object.md`](2026-12-23-one-api-with-three-faces-and-one-shape-of-object.md).
-- **The forge already holds most facts about a repository:** its description, its default branch, that branch's required checks and its deployments. A fact typed again beside the forge's is a second copy that drifts.
+- **The forge already holds most facts about a repository:** its description, its default branch, that branch's required statuses and its deployments. A fact typed again beside the forge's is a second copy that drifts.
 - **Opening a checkout is not safe.** Settings, hooks, tool servers and a model's address that a repository holds can run code, or send a key elsewhere, as soon as an agent's tools load them, before anyone is asked to trust them. A build file that a repository names is code that runs on whatever builds it, from a branch that an agent may have written.
 - **A card may touch several repositories in one checkout,** and a team's delivery pipeline is its own.
 
