@@ -29,4 +29,9 @@ Status: accepted
 - A team on another forge or another cloud cannot use the program until an adapter for it is written. That adapter is a crate and a line of `deny.toml`, and changes no port.
 - A port's calls say what the program needs, so a call that only one vendor could answer is refused at review.
 - Held by MAP-006 through `deny.toml`, and by review.
-- Its home is landing's page, [`docs/spec/landing.md`](../spec/landing.md).
+- The forge's home is landing's page, [`docs/spec/landing.md`](../spec/landing.md).
+- The home of the store of objects is the hub of [`crates/utils/objects/`](../../crates/utils/objects/AGENTS.md).
+- The home of signing is the hub of [`crates/utils/`](../../crates/utils/AGENTS.md).
+- The home of sealing is the hub of [`crates/utils/`](../../crates/utils/AGENTS.md).
+- The home of the verifier of a workload's identity is access's page, [`docs/spec/access.md`](../spec/access.md).
+- The launcher's home is the hub of [`crates/cli/`](../../crates/cli/AGENTS.md).
