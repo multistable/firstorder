@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, and that each crate takes the workspace's lints.
+//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, of every language and but what a program writes, and that each crate takes the workspace's lints.
 //!
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
@@ -21,6 +21,12 @@ const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
 
+/// What a file that a program writes says in its opening lines, as `typescript/firstorder/generate.ts` writes it.
+const WRITTEN: &str = "and never by hand";
+
+/// The opening lines of a file in which [`WRITTEN`] is read.
+const OPENING: usize = 3;
+
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let most = registry::rules().ok().and_then(|rules| {
@@ -31,17 +37,21 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
         return Err(Failure::new("xtask", &what, "give it one"));
     };
-    let files = tree::files(root, &CODE)?.files;
+    let mut files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
-    // The planted faults are judged where the tests put them.
-    for file in files
-        .iter()
-        .filter(|file| !file.starts_with("tools/xtask/planted/"))
-    {
+    // What a program writes is judged by the check that runs it again, and nobody parts its folder.
+    let mut written = Vec::new();
+    for file in &files {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
-        found.extend(quieted(file, &text, rust));
+        if text.lines().take(OPENING).any(|line| line.contains(WRITTEN)) {
+            written.push(file.clone());
+        } else if !file.starts_with("tools/xtask/planted/") {
+            // The planted faults are judged where the tests put them.
+            let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
+            found.extend(quieted(file, &text, rust));
+        }
     }
+    files.retain(|file| !written.contains(file));
     let mut held: BTreeMap<&str, usize> = BTreeMap::new();
     for file in &files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
