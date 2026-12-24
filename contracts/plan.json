@@ -358,7 +358,7 @@
       "description": "One milestone of a plan: a point where evidence is gathered and a person signs before the pieces that name it are cut."
     },
     "Signer": {
-      "description": "The signer of a milestone: always a person, the owner (of a project), written `owner`, or a person, by their actor's id.",
+      "description": "The signer of a milestone: always a person, the project's owner, the relation that access states, written `owner`, or a person, by their actor's id.",
       "anyOf": [
         {
           "type": "string",
