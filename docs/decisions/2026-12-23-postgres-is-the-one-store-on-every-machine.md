@@ -34,5 +34,4 @@ This replaces [`2026-12-21-a-store-on-one-file.md`](2026-12-21-a-store-on-one-fi
 - The first run on a machine fetches a build of Postgres that is linked against the machine's C library. A machine with no such build, or a user that is root, takes the container or an address.
 - The suite still runs on one adapter. A clause that only Postgres could answer is no longer weighed against a second store.
 - The line in `deny.toml` for the durable-execution engine's SDK stays, and refuses it everywhere.
-- Not built yet: the command for one machine and the fetch. The pinned server is 17. The change that brings the command writes its rules into the hub of the command line, [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md). The change that moves the pin writes the collation into the hub of [`crates/utils/`](../../crates/utils/AGENTS.md). Each points here.
 - Held by the port's suite and the adapter's tests; by review, for a second store or a second engine proposed again.

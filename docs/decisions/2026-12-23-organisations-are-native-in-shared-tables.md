@@ -39,4 +39,4 @@ A deployment of the program serves many organisations. Each organisation's data 
 - Every key is wider by one column. An organisation's writes wait on its own row of the log's head, one commit after another, which bounds how fast one organisation can write.
 - A card's id is chosen by its creator, so two organisations can hold cards with the same id. The engine reads across organisations only while it is bound to none.
 - A test of every store runs in a fresh organisation. A catalogue test holds every keyed table to its rule, and names each table that stands outside it with its reason.
-- Built: a database bound to one key, whose transactions each set it first, and a test database that a role of the test's naming reaches, in [`crates/utils/pg`](../../crates/utils/AGENTS.md). Not built yet: the rest. The change that brings organisations writes their rules into the page of access ([`docs/spec/access.md`](../spec/access.md)), the log's order into the board's page, and the beat's shares into flow's page, and each points here.
+- Its home is access's page, [`docs/spec/access.md`](../spec/access.md).
