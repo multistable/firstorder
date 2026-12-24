@@ -275,9 +275,9 @@ impl Model {
 }
 
 proptest! {
-    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops.
+    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops, where each answer reaches the pool before the runner's next call or never, as a runner (of a pool) keeps.
     ///
-    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner (of a pool) calls, its answer reaching it or not; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
+    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner (of a pool) calls, its answer reaching it before its next call or never; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
     ///
     /// Expected behavior:
     /// - after each thing that happens, at most one pod of the turn lives.
