@@ -295,7 +295,8 @@ fn the_reading_judges_nothing_across_entries() {
 #[test]
 fn each_file_of_the_policy_is_read_under_its_name() {
     let named: Vec<(&str, Value)> = PolicyFile::ALL
-        .into_iter()
+        .iter()
+        .copied()
         .map(|file| {
             let expected = match file {
                 PolicyFile::Board => "board.toml",
