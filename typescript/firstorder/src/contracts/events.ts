@@ -1,0 +1,950 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/events.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+/**
+ * One line of the log.
+ */
+export interface Entry {
+  /**
+   * The line's number in the whole log, which orders every line.
+   */
+  seq: Seq;
+  /**
+   * The card that the line is about. Absent from a line about the install, and present where `revision` is.
+   */
+  card?: CardId;
+  /**
+   * The card's revision after the line: how many lines the card has, this one the last, from 1. Absent from a line about the install, and present where `card` is.
+   */
+  revision?: number;
+  /**
+   * When the line was written, by the database's clock.
+   */
+  at: Time;
+  /**
+   * Who did what the line says.
+   */
+  actor: ActorId;
+  /**
+   * Through which door the act came.
+   */
+  via: Via;
+  /**
+   * The number of the policy that judged the act.
+   */
+  policy: PolicyNumber;
+  /**
+   * The `seq` of the line that led to this one. Absent from a line that no other line led to.
+   */
+  cause?: Seq;
+  /**
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card.
+   */
+  kind: string;
+  /**
+   * The case's own fields, as the definition named for its `kind` says.
+   */
+  payload: {};
+}
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * A card's id.
+ */
+export type CardId = string;
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
+
+/**
+ * An actor's id: a person's, an agent's or the platform's.
+ */
+export type ActorId = string;
+
+/**
+ * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `engine`: The program itself, on its own account.
+ */
+export type Via = string;
+
+/**
+ * A board's id, which its policy gives it.
+ */
+export type BoardId = string;
+
+/**
+ * The name of a type of card, which a board's policy declares.
+ */
+export type CardType = string;
+
+/**
+ * How urgent a card is, from 0 to 4: `0` says that no one has said, and is never the most urgent; `1` is the most urgent, then `2` and `3`, and `4` is the least.
+ */
+export type Priority = number;
+
+/**
+ * Who may act on a card, from a set that may grow.
+ */
+export interface Holder {
+  /**
+   * Which case this is, from a set that may grow. The definition named `Holder.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `program`: The program: its agents may work on the card. `person`: A person, and no agent acts on the card. `no_one`: No one, and nothing works on the card.
+   */
+  who: string;
+}
+
+/**
+ * What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.
+ */
+export type Role = string;
+
+/**
+ * Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `accepted`: A person accepted the card. `declined`: A person declined the card. `duplicate`: The card asks what another card asks, and that one goes on. `withdrawn`: Its reporter withdrew the card. `begun`: Work on the card began. `signoff_needed`: The card's work needs a person's sign-off. `signed_off`: A person signed the card's work off. `changes_asked`: A person asked for changes to the card's work. `signoff_voided`: The card's work changed after its sign-off, which no longer holds. `build_owed`: The card's work must be built again before it can merge. `handed_on`: The card was handed on to a person. `answered`: A person answered what the card waited on. `all_merged`: Every pull request of the card merged. `reverted`: A merged pull request of the card was reverted. `pull_opened`: A pull request was opened for a card that a person holds. `last_merged`: The last open pull request of a card that a person holds merged.
+ */
+export type Why = string;
+
+/**
+ * A comment's id.
+ */
+export type CommentId = string;
+
+/**
+ * How a card was closed, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
+ */
+export type Closing = string;
+
+/**
+ * One new card that a split makes.
+ */
+export interface Piece {
+  /**
+   * The new card's id.
+   */
+  card: CardId;
+  /**
+   * The new card's title.
+   */
+  title: string;
+}
+
+/**
+ * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
+ */
+export type Assignment = string;
+
+/**
+ * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
+ */
+export type Addressee = string;
+
+/**
+ * A tag's name.
+ */
+export type TagName = string;
+
+/**
+ * A link's id.
+ */
+export type LinkId = string;
+
+/**
+ * What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on. `pull`: The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.
+ */
+export type LinkKind = string;
+
+/**
+ * What a link points at, in one of a set of forms that may grow.
+ */
+export interface Target {
+  /**
+   * Which case this is, from a set that may grow. The definition named `Target.` and the case is what `locator` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card`: Another card, by its id. `address`: A thing outside the board, by its address.
+   */
+  form: string;
+  /**
+   * The case's own value, as the definition named for the sum and its `form` says.
+   */
+  locator: {
+    [k: string]: unknown;
+  };
+}
+
+/**
+ * A file's id.
+ */
+export type FileId = string;
+
+/**
+ * A size in bytes, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly.
+ */
+export type Bytes = number;
+
+/**
+ * An ask's id.
+ */
+export type AskId = string;
+
+/**
+ * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ */
+export type AskKind = string;
+
+/**
+ * One answer that an ask offers.
+ */
+export interface AskOption {
+  /**
+   * The option's key, which an answer names.
+   */
+  key: OptionKey;
+  /**
+   * What the option says.
+   */
+  text: string;
+}
+
+/**
+ * The key of one option of an ask, which an answer names.
+ */
+export type OptionKey = string;
+
+/**
+ * The option that an ask takes when no one answers it in time.
+ */
+export interface AskDefault {
+  /**
+   * The option taken.
+   */
+  option: OptionKey;
+  /**
+   * How long after the ask was shown it is taken, in whole seconds: the unit is in the name, so that no caller sends minutes.
+   */
+  after_seconds: Seconds;
+}
+
+/**
+ * A wait, in whole seconds, from 1.
+ */
+export type Seconds = number;
+
+/**
+ * What an agent needs of a person, which makes it ask, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `product_decision`: Business, scope or behaviour that only a person may decide. `missing_context`: A fact that only a person knows or can reach. `missing_access`: The agent cannot act or check: it lacks a place, an account or a right. `friction`: The program's own tools got in the agent's way. `governance`: A rule asks for a person: a sign-off, an approval or a decision that someone must own. `findable`: The agent could have found the answer itself, and chose to confirm it.
+ */
+export type Need = string;
+
+/**
+ * A check's name, which is its id among the checks of one subject.
+ */
+export type CheckName = string;
+
+/**
+ * What a check is said of, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card`: The card itself.
+ */
+export type Subject = string;
+
+/**
+ * What a check holds up until it passes, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `brief`: Handing in the brief. `build`: The first build. `landing`: The move into landing. `merge`: Every merge. `done`: Closing the card.
+ */
+export type Stage = string;
+
+/**
+ * Where a check stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `pending`: It is not judged yet. `passed`: It holds. `failed`: It does not hold, and the agent looks. `rejected`: It does not hold, and a person looks. `waived`: A person let it go. `not_needed`: The card does not need it.
+ */
+export type CheckState = string;
+
+/**
+ * The number of a turn on its card, from 1. A turn with a greater number began later.
+ */
+export type TurnNumber = number;
+
+/**
+ * The number of a session on its card, from 1. A session with a greater number opened later.
+ */
+export type SessionNumber = number;
+
+/**
+ * A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `build`: A session that changes code, and reads no confidential data. `investigate`: A session that may read production, and changes nothing.
+ */
+export type Kind = string;
+
+/**
+ * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.
+ */
+export type Occasion = string;
+
+/**
+ * The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
+ */
+export type AttemptNumber = number;
+
+/**
+ * What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
+ */
+export type Loss = string;
+
+/**
+ * What a turn is known to have cost, over all of its attempts.
+ */
+export interface Spend {
+  /**
+   * The cost, in millionths of a US dollar.
+   */
+  usd_micros: UsdMicros;
+}
+
+/**
+ * An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly.
+ */
+export type UsdMicros = number;
+
+/**
+ * How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives. `completed`: It did its work, and ended by itself.
+ */
+export type Ending = string;
+
+/**
+ * A commit, by its id: forty lowercase hexadecimal digits.
+ */
+export type Commit = string;
+
+/**
+ * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
+ */
+export type PolicyNumber = number;
+
+/**
+ * The payload of `card.created`: the card as it was created. Its tags and links follow in lines of their own.
+ */
+export interface CardCreated {
+  /**
+   * The card's id.
+   */
+  id: CardId;
+  /**
+   * The board that it is on.
+   */
+  board: BoardId;
+  /**
+   * Its number on its board, which its key is written with.
+   */
+  number: number;
+  /**
+   * Its title.
+   */
+  title: string;
+  /**
+   * What it asks, in words.
+   */
+  body: string;
+  /**
+   * Its type. Absent while it has none.
+   */
+  type?: CardType;
+  /**
+   * Its priority.
+   */
+  priority: Priority;
+  /**
+   * Who asked for it.
+   */
+  reporter: ActorId;
+  /**
+   * The engineer who answers for it. Absent while it has none.
+   */
+  engineer?: ActorId;
+  /**
+   * Who may act on it.
+   */
+  holder: Holder;
+  /**
+   * The role of the column that it stands in: a role, never the name that an install gives the column.
+   */
+  role: Role;
+  /**
+   * The card that it grew out of. Absent from a card that grew out of none.
+   */
+  from?: CardId;
+}
+
+/**
+ * The payload of `card.edited`: each field that changed, at its new value.
+ */
+export interface CardEdited {
+  /**
+   * The new title. Absent where it did not change.
+   */
+  title?: string;
+  /**
+   * The new body. Absent where it did not change.
+   */
+  body?: string;
+  /**
+   * The new type. Absent where it did not change.
+   */
+  type?: CardType;
+  /**
+   * The new priority. Absent where it did not change.
+   */
+  priority?: Priority;
+}
+
+/**
+ * The payload of `card.moved`.
+ */
+export interface CardMoved {
+  /**
+   * The role that the card left.
+   */
+  from: Role;
+  /**
+   * The role that the card entered.
+   */
+  to: Role;
+  /**
+   * Why the platform moved the card. Absent from a move that the platform did not make.
+   */
+  why?: Why;
+  /**
+   * The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
+   */
+  cites?: CommentId;
+}
+
+/**
+ * The payload of `card.accepted`: a person said yes to the card, and its work may begin.
+ */
+export interface CardAccepted {
+  /**
+   * The revision of the brief that was accepted. Absent where the card had no brief.
+   */
+  brief_revision?: number;
+  /**
+   * The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
+   */
+  cites?: CommentId;
+}
+
+/**
+ * The payload of `card.declined`: a person said no to the card.
+ */
+export interface CardDeclined {
+  /**
+   * The revision of the brief that was declined. Absent where the card had no brief.
+   */
+  brief_revision?: number;
+  /**
+   * The person's words that declined it, which an agent cited. Absent where the person declined it themself.
+   */
+  cites?: CommentId;
+  /**
+   * Why it was declined.
+   */
+  reason: string;
+}
+
+/**
+ * The payload of `card.closed`.
+ */
+export interface CardClosed {
+  /**
+   * How it was closed.
+   */
+  how: Closing;
+  /**
+   * What its closer said of it. Absent where they said nothing.
+   */
+  words?: string;
+}
+
+/**
+ * The payload of `card.reopened`.
+ */
+export interface CardReopened {
+  /**
+   * Why it was opened again.
+   */
+  reason: string;
+}
+
+/**
+ * The payload of `card.split`: the new cards that take the card's work over.
+ */
+export interface CardSplit {
+  /**
+   * The new cards.
+   */
+  pieces: Piece[];
+}
+
+/**
+ * The payload of `card.taken`: a person took the card.
+ */
+export interface CardTaken {
+  /**
+   * Who held the card before.
+   */
+  from: Holder;
+}
+
+/**
+ * The payload of `card.handed_back`, which says nothing more than its kind: the program may work on the card again.
+ */
+export interface CardHandedBack {}
+
+/**
+ * The payload of `card.assigned`.
+ */
+export interface CardAssigned {
+  /**
+   * The card's new engineer.
+   */
+  engineer: ActorId;
+  /**
+   * How it got that engineer.
+   */
+  how: Assignment;
+}
+
+/**
+ * The payload of `comment.added`.
+ */
+export interface CommentAdded {
+  /**
+   * The comment's id.
+   */
+  comment: CommentId;
+  /**
+   * The comment that it answers. Absent where it answers none.
+   */
+  reply_to?: CommentId;
+  /**
+   * Whom it is for.
+   */
+  to: Addressee;
+  /**
+   * Whether it is for that person alone.
+   */
+  private: boolean;
+  /**
+   * Its words.
+   */
+  body: string;
+}
+
+/**
+ * The payload of `comment.edited`: a comment written again.
+ */
+export interface CommentEdited {
+  /**
+   * The comment.
+   */
+  comment: CommentId;
+  /**
+   * The comment's revision: which writing of it this is, the first being 1.
+   */
+  revision: number;
+  /**
+   * Its new words.
+   */
+  body: string;
+}
+
+/**
+ * The payload of `comment.withdrawn`.
+ */
+export interface CommentWithdrawn {
+  /**
+   * The comment.
+   */
+  comment: CommentId;
+}
+
+/**
+ * The payload of `note.added`: a step that an agent took, for people to see.
+ */
+export interface NoteAdded {
+  /**
+   * What the agent did, in words.
+   */
+  text: string;
+}
+
+/**
+ * The payload of `tag.added`.
+ */
+export interface TagAdded {
+  /**
+   * The tag.
+   */
+  name: TagName;
+  /**
+   * Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none.
+   */
+  plain: boolean;
+}
+
+/**
+ * The payload of `tag.removed`.
+ */
+export interface TagRemoved {
+  /**
+   * The tag.
+   */
+  name: TagName;
+}
+
+/**
+ * The payload of `link.added`.
+ */
+export interface LinkAdded {
+  /**
+   * The link's id.
+   */
+  link: LinkId;
+  /**
+   * What sort of thing it ties the card to.
+   */
+  kind: LinkKind;
+  /**
+   * What it points at.
+   */
+  target: Target;
+}
+
+/**
+ * The payload of `link.removed`.
+ */
+export interface LinkRemoved {
+  /**
+   * The link.
+   */
+  link: LinkId;
+  /**
+   * Why it was taken away, in words.
+   */
+  reason: string;
+}
+
+/**
+ * The payload of `file.attached`.
+ */
+export interface FileAttached {
+  /**
+   * The file's id.
+   */
+  file: FileId;
+  /**
+   * Its name.
+   */
+  name: string;
+  /**
+   * Its media type, as `text/plain`.
+   */
+  media_type: string;
+  /**
+   * Its size, in bytes.
+   */
+  bytes: Bytes;
+  /**
+   * The SHA-256 of its content, in hexadecimal.
+   */
+  sha256: string;
+}
+
+/**
+ * The payload of `ask.put`.
+ */
+export interface AskPut {
+  /**
+   * The ask's id.
+   */
+  ask: AskId;
+  /**
+   * What sort of question it is.
+   */
+  kind: AskKind;
+  /**
+   * Whom it is for.
+   */
+  to: Addressee;
+  /**
+   * Whether it is for that person alone.
+   */
+  private: boolean;
+  /**
+   * The question, in words.
+   */
+  question: string;
+  /**
+   * The answers that it offers. Empty where words answer it.
+   */
+  options: AskOption[];
+  /**
+   * The option that the asker recommends. Absent where it recommends none.
+   */
+  recommend?: OptionKey;
+  /**
+   * The option that it takes when no one answers in time. Absent where it waits for an answer.
+   */
+  default?: AskDefault;
+  /**
+   * Whether what its answer decides can be undone.
+   */
+  reversible: boolean;
+  /**
+   * Whether the card waits on it.
+   */
+  blocking: boolean;
+  /**
+   * What the agent needs, which made it ask.
+   */
+  need: Need;
+}
+
+/**
+ * The payload of `ask.shown`: the ask reached its addressee.
+ */
+export interface AskShown {
+  /**
+   * The ask.
+   */
+  ask: AskId;
+  /**
+   * Through which door it reached them.
+   */
+  where: Via;
+}
+
+/**
+ * The payload of `ask.answered`.
+ */
+export interface AskAnswered {
+  /**
+   * The ask.
+   */
+  ask: AskId;
+  /**
+   * The option chosen. Absent where words alone answered it.
+   */
+  option?: OptionKey;
+  /**
+   * The words of the answer. Absent where an option alone answered it.
+   */
+  words?: string;
+}
+
+/**
+ * The payload of `ask.withdrawn`.
+ */
+export interface AskWithdrawn {
+  /**
+   * The ask.
+   */
+  ask: AskId;
+  /**
+   * Why it was withdrawn, in words.
+   */
+  reason: string;
+}
+
+/**
+ * The payload of `check.set`: a check was set, or its state changed.
+ */
+export interface CheckSet {
+  /**
+   * The check's name.
+   */
+  check: CheckName;
+  /**
+   * What it is said of.
+   */
+  subject: Subject;
+  /**
+   * What it holds up until it passes.
+   */
+  stages: Stage[];
+  /**
+   * Where it stands.
+   */
+  state: CheckState;
+  /**
+   * Where to read more of it. Absent where there is no such place.
+   */
+  url?: string;
+  /**
+   * What its owner says of its state. Absent where they say nothing.
+   */
+  detail?: string;
+}
+
+/**
+ * The payload of `check.waived`.
+ */
+export interface CheckWaived {
+  /**
+   * The check's name.
+   */
+  check: CheckName;
+  /**
+   * What it is said of.
+   */
+  subject: Subject;
+  /**
+   * Why it was waived.
+   */
+  reason: string;
+  /**
+   * The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+   */
+  cites?: CommentId;
+}
+
+/**
+ * The payload of `turn.started`: a turn began, in a session of its card, with its first attempt.
+ */
+export interface TurnStarted {
+  /**
+   * The turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The session that it runs in.
+   */
+  session: SessionNumber;
+  /**
+   * The kind of its session.
+   */
+  kind: Kind;
+  /**
+   * Why it began.
+   */
+  occasion: Occasion;
+}
+
+/**
+ * The payload of `attempt.lost`: an attempt of a turn was lost, whatever took it, and the turn goes on with its next attempt.
+ */
+export interface AttemptLost {
+  /**
+   * The turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The attempt that was lost.
+   */
+  attempt: AttemptNumber;
+  /**
+   * What took it.
+   */
+  how: Loss;
+  /**
+   * What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
+   */
+  spend?: Spend;
+}
+
+/**
+ * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it.
+ */
+export interface TurnStopping {
+  /**
+   * The turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The attempt that it asked.
+   */
+  attempt: AttemptNumber;
+}
+
+/**
+ * The payload of `turn.ended`: a turn ended.
+ */
+export interface TurnEnded {
+  /**
+   * The turn.
+   */
+  turn: TurnNumber;
+  /**
+   * Its attempt that ended it.
+   */
+  attempt: AttemptNumber;
+  /**
+   * How it ended.
+   */
+  how: Ending;
+  /**
+   * What it cost.
+   */
+  spend: Spend;
+  /**
+   * The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+   */
+  read_through?: Seq;
+}
+
+/**
+ * The payload of `card.handed_on`: the program handed the card to a person.
+ */
+export interface CardHandedOn {
+  /**
+   * Why, in words.
+   */
+  reason: string;
+}
+
+/**
+ * The payload of `pull.opened`: the engine found open a pull that a link ties to the card. The link names the pull, and the line carries no copy of it.
+ */
+export interface PullOpened {
+  /**
+   * The link that ties the pull to the card.
+   */
+  link: LinkId;
+}
+
+/**
+ * The payload of `pull.merged`: the engine found merged a pull that a link ties to the card.
+ */
+export interface PullMerged {
+  /**
+   * The link that ties the pull to the card.
+   */
+  link: LinkId;
+  /**
+   * The commit that its merge made.
+   */
+  commit: Commit;
+}
+
+/**
+ * The payload of `pull.closed`: the engine found closed without merging a pull that a link ties to the card.
+ */
+export interface PullClosed {
+  /**
+   * The link that ties the pull to the card.
+   */
+  link: LinkId;
+}
+
+/**
+ * A card's id.
+ */
+export type TargetCard = string;
+
+export type TargetAddress = string;
+
+export interface HolderProgram {}
+
+export interface HolderPerson {
+  /**
+   * The person.
+   */
+  actor: ActorId;
+}
+
+export interface HolderNoOne {}

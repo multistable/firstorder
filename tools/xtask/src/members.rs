@@ -68,6 +68,9 @@ pub(crate) struct Check {
     /// What it does.
     #[serde(default)]
     pub(crate) kind: Kind,
+    /// The folder, from the root, that its tool names files from, where that is not the root: the package that `pnpm --dir` runs it in.
+    #[serde(default)]
+    pub(crate) at: Option<String>,
     /// The form of what it prints.
     pub(crate) report: Report,
     /// The seconds that it may run for, after which it is stopped, and is a finding. A check that names none runs for as long as it takes.
