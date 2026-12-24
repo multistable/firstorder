@@ -158,7 +158,7 @@ fn an_oversized_hub_is_refused() {
 /// Scenario: in turn, the hub of `docs` is taken away; it opens with a title; it holds a section of another name, its sections out of order, `## Language` that the settings do not give it, and raw HTML; its first line is not the member's; a `CLAUDE.md` stands beside it.
 ///
 /// Expected behavior:
-/// - each is a finding of `GUIDE-003`, the last of `GUIDE-009`, at its line.
+/// - each is a finding of `GUIDE-003`, the last of `GUIDE-009`, at its line; the last says what `explain GUIDE-009` says to do.
 #[test]
 fn a_hub_out_of_its_form_is_refused() {
     let owed = SETTINGS.replace("owed = [\".\"]", "owed = [\".\", \"docs\"]");
@@ -199,8 +199,13 @@ fn a_hub_out_of_its_form_is_refused() {
             "{name}"
         );
     }
-    let beside = planted("guides-beside", &[("docs/CLAUDE.md", "More.\n")]);
-    assert_eq!(beside, ["[GUIDE-009] docs/CLAUDE.md:1"]);
+    let beside = guides("guides-beside", &[("docs/CLAUDE.md", "More.\n")]);
+    let said = beside.xtask("guides");
+    assert_eq!(
+        found(&beside),
+        (Some(1), vec!["[GUIDE-009] docs/CLAUDE.md:1".to_owned()])
+    );
+    beside.says_explained(&said.out, "[GUIDE-009]", "GUIDE-009");
 }
 
 /// A skill names its folder and says what it is for, links each reference, and each guide that is no hub is within its lines.

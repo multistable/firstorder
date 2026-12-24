@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests of the words of `## Language` (`WORD-002`, `WORD-003`) and of the commands that a guide quotes (`GUIDE-008`).
 
-use super::{guides, planted};
+use super::{found, guides, planted};
 
 /// A hub of `docs` whose `## Language` owns what `owns` lists, and says `more` after.
 fn speaking(owns: &str, more: &str) -> String {
@@ -91,14 +91,15 @@ fn two_parts_may_own_one_word_and_a_section_out_of_form_is_refused() {
 /// Scenario: the hub of `docs` owns `GENERATORS`, which a source of `docs/` holds, `Missing_Name`, which only a comment holds, and `Far_Name`, which only a source of `crates/` holds; it reads `Lost_Name`, which only a test holds, and `Far_Name`; and it never says `Kept_Out`.
 ///
 /// Expected behavior:
-/// - `Missing_Name`, `Far_Name` where it is owned, and `Lost_Name` are findings of `WORD-002`; `Far_Name` where it is read, from the whole repository, and the others are none.
+/// - `Missing_Name`, `Far_Name` where it is owned, and `Lost_Name` are findings of `WORD-002`; `Far_Name` where it is read, from the whole repository, and the others are none;
+/// - each finding says what `explain WORD-002` says to do.
 #[test]
 fn a_code_name_is_the_codes() {
     let docs = speaking(
         "- **generators**: `GENERATORS`, the list.\n- **missing**: `Missing_Name`.\n- **far**: `Far_Name`.",
         "\nReads from: `Lost_Name` and `Far_Name`.\n\nNever says: `Kept_Out`.\n",
     );
-    let found = planted(
+    let tree = guides(
         "words-names",
         &[
             ("docs/AGENTS.md", &docs),
@@ -110,14 +111,22 @@ fn a_code_name_is_the_codes() {
             ("crates/tests/a.rs", "fn Lost_Name() {}\n"),
         ],
     );
+    let said = tree.xtask("guides");
+    let (exit, found) = found(&tree);
     assert_eq!(
-        found,
-        [
-            "[WORD-002] docs/AGENTS.md:8",
-            "[WORD-002] docs/AGENTS.md:9",
-            "[WORD-002] docs/AGENTS.md:11"
-        ]
+        (exit, found),
+        (
+            Some(1),
+            [
+                "[WORD-002] docs/AGENTS.md:8",
+                "[WORD-002] docs/AGENTS.md:9",
+                "[WORD-002] docs/AGENTS.md:11"
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        )
     );
+    tree.says_explained(&said.out, "[WORD-002]", "WORD-002");
 }
 
 /// A command that a guide quotes is one that its program takes.
