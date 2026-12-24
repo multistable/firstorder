@@ -122,11 +122,11 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
 
 /// A plan that was not written against its project's newest revision is refused `stale`, at its `on`, and one written against it is not.
 ///
-/// Scenario: beside the tests' project, the least plan is handed in four times: written against the revision 3 where the project's newest is the 4th; written against none where the project's newest is the 4th; written against the revision 4 where the project holds no plan; and written against the revision 4 where the project's newest is the 4th.
+/// Scenario: beside the tests' project, the least plan is handed in five times: written against the revision 3 where the project's newest is the 4th; written against the revision 5, which the project does not hold yet, where its newest is the 4th; written against none where the project's newest is the 4th; written against the revision 4 where the project holds no plan; and written against the revision 4 where the project's newest is the 4th.
 ///
 /// Expected behavior:
-/// - the first three each answer `stale` at `/on`, as the board's law of the plan at hand-in states it;
-/// - the fourth answers no problem.
+/// - the first four each answer `stale` at `/on`, as the board's law of the plan at hand-in states it: an `on` before the newest revision and one after it alike;
+/// - the fifth answers no problem.
 #[test]
 fn a_plan_not_written_against_the_newest_revision_is_stale() {
     let fourth = PlanGiven {
@@ -136,6 +136,7 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
     let on = |revision: u32| LEAST.replace("v = 2\n", &format!("v = 2\non = {revision}\n"));
 
     assert_eq!(problems(&on(3), &fourth), [said("stale", "/on")]);
+    assert_eq!(problems(&on(5), &fourth), [said("stale", "/on")]);
     assert_eq!(problems(LEAST, &fourth), [said("stale", "/on")]);
     assert_eq!(problems(&on(4), &given()), [said("stale", "/on")]);
     assert_eq!(problems(&on(4), &fourth), []);
