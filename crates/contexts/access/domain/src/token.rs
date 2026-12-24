@@ -94,9 +94,7 @@ impl Token {
         if characters.len() != CHARACTERS + CHECKSUM || !alphabet {
             return Err(NotAToken);
         }
-        let (_, sum) = characters
-            .split_at_checked(CHARACTERS)
-            .ok_or(NotAToken)?;
+        let (_, sum) = characters.split_at_checked(CHARACTERS).ok_or(NotAToken)?;
         let body = text.strip_suffix(sum).ok_or(NotAToken)?;
         if checksum(body) != sum {
             return Err(NotAToken);

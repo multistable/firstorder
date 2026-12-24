@@ -49,10 +49,7 @@ fn a_token_is_its_type_its_organisation_its_characters_and_their_checksum() {
         format!("fo_laptop_acmf_{characters}{sum}"),
     ];
 
-    assert_eq!(
-        token.written(),
-        format!("fo_laptop_acme_{characters}{sum}")
-    );
+    assert_eq!(token.written(), format!("fo_laptop_acme_{characters}{sum}"));
     assert_eq!(read, Ok(token));
     assert_eq!(read.as_ref().map(Token::r#type), Ok(TokenType::Laptop));
     assert_eq!(

@@ -128,10 +128,7 @@ async fn a_first_token_of_another_organisation_is_misused_and_keeps_nothing() {
         .unwrap();
     empty.remove().await.unwrap();
 
-    assert!(
-        matches!(refused, Some(Failure::Misused(_))),
-        "{refused:?}"
-    );
+    assert!(matches!(refused, Some(Failure::Misused(_))), "{refused:?}");
     assert_eq!(found, Found::NotKept);
     assert_eq!(grace, actor(5));
 }
