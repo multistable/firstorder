@@ -32,7 +32,7 @@ pub enum Afterwards {
     Withdrawn,
     /// The attempt is known to be gone, taken as this says.
     Gone(Loss),
-    /// It went as a stop asked it to: its turn ends, stopped, and nothing was lost.
+    /// It went while its turn was stopping, whether the stop or an earlier lapse of its claim asked it to go: its turn ends, stopped, and no loss is written.
     Stopped,
 }
 
@@ -82,7 +82,7 @@ impl Attempt {
         }
     }
 
-    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says, while its turn is in `phase`. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, whether or not a call listed it: while its turn goes on, it was asked since its claim lapsed, and is lost, lapsed; while its turn is stopping, the stop asked it, and its turn ends, stopped. An attempt still offered is no pool's to list.
+    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says, while its turn is in `phase`. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, whether or not a call listed it: while its turn is going, only the lapse of its claim asked it to go, and it is lost, lapsed; while its turn is stopping, its turn ends, stopped, whether the stop or an earlier lapse of its claim asked it to go. An attempt still offered is no pool's to list.
     #[must_use]
     pub const fn not_named(self, listing: Listing, phase: Phase) -> Afterwards {
         match self {
