@@ -243,11 +243,12 @@ pub(crate) const fn into(to: Role, why: Why) -> PlatformCommand {
     PlatformCommand::Move { to, why }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, no hold stands, it carries a yes, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
+/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no hold stands, it carries a yes, its type is gated, the board offers no move of the platform's on it, and no slot is free for it.
 pub(crate) fn situation(role: Role) -> Situation {
     Situation {
         role: Open::Known(role),
         holder: Open::Known(Holder::Program),
+        closed: matches!(role, Role::Done | Role::Dropped),
         turns_held: false,
         decided: Decided::Yes,
         gate: Gate::Gated,

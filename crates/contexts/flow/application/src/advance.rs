@@ -250,7 +250,7 @@ const fn left(step: Step, why: Unable) -> Advanced {
     Advanced::Left { step, why }
 }
 
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether a tag in effect on it holds its turns, by the hold that the policy writes of it, its decision, its word on the gate, and the platform's moves that the board offers on it. No slot is free while no runner runs. None where the policy states no board of the card's.
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, whether a tag in effect on it holds its turns, by the hold that the policy writes of it, its decision, its word on the gate, and the platform's moves that the board offers on it. No slot is free while no runner runs. None where the policy states no board of the card's.
 fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
     let gate = match gate(card, judging)? {
         BoardGate::Gated => Gate::Gated,
@@ -267,6 +267,7 @@ fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
     Some(Situation {
         role: card.role.clone(),
         holder: card.holder.clone(),
+        closed: card.closed.is_some(),
         turns_held,
         decided,
         gate,
