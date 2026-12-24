@@ -664,6 +664,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-aws"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-board-api"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -874,6 +878,10 @@ dependencies = [
 
 [[package]]
 name = "firstorder-sessions"
+version = "0.1.0-alpha.1"
+
+[[package]]
+name = "firstorder-webhooks"
 version = "0.1.0-alpha.1"
 
 [[package]]

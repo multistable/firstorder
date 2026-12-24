@@ -63,6 +63,8 @@ pub enum Ending {
     Lost,
     /// It did its work, and ended by itself.
     Completed,
+    /// It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them.
+    OverDeadline,
 }
 
 impl Grows for Ending {}
