@@ -21,9 +21,11 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 
 ## Language
 
+Owns: no word.
+
 Reads from access's page: every word that access uses, first token, kind (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
 
-Never says: session, for a person signed in; lane; ledger; check, resource or step without its qualifier.
+Never says: session, for a person signed in; role alone, for a database role; front or engine, for either database role; lane; ledger; check, resource or step without its qualifier.
 
 ## Commands
 

@@ -27,9 +27,9 @@ const GRANTED: [(&str, &str, &str); 6] = [
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.
     (ROLES.callers, "tokens", "SELECT"),
-    // `platform`, as the engine keeps the platform's actor.
+    // `platform`, as the platform keeps its own actor.
     (ROLES.platform, "actors", "INSERT"),
-    // `platform`, which reads it back; and `actors`, as the engine reads the policy in force.
+    // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
     (ROLES.platform, "actors", "SELECT"),
 ];
 
