@@ -171,6 +171,117 @@ async fn a_delete_leaves_no_empty_folder_in_the_way_of_a_key() {
     assert_eq!(store.list("runs/").await.unwrap(), vec![short]);
 }
 
+/// A put at a key whose name in the folder is a folder, since another key holds an object under it, fails in either mode, and never answers that the key holds an object.
+///
+/// Scenario: a store in an empty test folder creates `d/x`, then creates `d`, then overwrites `d`.
+///
+/// Expected behavior:
+/// - the create and the overwrite of `d` are each a failure;
+/// - `d/x` still holds its bytes, and a listing of `d` answers `d/x` alone.
+#[tokio::test]
+async fn a_put_at_a_key_whose_name_is_a_folder_fails_in_either_mode() {
+    let made = TestFolder::new().unwrap();
+    let store = made.store().unwrap();
+    let (under, folder) = (Key::read("d/x").unwrap(), Key::read("d").unwrap());
+    let first = store
+        .put(&under, b"x".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(first, Put::Written);
+
+    assert!(
+        store
+            .put(&folder, b"y".to_vec(), Mode::Create)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .put(&folder, b"y".to_vec(), Mode::Overwrite)
+            .await
+            .is_err()
+    );
+    assert_eq!(store.get(&under).await.unwrap(), Some(b"x".to_vec()));
+    assert_eq!(store.list("d").await.unwrap(), vec![under]);
+}
+
+/// A get and a head at a key whose name in the folder is a folder answer `None`, since it holds no object.
+///
+/// Scenario: a store in an empty test folder creates `d/x`, then gets and heads `d`.
+///
+/// Expected behavior:
+/// - the get and the head each answer `None`.
+#[tokio::test]
+async fn a_get_and_a_head_at_a_key_whose_name_is_a_folder_answer_none() {
+    let made = TestFolder::new().unwrap();
+    let store = made.store().unwrap();
+    let (under, folder) = (Key::read("d/x").unwrap(), Key::read("d").unwrap());
+    let first = store
+        .put(&under, b"x".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(first, Put::Written);
+
+    assert_eq!(store.get(&folder).await.unwrap(), None);
+    assert_eq!(store.head(&folder).await.unwrap(), None);
+}
+
+/// A delete at a key whose name in the folder is a folder is no failure, as for any key that holds no object, and leaves the objects under it.
+///
+/// Scenario: a store in an empty test folder creates `d/x`, then deletes `d`.
+///
+/// Expected behavior:
+/// - the delete is no failure;
+/// - `d/x` still holds its bytes.
+#[tokio::test]
+async fn a_delete_at_a_key_whose_name_is_a_folder_is_no_failure() {
+    let made = TestFolder::new().unwrap();
+    let store = made.store().unwrap();
+    let (under, folder) = (Key::read("d/x").unwrap(), Key::read("d").unwrap());
+    let first = store
+        .put(&under, b"x".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(first, Put::Written);
+
+    store.delete(&folder).await.unwrap();
+    assert_eq!(store.get(&under).await.unwrap(), Some(b"x".to_vec()));
+}
+
+/// A put under a key that holds an object fails in either mode, since the object's name in the folder is a file.
+///
+/// Scenario: a store in an empty test folder creates `d`, then creates `d/x`, then overwrites `d/x`.
+///
+/// Expected behavior:
+/// - the create and the overwrite of `d/x` are each a failure;
+/// - `d` still holds its bytes, and a get of `d/x` answers `None`.
+#[tokio::test]
+async fn a_put_under_a_key_that_holds_an_object_fails_in_either_mode() {
+    let made = TestFolder::new().unwrap();
+    let store = made.store().unwrap();
+    let (object, under) = (Key::read("d").unwrap(), Key::read("d/x").unwrap());
+    let first = store
+        .put(&object, b"d".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(first, Put::Written);
+
+    assert!(
+        store
+            .put(&under, b"x".to_vec(), Mode::Create)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .put(&under, b"x".to_vec(), Mode::Overwrite)
+            .await
+            .is_err()
+    );
+    assert_eq!(store.get(&object).await.unwrap(), Some(b"d".to_vec()));
+    assert_eq!(store.get(&under).await.unwrap(), None);
+}
+
 /// A store is made only on a folder that exists.
 ///
 /// Scenario: a store is asked for at a path inside an empty test folder, where nothing is.

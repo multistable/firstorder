@@ -14,6 +14,20 @@ pub(crate) async fn put<S: ObjectStore>(
     bytes: Vec<u8>,
     mode: Mode,
 ) -> Result<Put, Failure> {
+    match write(store, key, bytes, mode).await {
+        Ok(()) => Ok(Put::Written),
+        Err(object_store::Error::AlreadyExists { .. }) => Ok(Put::Present),
+        Err(error) => Err(Failure::of(&error)),
+    }
+}
+
+/// Writes `bytes` under `key`, as `mode` says, and answers as the library does, for a store that reads its refusals in a way of its own.
+pub(crate) async fn write<S: ObjectStore>(
+    store: &S,
+    key: &Key,
+    bytes: Vec<u8>,
+    mode: Mode,
+) -> Result<(), object_store::Error> {
     let mode = match mode {
         Mode::Overwrite => PutMode::Overwrite,
         Mode::Create => PutMode::Create,
@@ -22,14 +36,10 @@ pub(crate) async fn put<S: ObjectStore>(
         mode,
         ..PutOptions::default()
     };
-    match store
+    store
         .put_opts(&key.location(), PutPayload::from(bytes), options)
         .await
-    {
-        Ok(_) => Ok(Put::Written),
-        Err(object_store::Error::AlreadyExists { .. }) => Ok(Put::Present),
-        Err(error) => Err(Failure::of(&error)),
-    }
+        .map(|_| ())
 }
 
 /// Returns the object that `key` holds, or `None`.
@@ -94,8 +104,18 @@ pub(crate) async fn list<S: ObjectStore>(store: &S, prefix: &str) -> Result<Vec<
 
 /// Leaves `key` holding no object. A key that held none is no failure.
 pub(crate) async fn delete<S: ObjectStore>(store: &S, key: &Key) -> Result<(), Failure> {
+    remove(store, key)
+        .await
+        .map_err(|error| Failure::of(&error))
+}
+
+/// Leaves `key` holding no object, where the library's `NotFound` is no failure, and answers otherwise as the library does, for a store that reads its refusals in a way of its own.
+pub(crate) async fn remove<S: ObjectStore>(
+    store: &S,
+    key: &Key,
+) -> Result<(), object_store::Error> {
     match store.delete(&key.location()).await {
         Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-        Err(error) => Err(Failure::of(&error)),
+        Err(error) => Err(error),
     }
 }
