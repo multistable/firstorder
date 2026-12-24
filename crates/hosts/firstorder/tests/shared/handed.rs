@@ -4,10 +4,8 @@
 use std::process::Command;
 
 use board_infrastructure::testing::Empty;
+use cli::DATABASE_VARIABLE as VARIABLE;
 use pg::TestDatabase;
-
-/// The variable that the program reads the database's address from.
-const VARIABLE: &str = "FIRSTORDER_DATABASE";
 
 /// A test database that gives its whole address to a program's environment, as its own `hand_to` does.
 pub(crate) trait Handed {

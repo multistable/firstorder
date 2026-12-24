@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusal `bad_policy` and the answer of a policy that holds, each written as the contract of `policy check` says.
 
-use firstorder_wire::policy::{Checked, Location, Over, Problem, Problems, refusal};
-use firstorder_wire::{Envelope, Refusal, Sample};
+use firstorder_wire::policy::{Checked, Over, refusal};
+use firstorder_wire::{Envelope, Location, Problem, Problems, Refusal, Sample};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 

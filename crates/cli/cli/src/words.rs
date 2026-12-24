@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, and a word by place or a flag's value may be held to a declared choice. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
+//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -19,6 +19,15 @@ pub(crate) struct Choice {
     pub(crate) valid: fn() -> Vec<String>,
 }
 
+/// The way that a word is written, which the type that reads such a word gives, so that what the form holds a word to and what the leaf reads cannot disagree.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Written {
+    /// How such a word is written, as a refusal says it: `owner/name#number`.
+    pub(crate) as_written: &'static str,
+    /// Whether a word is written so.
+    pub(crate) reads: fn(&str) -> bool,
+}
+
 /// What a word by place, or a flag's value, may be.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Values {
@@ -28,6 +37,8 @@ pub(crate) enum Values {
     Path,
     /// One value of a declared choice.
     OneOf(Choice),
+    /// A word written as it says.
+    Written(Written),
 }
 
 /// One word by place: what it names, as a refusal says it, and what it may be.
@@ -63,6 +74,14 @@ impl Place {
             values: Values::OneOf(choice),
         }
     }
+
+    /// Returns the word by place that names `what`, written as `written` says.
+    pub(crate) const fn written(what: &'static str, written: Written) -> Self {
+        Self {
+            what,
+            values: Values::Written(written),
+        }
+    }
 }
 
 /// The words that a command takes by place.
@@ -79,7 +98,7 @@ impl Places {
     pub(crate) fn take_a_path(&self) -> bool {
         let path = |place: &Place| match place.values {
             Values::Path => true,
-            Values::Any | Values::OneOf(_) => false,
+            Values::Any | Values::OneOf(_) | Values::Written(_) => false,
         };
         match self {
             Self::These(places) => places.iter().any(path),
@@ -104,6 +123,15 @@ pub(crate) enum Takes {
     Value(Values),
 }
 
+/// Whether a line must give a flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Need {
+    /// A line may leave it out.
+    Optional,
+    /// A line that leaves it out is refused.
+    Required,
+}
+
 /// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Flag {
@@ -111,25 +139,47 @@ pub(crate) struct Flag {
     pub(crate) name: &'static str,
     /// What it takes.
     pub(crate) takes: Takes,
+    /// Whether a line must give it.
+    pub(crate) need: Need,
 }
 
 impl Flag {
-    /// Returns the flag `name`, which takes a value of any text.
+    /// Returns the flag `name`, which takes a value of any text, and which a line may leave out.
     pub(crate) const fn valued(name: &'static str) -> Self {
         Self {
             name,
             takes: Takes::Value(Values::Any),
+            need: Need::Optional,
+        }
+    }
+
+    /// Returns the flag `name`, which takes a value of any text, and which a line must give.
+    pub(crate) const fn required(name: &'static str) -> Self {
+        Self {
+            need: Need::Required,
+            ..Self::valued(name)
         }
     }
 }
 
-/// What a command takes after its own words: its words by place, and the flags that it takes, each once.
+/// Two flags of a form, by their names, of which a line gives one, and never both. Each is a flag of the form that a line may leave out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Either {
+    /// The first, as a refusal names it first.
+    pub(crate) one: &'static str,
+    /// The other.
+    pub(crate) other: &'static str,
+}
+
+/// What a command takes after its own words: its words by place, the flags that it takes, each once, and the two of them of which it takes one.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Form {
     /// The words that it takes by place.
     pub(crate) places: Places,
     /// Each flag that it takes; any other word that opens with `--` is refused.
     pub(crate) flags: &'static [Flag],
+    /// The two flags of which a line gives one, where it takes such a pair.
+    pub(crate) either: Option<Either>,
 }
 
 impl Form {
@@ -137,6 +187,7 @@ impl Form {
     pub(crate) const NOTHING: Self = Self {
         places: Places::These(&[]),
         flags: &[],
+        either: None,
     };
 
     /// Returns whether a command of this form takes nothing after its own words.
@@ -158,6 +209,29 @@ pub(crate) struct Given<'a> {
     pub(crate) named: BTreeMap<&'a str, &'a str>,
     /// Each flag given that takes no value.
     pub(crate) alone: BTreeSet<&'a str>,
+}
+
+impl<'a> Given<'a> {
+    /// Returns the value that the line gave `flag`; none where it gave it none. The reader refused a line that left out a flag that its form requires, so a leaf that finds none of such a flag refuses through the one refusal of a line that its form does not take, [`Unread::Missing`].
+    pub(crate) fn value(&self, flag: &str) -> Option<&'a str> {
+        self.named.get(flag).copied()
+    }
+
+    /// Returns which flag of `either` the line gave, with its value; none where it gave neither, which the reader refused, as it refused a line that gave both.
+    pub(crate) fn either(&self, either: Either) -> Option<Chosen<'a>> {
+        self.value(either.one)
+            .map(Chosen::One)
+            .or_else(|| self.value(either.other).map(Chosen::Other))
+    }
+}
+
+/// Which flag of a form's pair a line gave, with its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Chosen<'a> {
+    /// The first of the pair.
+    One(&'a str),
+    /// The other.
+    Other(&'a str),
 }
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password: a flag is named by what comes before its `=`, and a value outside its choice is said to be so, never written again.
@@ -192,6 +266,19 @@ pub(crate) enum Unread {
         /// Each value of the choice, in its order.
         valid: Vec<String>,
     },
+    /// A value is not written as the form holds it to be.
+    NotWritten {
+        /// What the value was given for: a word by place, by what it names, or a flag.
+        what: &'static str,
+        /// How such a value is written.
+        written: &'static str,
+    },
+    /// A flag that the form requires is not given.
+    Missing(&'static str),
+    /// Neither flag of the form's pair is given.
+    Neither(Either),
+    /// Both flags of the form's pair are given.
+    Both(Either),
 }
 
 impl Unread {
@@ -220,6 +307,18 @@ impl Unread {
             Self::NotOneOf { what, valid: _ } => {
                 format!("This line gives `{what}` a value that `{command}` does not take for it.")
             }
+            Self::NotWritten { what, written } => {
+                format!("This line gives `{what}` a value that is not written `{written}`.")
+            }
+            Self::Missing(flag) => {
+                format!("This line gives `{command}` no `{flag}`, which it takes always.")
+            }
+            Self::Neither(Either { one, other }) => format!(
+                "This line gives `{command}` neither `{one}` nor `{other}`, and it takes one of them."
+            ),
+            Self::Both(Either { one, other }) => format!(
+                "This line gives `{command}` both `{one}` and `{other}`, and it takes one of them alone."
+            ),
         }
     }
 
@@ -232,13 +331,23 @@ impl Unread {
                 ("flag", Value::from(given.as_str())),
                 ("closest", Value::from(closest.clone())),
             ],
-            Self::Joined { flag, alone: _ } | Self::Twice(flag) | Self::NoValue(flag) => {
+            Self::Joined { flag, alone: _ }
+            | Self::Twice(flag)
+            | Self::NoValue(flag)
+            | Self::Missing(flag) => {
                 vec![("flag", Value::from(*flag))]
             }
             Self::NotOneOf { what, valid } => vec![
                 ("argument", Value::from(*what)),
                 ("valid", Value::from(valid.clone())),
             ],
+            Self::NotWritten { what, written } => vec![
+                ("argument", Value::from(*what)),
+                ("written", Value::from(*written)),
+            ],
+            Self::Neither(Either { one, other }) | Self::Both(Either { one, other }) => {
+                vec![("flags", Value::from(vec![*one, *other]))]
+            }
         };
         facts
             .into_iter()
@@ -253,7 +362,7 @@ impl Unread {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag joined to its value by `=`, a flag twice, a flag with no value, a value outside its choice, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag joined to its value by `=`, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its pair, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -312,19 +421,29 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
         }
         Places::These(_) | Places::OneOrMore(_) => return Err(Unread::Places(count)),
     }
+    let given_at_all = |flag: &str| given.named.contains_key(flag) || given.alone.contains(flag);
+    if let Some(flag) = form
+        .flags
+        .iter()
+        .find(|flag| flag.need == Need::Required && !given_at_all(flag.name))
+    {
+        return Err(Unread::Missing(flag.name));
+    }
+    if let Some(either) = form.either {
+        match (given_at_all(either.one), given_at_all(either.other)) {
+            (false, false) => return Err(Unread::Neither(either)),
+            (true, true) => return Err(Unread::Both(either)),
+            (true, false) | (false, true) => {}
+        }
+    }
     Ok(given)
-}
-
-/// Returns what `words`, those after a command's own, give as `form` reads them; none where it does not take them, as [`reading`] says why.
-pub(crate) fn read<'a>(form: &Form, words: &'a [OsString]) -> Option<Given<'a>> {
-    reading(form, words).ok()
 }
 
 /// Holds `word`, given for `what`, to `values`.
 ///
 /// # Errors
 ///
-/// A value outside its choice, with each value of the choice.
+/// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
         Values::Any | Values::Path => Ok(()),
@@ -334,6 +453,16 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
                 Ok(())
             } else {
                 Err(Unread::NotOneOf { what, valid })
+            }
+        }
+        Values::Written(written) => {
+            if (written.reads)(word) {
+                Ok(())
+            } else {
+                Err(Unread::NotWritten {
+                    what,
+                    written: written.as_written,
+                })
             }
         }
     }
