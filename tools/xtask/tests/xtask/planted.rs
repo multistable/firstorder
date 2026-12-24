@@ -13,6 +13,9 @@ use toml::Table;
 
 use crate::tree::{Said, Tree};
 
+#[cfg(test)]
+mod oxlint;
+
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
 const PLACES: [(&str, &str); 2] = [
     ("rust", "crates/wire/src/bin"),
@@ -119,9 +122,10 @@ fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and no registry is asked.
 ///
 /// Expected behavior:
+/// - the client installs offline, or the test says which store lacks what;
 /// - the run exits 1, and no tool fails;
 /// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here;
 /// - a session's stop there, answered by a program built elsewhere, blocks the turn with the findings of the copy's own tool.
@@ -328,7 +332,7 @@ fn a_linker_reaches_a_check_and_flags_do_not() {
     assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
-/// Runs the checks that are no test, by the copy's own `tool`, where all else tells them something other than the repository does, and prints what they find as JSON.
+/// Runs the checks that are no test, by the copy's own `tool`, where all else tells them something other than the repository does, and prints what they find as JSON. The client's packages are installed first, offline, from what the checkout fetched.
 fn told_otherwise(tree: &Tree, tool: &str) -> Said {
     let verify = format!("{tool} verify --fast --format json");
     // A person's own settings lay code out in another way. Where cargo and Rust live is said, since they are looked for in the same folder.
@@ -347,7 +351,41 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
         ("CARGO_HOME", &cargo),
         ("RUSTUP_HOME", &rustup),
     ];
-    tree.run_with(&verify, &[&OUTSIDE[..], &places].concat())
+    let fetched = fetched();
+    let fetched = fetched
+        .each_ref()
+        .map(|(name, place)| (*name, place.as_str()));
+    let set = [&OUTSIDE[..], &places, &fetched].concat();
+    // The client's packages come from the store that the checkout's install filled, and from no registry.
+    let install = "target/tools/bin/pnpm --dir typescript/firstorder install --frozen-lockfile";
+    let installed = tree.run_with(install, &set);
+    assert_eq!(
+        installed.exit,
+        Some(0),
+        "pnpm's store at `{}` does not hold every package of the client's lock, and this test asks no registry: run `pnpm --dir typescript/firstorder install --frozen-lockfile` in the checkout, which fills it, and run the test again. pnpm said: {}{}",
+        fetched[0].1,
+        installed.out,
+        installed.err
+    );
+    tree.run_with(&verify, &set)
+}
+
+/// Returns what tells pnpm to take the packages that the checkout's install fetched, from its store and its cache of the registry's answers, and to ask no registry.
+fn fetched() -> [(&'static str, String); 3] {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let place = |what: &str| {
+        let said = std::process::Command::new(root.join("target/tools/bin/pnpm"))
+            .args([what, "path"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        String::from_utf8(said.stdout).unwrap().trim().to_owned()
+    };
+    [
+        ("pnpm_config_store_dir", place("store")),
+        ("pnpm_config_cache_dir", place("cache")),
+        ("pnpm_config_offline", "true".to_owned()),
+    ]
 }
 
 /// Makes a commit that holds the list of known findings alone the one that the planted change starts from.

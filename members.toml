@@ -149,7 +149,8 @@ reads = ["crates"]
 # First, as the others need: an install that takes the lock as it is, and changes it never.
 [member.typescript.check.install]
 run = "pnpm --dir typescript/firstorder install --frozen-lockfile"
-report = "files"
+at = "typescript/firstorder"
+report = "pnpm"
 fix = "Run `pnpm --dir typescript/firstorder install`, and commit the lock that it writes."
 
 [member.typescript.check.layout]

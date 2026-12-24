@@ -224,8 +224,9 @@ rule = "A file of code holds at most {most} lines."
 most = 500
 because = "so that it is read in one sitting"
 fix = "Part the file into files, each for one thing."
-held = ["tools/xtask/rules/STRUCT-001.yml"]
+held = ["tools/xtask/rules/STRUCT-001.yml", ".oxlintrc.jsonc"]
 case = "tools/xtask/planted/rust/STRUCT-001"
+shown = ["oxlint/eslint/max-lines"]
 
 [STRUCT-006]
 rule = "A folder holds at most {most} files of code."
@@ -295,6 +296,13 @@ fix = "Change the source and not the file, run `cargo xtask gen`, and commit wha
 held = ["tools/xtask/src/checks/generate.rs", "typescript/firstorder/generate.ts"]
 case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
 unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks."
+
+[install]
+rule = "A package's lock holds every package that its manifest asks for, at the version that it asks for, and a check installs from the lock as it is."
+because = "so that what is judged is what the lock names, and no check writes the lock"
+fix = "Run `pnpm --dir <package> install`, and commit the lock that it writes."
+held = ["members.toml", "tools/xtask/src/reports.rs"]
+case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
 
 [layout]
 rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out."

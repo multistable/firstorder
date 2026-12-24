@@ -28,7 +28,11 @@
 /rust-toolchain.toml @raufer
 /rustfmt.toml @raufer
 /sgconfig.yml @raufer
-/tsconfig.base.json @raufer
 /tools/hooks/ @raufer
 /tools/xtask/ @raufer
+/tsconfig.base.json @raufer
+/typescript/firstorder/generate.ts @raufer
+/typescript/firstorder/package.json @raufer
+/typescript/firstorder/pnpm-workspace.yaml @raufer
+/typescript/firstorder/tsconfig.json @raufer
 /zizmor.yml @raufer

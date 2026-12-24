@@ -1,0 +1,1 @@
+[its] typescript/firstorder/pnpm-lock.yaml:1: The lock does not hold what `package.json` asks: prettier (lockfile: 3.10.2, manifest: 3.10.1). — fix: See `its`.

@@ -244,6 +244,7 @@ fn unjudged(check: &Check, printed: &Printed, found: &[Finding]) -> Option<Failu
         | Report::CargoDeny
         | Report::Files
         | Report::Github
+        | Report::Pnpm
         | Report::Tsc
         | Report::Zizmor => false,
     };
