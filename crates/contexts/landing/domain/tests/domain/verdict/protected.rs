@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 16's sign-off: a change whose open pulls touch what is protected waits for an engineer's go, unless each such touch is lifted by its repository's own file; and the property that it adds a row to who lets a change land, and changes none.
+//! Law 16's sign-off: a change whose open pulls touch what is protected waits for its sign-off, unless each such touch is lifted by its repository's own file; and the property that it adds a row to who lets a change land, and changes none.
 
 use std::collections::{BTreeMap, BTreeSet};
 

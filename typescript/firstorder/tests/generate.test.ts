@@ -63,7 +63,7 @@ test("each schema has a module of its own", async () => {
 });
 
 /**
- * Every definition of every contract is a type of the client, once, by its own name.
+ * Every definition of every contract is a type of the TypeScript client, once, by its own name.
  *
  * Scenario: for each schema of `contracts/`, the names of its definitions are counted against the types that its committed module exports.
  *
@@ -71,7 +71,7 @@ test("each schema has a module of its own", async () => {
  * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too;
  * - nothing else is exported but the root's type: no part of a definition that the compiler names on its own.
  */
-test("every definition of every contract is a type of the client", async () => {
+test("every definition of every contract is a type of the TypeScript client", async () => {
   const counted = await Promise.all(
     (await files()).map(async ({ path, schema }) => {
       const [names, rooted, exported] = await Promise.all([
@@ -93,6 +93,43 @@ test("every definition of every contract is a type of the client", async () => {
   );
   expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
+});
+
+/** Returns the strings of a constant of two that the shape check, `tools/xtask/src/checks/shape.rs`, declares, as `const HEADER: [&str; 2] = ["…", "…"];`. */
+async function constant(name: string): Promise<string[]> {
+  const shape = await readFile(new URL("tools/xtask/src/checks/shape.rs", ROOT), "utf8");
+  const body = new RegExp(String.raw`const ${name}: \[&str; 2\] = \[([^\]]*)\];`, "u").exec(shape);
+  return [...(body?.[1] ?? "").matchAll(/"([^"]*)"/gu)].map(([, text]) => text ?? "");
+}
+
+/**
+ * Each committed module opens with the header by which the shape check knows a file that the generator wrote, so that its folder is left out of the count of files that a folder may hold.
+ *
+ * Scenario: the shape check's two constants of the header are read from its source; the first three lines of each module of `src/contracts/` are read beside them.
+ *
+ * Expected behavior:
+ * - the check declares the licence's and the command's lines, and the two halves of the line that names the contract;
+ * - each module opens with the licence, then the line that names its own contract between the two halves, then the command.
+ */
+test("each committed module opens with the header that the shape check knows", async () => {
+  const [header, from] = await Promise.all([constant("HEADER"), constant("FROM")]);
+  const [licence = "", command = ""] = header;
+  const [before = "", after = ""] = from;
+
+  const read = await Promise.all(
+    (await files()).map(async ({ path, schema }) => {
+      const text = await readFile(new URL(path, ROOT), "utf8");
+      return {
+        path,
+        opens: text.split("\n").slice(0, 3),
+        owed: [licence, `${before}${schema}${after}`, command],
+      };
+    }),
+  );
+
+  expect([header.length, from.length]).toEqual([2, 2]);
+  expect(read.filter(({ opens, owed }) => opens.join("\n") !== owed.join("\n"))).toEqual([]);
+  expect(read.length).toBeGreaterThan(0);
 });
 
 /**

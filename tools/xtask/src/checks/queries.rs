@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stored descriptions of the crates' queries, held to what sqlx's macros write now. A crate builds each of its checked queries against its description in its folder's `.sqlx/`, and never against a database (`.cargo/config.toml`), so a description that a migration has outdated builds as well as one that it has not. For each crate of the workspace whose folder holds `.sqlx/`, this makes a database of its own on the tests' server, runs in it the crate's migrations, those of its folder `migrations/`, builds the crate again with the macros describing each query against that database into a folder of the run's own, removes the database, and compares, file by file and byte for byte, what they wrote with what `.sqlx/` holds. It is what `cargo sqlx prepare --check` does, with no program of sqlx's but its macros; and a description that no query has, which that command lets pass, is a finding here.
 //!
+//! A crate whose migrations read settings that a run of them is told says so in its manifest, once, as the keys of `told` under `[package.metadata.migrations]`; each migration is then told, as the setting `firstorder.` and the key, the name of the role that its own session runs as, which may grant to itself, as `pg::migrate` tells a run the names that its caller gives. No SQL is read to find them, and a migration that reads a setting that its crate does not declare fails the run in its own words; the fix of every failed migration names both mends, the migration and the manifest's `told`.
+//!
 //! The server is the one that [`VARIABLE`] names, which `verify` gives the test checks of its member. Postgres's own `psql` makes the database and runs each migration: inside the server's container, by its socket, with no password, where `verify` started the server and names its container in [`CONTAINER`]; and else on the `PATH`, by the server's address, with its password in `psql`'s variables and never in its arguments.
 
 mod server;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -14,7 +17,7 @@ use crate::checks::workspace::{self, Crate};
 use crate::finding::{Failure, Finding};
 use crate::tool::{Scratch, inside};
 
-use server::Server;
+use server::{CORRECTED, Server};
 
 pub(crate) use server::{CONTAINER, VARIABLE};
 
@@ -26,6 +29,9 @@ const MIGRATIONS: &str = "migrations";
 
 /// What each database that the check makes is named after, beside the run's process and the crate's place in the list.
 const PREFIX: &str = "firstorder_described";
+
+/// What a setting that a run of migrations is told opens with, before its key: pg's `TOLD`, for the run that this check makes by hand.
+const TOLD: &str = "firstorder.";
 
 /// The name of the findings.
 const RULE: &str = "queries";
@@ -68,7 +74,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let described = described(root, &server, (one, &database), &written);
         // The database goes whether or not the crate could be described in it.
         let sql = format!("DROP DATABASE IF EXISTS {database}");
-        let removed = server.ask(root, &format!("remove the database `{database}`"), &sql);
+        let what = format!("remove the database `{database}`");
+        let removed = server.ask(root, (&what, CORRECTED), &sql);
         described?;
         removed?;
         findings.extend(compared(root, one, &written)?);
@@ -85,11 +92,20 @@ fn described(
 ) -> Result<(), Failure> {
     let made = fs::create_dir_all(written);
     made.map_err(|error| unwritten(written, &error))?;
+    let told = told(one)?;
     let sql = format!("CREATE DATABASE {database}");
-    server.ask(root, &format!("make the database `{database}`"), &sql)?;
+    let what = format!("make the database `{database}`");
+    server.ask(root, (&what, CORRECTED), &sql)?;
+    // `psql` cannot say whether a migration failed for a setting that it was not told, so the fix of each says both mends.
+    let correct = format!(
+        "Correct the migration as `psql` says, and where it reads a setting `{TOLD}<key>`, declare its key in `told` under `[package.metadata.migrations]` in `{}/Cargo.toml`, so that the check tells it",
+        one.folder
+    );
     for (name, migration) in migrations(&root.join(&one.folder).join(MIGRATIONS))? {
         let what = format!("run the migration `{}/{MIGRATIONS}/{name}`", one.folder);
-        server.on(database).ask(root, &what, &migration)?;
+        server
+            .on(database)
+            .ask(root, (&what, &correct), &format!("{told}{migration}"))?;
     }
     // Nothing that the macros read is tracked but the migrations, so a crate that is built already would write nothing.
     cargo(root, &["clean", "--quiet", "--package", &one.name], &[])?;
@@ -108,6 +124,49 @@ fn described(
         ("DATABASE_URL", &address),
     ];
     cargo(root, &check, &given)
+}
+
+/// Returns what tells a migration of `one` each setting that its manifest says its migrations are told: for each key of `told` under `[package.metadata.migrations]`, in its order, a statement that sets `firstorder.` and the key, for the session, to the name of the role that the session runs as. A crate that declares none is told nothing.
+fn told(one: &Crate) -> Result<String, Failure> {
+    let manifest = format!("{}/Cargo.toml", one.folder);
+    let unread = |what: &str| {
+        let what = format!("`{manifest}` does not say what its migrations are told: {what}");
+        let fix = "Under `[package.metadata.migrations]`, give `told` as a list of keys, each a lower-case letter, then lower-case letters, digits or underscores";
+        Failure::new("xtask", &what, fix)
+    };
+    let read: toml::Table = one
+        .manifest
+        .parse()
+        .map_err(|error: toml::de::Error| unread(error.message()))?;
+    let declared = read
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("migrations"))
+        .and_then(|migrations| migrations.get("told"));
+    let Some(declared) = declared else {
+        return Ok(String::new());
+    };
+    let keys = declared
+        .as_array()
+        .ok_or_else(|| unread("`told` is no list"))?;
+    let mut told = String::new();
+    for given in keys {
+        let key = given.as_str().filter(|key| {
+            let mut letters = key.bytes();
+            letters
+                .next()
+                .is_some_and(|first| first.is_ascii_lowercase())
+                && letters.all(|letter| {
+                    letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'_'
+                })
+        });
+        let key = key.ok_or_else(|| unread(&format!("{given:?} is no key")))?;
+        let _ = writeln!(
+            told,
+            "SELECT set_config('{TOLD}{key}', current_user, false);"
+        );
+    }
+    Ok(told)
 }
 
 /// Returns the migrations of `folder`, by name, in the order of their versions as sqlx runs them: those that undo another left out. A crate without the folder has none.

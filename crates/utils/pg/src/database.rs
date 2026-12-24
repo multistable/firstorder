@@ -69,6 +69,12 @@ impl Database {
         }
     }
 
+    /// Returns the name of the role that its connections log in as, as its address gives it, or Postgres's own variables where the address names none, and as the driver takes it: a caller that tells its migrations the roles to grant to names its own so.
+    #[must_use]
+    pub fn role(&self) -> String {
+        self.pool.connect_options().get_username().to_owned()
+    }
+
     /// Begins a transaction, on a connection of its own until it ends.
     ///
     /// # Errors
