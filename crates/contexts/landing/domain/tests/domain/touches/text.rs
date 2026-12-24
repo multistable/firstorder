@@ -78,41 +78,47 @@ fn touched(path: &str, text: &str) -> Vec<Touched> {
     touches(Some(&files))
 }
 
-/// Each test line reads a line that begins with its text after any white space, in a file of each of its kinds whatever their case, and no line that holds its text after anything else, nor any line of a file of a kind that no test line reads; and a pull that adds a skip, or removes a declaration, touches the tests.
+/// Each test line reads a line that begins with its text after any white space, in a file of each of its extensions whatever their case, and no line that holds its text after anything else, nor any line of a file of an extension that no test line reads; and a pull that adds a skip, or removes a declaration, touches the tests.
 ///
-/// Scenario: for each test line and each of its kinds, the test line is asked of its own text, of its text after spaces and a tab with more after it in a kind in capitals, of its text after a letter, and of its text in a file of the kind `txt`; then a pull modifies a file of the kind, adding the test line's text where it skips and removing it where it declares, and another pull modifies a file of the kind `txt` alike.
+/// Scenario: for each test line and each of its extensions, the test line is asked of its own text, of its text after spaces and a tab with more after it in an extension in capitals, of its text after a letter, and of its text in a file of the extension `txt`; then a pull modifies a file of the extension, adding the test line's text where it skips and removing it where it declares, and another pull modifies a file of the extension `txt` alike.
 ///
 /// Expected behavior:
-/// - there are test lines, and each holds a kind;
+/// - there are test lines, and each holds an extension;
 /// - each reads its text, alone and after white space in capitals;
-/// - each reads neither its text after a letter nor in a file of the kind `txt`;
-/// - each pull of a file of the test line's kind touches the tests, and each of the kind `txt` touches nothing.
+/// - each reads neither its text after a letter nor in a file of the extension `txt`;
+/// - each pull of a file of the test line's extension touches the tests, and each of the extension `txt` touches nothing.
 #[test]
 fn each_test_line_reads_its_lines_and_no_other() {
     assert_ne!(TEST_LINES.len(), 0);
     for test_line in TEST_LINES {
-        assert_ne!(test_line.kinds.len(), 0, "{test_line:?}");
+        assert_ne!(test_line.extensions.len(), 0, "{test_line:?}");
         let sign = match test_line.does {
             Does::Skips => '+',
             Does::Declares => '-',
         };
         let patch = format!("@@ -1 +1 @@\n{sign}{}", test_line.begins);
-        for kind in test_line.kinds {
-            assert!(test_line.reads(kind, test_line.begins), "{test_line:?}");
+        for extension in test_line.extensions {
             assert!(
-                test_line.reads(&kind.to_uppercase(), &format!("  \t{}x", test_line.begins)),
+                test_line.reads(extension, test_line.begins),
                 "{test_line:?}"
             );
             assert!(
-                !test_line.reads(kind, &format!("x{}", test_line.begins)),
+                test_line.reads(
+                    &extension.to_uppercase(),
+                    &format!("  \t{}x", test_line.begins)
+                ),
+                "{test_line:?}"
+            );
+            assert!(
+                !test_line.reads(extension, &format!("x{}", test_line.begins)),
                 "{test_line:?}"
             );
             assert!(!test_line.reads("txt", test_line.begins), "{test_line:?}");
             assert_eq!(
-                touched(&format!("src/a.{kind}"), &patch),
+                touched(&format!("src/a.{extension}"), &patch),
                 [Touched::File {
                     touch: Touch::Tests,
-                    path: format!("src/a.{kind}").parse().unwrap(),
+                    path: format!("src/a.{extension}").parse().unwrap(),
                 }],
                 "{test_line:?}"
             );

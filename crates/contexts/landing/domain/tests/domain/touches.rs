@@ -234,18 +234,18 @@ fn a_pull_whose_files_were_not_read_or_were_listed_in_part_touches_unshown_as_a_
     assert_eq!(at(Touch::Ci, "a.yml").touch(), Touch::Ci);
 }
 
-/// A path is compared as it is written, character by character, but for a file's kind, whose letters' case is not read.
+/// A path is compared as it is written, character by character, but for a file's extension, whose letters' case is not read.
 ///
 /// Scenario: a pull, listed whole, modifies `cargo.lock`, `Cargo.lock.orig`, `app/.github/workflows/ci.yml`, `.github/workflowsx/ci.yml`, `assets/LOGO.PnG`, `png`, `.png`, `vendor/Cargo.lock` and `requirements-dev.txt`, and removes `src/tests`, a file named so, each with its part of the patch shown.
 ///
 /// Expected behavior:
 /// - a lockfile's name in other capitals, or with more after it, touches nothing;
 /// - a workflow folder that is not at the root, or whose name goes on, touches nothing;
-/// - an image whose kind is in other capitals touches a binary file, and a name that is only a kind touches nothing;
+/// - an image whose extension is in other capitals touches a binary file, and a name that is only an extension touches nothing;
 /// - a lockfile in a folder, and a requirements file with more in its name, touch dependencies;
 /// - a removed file named `tests` holds no test, and touches nothing.
 #[test]
-fn a_path_is_compared_as_it_is_written_but_for_its_kind() {
+fn a_path_is_compared_as_it_is_written_but_for_its_extension() {
     let files = whole(&json!([
         modified("cargo.lock"),
         modified("Cargo.lock.orig"),
@@ -304,15 +304,15 @@ fn a_file_touches_tests_where_its_patch_skips_a_test_or_loses_its_declarations()
     );
 }
 
-/// A test line is read only in a file of one of its kinds, whatever their case, and only by how the line begins after its white space.
+/// A test line is read only in a file of one of its extensions, whatever their case, and only by how the line begins after its white space.
 ///
 /// Scenario: a pull, listed whole, adds the line `#[ignore]` to `notes.md`, to `LICENSE`, and to `src/a.RS`; adds `// #[ignore]` to `src/b.rs`; adds `\t@pytest.mark.skipif(True, reason="slow")` to `tests/c.py`; and adds `@pytest.mark.skip` to `src/d.rs`.
 ///
 /// Expected behavior:
-/// - the skip in the file of Rust's kind in capitals, and the tabbed skip in Python's, touch the tests;
-/// - the skip in a file of a kind that no test line reads, in a file of no kind, behind a comment, and in a file of another kind than its test line's, touch nothing.
+/// - the skip in the file of Rust's extension in capitals, and the tabbed skip in Python's, touch the tests;
+/// - the skip in a file of an extension that no test line reads, in a file of no extension, behind a comment, and in a file of another extension than its test line's, touch nothing.
 #[test]
-fn a_test_line_is_read_only_in_its_kinds_of_file_and_by_how_it_begins() {
+fn a_test_line_is_read_only_in_its_extensions_and_by_how_it_begins() {
     let files = whole(&json!([
         patched("notes.md", "@@ -0,0 +1 @@\n+#[ignore]"),
         patched("LICENSE", "@@ -0,0 +1 @@\n+#[ignore]"),

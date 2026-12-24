@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The test lines, by ecosystem: the lines that skip a test, and those that declare one, each for the kinds of file that it is read in, as law 15 of landing's page states; and how a file's part of a pull's patch is read into the lines that it adds and removes.
+//! The test lines, by ecosystem: the lines that skip a test, and those that declare one, each for the extensions of the files that it is read in, as law 15 of landing's page states; and how a file's part of a pull's patch is read into the lines that it adds and removes.
 
 use super::hides;
 
@@ -12,11 +12,11 @@ pub enum Does {
     Declares,
 }
 
-/// A test line: a line that begins so, after its white space, in a file of one of these kinds, does this.
+/// A test line: a line that begins so, after its white space, in a file of one of these extensions, does this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TestLine {
-    /// The kinds of file that it is read in: the letters after the last full stop of a file's name, compared whatever their case.
-    pub kinds: &'static [&'static str],
+    /// The extensions of the files that it is read in, compared whatever their case.
+    pub extensions: &'static [&'static str],
     /// How the line begins, after its white space, as it is written.
     pub begins: &'static str,
     /// What it does.
@@ -24,26 +24,26 @@ pub struct TestLine {
 }
 
 impl TestLine {
-    /// Returns whether `line`, of a file whose kind is `kind`, is this test line.
+    /// Returns whether `line`, of a file whose extension is `extension`, is this test line.
     #[must_use]
-    pub fn reads(&self, kind: &str, line: &str) -> bool {
-        self.kinds
+    pub fn reads(&self, extension: &str, line: &str) -> bool {
+        self.extensions
             .iter()
-            .any(|known| known.eq_ignore_ascii_case(kind))
+            .any(|known| known.eq_ignore_ascii_case(extension))
             && line.trim_start().starts_with(self.begins)
     }
 }
 
-/// Returns the test line that, in a file of one of `kinds`, begins with `begins` and does `does`.
-const fn line(kinds: &'static [&'static str], begins: &'static str, does: Does) -> TestLine {
+/// Returns the test line that, in a file of one of `extensions`, begins with `begins` and does `does`.
+const fn line(extensions: &'static [&'static str], begins: &'static str, does: Does) -> TestLine {
     TestLine {
-        kinds,
+        extensions,
         begins,
         does,
     }
 }
 
-/// Rust's kind of file.
+/// Rust's extension.
 const RUST: &[&str] = &["rs"];
 /// Python's.
 const PYTHON: &[&str] = &["py"];
@@ -130,16 +130,16 @@ pub(crate) struct Patched<'a> {
 }
 
 impl Patched<'_> {
-    /// Returns whether a line added, of a file whose kind is `kind`, skips a test.
-    pub(crate) fn skips(&self, kind: &str) -> bool {
+    /// Returns whether a line added, of a file whose extension is `extension`, skips a test.
+    pub(crate) fn skips(&self, extension: &str) -> bool {
         self.added
             .iter()
-            .any(|(_, line)| does(kind, line, Does::Skips))
+            .any(|(_, line)| does(extension, line, Does::Skips))
     }
 
-    /// Returns whether more lines removed, of a file whose kind is `kind`, declare a test than lines added do.
-    pub(crate) fn loses(&self, kind: &str) -> bool {
-        let declares = |line: &str| does(kind, line, Does::Declares);
+    /// Returns whether more lines removed, of a file whose extension is `extension`, declare a test than lines added do.
+    pub(crate) fn loses(&self, extension: &str) -> bool {
+        let declares = |line: &str| does(extension, line, Does::Declares);
         let removed = self.removed.iter().filter(|line| declares(line)).count();
         let added = self.added.iter().filter(|(_, line)| declares(line)).count();
         removed > added
@@ -157,11 +157,11 @@ impl Patched<'_> {
     }
 }
 
-/// Returns whether a test line reads `line`, of a file whose kind is `kind`, as one that does `does`.
-fn does(kind: &str, line: &str, does: Does) -> bool {
+/// Returns whether a test line reads `line`, of a file whose extension is `extension`, as one that does `does`.
+fn does(extension: &str, line: &str, does: Does) -> bool {
     TEST_LINES
         .iter()
-        .any(|test| test.does == does && test.reads(kind, line))
+        .any(|test| test.does == does && test.reads(extension, line))
 }
 
 /// Returns `patch` read line by line: a line that begins with `+` is added and one with `-` removed, each without that sign; a line that begins with `@@` is a hunk's head, `@@ -a,b +c,d @@`, whose `c` numbers the next line of the file; a line that begins with a space is kept, and moves the count on; any other line is no line of the file.

@@ -7,7 +7,7 @@ use wire::landing::{FilePath, PullFiles};
 
 use crate::fixtures::read;
 
-/// Returns the paths that `pattern` knows, as its case's sentence states them: a name at the root and in a folder; a name between its beginning and its end; under the folder, one deep and two; under the named folder at the root and deeper; a name with more before its end; and a kind in capitals, in a folder and at the root.
+/// Returns the paths that `pattern` knows, as its case's sentence states them: a name at the root and in a folder; a name between its beginning and its end; under the folder, one deep and two; under the named folder at the root and deeper; a name with more before its end; and an extension in capitals, in a folder and at the root.
 fn known(pattern: PathPattern) -> Vec<String> {
     match pattern {
         PathPattern::Name(name) => vec![name.to_owned(), format!("a/b/{name}")],
@@ -15,13 +15,16 @@ fn known(pattern: PathPattern) -> Vec<String> {
         PathPattern::Under(folder) => vec![format!("{folder}/x"), format!("{folder}/a/x")],
         PathPattern::Within(folder) => vec![format!("{folder}/x"), format!("a/{folder}/b/x")],
         PathPattern::Ends(end) => vec![format!("a/x{end}")],
-        PathPattern::Kind(kind) => {
-            vec![format!("a/x.{}", kind.to_uppercase()), format!("x.{kind}")]
+        PathPattern::Extension(extension) => {
+            vec![
+                format!("a/x.{}", extension.to_uppercase()),
+                format!("x.{extension}"),
+            ]
         }
     }
 }
 
-/// Returns paths that `pattern` does not know, as its case's sentence states: a name with more after it, or before it; a beginning and an end with nothing between, or with more before the beginning; the folder below the root, or a folder whose name goes on; the named folder as a file's name, or a folder whose name goes on; the end alone, or with more after it; and a kind alone, after a full stop alone, or with more after it.
+/// Returns paths that `pattern` does not know, as its case's sentence states: a name with more after it, or before it; a beginning and an end with nothing between, or with more before the beginning; the folder below the root, or a folder whose name goes on; the named folder as a file's name, or a folder whose name goes on; the end alone, or with more after it; and an extension alone, after a full stop alone, or with more after it.
 fn unknown(pattern: PathPattern) -> Vec<String> {
     match pattern {
         PathPattern::Name(name) => vec![format!("{name}x"), format!("a/x{name}")],
@@ -31,10 +34,10 @@ fn unknown(pattern: PathPattern) -> Vec<String> {
         PathPattern::Under(folder) => vec![format!("a/{folder}/x"), format!("{folder}x/y")],
         PathPattern::Within(folder) => vec![format!("a/{folder}"), format!("a/{folder}x/y")],
         PathPattern::Ends(end) => vec![format!("a/{end}"), format!("a/x{end}x")],
-        PathPattern::Kind(kind) => vec![
-            format!("a/{kind}"),
-            format!("a/.{kind}"),
-            format!("a/x.{kind}x"),
+        PathPattern::Extension(extension) => vec![
+            format!("a/{extension}"),
+            format!("a/.{extension}"),
+            format!("a/x.{extension}x"),
         ],
     }
 }
