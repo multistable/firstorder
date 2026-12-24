@@ -180,8 +180,8 @@ async fn held(test: &TestDatabase) {
 
 /// Returns the platform's actor that access answers, in a unit of its own, asked with `id`.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
-    let board = PostgresStore::new(test.bound());
-    let access = access_infrastructure::PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(crate::serve::local(test));
+    let access = access_infrastructure::PostgresStore::new(crate::serve::local(test));
     let unit = board.begin().await.unwrap();
     let (unit, platform) = access.platform(unit, id).await.unwrap();
     board.finish(unit).await.unwrap();
