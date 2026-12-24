@@ -4,7 +4,7 @@
 use std::fmt::Debug;
 use std::str::FromStr;
 
-use access_domain::{Email, Token, TokenKind};
+use access_domain::{Email, Token, TokenType};
 use jiff::Timestamp;
 use wire::Time;
 use wire::board::ActorId;
@@ -73,7 +73,7 @@ pub fn email(text: &str) -> Email {
 /// Returns the laptop's token whose 32 bytes are each `n`. A store's own tests take it too.
 #[must_use]
 pub fn token(n: u8) -> Token {
-    Token::made(TokenKind::Laptop, &[n; 32])
+    Token::made(TokenType::Laptop, &[n; 32])
 }
 
 /// Keeps the laptop's token `n` of the actor `id` at `address`, in a unit whose time is `at`, where no actor of `address` holds a live token, and keeps the unit; returns whether the token was kept.
@@ -89,7 +89,7 @@ pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8,
     let (unit, holder) = sure(store.actor(unit, &owner, actor(id)).await, "actor");
     let unit = sure(
         store
-            .keep_token(unit, &token(n).hash(), holder, TokenKind::Laptop)
+            .keep_token(unit, &token(n).hash(), holder, TokenType::Laptop)
             .await,
         "keep_token",
     );

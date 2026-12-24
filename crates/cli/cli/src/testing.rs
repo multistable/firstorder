@@ -92,13 +92,11 @@ pub struct NoCalls;
 
 impl Transport for NoCalls {
     fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
-        Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(
-                Code::Bug,
-                "No test of the command line calls a server.",
-            )),
-            fix: Some("Call a stand-in server of the tests of the card commands.".to_owned()),
-        }))
+        Err(Box::new(Stop::new(
+            Code::Bug,
+            "No test of the command line calls a server.",
+            "Call a stand-in server of the tests of the card commands.",
+        )))
     }
 }
 

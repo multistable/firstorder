@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{Failure, Fed, Followed, Read, Replay};
-use pg::{Database, Transaction};
+use pg::{Bound, Isolation, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
@@ -30,7 +30,7 @@ struct Kept {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn card(database: &Database, card: CardId) -> Result<Option<Read>, Failure> {
+pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
     let id = card.as_uuid();
     let mut reading = database.begin().await.map_err(read)?;
     let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE id = $1", id)
@@ -53,7 +53,7 @@ pub(crate) async fn card(database: &Database, card: CardId) -> Result<Option<Rea
 ///
 /// As [`card`].
 pub(crate) async fn numbered(
-    database: &Database,
+    database: &Bound,
     board: &BoardId,
     number: NonZeroU32,
 ) -> Result<Option<Read>, Failure> {
@@ -81,7 +81,7 @@ pub(crate) async fn numbered(
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or the head is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn follow(
-    database: &Database,
+    database: &Bound,
     after: Option<Seq>,
     limit: NonZeroU16,
 ) -> Result<Followed, Failure> {
@@ -127,7 +127,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn replay(database: &Database) -> Result<Replay, Failure> {
+pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let mut reading = snapshot(database).await?;
     let cards = sqlx::query_as!(
         Kept,
@@ -213,11 +213,12 @@ fn compare(
 }
 
 /// Begins a transaction that reads one snapshot of the store and writes nothing, on a connection of its own.
-async fn snapshot(database: &Database) -> Result<Transaction, Failure> {
+async fn snapshot(database: &Bound) -> Result<Transaction, Failure> {
     let mut reading = database.begin().await.map_err(read)?;
-    sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .execute(reading.connection())
+    reading
+        .isolate(Isolation::RepeatableRead)
         .await
-        .map_err(|error| of(&error))?;
+        .map_err(read)?;
+    reading.read_only().await.map_err(read)?;
     Ok(reading)
 }

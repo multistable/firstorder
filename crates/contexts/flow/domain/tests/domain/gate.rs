@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The gate, as the step reads it: no build begins on a card that carries no yes where its type waits for one or says neither, nor ever on an ungated card, in working, landing and needs a person alike; in working and landing an ungated card is investigated. A decline's telling is the one exception, of the kind that acted last.
+//! The gate, as the step reads it: no build begins on a card that carries no yes where its type waits for one or says neither, nor ever on an ungated card, in working, landing and needs a person alike; in working and landing an ungated card is investigated. A decline's telling is the one exception, of the kind that acted last. Waiting to start gives what working gives.
 
 use firstorder_flow_domain::{Begin, Decided, Gate, Situation, Step, next_step};
 use wire::access::Kind;
@@ -58,6 +58,49 @@ fn no_build_begins_on_a_card_that_carries_no_yes() {
                 next_step(&run, &card, at(60)),
                 expected,
                 "{role:?}, {gate:?}, {decided:?}"
+            );
+        }
+    }
+}
+
+/// Waiting to start gives the turn that working gives, by the gate, since a card waits to start until a pool claims its turn: so no build begins there on a card that carries no yes either.
+///
+/// Scenario: a card's investigation ran in session 1 and a person then commented on it; the card waits to start, of each word on the gate, with each of no decision, a yes and a no, and is asked its step a minute after the comment; so is the same card in working.
+///
+/// Expected behavior:
+/// - each card that waits to start is given the step that it is given in working: a build's first turn, in session 2, where it is gated or untyped and carries a yes; an investigation's turn for the news, in session 1, where it is ungated; and else a wait for no time.
+#[test]
+fn waiting_to_start_gives_the_turn_that_working_gives() {
+    let run = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .person(0, sample("comment.added"))
+        .run();
+    let build = Step::Begin(Begin {
+        turn: turn(2),
+        session: session(2),
+        kind: Kind::Build,
+        occasion: Occasion::First,
+    });
+
+    for gate in [Gate::Gated, Gate::Untyped, Gate::Ungated] {
+        for decided in [Decided::Awaited, Decided::Yes, Decided::No] {
+            let card = |role| Situation {
+                gate,
+                decided,
+                ..situation(role)
+            };
+            let waiting = next_step(&run, &card(Role::WaitingToStart), at(60));
+
+            assert_eq!(
+                waiting,
+                next_step(&run, &card(Role::Working), at(60)),
+                "{gate:?}, {decided:?}"
+            );
+            assert_eq!(
+                waiting == build,
+                gate != Gate::Ungated && decided == Decided::Yes,
+                "{gate:?}, {decided:?}"
             );
         }
     }
