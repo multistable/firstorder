@@ -28,7 +28,8 @@ pub fn in_effect<'a, 'g>(
 #[must_use]
 pub fn disagreement(one: &Declared, other: &Declared) -> BTreeSet<Over> {
     Over::ALL
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|key| disagree_over(*key, one, other))
         .collect()
 }
