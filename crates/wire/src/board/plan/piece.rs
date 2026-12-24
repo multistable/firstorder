@@ -6,6 +6,8 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::Grows;
+
 use crate::board::{CardType, TagName};
 use crate::landing::RepositoryName;
 
@@ -55,7 +57,7 @@ pub struct Piece {
     pub brief: Option<String>,
 }
 
-/// The size of a piece.
+/// The size of a piece: one of three steps of one scale, published closed, since a step added would change what the others mean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Size {
@@ -67,8 +69,9 @@ pub enum Size {
     L,
 }
 
-/// The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer.
+/// The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer; from a set that may grow, as a card's holder is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum PieceHolder {
     /// The program, whose agents work its card.
@@ -77,6 +80,8 @@ pub enum PieceHolder {
     /// A person: the project's engineer holds its card, and no agent works it.
     Person,
 }
+
+impl Grows for PieceHolder {}
 
 /// Returns the type of a piece whose plan names none.
 fn change() -> CardType {
