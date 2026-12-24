@@ -10,13 +10,13 @@ use super::{Balance, Balances, Budget, Share};
 impl Balance {
     /// Returns what is left of the budget: its limit less what was spent, or nothing where the spend reached it.
     #[must_use]
-    pub const fn left(&self) -> UsdMicros {
+    const fn left(&self) -> UsdMicros {
         self.limit.saturating_sub(self.spent)
     }
 
     /// Returns one more turn's part of the budget: what is left, less what is promised, divided by the turns under way and one, rounded down.
     #[must_use]
-    pub fn part(&self) -> UsdMicros {
+    fn part(&self) -> UsdMicros {
         let turns = NonZeroU64::MIN.saturating_add(u64::from(self.under_way));
         self.left().saturating_sub(self.promised).scaled(1, turns)
     }
