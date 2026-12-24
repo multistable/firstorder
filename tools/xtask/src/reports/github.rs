@@ -6,6 +6,9 @@ use super::Told;
 /// What to do about a suppression that silences nothing, which oxlint says no fix for.
 const SILENCES_NOTHING: &str = "correct the line, or take out the suppression that it is";
 
+/// What to do about another fault of no rule, such as code that does not parse, which oxlint says no fix for.
+const OF_NO_RULE: &str = "correct the code where the message points, as it says";
+
 /// Returns each error that the tool printed, in its order.
 pub(super) fn read(stdout: &str) -> Vec<Told> {
     stdout.lines().filter_map(command).collect()
@@ -20,7 +23,7 @@ fn plain(text: &str) -> String {
 
 /// Reads the workflow command of an error.
 ///
-/// Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing, and says the place again before the message, which is read after the first `: `. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
+/// Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing or code that does not parse, and says the place again before the message, as `<file>:<line>:<col>: `, which is taken off whole, so that a path that holds `: ` keeps the message. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
 fn command(line: &str) -> Option<Told> {
     let (properties, text) = line.strip_prefix("::error ")?.split_once("::")?;
     let properties = format!(",{properties}");
@@ -34,17 +37,23 @@ fn command(line: &str) -> Option<Told> {
         Some(plain(cut))
     };
     let (title, file, text) = (property(",title=")?, property(",file=")?, plain(text));
-    let at = Some((file.as_str(), property(",line=")?.parse().ok()?));
+    let line = property(",line=")?;
+    let at = Some((file.as_str(), line.parse().ok()?));
     let named = title.strip_suffix(')').and_then(|it| it.split_once('('));
+    // Vitest names no column, and says no place before its message.
+    let place = property(",col=").map(|col| format!("{file}:{line}:{col}: "));
+    let message = place.and_then(|it| text.strip_prefix(&it)).unwrap_or(&text);
     let (rule, fix) = match (named, title.as_str()) {
         // The page of the rule, and a suppression, know `react-perf` as `react_perf`.
         (Some((plugin, rule)), _) if !plugin.contains(' ') => {
             (format!("oxlint/{}/{rule}", plugin.replace('-', "_")), None)
         }
-        (None, "oxlint") => (title.clone(), Some(SILENCES_NOTHING)),
+        (None, "oxlint") if message.starts_with("Unused oxlint-disable directive") => {
+            (title.clone(), Some(SILENCES_NOTHING))
+        }
+        (None, "oxlint") => (title.clone(), Some(OF_NO_RULE)),
         // Any other title is a test's.
         _ => return Some(Told::test(&title, at, text.lines().take(1))),
     };
-    let (_, message) = text.split_once(": ")?;
     Some(Told::new(Some(rule), at, message, fix))
 }
