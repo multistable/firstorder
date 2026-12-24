@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The plan, read from TOML as a person writes one and from JSON, against its published schema; refused as `plan_shape` where its text is no plan; and its budget, in whole US dollars, as the flow counts money.
+//! The plan, read from TOML as a person writes one and from JSON, against its published schema; refused as `plan_shape` where its text is no plan; and its budget, in whole US dollars.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::CardType;
 use firstorder_wire::board::plan::{Dollars, PieceHolder, Plan, Signer};
-use firstorder_wire::flow::UsdMicros;
 use serde_json::{Value, json};
 
 use crate::contracts::{PLAN, admits, schema};
@@ -256,17 +255,16 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
     assert!(!admits(&schema(PLAN), &id_json));
 }
 
-/// A plan's budget is a whole number of US dollars from 1, which the flow reads as millionths of a dollar, each amount exactly.
+/// A plan's budget is a whole number of US dollars from 1.
 ///
-/// Scenario: a plan written as JSON with a budget of 1, and the same plan with a budget of 0; then the amounts of 0, 1 and 400 dollars, and of the greatest that a budget holds, 4 294 967 295 dollars, each read as millionths.
+/// Scenario: a plan written as JSON with a budget of 1, the same plan with the greatest budget, 4 294 967 295 dollars, and the same plan with a budget of 0; then the amount of 0 dollars.
 ///
 /// Expected behavior:
-/// - the reader takes the budget of 1, and `contracts/plan.json` admits it;
+/// - the reader takes the budgets of 1 and of 4 294 967 295 dollars, and `contracts/plan.json` admits both;
 /// - the reader refuses the budget of 0 with `plan_shape`, and the schema refuses it too;
-/// - there is no amount of 0 dollars;
-/// - 1 dollar is 1 000 000 millionths, 400 dollars 400 000 000, and 4 294 967 295 dollars 4 294 967 295 000 000.
+/// - there is no amount of 0 dollars.
 #[test]
-fn a_budget_is_whole_dollars_from_one_which_the_flow_reads_as_millionths_exactly() {
+fn a_budget_is_whole_dollars_from_one() {
     let budgeted = |budget: u32| {
         json!({
             "v": 2,
@@ -276,18 +274,19 @@ fn a_budget_is_whole_dollars_from_one_which_the_flow_reads_as_millionths_exactly
             "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
         })
     };
-    let micros = |dollars: u32| Dollars::new(dollars).map(Dollars::micros);
 
-    assert_eq!(
-        Plan::from_json(&budgeted(1).to_string()).unwrap().budget,
-        Dollars::new(1)
-    );
-    assert!(admits(&schema(PLAN), &budgeted(1)));
+    for budget in [1, 4_294_967_295] {
+        assert_eq!(
+            Plan::from_json(&budgeted(budget).to_string())
+                .unwrap()
+                .budget,
+            Dollars::new(budget),
+            "{budget}"
+        );
+        assert!(admits(&schema(PLAN), &budgeted(budget)), "{budget}");
+    }
     let (written, _) = refused(Plan::from_json(&budgeted(0).to_string()));
     assert_eq!(written["code"], "plan_shape");
     assert!(!admits(&schema(PLAN), &budgeted(0)));
-    assert_eq!(micros(0), None);
-    assert_eq!(micros(1), UsdMicros::new(1_000_000));
-    assert_eq!(micros(400), UsdMicros::new(400_000_000));
-    assert_eq!(micros(u32::MAX), UsdMicros::new(4_294_967_295_000_000));
+    assert_eq!(Dollars::new(0), None);
 }

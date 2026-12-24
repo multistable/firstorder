@@ -7,12 +7,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::flow::UsdMicros;
-
-/// Millionths of a US dollar in one dollar.
-const MILLIONTHS: u64 = 1_000_000;
-
-/// An amount of money in whole US dollars, from 1, which a plan's budget and a policy's ceiling on one are written in. The flow counts money in millionths of a dollar, which [`Dollars::micros`] gives.
+/// An amount of money in whole US dollars, from 1, which a plan's budget and a policy's ceiling on one are written in.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -28,12 +23,6 @@ impl Dollars {
             Some(n) => Some(Self(n)),
             None => None,
         }
-    }
-
-    /// Returns this amount in millionths of a US dollar, as the flow counts money. Every amount is held exactly: the greatest, 4 294 967 295 dollars, is 4 294 967 295 000 000 millionths, under the greatest amount that the flow holds.
-    #[must_use]
-    pub fn micros(self) -> UsdMicros {
-        UsdMicros::new(u64::from(self.0.get()) * MILLIONTHS).unwrap_or_default()
     }
 }
 
