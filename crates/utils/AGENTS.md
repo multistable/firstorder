@@ -1,6 +1,10 @@
 Helpers that decide nothing and know no part of the program. Each crate does one thing.
 
-The row `utils`: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`, and `objects/`, a store of objects, in the package `firstorder-objects`, each with a hub of its own, which states its rules, its words and its commands.
+The row `utils`: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`, and `objects/`, a store of objects, in the package `firstorder-objects`, each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
+
+## Rules
+
+- **A crate of the row imports nothing of the workspace,** so that any row may use it and it changes for no part's reason: the row's `may_import` in [`crates/map.toml`](../map.toml) is empty. Held by MAP-001.
 
 ## Map
 

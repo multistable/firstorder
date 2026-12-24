@@ -184,6 +184,14 @@ limit = 300
 report = "github"
 fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `pnpm --dir typescript/firstorder run test` shows the whole report."
 
+[member.python]
+holds = "The Python tools, and the packages to come."
+
+[member.python.check.layout]
+run = "uv run --directory python --locked ruff format --check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff format`."
+
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."
 
@@ -193,7 +201,7 @@ run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
 
-# The tree's shape: how many files of code a folder holds, in every language, and whose
+# The tree's shape: how many files of Rust and of TypeScript a folder holds, and whose
 # lints each crate takes. It counts the files of every member, so it is no member's.
 [repository.check.shape]
 run = "xtask shape --format json"

@@ -8,9 +8,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
-use board_domain::ROLES;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_infrastructure::testing::Empty;
+use board_infrastructure::testing::{Empty, TIMEOUTS};
 use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
@@ -36,12 +35,9 @@ struct Both {
 }
 
 impl Both {
-    /// Makes the database, runs the board's migrations, the flow's and access's on it, and keeps a policy of one board.
+    /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
     async fn create() -> Self {
-        let empty = Empty::create().await.unwrap();
-        flow_infrastructure::migrate(empty.database())
-            .await
-            .unwrap();
+        let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
         let role = empty.database().role();
         access_infrastructure::migrate(
             empty.database(),
@@ -52,8 +48,14 @@ impl Both {
         )
         .await
         .unwrap();
+        board_infrastructure::migrate(empty.database())
+            .await
+            .unwrap();
+        flow_infrastructure::migrate(empty.database())
+            .await
+            .unwrap();
         let both = Self { empty, next: 1 };
-        both.keep(&policy()).await;
+        both.keep(&crate::policy::policy()).await;
         both
     }
 
@@ -203,36 +205,6 @@ fn line(card: CardId, event: Event) -> Line {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
     }
-}
-
-/// Returns the files of a policy of the board `fo`, a column for each role, of no type, whose people are the fewest that read, and whose one tag holds turns, as [`typed`] says.
-fn policy() -> BTreeMap<String, String> {
-    typed("{}")
-}
-
-/// Returns the files of a policy of the board `fo`, a column for each of the board's roles, named by the role as `board.toml` writes it, whose types are `types` as `board.toml` writes them, whose people are the fewest that read, and whose one tag, `paused`, holds the turns of a card that carries it.
-fn typed(types: &str) -> BTreeMap<String, String> {
-    let columns = ROLES
-        .iter()
-        .map(|role| {
-            let role = json!(role);
-            let role = role.as_str().unwrap();
-            format!("{{ name = \"{role}\", role = \"{role}\" }}")
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let board = format!(
-        "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {types}\n"
-    );
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
-    BTreeMap::from([
-        ("board.toml".to_owned(), board),
-        ("people.toml".to_owned(), people.to_owned()),
-        (
-            "tags.toml".to_owned(),
-            "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n".to_owned(),
-        ),
-    ])
 }
 
 /// A call renews the engine's own lease where it still stands, claims one where the last ran out, and answers none while another's stands.

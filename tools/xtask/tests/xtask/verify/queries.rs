@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of the stored descriptions of the crates' queries, `cargo xtask queries`. Stand-ins for cargo's build, Docker and `psql` answer, and write down what they are given; cargo lists the crates itself.
+//! The check of the stored descriptions of the crates' queries, `cargo xtask queries`, and what a crate's migrations are told. Stand-ins for cargo's build, Docker and `psql` answer, and write down what they are given; cargo lists the crates itself.
 
 use crate::tree::{Said, Tree};
 
@@ -392,5 +392,109 @@ fn a_build_that_fails_against_the_migrations_is_a_failed_tool() {
             |last| last.ends_with(&format!("--command DROP DATABASE IF EXISTS {database}"))
         ),
         "{docker:?}"
+    );
+}
+
+/// A stand-in for Docker that runs a migration which reads the setting `firstorder.callers` as Postgres would: it refuses, in the migration's own words, unless the run set that setting first.
+const ASKING: &str = "#!/bin/sh\necho \"$*\" >> docker.log\ncase \"$*\" in *ASKS*) case \"$*\" in *\"SELECT set_config('firstorder.callers', current_user, false);\"*) ;; *) echo 'ERROR:  The grants were not told the callers'\"'\"' name: tell the run `firstorder.callers`.' >&2; exit 1 ;; esac ;; esac\nexit 0\n";
+
+/// Returns the store's repository, made alike in its descriptions, with a fourth migration that reads the setting `firstorder.callers`, and its manifest with `declared` under `[package.metadata.migrations]`, or no such table where none.
+fn asking(name: &str, declared: Option<&str>) -> Tree {
+    let tree = stored(name);
+    tree.write("crates/store/.sqlx/query-stale.json", "{\"a\": 2}\n");
+    tree.run("rm crates/store/.sqlx/query-left.json");
+    tree.write("crates/store/.sqlx/query-new.json", "{\"a\": 1}\n");
+    tree.write("crates/store/migrations/11_grants.sql", "ASKS callers;");
+    let table = declared
+        .map_or_default(|declared| format!("\n[package.metadata.migrations]\n{declared}\n"));
+    let manifest =
+        format!("[package]\nname = \"store\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{table}");
+    tree.write("crates/store/Cargo.toml", &manifest);
+    tree.write("docker", ASKING);
+    tree
+}
+
+/// A crate that declares the settings that its migrations are told has each of its migrations told them, each as the role that the migration's own session runs as, in the declaration's order, and its migrations run.
+///
+/// Scenario: the store declares `told = ["callers", "platform"]`, and its migration 11 refuses unless `firstorder.callers` is set; the check runs inside the server's container.
+///
+/// Expected behavior:
+/// - it exits 0 and finds nothing;
+/// - each of the four migrations that `psql` runs is given, before its own text, a statement that sets `firstorder.callers`, then one that sets `firstorder.platform`, each to the session's own role.
+#[test]
+fn a_crate_that_declares_what_its_migrations_are_told_has_them_told() {
+    let tree = asking("queries-told", Some("told = [\"callers\", \"platform\"]"));
+
+    let said = queries(
+        &tree,
+        &[
+            ("FIRSTORDER_TEST_POSTGRES_URL", &server()),
+            ("FIRSTORDER_TEST_POSTGRES_CONTAINER", "pg"),
+        ],
+    );
+    let docker = tree.read("docker.log");
+
+    assert!(
+        said.exit == Some(0) && said.out.is_empty(),
+        "{}{}",
+        said.out,
+        said.err
+    );
+    let told = "SELECT set_config('firstorder.callers', current_user, false);\nSELECT set_config('firstorder.platform', current_user, false);\n";
+    for migration in [
+        "CREATE TABLE log ();",
+        "CREATE TABLE card ();",
+        "CREATE TABLE lane ();",
+        "ASKS callers;",
+    ] {
+        assert!(
+            docker.contains(&format!("--command {told}{migration}")),
+            "{docker}"
+        );
+    }
+}
+
+/// A migration that reads a setting that its crate does not declare fails the check in the migration's own words, and the database is removed all the same.
+///
+/// Scenario: the store's manifest declares nothing under `[package.metadata.migrations]`, and its migration 11 refuses unless `firstorder.callers` is set; the check runs inside the server's container.
+///
+/// Expected behavior:
+/// - it exits 2 and finds nothing, and its failure names the migration and quotes the migration's sentence;
+/// - no migration is given a statement that sets a setting;
+/// - the last command that Docker is given removes the database.
+#[test]
+fn a_migration_that_reads_a_setting_that_its_crate_does_not_declare_fails_in_its_own_words() {
+    let tree = asking("queries-untold", None);
+
+    let said = queries(
+        &tree,
+        &[
+            ("FIRSTORDER_TEST_POSTGRES_URL", &server()),
+            ("FIRSTORDER_TEST_POSTGRES_CONTAINER", "pg"),
+        ],
+    );
+    let docker = tree.read("docker.log");
+
+    assert!(
+        said.exit == Some(2)
+            && said.out.is_empty()
+            && said.err.contains(
+                "could not run the migration `crates/store/migrations/11_grants.sql`: ERROR:"
+            )
+            && said.err.contains(
+                "The grants were not told the callers' name: tell the run `firstorder.callers`."
+            ),
+        "{}",
+        said.err
+    );
+    assert!(!docker.contains("set_config"), "{docker}");
+    let last = docker
+        .trim_end()
+        .rsplit_once("--command DROP DATABASE IF EXISTS ");
+    assert!(
+        last.is_some_and(
+            |(_, name)| name.starts_with("firstorder_described_") && !name.contains('\n')
+        ),
+        "{docker}"
     );
 }
