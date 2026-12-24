@@ -188,6 +188,18 @@ pub(crate) struct Refused {
     sentence: String,
 }
 
+impl Refused {
+    /// Returns its code.
+    pub(crate) const fn code(&self) -> Code {
+        self.code
+    }
+
+    /// Returns its sentence.
+    pub(crate) fn sentence(&self) -> &str {
+        &self.sentence
+    }
+}
+
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Self {
         Self::new(refused.code, &refused.sentence)

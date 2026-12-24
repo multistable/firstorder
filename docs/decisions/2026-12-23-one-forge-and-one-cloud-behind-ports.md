@@ -29,3 +29,5 @@ Status: accepted
 - A team on another forge or another cloud cannot use the program until an adapter for it is written. That adapter is a crate and a line of `deny.toml`, and changes no port.
 - A port's calls say what the program needs, so a call that only one vendor could answer is refused at review.
 - Held by MAP-006 through `deny.toml`, and by review.
+- The forge's home is landing's page, [`docs/spec/landing.md`](../spec/landing.md).
+- The home of the store of objects is the hub of [`crates/utils/objects/`](../../crates/utils/objects/AGENTS.md).

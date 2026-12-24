@@ -147,7 +147,7 @@ fn id(n: u64) -> String {
 fn facts(brief: Option<u32>) -> Value {
     json!({
         "gate": "gated", "attempt": "live", "holder": {"who": "program"}, "brief": brief,
-        "change_signoff": null, "closed_at": null, "cited": null, "reporter": id(3),
+        "signoff": null, "closed_at": null, "cited": null, "reporter": id(3),
         "reopen_within_days": 14,
     })
 }
