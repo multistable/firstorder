@@ -86,15 +86,15 @@ async fn a_failure_says_neither_the_address_nor_the_password() {
     }
 }
 
-/// A test database whose connections the server refuses is dropped, and the server's failure is told.
+/// A test database whose roles' settings the server refuses is dropped, and the server's failure is told.
 ///
-/// Scenario: a test database of a known name is made on the tests' server with a wait for a lock of thirty days, longer than Postgres allows, so that the server refuses each of its connections; then a second test database asks the server for a database of that name.
+/// Scenario: a test database of a known name is made on the tests' server with a wait for a lock of thirty days, longer than Postgres allows, so that the server refuses it as each role's setting in the database; then a second test database asks the server for a database of that name.
 ///
 /// Expected behavior:
 /// - the failure is the server's own, reported with Postgres's code for a value that a setting does not take, `22023`;
 /// - the server holds no database of that name.
 #[tokio::test]
-async fn a_test_database_whose_connections_are_refused_is_dropped() {
+async fn a_test_database_whose_settings_are_refused_is_dropped() {
     let server = server().unwrap();
     let name = format!("{PREFIX}{}", Uuid::new_v4().simple());
     let timeouts = Timeouts {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for the engine's use cases: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order, and reads each card's pull as a stand-in forge answers it, as scripted; and one for the loop's ticks, with the stop that comes once they run out.
+//! A stand-in for the engine's use cases: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order, and reads each card's pulls through landing, over landing's stand-in for the forge, as scripted; and one for the loop's ticks, with the stop that comes once they run out.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, poll_fn, ready};
@@ -10,12 +10,14 @@ use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
 use firstorder_flow_processes::Ticks;
+pub(crate) use flow_application::testing::pull;
+use flow_application::testing::{Holding, found};
 use flow_application::{
-    Advanced, Engine, Failure, Following, Lease, LeaseNumber, Look, Read, Reading,
+    Advanced, Engine, Failure, Following, Landing, Lease, LeaseNumber, Look, Read, Reading,
 };
 use serde_json::json;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
-use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Open, Time};
 
 /// A call that the loop made of the engine, with what it gave.
@@ -64,10 +66,8 @@ pub(crate) struct StandIn {
     links: BTreeMap<CardId, Vec<LinkAdded>>,
     /// The store's time that each look answers.
     at: Mutex<Time>,
-    /// What the stand-in forge answers of each pull, as scripted; a pull not scripted is missing.
-    answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
-    /// The pulls of each asking of the stand-in forge, in order.
-    asked: Mutex<Vec<Vec<PullRef>>>,
+    /// Landing's stand-in for the forge, which answers each pull as scripted, missing where it is not, and keeps each asking.
+    forge: Holding,
     /// What each advance was given of its card's pulls, with its card, in order.
     readings: Mutex<Vec<(CardId, Reading)>>,
 }
@@ -104,8 +104,7 @@ impl StandIn {
             unlooked: None,
             links: BTreeMap::new(),
             at: Mutex::new(at(0)),
-            answers: BTreeMap::new(),
-            asked: Mutex::new(Vec::new()),
+            forge: Holding::default(),
             readings: Mutex::new(Vec::new()),
         }
     }
@@ -123,7 +122,7 @@ impl StandIn {
         n: u32,
         answer: Result<PullFound, ForgeFailure>,
     ) -> Self {
-        self.answers.insert(pull(n), answer);
+        self.forge.hold(pull(n), answer);
         self.links.entry(card).or_default().push(LinkAdded {
             link: link(n),
             kind: LinkKind::pull(),
@@ -139,7 +138,7 @@ impl StandIn {
 
     /// Returns the pulls of each asking of the forge, in order.
     pub(crate) fn asked(&self) -> Vec<Vec<PullRef>> {
-        self.asked.lock().unwrap().clone()
+        self.forge.asked()
     }
 
     /// Returns what each advance was given of its card's pulls, with its card, in order, as whether it was read and when it may be read where it was not: `Ok(())` for a reading, and `Err(until)` for none.
@@ -247,25 +246,8 @@ impl Engine for StandIn {
     }
 
     fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
-        let mut pulls: Vec<PullRef> = Vec::new();
-        for link in links {
-            if let Open::Known(Target::Address(address)) = &link.target {
-                let pull: PullRef = address.parse().unwrap();
-                if !pulls.contains(&pull) {
-                    pulls.push(pull);
-                }
-            }
-        }
-        self.asked.lock().unwrap().push(pulls.clone());
-        let answers = pulls.into_iter().map(|pull| {
-            let answer = self
-                .answers
-                .get(&pull)
-                .cloned()
-                .unwrap_or(Err(ForgeFailure::Missing));
-            (pull, answer)
-        });
-        ready(Read::answered(links, answers))
+        let landing = Landing::new(self.forge.clone());
+        async move { landing.read(links).await }
     }
 
     fn advance(
@@ -301,11 +283,6 @@ pub(crate) fn at(seconds: u32) -> Time {
     first.plus_seconds(seconds)
 }
 
-/// Returns the pull `multistable/firstorder#n`.
-pub(crate) fn pull(n: u32) -> PullRef {
-    format!("multistable/firstorder#{n}").parse().unwrap()
-}
-
 /// Returns the link numbered `n`'s id.
 fn link(n: u32) -> LinkId {
     format!("00000000-0000-0000-0000-0000000a{n:04}")
@@ -315,16 +292,7 @@ fn link(n: u32) -> LinkId {
 
 /// Returns the pull numbered `n` as found open.
 pub(crate) fn open(n: u32) -> PullFound {
-    PullFound {
-        pull: pull(n),
-        state: PullState::Open,
-        draft: false,
-        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
-        branch: "reminder".parse().unwrap(),
-        fork: false,
-        author: Account::Person("ada".parse().unwrap()),
-        text: "Card: FO-12".to_owned(),
-    }
+    found(n, PullState::Open)
 }
 
 /// Returns the card whose id ends in `n`.
