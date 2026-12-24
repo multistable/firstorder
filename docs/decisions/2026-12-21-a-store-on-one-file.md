@@ -10,7 +10,7 @@ Status: replaced by 2026-12-23-postgres-is-the-one-store-on-every-machine.md
 
 ## Decision
 
-The board's store is a port because a second store is planned: one for an install that runs on one machine and keeps its cards in one file, by an adapter that passes the same suite as the store on Postgres. Nothing of it is built. The hub's sentence of the port points here.
+The board's store is a port because a second store is planned: one for an install that runs on one machine and keeps its cards in one file, by an adapter that passes the same suite as the store on Postgres.
 
 ## Alternatives
 

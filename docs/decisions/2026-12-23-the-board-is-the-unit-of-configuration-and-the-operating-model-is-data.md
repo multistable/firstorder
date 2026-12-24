@@ -30,4 +30,4 @@ Status: accepted
 
 - A team that wants a second flow makes a second board. Data stays one, so a report across boards needs no join of two stores.
 - Once the fixtures exist, a change to the board's laws is held to every arrangement at once.
-- Not built yet: the board's scopes beyond names and flow, the five primitives as one model, the requirement of a sign-off by class, the assignment of an owner, the ask's routing by need, and the fixtures of the four arrangements. The change that brings each writes it into the board's page ([`docs/spec/board.md`](../spec/board.md)), and points here.
+- Its home is the board's page, [`docs/spec/board.md`](../spec/board.md).

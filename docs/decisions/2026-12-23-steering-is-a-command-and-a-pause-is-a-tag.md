@@ -5,7 +5,6 @@ Status: accepted
 ## Context
 
 - **What a person can do to a card today.** The board's commands, each with the callers that may send it: create, edit, move, accept, decline, close, reopen, split, take, hand-back, assign, comment, tag and the rest of its table. Each is kept as a line of the log with its actor: [`docs/spec/board.md`](../spec/board.md).
-- **What stops a card's work today.** A tag's effect **hold** stops turns, writes or landing on its card. Flow's table of steps makes stopping the turn the step while a hold of turns stands; no turn runs yet, so none is stopped: [`docs/spec/flow.md`](../spec/flow.md).
 - **What waits on a person is a fact.** It stands in that person's list, and no timer reminds them in steps: [`2026-12-20-a-wait-on-a-person-is-a-fact-and-no-timer.md`](2026-12-20-a-wait-on-a-person-is-a-fact-and-no-timer.md).
 - **Autonomy needs a way back.** A team that lets the program work alone must be able to see any part of it, re-aim it while it runs, and stop it, from wherever it looks: a screen, the command line, a desk or an agent.
 - **A card has an engineer, who answers for how its work is done,** and a reporter who asked for it. Nobody answers for what is wanted: today the engineer does both.
@@ -34,4 +33,4 @@ Status: accepted
 
 - An agent is to read why a card waits from a closed set of reasons, as a person will on a screen.
 - A pause that commits while a card is being judged is seen when the engine next takes up that card, and a line that changes a pause makes every card under it due.
-- Not built yet: `stop`, `pause` and `resume`, `restart`, `raise`, the organisation's pause and brake, the owner, the list of what waits, the closed set of reasons why a card waits, and the screen. The change that brings each writes it into the board's page or flow's page, and points here.
+- Its home is the board's page, [`docs/spec/board.md`](../spec/board.md), and flow's page, [`docs/spec/flow.md`](../spec/flow.md).

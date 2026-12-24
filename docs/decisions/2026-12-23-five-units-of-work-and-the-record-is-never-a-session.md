@@ -4,11 +4,9 @@ Status: accepted
 
 ## Context
 
-- **Four units are built words.** A card is the board's; a session, a turn and an attempt are flow's: [`docs/spec/board.md`](../spec/board.md), [`docs/spec/flow.md`](../spec/flow.md). A turn begins in a session of its kind, and an attempt is one try at a turn, with a token and a spend of its own.
 - **A card already holds what outlives a session.** Its brief, its comments, its asks, its checks and its log are the board's, and a card has one holder at a time: [`docs/spec/board.md`](../spec/board.md). A session's kind says what it may read and do: [`docs/spec/access.md`](../spec/access.md).
 - **Tools for coding agents fall into two families.** In one, the session is the unit: one agent, one branch, one pull request, and nothing durable above it, so a person supervises a few sessions by hand and loses track past that. In the other, a durable item of work is the unit, and a session is one attempt at it, begun from a fresh context and handed what came before through a document.
 - **A long-lived session is two things.** It is a workbench that outlives many contexts of its model, and it hands out tasks that each end at one pull request. The workbench has no durable record of its own: what it knows is in a file and in whatever survives each time its context is compacted.
-- **Work above a card has no home yet.** A card can be split into pieces (`split`), and each piece names the card that it grew out of in `from`. A body of work with an aim, a living plan and decisions has nowhere to live but outside the program.
 
 ## Decision
 
@@ -42,4 +40,4 @@ Work has five units, each the unit of one thing, and nothing else is a unit of w
 
 - A turn's cost, transcript and outcome always have a card to belong to, and a card's history is complete whichever session did the work.
 - Two builds of one card cannot run at once, so work on one card is never merged from two contexts.
-- No built word changes. Not built yet: the project, the outcome `cards` and the rule that no session runs without a card. The change that brings each writes it into the board's page or flow's page, and points here.
+- Its home is the board's page, [`docs/spec/board.md`](../spec/board.md), and flow's page, [`docs/spec/flow.md`](../spec/flow.md).

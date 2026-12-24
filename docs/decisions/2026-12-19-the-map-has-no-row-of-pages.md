@@ -25,4 +25,3 @@ A published shape only grows ([`crates/wire/AGENTS.md`](../../crates/wire/AGENTS
 
 - `describe` answers seven rows. The test `the_answer_and_the_map_agree` holds them to the map, and holds the schema's set `Row` to them and to `pages`, the one value that its list `KEPT` names. That a row which the map drops stays a known value is held by OUT-003.
 - MAP-002 refuses a crate in a folder of a row that the map no longer lists. That no crate draws a person's screens, and that a front end reaches the program in the published language alone, is held by review.
-- The change that adds the front end's folder changes the root hub too, as that hub asks of a change that adds a folder at the top.
