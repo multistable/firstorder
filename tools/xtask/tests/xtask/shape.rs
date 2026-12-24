@@ -91,7 +91,7 @@ fn the_shape_is_read_from_what_is_there() {
     tree.says_explained(&shape.out, "[LINTS-001]", "LINTS-001");
 }
 
-/// The shape is a check of the repository, which every change owes: it counts the files of code of every member, so a change to one member's alone, as to TypeScript's, runs it.
+/// The shape is a check of the repository, which every change owes: it counts the files of code of Rust and of TypeScript wherever they stand, so a change to one member's alone, as to TypeScript's, runs it.
 ///
 /// Scenario: the repository's `members.toml` is read.
 ///

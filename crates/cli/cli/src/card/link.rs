@@ -59,7 +59,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 
 /// Answers `card link` with `words` after its own: what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
 pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
-    let command = format!("firstorder {}", CARD_LINK.words);
+    let command = CARD_LINK.line();
     let Some(given) = self::words(words) else {
         return unread(
             &command,
@@ -118,8 +118,8 @@ fn again(given: &Words<'_>, key: &str) -> NextAction {
         Pointed::Address(address) => format!("--address {}", quoted(address)),
     };
     let mut line = format!(
-        "firstorder {} {} --kind {} {target}",
-        CARD_LINK.words,
+        "{} {} --kind {} {target}",
+        CARD_LINK.line(),
         quoted(given.card),
         quoted(given.kind)
     );

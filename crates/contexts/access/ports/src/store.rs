@@ -1,26 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one; and what the store is given to make an organisation.
+//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one; an organisation and its members, made in a unit of the store's own; and what the store is given to make an organisation.
 
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use access_domain::{Email, Hash, TokenKind};
+use access_domain::{Email, Hash, TokenType};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
 
 use crate::Failure;
 
-/// Access's store: what keeps the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
+/// Access's store: what keeps the organisations, each by its id, and their members; the actors, each person by their address and the platform by none; and the tokens of ours, each by its hash alone, with its actor, its type, when it was made and when it ends.
 ///
-/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
+/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but an organisation, which is made in a unit that this store begins itself, bound to no organisation, by [`Store::begin`], and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
 /// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own.
 pub trait Store: Send + Sync {
-    /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
+    /// A unit of the store: the board's store's own, or one that [`Store::begin`] began, in which an organisation is made. Dropped before it is finished, it writes nothing.
     type Unit: Send;
+
+    /// Begins a unit bound to no organisation, in which [`Store::organisation`] makes one, and which the caller finishes by [`Store::finish`].
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] where no connection was given in time; [`Failure::Lost`] as anywhere.
+    fn begin(&self) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps all that `unit` wrote, which [`Store::begin`] began.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Lost`] where the connection went, which leaves it unknown whether the unit was kept where it went as the unit was kept; [`Failure::Corrupt`] where a statement of the unit failed before; [`Failure::Busy`] as anywhere.
+    fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// Makes the organisation `id` where the store keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store keeps each id once, and never gives again the id of one that was removed. Where it keeps one of `id` already, it writes nothing, and says whether it was removed. A second unit that makes `id` while the first has made it and not ended waits until the first ends, then finds what it kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to an organisation already: a unit makes one organisation; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn organisation(
+        &self,
+        unit: Self::Unit,
+        id: &OrganisationId,
+    ) -> impl Future<Output = Result<(Self::Unit, Organisation), Failure>> + Send;
+
+    /// Keeps `actor` as a member of the organisation that `unit` is bound to, where it is none already.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation; [`Failure::Corrupt`] where the store keeps no such actor; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn member(
+        &self,
+        unit: Self::Unit,
+        actor: ActorId,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Locks the tokens, and answers whether any actor whose address is among `owners` holds a token that has not ended by the unit's time, read after the lock: one whose end comes after that time. A second unit that asks while the first holds the lock waits until the first ends, then reads what it kept, so that two units that each find none and keep one never both keep it.
     ///
@@ -56,7 +92,7 @@ pub trait Store: Send + Sync {
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
-    /// Keeps a token by its `hash` alone, of `actor` and of `kind`: made at the unit's time, and ending as long after it as its kind lasts. `actor` is a person's: the platform's actor holds no token.
+    /// Keeps a token by its `hash` alone, of `actor` and of `type`: made at the unit's time, and ending as long after it as its type lasts. `actor` is a person's: the platform's actor holds no token.
     ///
     /// # Errors
     ///
@@ -66,7 +102,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
         hash: &Hash,
         actor: ActorId,
-        kind: TokenKind,
+        r#type: TokenType,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns what the store keeps of the token of `hash`, outside any unit, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept.
@@ -98,9 +134,20 @@ pub enum Found {
     Live {
         /// Whose token it is.
         actor: ActorId,
-        /// Its kind.
-        kind: TokenKind,
+        /// Its type.
+        r#type: TokenType,
     },
+}
+
+/// What the store keeps of an organisation that a unit asked it to make, as [`Store::organisation`] answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Organisation {
+    /// It kept none of the id, and the unit has made it, and is bound to it.
+    New,
+    /// It keeps one of the id already, which was not removed: the unit wrote nothing.
+    Kept,
+    /// It keeps one of the id already, which was removed: its id is never given again, and the unit wrote nothing.
+    Removed,
 }
 
 /// What an organisation is made from: its id, and the address of the person named first in it, as access keeps an address.

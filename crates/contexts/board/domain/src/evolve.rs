@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardMoved, CheckSet, CheckState, Closing, CommentAdded,
-    Grounds, Holder, Role,
+    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, CheckSet, CheckState, Closing,
+    CommentAdded, Grounds, Holder, Role,
 };
 use wire::log::{Entry, Event};
 
@@ -58,7 +58,6 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         asks: std::collections::BTreeMap::new(),
         checks: Vec::new(),
         brief: None,
-        change_signoff: None,
     }
 }
 
@@ -74,21 +73,10 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::CardHandedOn(_)
         | Event::PullOpened(_)
         | Event::PullMerged(_)
-        | Event::PullClosed(_) => {}
-        Event::CardEdited(edited) => {
-            if let Some(title) = &edited.title {
-                card.title.clone_from(title);
-            }
-            if let Some(body) = &edited.body {
-                card.body.clone_from(body);
-            }
-            if let Some(card_type) = &edited.r#type {
-                card.card_type = Some(card_type.clone());
-            }
-            if let Some(priority) = edited.priority {
-                card.priority = priority;
-            }
-        }
+        | Event::PullClosed(_)
+        | Event::AttemptClaimed(_)
+        | Event::AttemptStarted(_) => {}
+        Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
             card.decision = Decision::Accepted {
@@ -142,6 +130,22 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AskShown(_)
         | Event::AskAnswered(_)
         | Event::AskWithdrawn(_) => fold_words(card, entry),
+    }
+}
+
+/// Folds an edit: each field that it names takes its new value.
+fn fold_edit(card: &mut Card, edited: &CardEdited) {
+    if let Some(title) = &edited.title {
+        card.title.clone_from(title);
+    }
+    if let Some(body) = &edited.body {
+        card.body.clone_from(body);
+    }
+    if let Some(card_type) = &edited.r#type {
+        card.card_type = Some(card_type.clone());
+    }
+    if let Some(priority) = edited.priority {
+        card.priority = priority;
     }
 }
 
@@ -309,6 +313,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::CardHandedOn(_)
         | Event::PullOpened(_)
         | Event::PullMerged(_)
-        | Event::PullClosed(_) => {}
+        | Event::PullClosed(_)
+        | Event::AttemptClaimed(_)
+        | Event::AttemptStarted(_) => {}
     }
 }

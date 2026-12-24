@@ -6,10 +6,11 @@
 use std::ffi::OsString;
 
 use wire::board::{CardId, Replayed, drifted};
-use wire::{Code, Envelope, NextAction, Refusal};
+use wire::{Code, Envelope, Refusal};
 
-use crate::commands::{DESCRIBE, DOCTOR_REPLAY};
+use crate::commands::DOCTOR_REPLAY;
 use crate::database::{self, Database, database};
+use crate::describe::describe;
 use crate::refused::Refused;
 
 /// What to do first about a replay that found a card that drifted. No command mends one.
@@ -45,11 +46,8 @@ pub(crate) fn answer(
     named: &dyn Database,
     words: &[OsString],
 ) -> Envelope<Replayed> {
-    let command = format!("firstorder {}", DOCTOR_REPLAY.words);
-    let describe = vec![NextAction::literal(
-        &format!("firstorder {}", DESCRIBE.words),
-        DESCRIBE.says,
-    )];
+    let command = DOCTOR_REPLAY.line();
+    let describe = vec![describe()];
     let Some(given) = self::words(words) else {
         return Envelope::refused(
             &command,

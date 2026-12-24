@@ -80,7 +80,7 @@ Held by LINTS-002, with `allow_attributes`, `allow_attributes_without_reason` an
 |---|---|---|
 | a function | its lines, without blank lines and comments | `too_many_lines`, whose threshold is in `clippy.toml`, and in TypeScript oxlint's `max-lines-per-function` |
 | a file of code | every line, but for blank ones at either end | STRUCT-001, through oxlint's `max-lines` in TypeScript |
-| a folder | the files of code directly in it, of every language, but those that a program writes | STRUCT-006 |
+| a folder | the files of code of Rust and of TypeScript directly in it, but those that a program writes | STRUCT-006 |
 
 Part by what the pieces are, never to pass: a function into the parts that have names, a file into files that are each named for one thing, a folder into folders of one concept each. [`inside-a-crate.md`](../../architecture/references/inside-a-crate.md) says how a crate is laid out.
 

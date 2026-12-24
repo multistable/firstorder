@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone.
+
+use std::borrow::Cow;
+
+use access_ports::suite::{Stores, actor, email};
+use access_ports::{Organisation, Store};
+use pg::{Bound, Key};
+use wire::access::OrganisationId;
+use wire::board::ActorId;
+
+use crate::fresh::{DatabaseRole, Fresh, ROLES};
+
+/// Texts at each edge of an organisation's id: its length, its first character, and the characters that follow.
+const EDGES: [&str; 14] = [
+    "a",
+    "ab",
+    "a-",
+    "a1",
+    "abcdefghijklmnopqrstuvwxyz0123456789-ab",
+    "abcdefghijklmnopqrstuvwxyz0123456789-abc",
+    "1a",
+    "-a",
+    "Ab",
+    "aB",
+    "a_b",
+    "a b",
+    "a.b",
+    "aé",
+];
+
+/// Makes the organisation `id` in a unit of the store's own, run as the migrations' role, with the person at `address`, the actor `n`, as its member.
+async fn made(fresh: &Fresh, id: &str, address: &str, n: u8) -> ActorId {
+    let store = fresh.store();
+    let unit = store.begin().await.unwrap();
+    let (unit, kept) = store
+        .organisation(unit, &id.parse().unwrap())
+        .await
+        .unwrap();
+    let (unit, member) = store.actor(unit, &email(address), actor(n)).await.unwrap();
+    let unit = store.member(unit, member).await.unwrap();
+    store.finish(unit).await.unwrap();
+    assert_eq!(kept, Organisation::New);
+    member
+}
+
+/// The table's domain takes a text as an organisation's id exactly where the id's type takes it, at each of its edges, and each id that it takes is a key of a database.
+///
+/// Scenario: on a fresh database of access's shape, each text at an edge of an id (one character and two, 39 and 40, a first character that is a digit, a hyphen or upper case, and a later one that is upper case, an underscore, a space, a full stop or not ASCII) is read as an `OrganisationId`, cast to the domain `org_id`, and, where the type takes it, read as a key.
+///
+/// Expected behavior:
+/// - the domain takes each text that the type takes, and refuses each that it refuses, with the code of a check that a value breaks, `23514`;
+/// - each text that the type takes is a key.
+#[tokio::test]
+async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
+    let fresh = Fresh::create_as(DatabaseRole::Migrations).await;
+    let mut domain = Vec::new();
+    for text in EDGES {
+        let mut reading = fresh.database().begin().await.unwrap();
+        let cast = sqlx::query("SELECT $1::text::org_id")
+            .bind(text)
+            .execute(reading.connection())
+            .await
+            .err();
+        drop(reading);
+        domain.push(cast.and_then(|error| error.as_database_error()?.code().map(Cow::into_owned)));
+    }
+    fresh.remove().await;
+    let typed: Vec<Option<String>> = EDGES
+        .iter()
+        .map(|text| {
+            text.parse::<OrganisationId>()
+                .err()
+                .map(|_| "23514".to_owned())
+        })
+        .collect();
+    let keys = EDGES
+        .iter()
+        .filter(|text| text.parse::<OrganisationId>().is_ok())
+        .all(|text| Key::read(text).is_ok());
+
+    assert_eq!(domain, typed);
+    assert_eq!(typed.iter().filter(|code| code.is_none()).count(), 4);
+    assert!(keys);
+}
+
+/// A member's row is read, and written, by a database role that the row rule binds, in its organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of it.
+///
+/// Scenario: `acme` is made with Grace as its member, and `beta` with Ada; the callers' database role, which is granted nothing of the members, is granted their reading and their keeping by hand, as no migration grants them yet; it then reads the members in a transaction bound to `acme`, in one bound to `beta` and in one bound to none, and keeps Grace as a member of `beta` in a transaction bound to `acme`.
+///
+/// Expected behavior:
+/// - bound to `acme`, it reads Grace's row alone; bound to `beta`, Ada's alone; bound to none, no row;
+/// - the keeping is refused by the row rule, with the code of a right not held, `42501`.
+#[tokio::test]
+async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
+    let fresh = Fresh::create_as(DatabaseRole::Migrations).await;
+    let grace = made(&fresh, "acme", "grace@example.com", 1).await;
+    let ada = made(&fresh, "beta", "ada@example.com", 2).await;
+    let mut granting = fresh.database().begin().await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "GRANT SELECT, INSERT ON members TO {}",
+        ROLES.callers
+    )))
+    .execute(granting.connection())
+    .await
+    .unwrap();
+    granting.finish().await.unwrap();
+    let callers = fresh.as_role(DatabaseRole::Callers);
+    let bound = |key: &str| Bound::new(callers.clone(), Key::read(key).unwrap());
+    let read = "SELECT org::text, actor FROM members ORDER BY org";
+
+    let mut in_acme = bound("acme").begin().await.unwrap();
+    let acme: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
+        .fetch_all(in_acme.connection())
+        .await
+        .unwrap();
+    let kept = sqlx::query("INSERT INTO members (org, actor) VALUES ('beta', $1)")
+        .bind(grace.as_uuid())
+        .execute(in_acme.connection())
+        .await
+        .unwrap_err();
+    drop(in_acme);
+    let mut in_beta = bound("beta").begin().await.unwrap();
+    let beta: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
+        .fetch_all(in_beta.connection())
+        .await
+        .unwrap();
+    drop(in_beta);
+    let mut in_none = callers.begin().await.unwrap();
+    let none: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
+        .fetch_all(in_none.connection())
+        .await
+        .unwrap();
+    drop(in_none);
+    fresh.remove().await;
+
+    assert_eq!(acme, [("acme".to_owned(), grace.as_uuid())]);
+    assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);
+    assert_eq!(none, []);
+    assert_eq!(
+        kept.as_database_error()
+            .and_then(sqlx::error::DatabaseError::code)
+            .as_deref(),
+        Some("42501")
+    );
+}

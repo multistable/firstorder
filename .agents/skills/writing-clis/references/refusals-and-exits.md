@@ -23,7 +23,7 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 - **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
 - **A field is set by a maker of `crates/wire`, and one has none today.** `Refusal::new` takes the code and the message, and sets no `reason`; `Refusal::with_details` sets `details`. `Envelope::answered` and `Envelope::refused` set no `args`, and `Envelope::with_args` sets those that the command ran with, where it ran. `reason` gains its maker, with its test, in the change that first needs it, as the [hub of `wire`](../../../../crates/wire/AGENTS.md) says of every maker.
 
-Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusal that `answer` makes, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
+Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusals that `unnamed` and `misread` make, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
 Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; and by the test `a_refusal_holds_its_error_and_its_fix`. The rules of the list are held by review.
 
@@ -33,7 +33,7 @@ Held by the types of `crates/wire`; by [the census of commands](a-command.md#the
 
 A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
 
-[`contracts/describe.json`](../../../../contracts/describe.json) lists each code under `x-known-values`, with its sentence.
+[`contracts/refusal.json`](../../../../contracts/refusal.json) lists each code under `x-known-values`, with its sentence; each contract that holds a refusal refers to it.
 
 Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; and by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know.
 
@@ -59,6 +59,6 @@ Held by the types of `crates/wire`; by the census, for an `ok` and a status that
 - `usage` is never worth trying again unchanged: the line itself is wrong.
 - **Its `details` say what to type, and never run it.** A line of no command gives `closest`, the commands nearest its words, best first. A line that its command's form does not take is refused for that command, before it runs, with the facts of what is wrong, each key as the command line's hub states it: `places`, `flag`, `closest`, the flags nearest one that it does not take, `argument`, or `valid`, each value of a declared choice. No fact, message or fix writes a value that a word gave, which may be a secret: a flag is named up to any `=`, and a value outside its choice is said to be so. A guess is never offered as a command to run next, since an agent takes what it is offered for a confirmation.
 
-Exemplar: `answer` finds the words in the list of commands before it runs anything, and refuses what it does not find there.
+Exemplar: `answered` finds the words in the list of commands before it runs anything, `unnamed` refuses what it does not find there, and `misread` the words that the command's form does not take.
 
 Held by the tests `another_line_is_refused_with_what_to_run`, for no word, a word that is no command and a word too many; `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take; and `a_line_is_read_by_its_commands_form_before_the_command_runs`, for the details and the command that never ran.

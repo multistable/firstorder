@@ -23,4 +23,4 @@ pub use migrations::{Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate};
 pub use roles::{Flaw, catalogue};
 pub use test_database::{NotMade, TestDatabase};
 pub use timeouts::Timeouts;
-pub use transaction::Transaction;
+pub use transaction::{Isolation, Transaction};
