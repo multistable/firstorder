@@ -35,4 +35,4 @@ A fourth way runs the whole program on one machine, for a first try and for the 
 
 - In the Hosted shape the operator can reach each running turn's checkout, the organisation's transcripts, and the model credentials that its egress holds. A team that will not accept this takes its own pool, or hosts everything.
 - A feature exists in every shape or in none. Where a shape cannot offer what another does, the reason is who runs a plane, never what the code holds.
-- Not built yet. The change that brings the managed pool writes its rules into the hub of the pool's crate, and points here. Each shape's trust is stated in the program's threat model, [`docs/security/threat-model.md`](../security/threat-model.md).
+- Its home is the program's threat model, [`docs/security/threat-model.md`](../security/threat-model.md).
