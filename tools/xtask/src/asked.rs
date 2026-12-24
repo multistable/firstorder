@@ -14,7 +14,7 @@ cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --re
     runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings
     --fast     leaves out the checks that run tests
     --tests    runs the checks that run tests alone
-    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, nextest does not run
+    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused
     --member   runs one member's checks
     --repository  runs the checks that read the whole repository, which every change owes
     --format   `text`, the first 50 faults in words; `json` and `github` print every one

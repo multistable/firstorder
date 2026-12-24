@@ -133,7 +133,7 @@ fn the_words_choose_which_checks_run() {
 
 /// Words that ask for nothing are refused, and so is a list of members that cannot be read: neither passes as a clean run.
 ///
-/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test asked with the tests alone, or with crates; in a workspace, a crate that it does not have; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
+/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test asked with the tests alone, or with crates; in a workspace, a crate that it does not have, and no crate, as an empty word, where a member's tests run under nextest; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
 ///
 /// Expected behavior:
 /// - each of the first exits 2, prints nothing on standard output, and names what is not understood, or says that nothing was checked;
@@ -170,6 +170,20 @@ fn words_that_ask_for_nothing_are_refused() {
         "verify --tests --crates d",
         "`--crates` names `d`, which is no crate of the workspace",
     );
+    // An empty word, which a shell gives where a list of crates was lost.
+    tree.write("empty.sh", "exec \"$1\" verify --tests --crates ''\n");
+    let nextest = "[member.ant.check.crates]\nrun = \"cargo-nextest nextest run --workspace\"\nkind = \"test\"\nreport = \"cargo\"\nfix = \"x\"\n";
+    tree.write("members.toml", &(MEMBERS.to_owned() + nextest));
+    let empty = tree.run(&format!("sh empty.sh {}", env!("CARGO_BIN_EXE_xtask")));
+    assert_eq!((empty.exit, empty.out), (Some(2), String::new()));
+    assert!(
+        empty
+            .err
+            .contains("`--crates` names no crate, so the tests of `ant`"),
+        "{}",
+        empty.err
+    );
+    tree.write("members.toml", MEMBERS);
     let tests = MEMBERS.replace("kind = \"test\"\n", "");
     let tests = tests.replace("report =", "kind = \"test\"\nreport =");
     tree.write("members.toml", &tests);
