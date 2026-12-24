@@ -24,6 +24,7 @@ The TypeScript client.
 
 - `typescript/firstorder/package.json`: the package, its scripts, and its tools at their versions.
 - `typescript/firstorder/generate.ts`: writes the types from the schemas of `contracts/`.
+- `typescript/firstorder/parts.ts`: the parts of a schema that the compiler reads, and what the generator refuses of them before it compiles.
 - `typescript/firstorder/src/contracts/`: the types, and `typescript/firstorder/tests/` the tests.
 
 ## Language

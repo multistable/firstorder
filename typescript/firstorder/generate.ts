@@ -24,6 +24,8 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { compile, type JSONSchema } from "json-schema-to-typescript";
 
+import { isSchema, untitled } from "./parts.ts";
+
 const COMMAND = "pnpm --dir typescript/firstorder run generate";
 
 /** Where the generator reads and writes: a root, from which every path is named, the folder of the schemas, and the folder of the modules written from them. */
@@ -65,11 +67,6 @@ export function named(key: string): string {
   return key.replaceAll(/(?:^|[^A-Za-z0-9]+)([A-Za-z0-9])/gu, (_whole, first: string) =>
     first.toUpperCase(),
   );
-}
-
-/** Returns whether a value read from a schema is an object of it, and no list. */
-function isSchema(value: unknown): value is JSONSchema {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -160,42 +157,6 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   } else if (Array.isArray(node) || isSchema(node)) {
     for (const value of Object.values(node)) {
       elsewhere(value, found);
-    }
-  }
-  return found;
-}
-
-/**
- * The keywords whose value the compiler reads as parts of a schema, below its root, and may name a
- * type for: a schema, a list of schemas, or schemas by name. It reads no other, as `not` or `if`.
- */
-const ONE = new Set("additionalItems additionalProperties extends items".split(" "));
-const LIST = new Set("allOf anyOf extends items oneOf".split(" "));
-const NAMED = new Set("$defs definitions patternProperties properties".split(" "));
-
-/** Returns each part that a keyword's value holds, by its place, a pointer below `at`. */
-function held(key: string, value: unknown, at: string): [string, unknown][] {
-  if (NAMED.has(key) && isSchema(value)) {
-    // A name is escaped as a JSON pointer's is: `~` as `~0`, and then `/` as `~1`.
-    return Object.entries(value).map(([name, part]) => [
-      `${at}/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`,
-      part,
-    ]);
-  }
-  if (LIST.has(key) && Array.isArray(value)) {
-    return value.map((part: unknown, index): [string, unknown] => [`${at}/${index}`, part]);
-  }
-  return ONE.has(key) ? [[at, value]] : [];
-}
-
-/** Returns the place of each part of a schema, below its root, that the compiler reads and that has a title, which it would name a type by. */
-function titled(node: JSONSchema, at = "#"): string[] {
-  const found: string[] = [];
-  for (const [key, value] of Object.entries(node)) {
-    for (const [place, part] of held(key, value, `${at}/${key}`)) {
-      if (isSchema(part)) {
-        found.push(...(typeof part.title === "string" ? [place] : []), ...titled(part, place));
-      }
     }
   }
   return found;
@@ -387,16 +348,7 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   if (!isSchema(raw)) {
     throw new TypeError(`\`${schema}\` is no schema`);
   }
-  const [title] = titled(raw);
-  if (title !== undefined) {
-    // A definition of the root is declared by its title; any other part, nowhere.
-    const what = /^#\/(?:\$defs|definitions)\/[^/]+$/u.test(title)
-      ? "the definition's type, in place of its key"
-      : "the part's type, where it reads the part, and declares it nowhere";
-    throw new Error(
-      `\`${schema}\` gives \`${title}\` a title, by which the compiler names ${what}: a title stands at a contract's root alone, so remove it. In a contract that \`cargo xtask gen\` writes, a title comes from a doc comment that opens with \`#\`, from a \`title\` given to schemars, or from \`crates/wire/src/generated.rs\``,
-    );
-  }
+  untitled(schema, raw);
   const taken = await borrowed(place, schema, raw);
   const { imports } = taken;
   const read = imported(raw, new Map(imports.map(({ reference, local }) => [reference, local])));
