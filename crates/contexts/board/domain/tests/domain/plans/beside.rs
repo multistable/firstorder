@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::{Declared, PlanGiven, Setter, judge_hand_in};
 use serde_json::json;
 use wire::access::Kind;
-use wire::board::{CardType, TagName};
 use wire::board::plan::Id;
+use wire::board::{CardType, TagName};
 
 use super::{LEAST, given, plan, problems, said, written};
 use crate::fixtures::declared;
@@ -31,10 +31,10 @@ fn of_area(name: &str) -> (TagName, Declared) {
 
 /// Each refusal of a plan beside its project's facts is given by the smallest plan that earns it, at the value that it is said of.
 ///
-/// Scenario: beside the tests' project, the least plan, each time with one fault: written against the revision 3 where the project's newest is the 4th; written against none where the project's newest is the 4th; written against the revision 4 where the project holds no plan; a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
+/// Scenario: beside the tests' project, the least plan, each time with one fault: a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
 ///
 /// Expected behavior:
-/// - each answers its one problem, as the board's law of the plan at hand-in states it: `stale` at `/on` three times; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
+/// - each answers its one problem, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
 #[test]
 fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it() {
     let dropped = PlanGiven {
@@ -57,22 +57,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
         owner: None,
         ..given()
     };
-    let fourth = PlanGiven {
-        newest: NonZeroU32::new(4),
-        ..given()
-    };
     let cases = [
-        (
-            LEAST.replace("v = 2\n", "v = 2\non = 3\n"),
-            fourth.clone(),
-            said("stale", "/on"),
-        ),
-        (LEAST.to_owned(), fourth, said("stale", "/on")),
-        (
-            LEAST.replace("v = 2\n", "v = 2\non = 4\n"),
-            given(),
-            said("stale", "/on"),
-        ),
         (
             LEAST.replace("v = 2\n", "v = 2\nbudget = 1001\n"),
             given(),
@@ -133,6 +118,27 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
     for (text, beside, expected) in cases {
         assert_eq!(problems(&text, &beside), [expected], "{text}");
     }
+}
+
+/// A plan that was not written against its project's newest revision is refused `stale`, at its `on`, and one written against it is not.
+///
+/// Scenario: beside the tests' project, the least plan is handed in four times: written against the revision 3 where the project's newest is the 4th; written against none where the project's newest is the 4th; written against the revision 4 where the project holds no plan; and written against the revision 4 where the project's newest is the 4th.
+///
+/// Expected behavior:
+/// - the first three each answer `stale` at `/on`, as the board's law of the plan at hand-in states it;
+/// - the fourth answers no problem.
+#[test]
+fn a_plan_not_written_against_the_newest_revision_is_stale() {
+    let fourth = PlanGiven {
+        newest: NonZeroU32::new(4),
+        ..given()
+    };
+    let on = |revision: u32| LEAST.replace("v = 2\n", &format!("v = 2\non = {revision}\n"));
+
+    assert_eq!(problems(&on(3), &fourth), [said("stale", "/on")]);
+    assert_eq!(problems(LEAST, &fourth), [said("stale", "/on")]);
+    assert_eq!(problems(&on(4), &given()), [said("stale", "/on")]);
+    assert_eq!(problems(&on(4), &fourth), []);
 }
 
 /// A plan that earns every refusal of the law at once, of the plan alone and beside its project, is answered in the order that the law states.
