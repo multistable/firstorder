@@ -107,8 +107,11 @@ pub(super) fn changed(piece: &Piece, index: usize, given: &PlanGiven) -> Option<
     })
 }
 
-/// Returns the problems of what the card of a piece, at `index` of the plan, would be created with: a type that its board does not take, `type_unknown`, at its type; then each of its tags that its card could not be created with, judged as an engineer's, since an engineer accepts the plan, at that tag.
+/// Returns the problems of what the card of a piece, at `index` of the plan, would be created with: a type that its board does not take, `type_unknown`, at its type; then each of its tags that its card could not be created with, judged as an engineer's, since an engineer accepts the plan, at that tag. A piece that is cut already has none: its card was made, and its brief speaks for it, so it may be carried as it was though the board's types or the declared tags changed since; a change to it is `piece_already_cut`.
 pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Refusal> {
+    if given.cut.contains_key(&piece.id) {
+        return Vec::new();
+    }
     let place = index.to_string();
     let mut found = Vec::new();
     if !given.types.contains(&piece.r#type) {

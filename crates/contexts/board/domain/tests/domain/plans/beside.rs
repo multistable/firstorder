@@ -4,7 +4,7 @@
 use firstorder_board_domain::{Declared, PlanGiven, Setter, judge_hand_in};
 use serde_json::json;
 use wire::access::Kind;
-use wire::board::TagName;
+use wire::board::{CardType, TagName};
 use wire::board::plan::Id;
 
 use super::{LEAST, given, plan, problems, said, written};
@@ -215,6 +215,40 @@ fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
 
     assert_eq!(problems(&text(1000), &beside), []);
     assert_eq!(problems(&text(1_000_000), &unbounded), []);
+}
+
+/// A piece that is cut already, and that the plan carries as it was cut, is not judged again by its card's type and tags, which the board's types and the declared tags may no longer let a card be created with.
+///
+/// Scenario: the piece `one`, of the type `change` with the tags `area:log` and `area:read`, was cut as the least plan with it writes it; since then, its project's board takes `question` alone, and both tags are declared of one group. The least plan with `one` as it was cut is handed in beside that project, and then beside the same project where `one` is not cut.
+///
+/// Expected behavior:
+/// - beside the project where `one` is cut, it answers no problem;
+/// - beside the one where it is not, it answers `type_unknown` at `/piece/0/type` and `tag_conflict` at `/piece/0/tags/1`.
+#[test]
+fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
+    let text = format!("{LEAST}{ONE}tags = [\"area:log\", \"area:read\"]\n");
+    let since = PlanGiven {
+        types: ["question".parse::<CardType>().unwrap()].into(),
+        tags: [of_area("area:log"), of_area("area:read")].into(),
+        ..given()
+    };
+    let cut = PlanGiven {
+        cut: plan(&text)
+            .piece
+            .into_iter()
+            .map(|piece| (piece.id.clone(), piece))
+            .collect(),
+        ..since.clone()
+    };
+
+    assert_eq!(problems(&text, &cut), []);
+    assert_eq!(
+        problems(&text, &since),
+        [
+            said("type_unknown", "/piece/0/type"),
+            said("tag_conflict", "/piece/0/tags/1"),
+        ]
+    );
 }
 
 /// The refusals beside a project's facts say what is wrong and how to mend it, and those of a revision against what its project already did are of the class `conflict`.
