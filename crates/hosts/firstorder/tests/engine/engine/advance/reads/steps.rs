@@ -10,7 +10,7 @@ use wire::landing::PullState;
 use wire::log::Event;
 
 use super::super::super::{Both, line};
-use super::super::{Held, left_investigation};
+use super::super::left_investigation;
 use super::{found, holding, link, linked};
 
 /// Returns a person's taking of `card` from the program.
@@ -34,7 +34,6 @@ fn taken(card: CardId) -> Line {
 #[tokio::test]
 async fn a_pull_found_open_moves_the_held_card_into_working_in_the_same_advance() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -43,7 +42,7 @@ async fn a_pull_found_open_moves_the_held_card_into_working_in_the_same_advance(
     let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &held, &read).await;
+    let advanced = both.advance_reading(10, lease, made, &read).await;
     let events = both.events(made).await;
     let after = both.read(made).await;
 
@@ -81,7 +80,6 @@ async fn a_pull_found_open_moves_the_held_card_into_working_in_the_same_advance(
 #[tokio::test]
 async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -96,7 +94,7 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
     let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &held, &read).await;
+    let advanced = both.advance_reading(10, lease, made, &read).await;
 
     assert_eq!(advanced, Advanced::Retired);
     assert_eq!(both.pull_lines(made).await, [(link(1), PullState::Open)]);
@@ -115,7 +113,6 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
 #[tokio::test]
 async fn a_step_left_undone_keeps_the_readings_lines_and_is_due_for_its_read() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -124,7 +121,7 @@ async fn a_step_left_undone_keeps_the_readings_lines_and_is_due_for_its_read() {
     let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &held, &read).await;
+    let advanced = both.advance_reading(10, lease, made, &read).await;
 
     assert_eq!(advanced, left_investigation());
     assert_eq!(both.pull_lines(made).await, [(link(1), PullState::Open)]);
