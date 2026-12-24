@@ -155,7 +155,7 @@ fn a_folder_that_cannot_go_is_named() {
 /// Scenario: git is told to hold a file whose name is in Latin-1. Not every file system allows one, so no file stands beside it.
 ///
 /// Expected behavior:
-/// - the run exits 1 with the one finding.
+/// - the run exits 1 with the one finding, which says what `explain STRUCT-007` says to do.
 #[test]
 fn a_name_that_is_no_text_is_a_finding() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -177,6 +177,7 @@ fn a_name_that_is_no_text_is_a_finding() {
     assert_eq!(said.out.lines().count(), 1, "{}", said.out);
     let opening = "[STRUCT-007] caf\u{fffd}.txt:1: ";
     assert!(said.out.starts_with(opening), "{}", said.out);
+    tree.says_explained(&said.out, opening, "STRUCT-007");
 }
 
 /// Returns a new token of GitHub's form.
@@ -196,7 +197,7 @@ pub(crate) fn token() -> String {
 /// Scenario: a clone commits a token in a file, then takes it out in the next commit; its commits are scanned as a push to a remote that lacks them, and then as one after the remote has them.
 ///
 /// Expected behavior:
-/// - the first names the file at its line and the commit that holds it, and not the token, and exits 1;
+/// - the first names the file at its line and the commit that holds it, and not the token, says what `explain SECRET-001` says to do, and exits 1;
 /// - the second finds nothing, and exits 0.
 #[test]
 fn a_secret_taken_out_again_is_found_in_what_is_pushed() {
@@ -235,6 +236,7 @@ fn a_secret_taken_out_again_is_found_in_what_is_pushed() {
         said.out
     );
     assert!(!said.out.contains(&token));
+    tree.says_explained(&said.out, "[betterleaks/", "SECRET-001");
     tree.run("git push --quiet far HEAD:refs/heads/main");
     tree.run("git fetch --quiet far");
     assert_eq!(tree.xtask("secrets --pushed far HEAD").exit, Some(0));
