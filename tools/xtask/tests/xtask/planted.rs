@@ -13,10 +13,12 @@ use toml::Table;
 
 use crate::tree::{Said, Tree};
 
+mod built;
 #[cfg(test)]
 mod census;
 mod stores;
 
+use built::seeded;
 use stores::{cached, fetched};
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
@@ -126,7 +128,7 @@ fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
 ///
 /// Expected behavior:
 /// - the client and the tools of Python install offline, the client on the pinned Node from any shell, or the test says which store or cache lacks what;
@@ -136,6 +138,7 @@ fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
 #[test]
 fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     let tree = Tree::copy("planted");
+    seeded(&tree);
     // A tool judges the checkout that it was built from, and no other.
     let built = tree.run("cargo build --quiet --locked --package xtask");
     assert_eq!(built.exit, Some(0), "{}", built.err);
