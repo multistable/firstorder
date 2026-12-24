@@ -1,0 +1,5 @@
+[ruff/T201] python/a (b), c/long.py:2: `print` found. — fix: Remove `print`.
+[ruff/T201] python/a: T201 b.py:2: `print` found. — fix: Remove `print`.
+[ruff/invalid-syntax] python/broken.py:1: Expected a parameter or the end of the parameter list. — fix: Correct the code where the message points, as it says.
+[ruff/E501] python/long.py:3: Line too long (120 > 100). — fix: See `E501`.
+[ruff/unformatted] python/unformatted/planted.py:5: Layout, which `ruff/unformatted` holds: File would be reformatted. — fix: Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does. `ruff/unformatted` says: See `unformatted`.

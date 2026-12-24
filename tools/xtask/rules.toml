@@ -149,12 +149,12 @@ held = ["tools/xtask/src/checks/shape.rs"]
 case = "tools/xtask/planted/crates/stray"
 
 [LINTS-002]
-rule = "A suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires, and never an `allow`."
+rule = "A suppression silences one lint where it fires, and says why: in Rust, `#[expect(lint, reason = \"…\")]` on the one item, and never an `allow`; in TypeScript, `// oxlint-disable-next-line <plugin>/<rule> -- <reason>` above the one line, and never a comment that holds for what follows it, nor one of ast-grep's, which turns off every rule of ours on its line."
 because = "so that it says why it is there, and fails once it silences nothing"
-fix = "Correct the code, or put `#[expect(lint, reason = \"…\")]` on the one item where the lint fires."
-held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml"]
+fix = "Correct the code, or silence the one lint where it fires, with the reason: in Rust by `#[expect(lint, reason = \"…\")]` on the item, and in TypeScript by `// oxlint-disable-next-line <plugin>/<rule> -- <reason>` above the line."
+held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml", ".oxlintrc.jsonc", "tools/xtask/rules/LINTS-002.typescript.yml", "tools/xtask/rules/LINTS-002.reason.yml", "tools/xtask/src/checks/shape.rs"]
 case = "tools/xtask/planted/rust/LINTS-002"
-shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations"]
+shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations", "oxlint/typescript/ban-ts-comment", "oxlint/unicorn/no-abusive-eslint-disable"]
 unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
 
 [MAP-001]
@@ -187,6 +187,14 @@ fix = "Replace the `bool` parameter with an enum of two named cases."
 held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/fn_params_excessive_bools"
 shown = ["clippy/fn_params_excessive_bools"]
+
+[NAME-006]
+rule = "What the code of a TypeScript package throws is of a class that the package defines and that extends `Error`, and never `Error` itself or another of the language's own."
+because = "so that a caller tells one failure from another by its class, and not by its words"
+fix = "Define a class of the failure, extending `Error`, and throw it."
+held = ["tools/xtask/rules/NAME-006.yml"]
+case = "tools/xtask/planted/typescript/NAME-006"
+unseen = "A class of the language's own that is thrown by another name, and what a package's tests and scripts throw."
 
 [OUT-001]
 rule = "Nothing prints but the program's one output, which its `main` opens."
@@ -245,12 +253,27 @@ case = "tools/xtask/planted/rust/STRUCT-001"
 shown = ["oxlint/eslint/max-lines"]
 
 [STRUCT-006]
-rule = "A folder holds at most {most} files of code."
+rule = "A folder holds at most {most} files of code of Rust and of TypeScript that people and agents write: a file that opens with the whole header that `typescript/firstorder/generate.ts` writes is not counted."
 most = 15
 because = "so that what it holds is seen at a glance"
 fix = "Part the folder into folders, each for one thing."
-held = ["tools/xtask/src/checks/shape.rs"]
+held = ["tools/xtask/src/checks/shape.rs", "typescript/firstorder/generate.ts"]
 case = "tools/xtask/tests/xtask/shape.rs::the_shape_is_read_from_what_is_there"
+
+[STRUCT-008]
+rule = "A file of TypeScript says what it is in a `//` comment on its second line, under its licence."
+because = "so that a reader knows what a file is for before reading its code"
+fix = "Say what the file is in a `//` comment on its second line."
+held = ["tools/xtask/rules/STRUCT-008.yml"]
+case = "tools/xtask/planted/typescript/STRUCT-008"
+
+[STRUCT-009]
+rule = "Each name that a module of TypeScript under `src/` exports says what it is in a `/** */` comment above it."
+because = "so that a caller reads what a name is where it is used, as Rust's documentation asks of a public item"
+fix = "Say what the name is in a `/** */` comment above its export."
+held = ["tools/xtask/rules/STRUCT-009.yml"]
+case = "tools/xtask/planted/typescript/STRUCT-009"
+unseen = "Whether the words are true, and a name exported by `export { … }` or `export *`."
 
 [SUM-001]
 rule = "A closed set of cases is matched in full, with no arm and no `..` that takes whatever is left."
@@ -273,7 +296,7 @@ unseen = "A path held in a variable, a call by another name or by an alias, such
 rule = "A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list."
 because = "so that a reader knows what a failure means without reading the code"
 fix = "Open the test with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list."
-held = ["tools/xtask/rules/TEST-005.yml"]
+held = ["tools/xtask/rules/TEST-005.yml", "tools/xtask/rules/TEST-005.typescript.yml"]
 case = "tools/xtask/planted/rust/TEST-005"
 unseen = "Whether the words are true, and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
@@ -321,11 +344,12 @@ held = ["members.toml", "tools/xtask/src/reports.rs"]
 case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
 
 [layout]
-rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out."
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, and every file of Python under `python/` as ruff lays it out."
 because = "so that a change shows what changed, and nothing else"
-fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
-held = [".prettierrc.yaml", "members.toml"]
+fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does."
+held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml"]
 case = "tools/xtask/planted/typescript/layout"
+shown = ["ruff/unformatted"]
 
 [limit]
 rule = "A check ends within the `limit` that `members.toml` gives it."
