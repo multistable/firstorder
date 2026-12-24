@@ -98,11 +98,7 @@ impl Both {
 
     /// Returns the lines (of the log) of `card`, each as its event, in order.
     async fn events(&self, card: CardId) -> Vec<Event> {
-        let board = self.board(0);
-        let unit = board_application::begin(&board).await.unwrap();
-        let (unit, _) = board_application::lock(&board, unit, card).await.unwrap();
-        let (unit, entries) = board_application::lines(&board, unit, card).await.unwrap();
-        board_application::finish(&board, unit).await.unwrap();
+        let entries = self.entries(card).await;
         entries.into_iter().map(|entry| entry.event).collect()
     }
 
