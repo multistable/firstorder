@@ -8,22 +8,22 @@ use wire::landing::{ForgeFailure, PullFound, PullRef};
 
 use crate::{Failed, Forge};
 
-/// What a forge holds of one pull, as a clause scripts it.
+/// What a clause scripts a forge to answer of one pull.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Holds {
+pub enum Scripts {
     /// The pull, found, in whatever state the forge's tests choose.
     Found,
     /// No pull: the forge answers its question with this failure, missing where it does not hold the pull.
     Fails(ForgeFailure),
 }
 
-/// What a forge's tests hand each clause: a way to make the forge hold what the clause scripts.
+/// What a forge's tests hand each clause: a way to script the forge as the clause says.
 pub trait Forges {
     /// The forge under test.
     type Forge: Forge;
 
-    /// Returns the forge holding, of each pull of `script`, what it says, and no other pull, so that a pull outside `script` is missing.
-    fn holding(&self, script: &[(PullRef, Holds)]) -> impl Future<Output = Self::Forge>;
+    /// Returns the forge scripted to answer, of each pull of `script`, what it says, and no other pull, so that a pull outside `script` is missing.
+    fn scripted(&self, script: &[(PullRef, Scripts)]) -> impl Future<Output = Self::Forge>;
 }
 
 /// Each pull is answered once, in the order asked: a pull found as itself found, and a pull that the forge does not hold as missing, which ends nothing, so that the pulls after it are answered.
@@ -37,7 +37,7 @@ pub async fn each_pull_is_answered_once_in_the_order_asked_and_a_missing_one_end
     forges: &impl Forges,
 ) {
     let forge = forges
-        .holding(&[(pull(1), Holds::Found), (pull(3), Holds::Found)])
+        .scripted(&[(pull(1), Scripts::Found), (pull(3), Scripts::Found)])
         .await;
 
     let answers = forge.read(&[pull(3), pull(2), pull(1)]).await;
@@ -68,10 +68,10 @@ pub async fn after_the_forges_own_failure_each_later_pull_is_answered_as_the_fai
     for failure in failures {
         assert!(Failed::of(&failure).is_some(), "{failure:?}");
         let forge = forges
-            .holding(&[
-                (pull(1), Holds::Found),
-                (pull(2), Holds::Fails(failure.clone())),
-                (pull(4), Holds::Found),
+            .scripted(&[
+                (pull(1), Scripts::Found),
+                (pull(2), Scripts::Fails(failure.clone())),
+                (pull(4), Scripts::Found),
             ])
             .await;
 

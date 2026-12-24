@@ -3,15 +3,13 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use wire::endpoints::{COMMAND, CREATE, EXPECT};
 
 use crate::calls::{CARD, First, Served, by, http, pairs, read, served};
-use crate::line;
 use crate::policy::folder;
-use crate::running::{Running, WAIT};
+use crate::running::{WAIT, ended, program};
 use crate::serve::fresh;
 
 /// The fix of `stale`, as every endpoint that takes a command words it.
@@ -23,20 +21,12 @@ pub(crate) fn commanded(server: &Served, words: &[&str]) -> (Option<i32>, Value)
         .token
         .as_deref()
         .expect("the program wrote its first token");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(words)
-        .env("FIRSTORDER_URL", format!("http://{}", server.listen))
-        .env("FIRSTORDER_TOKEN", token)
-        .env("HOME", env!("CARGO_TARGET_TMPDIR"))
-        .env_remove("XDG_CONFIG_HOME")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let output = Running::spawn(&mut command).output();
-    let said = line(&output)
-        .unwrap_or_else(|| panic!("one line, and nothing on standard error: {output:?}"));
-    (output.status.code(), said)
+    ended(
+        program(words)
+            .env("FIRSTORDER_URL", format!("http://{}", server.listen))
+            .env("FIRSTORDER_TOKEN", token)
+            .env("HOME", env!("CARGO_TARGET_TMPDIR")),
+    )
 }
 
 /// The card commands of the built program act on a served card: a create sent again under its key writes once, and a move or a link that expects the card's revision commits, while one that expects an older revision is refused `stale`, writing nothing.

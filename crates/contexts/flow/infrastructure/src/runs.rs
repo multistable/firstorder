@@ -9,7 +9,7 @@ use uuid::Uuid;
 use wire::Time;
 use wire::board::{CardId, Seq};
 
-use crate::columns::{card_id, time, uuid, written};
+use crate::columns::{time, written};
 use crate::failures::{of, read};
 use crate::fleet::follow_to;
 use crate::steps::fenced;
@@ -26,10 +26,7 @@ pub(crate) async fn mark(
     through: Seq,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`mark_due` came in a unit that was not fenced.")?;
-    let ids = cards
-        .iter()
-        .map(|card| uuid(*card))
-        .collect::<Result<Vec<Uuid>, Failure>>()?;
+    let ids: Vec<Uuid> = cards.iter().map(|card| card.as_uuid()).collect();
     let at = written(at)?;
     follow_to(&mut unit, through).await?;
     // A card named twice is inserted once: Postgres refuses an insert that updates one
@@ -62,7 +59,7 @@ pub(crate) async fn due_at(
     fenced(&unit, "`due_at` came in a unit that was not fenced.")?;
     let due = sqlx::query_scalar!(
         "SELECT (extract(epoch FROM due_at) * 1000000)::bigint FROM runs WHERE card = $1",
-        uuid(card)?
+        card.as_uuid()
     )
     .fetch_optional(unit.connection())
     .await
@@ -89,7 +86,7 @@ pub(crate) async fn keep(
         "INSERT INTO runs (card, due_at)
         VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond')
         ON CONFLICT (card) DO UPDATE SET due_at = EXCLUDED.due_at",
-        uuid(card)?,
+        card.as_uuid(),
         due.map(|due| due.seconds),
         due.map(|due| due.micros)
     )
@@ -110,7 +107,7 @@ pub(crate) async fn due(
     limit: NonZeroU16,
 ) -> Result<Vec<CardId>, Failure> {
     let at = written(at)?;
-    let mut reading = database.begin().await.map_err(|failure| read(&failure))?;
+    let mut reading = database.begin().await.map_err(read)?;
     let ids = sqlx::query_scalar!(
         "SELECT card FROM runs
         WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
@@ -122,6 +119,6 @@ pub(crate) async fn due(
     .fetch_all(reading.connection())
     .await
     .map_err(|error| of(&error))?;
-    reading.finish().await.map_err(|failure| read(&failure))?;
-    ids.into_iter().map(card_id).collect()
+    reading.finish().await.map_err(read)?;
+    Ok(ids.into_iter().map(CardId::from_uuid).collect())
 }

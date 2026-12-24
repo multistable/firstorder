@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's share of every budget above it: what it may spend, worked out from what each budget stands at, or the budget that holds it back; and the allowance that a lost attempt is counted to have spent beyond its last report.
+//! A turn's share of every budget above it: what it may spend, worked out from what each budget stands at, or the level whose budget holds it back; and the allowance that a lost attempt is counted to have spent beyond its last report.
 //!
-//! Nothing here reads a clock or a store: each budget's figures, the least that a turn may start with and the times come as values.
+//! Nothing here reads a clock or a store, and no program calls it yet: each budget's figures, the least that a turn may start with and the times come as values.
 
 mod allowance;
 mod judged;
@@ -11,9 +11,9 @@ use wire::flow::UsdMicros;
 pub use allowance::allowance;
 pub use judged::share;
 
-/// Which of the five budgets above a turn: the widest first, which is the order in which one that holds a turn back is named.
+/// A budget's level: which of the five budgets above a turn it is, the widest first, which is the order in which one that holds a turn back is named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Budget {
+pub enum Level {
     /// The organisation's, for a month.
     Organisation,
     /// The card's board's, for a month.
@@ -26,8 +26,8 @@ pub enum Budget {
     Card,
 }
 
-impl Budget {
-    /// Every budget, the widest first.
+impl Level {
+    /// Every level, the widest first.
     pub const ALL: [Self; 5] = [
         Self::Organisation,
         Self::Board,
@@ -66,15 +66,15 @@ pub struct Balances {
 }
 
 impl Balances {
-    /// Returns what `budget` stands at, or none where it has no limit.
+    /// Returns what the budget of `level` stands at, or none where it has no limit.
     #[must_use]
-    pub const fn of(&self, budget: Budget) -> Option<&Balance> {
-        match budget {
-            Budget::Organisation => self.organisation.as_ref(),
-            Budget::Board => self.board.as_ref(),
-            Budget::Channel => self.channel.as_ref(),
-            Budget::Project => self.project.as_ref(),
-            Budget::Card => Some(&self.card),
+    pub const fn of(&self, level: Level) -> Option<&Balance> {
+        match level {
+            Level::Organisation => self.organisation.as_ref(),
+            Level::Board => self.board.as_ref(),
+            Level::Channel => self.channel.as_ref(),
+            Level::Project => self.project.as_ref(),
+            Level::Card => Some(&self.card),
         }
     }
 }
@@ -84,8 +84,8 @@ impl Balances {
 pub enum Share {
     /// It may spend this much, promised to it until it ends.
     Of(UsdMicros),
-    /// The budget is at its budget: what is left of it is under the least that a turn may start with. People are told or asked, and the turn begins once the limit is raised or the month turns.
-    AtItsBudget(Budget),
-    /// The budget's money is promised to turns under way, so that one more turn's part of it is under the least that a turn may start with. Nothing was overspent and nobody is asked: the turn waits, and is judged again.
-    PromisedOut(Budget),
+    /// The level is at its budget: what is left of its budget is under the least that a turn may start with. It is the case that asks people, since only a raise of the limit, or the month's turn, frees the turn.
+    AtItsBudget(Level),
+    /// The level's budget is promised out: its money is promised to turns under way, so that one more turn's part of it is under the least that a turn may start with. Nothing was overspent and nobody is asked: the turn waits, and is judged again.
+    PromisedOut(Level),
 }

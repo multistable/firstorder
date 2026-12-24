@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, CARD_VIEW, COMMITTED, First, OTHER, admitted, answer, by, create, http, pairs, read,
+    CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http, pairs, read,
     request, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
+use crate::schema::admitted;
 use crate::serve::{LOST, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
@@ -258,7 +259,7 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
 ///
 /// Expected behavior:
 /// - the first is answered within the test's wait, though no byte of the body came: 422 `bad_request`, that its body is past the limit;
-/// - the second is answered 422 `bad_request`, that its body was not read whole, past the limit;
+/// - the second is answered 422 `bad_request`, that its body was not read whole, past the limit, whether the connection then ends or is reset, as a socket closed with bytes unread may be;
 /// - the card 1 does not exist.
 #[tokio::test]
 async fn a_body_past_its_endpoints_limit_is_refused_unread() {
@@ -333,7 +334,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
         }
     }
     let _ = write!(stream, "0\r\n\r\n");
-    answer(&mut stream)
+    answer_unread(&mut stream)
 }
 
 /// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.

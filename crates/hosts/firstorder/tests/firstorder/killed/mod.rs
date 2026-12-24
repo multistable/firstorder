@@ -7,7 +7,6 @@ use std::ffi::OsString;
 use std::net::SocketAddr;
 use std::num::NonZeroU16;
 use std::panic::{self, AssertUnwindSafe};
-use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
@@ -22,8 +21,8 @@ use wire::board::{CardId, Committed, Seq};
 use self::writers::{Call, Heard, sent, writer};
 use crate::calls::{First, Served, served};
 use crate::policy::folder;
-use crate::running::{Running, WAIT};
-use crate::serve::{VARIABLE, ended, fresh};
+use crate::running::{Running, WAIT, ended, program};
+use crate::serve::{VARIABLE, fresh};
 
 mod writers;
 
@@ -187,12 +186,7 @@ async fn head(store: &PostgresStore) -> Option<Seq> {
 
 /// Runs `doctor --replay` of the built program on `test` to its end, and returns its status and its line.
 fn replayed(test: &TestDatabase) -> (Option<i32>, Value) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(["doctor", "--replay"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut command = program(&["doctor", "--replay"]);
     test.hand_to(&mut command, VARIABLE);
     ended(&mut command)
 }

@@ -5,6 +5,7 @@ mod card;
 mod cases;
 mod database;
 mod doctor;
+mod machine;
 mod policy;
 mod read;
 mod refusals;

@@ -11,7 +11,7 @@ use std::task::Poll;
 
 use firstorder_flow_processes::Ticks;
 pub(crate) use flow_application::testing::pull;
-use flow_application::testing::{Holding, found};
+use flow_application::testing::{Scripted, found};
 use flow_application::{
     Advanced, Asking, Engine, Failure, Following, Landing, Lease, LeaseNumber, Look, Reading,
 };
@@ -67,7 +67,7 @@ pub(crate) struct StandIn {
     /// The store's time that each look answers.
     at: Mutex<Time>,
     /// Landing's stand-in for the forge, which answers each pull as scripted, missing where it is not, and keeps each asking.
-    forge: Holding,
+    forge: Scripted,
     /// What each advance was given of its card's pulls, with its card, in order.
     readings: Mutex<Vec<(CardId, Reading)>>,
 }
@@ -104,7 +104,7 @@ impl StandIn {
             unlooked: None,
             links: BTreeMap::new(),
             at: Mutex::new(at(0)),
-            forge: Holding::default(),
+            forge: Scripted::default(),
             readings: Mutex::new(Vec::new()),
         }
     }
@@ -122,7 +122,7 @@ impl StandIn {
         n: u32,
         answer: Result<PullFound, ForgeFailure>,
     ) -> Self {
-        self.forge.hold(pull(n), answer);
+        self.forge.script(pull(n), answer);
         self.links.entry(card).or_default().push(LinkAdded {
             link: link(n),
             kind: LinkKind::pull(),

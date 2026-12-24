@@ -3,8 +3,9 @@
 
 use board_infrastructure::PostgresStore;
 use cli::Refused;
-use flow_application::{Landing, Rig, read_code};
+use flow_application::{Rig, read_code};
 use flow_processes::Told;
+use landing_application::Landing;
 use pg::{Address, Database};
 use wire::board::ActorId;
 

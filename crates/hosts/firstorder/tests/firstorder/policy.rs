@@ -3,11 +3,12 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use serde_json::{Value, json};
 
-use crate::running::Running;
+use crate::running::{ended, program};
+use crate::schema::admitted;
 
 /// The schema of `policy check`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/policy-check.json");
@@ -53,10 +54,14 @@ zone = "Europe/London"
 unseen_after_hours = 24
 "#;
 
-/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating.
+/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused`, which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
+[tag.paused]
+means = "Paused by a person."
+hold = {{ what = "turns" }}
+
 [tag."channel:night"]
 means = "Brought by last night's run."
 group = "channel"
@@ -84,24 +89,7 @@ pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
 
 /// Runs `policy check` of `folder` to its end, within the wait of [`crate::running`], and returns its exit status and the one line that it printed, parsed, with nothing on standard error.
 fn checked(folder: &PathBuf) -> (Option<i32>, Value) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(["policy", "check"])
-        .arg(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let output = Running::spawn(&mut command).output();
-    assert!(output.stderr.is_empty(), "{output:?}");
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    (output.status.code(), serde_json::from_str(&text).unwrap())
-}
-
-/// Returns whether the committed schema of `policy check` admits `answer`.
-fn admitted(answer: &Value) -> bool {
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
+    ended(program(&["policy", "check"]).arg(folder))
 }
 
 /// The problems of a refusal, each as its file and its pointer, or `null` where it has none.
@@ -128,7 +116,7 @@ fn a_made_up_policy_that_holds_is_answered_as_its_contract_says() {
     let (exit, answer) = checked(&folder);
 
     assert_eq!(exit, Some(0), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         answer,
         json!({
@@ -157,7 +145,7 @@ fn what_the_board_refuses_in_a_made_up_policy_refuses_it() {
     let (exit, answer) = checked(&folder);
 
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("bad_policy"));
     assert_eq!(answer["args"], json!({"folder": path}));
     assert_eq!(
@@ -204,7 +192,7 @@ fn what_landing_refuses_follows_the_boards_and_its_file_is_read_where_it_is() {
         ]
     );
     assert_eq!(holds_exit, Some(0), "{holds}");
-    assert!(admitted(&holds), "{holds}");
+    assert!(admitted(SCHEMA, &holds), "{holds}");
     assert_eq!(
         holds["result"]["read"],
         json!([
@@ -260,7 +248,7 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
     let (exit, answer) = checked(&folder);
 
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("bad_policy"));
     assert_eq!(
         at(&answer),
@@ -308,7 +296,7 @@ fn a_people_file_of_the_older_shape_is_refused_one_key_at_a_check() {
         .unwrap()
         + 1;
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("bad_policy"));
     assert_eq!(
         Value::Array(problems.clone()),
@@ -343,7 +331,7 @@ fn an_entry_that_is_none_of_the_policy_files_is_told_by_its_name() {
 
     let none = |name: &str| json!({"file": name, "location": "whole", "message": NONE_OF_THEM});
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         answer["error"]["details"]["problems"],
         json!([none(".hidden"), none("drafts"), none("notes.txt")])
@@ -367,7 +355,7 @@ fn a_stray_entry_is_told_beside_a_policy_file_that_does_not_parse() {
 
     let problems = &answer["error"]["details"]["problems"];
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         (&problems[0]["file"], &problems[0]["location"]),
         (&json!("board.toml"), &json!("text"))
@@ -401,7 +389,7 @@ fn a_policy_file_that_is_no_text_is_told_as_that() {
         .map(|problem| (&problem["file"], &problem["location"]))
         .collect();
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         said,
         [
@@ -438,7 +426,7 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let problems = answer["error"]["details"]["problems"].as_array().unwrap();
     let files: Vec<&Value> = problems.iter().map(|problem| &problem["file"]).collect();
     assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         files,
         [

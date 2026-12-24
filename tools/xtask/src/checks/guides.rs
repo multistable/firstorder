@@ -239,6 +239,6 @@ pub(crate) fn check(root: &Path) -> Result<(Vec<Finding>, Option<Failure>), Fail
     found.extend(skills::check(&tree));
     let (quoted, failed) = commands::check(root, &tree);
     found.extend(quoted);
-    found.extend(words::check(root, &tree));
+    found.extend(words::check(root, &tree)?);
     Ok((found, failed))
 }
