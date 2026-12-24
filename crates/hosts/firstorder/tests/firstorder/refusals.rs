@@ -5,7 +5,7 @@ use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 
 use serde_json::{Value, json};
-use wire::endpoints::LIMIT;
+use wire::endpoints::{EXPECT, LIMIT};
 
 use crate::calls::{
     CARD, COMMITTED, First, OTHER, admitted, answer, by, create, ended_token, http, pairs, read,
@@ -99,12 +99,12 @@ async fn each_refusal_answers_its_classs_status() {
     }
 }
 
-/// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the command's name, its key, its body, and then the board.
+/// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the command's name, its key, its query, its body, and then the board.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
+/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it with no key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
 ///
 /// Expected behavior:
-/// - each is refused by its first step: `bad_request` that no endpoint reads the path; `not_signed_in` for each of the three with no token, so that a caller with no token learns nothing of which cards exist; `bad_request` that the program knows no such command; `bad_key`, three times, before any byte of the body is read; `bad_request` that the body is not the comment's arguments.
+/// - each is refused by its first step: `bad_request` that no endpoint reads the path; `not_signed_in` for each of the three with no token, so that a caller with no token learns nothing of which cards exist; `bad_request` that the program knows no such command; `bad_key`, four times, before the query or any byte of the body is read; `bad_request` that the query expects no revision, before the body is read; `bad_request` that the body is not the comment's arguments.
 #[tokio::test]
 async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
     let test = fresh().await;
@@ -137,6 +137,20 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
         http(
             listen,
             "POST",
+            &format!("/v1/cards/{CARD}/comment?{EXPECT}=0"),
+            &pairs(&by(&token, None)),
+            "no JSON",
+        ),
+        http(
+            listen,
+            "POST",
+            &format!("/v1/cards/{CARD}/comment?{EXPECT}=0"),
+            &pairs(&by(&token, Some("comment-1"))),
+            "no JSON",
+        ),
+        http(
+            listen,
+            "POST",
             &format!("/v1/cards/{OTHER}/comment"),
             &pairs(&by(&token, Some("comment-1"))),
             "{}",
@@ -157,6 +171,8 @@ async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
         ("bad_key", NO_KEY),
         ("bad_key", NO_KEY),
         ("bad_key", NO_KEY),
+        ("bad_key", NO_KEY),
+        ("bad_request", "The command's query gives `expect` a value"),
         ("bad_request", "The body is not the arguments of `comment`"),
     ];
     for ((_, answer), (code, opening)) in answers.iter().zip(expected) {
@@ -231,9 +247,9 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, a read and a create, then those of a command sent to a card.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, a read and a create, then those of a command sent to a card, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
-    [read_and_create(), sent()].concat()
+    [read_and_create(), sent(), stale()].concat()
 }
 
 /// The requests of a token, of a read and of a create that each meet one refusal.
@@ -366,6 +382,18 @@ fn sent() -> Vec<Met> {
             "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
         ),
     ]
+}
+
+/// The request of a comment to the card 1, which stands past its first revision, that expects that revision, and meets `stale`.
+fn stale() -> Vec<Met> {
+    let comment = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." });
+    vec![(
+        "stale",
+        "POST",
+        format!("/v1/cards/{CARD}/comment?{EXPECT}=1"),
+        comment.to_string(),
+        "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.",
+    )]
 }
 
 /// The arguments of a `check` that sets the check `name` of the card to `state`.
