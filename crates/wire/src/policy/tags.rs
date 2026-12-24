@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::access::Kind;
 use crate::board::{CardType, CheckName, Stage, TagName, name};
 use crate::landing::{RepositoryName, StatusName};
-use crate::policy::Email;
+use crate::policy::{Email, PAUSED};
 use crate::sample::Sample;
 use crate::{Code, Refusal};
 
@@ -278,7 +278,7 @@ impl TryFrom<Requiring> for Requirement {
 }
 
 impl Sample for Tags {
-    /// Returns a tag with each effect, two tags of one group, and a plainer one with a meaning alone.
+    /// Returns a tag with each effect, two tags of one group, a plainer one with a meaning alone, and `paused`, whose hold is of turns.
     fn samples() -> Vec<Self> {
         let plain = |means: &str| Tag {
             means: means.to_owned(),
@@ -346,11 +346,16 @@ impl Sample for Tags {
             accept: Some(Acceptance::Nobody),
             ..plain("Created for the product, and accepted once it is handed over.")
         };
+        let paused = Tag {
+            hold: Some(Hold { what: Stops::Turns }),
+            ..plain("Paused by a person.")
+        };
         let tags = [
             ("channel:night", night),
             ("channel:manual", manual),
             ("product", product),
             ("good-first", plain("A small change for a newcomer.")),
+            (PAUSED, paused),
         ]
         .map(|(name, tag)| (TagName::named(name), tag));
         vec![Self { tag: tags.into() }]

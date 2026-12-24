@@ -61,7 +61,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 | A behaviour that a page states and its page change together | review |
 | A statement stops promising in the change that stops holding it, and stays at its number as one line | review; TEST-016, for its test |
 | The contexts, their order and the table of the words that change meaning change only in a pull request of their own, and the page of the contexts says what the map says | MAP-001; the test `the_answer_and_the_map_agree`; review |
-| A published shape is stated by its type and by the schema that the type writes, and it only grows | the check `gen`; OUT-003 |
+| A published shape is stated by its type and by the schema that the type writes, and "a published shape only grows" holds of every change that names the file in no [`Shape-Change` trailer](../../../docs/decisions/2026-12-24-a-published-shape-loses-something-only-where-a-trailer-names-its-file-and-why.md) | the check `gen`; OUT-003 |
 
 ## Pointers
 

@@ -57,14 +57,12 @@ def pypi_cases(release: Release) -> Cases:
         ),
         (
             "a version that PyPI holds with a wheel of other bytes is refused, with the move",
-            said
-            == f"package.py: PyPI holds {release.project} {release.python_version} with "
+            said == f"package.py: PyPI holds {release.project} {release.python_version} with "
             f"`{first}`, which this build did not make, and a version is uploaded once. {BUMP}",
         ),
         (
             "a version that PyPI holds with a file that the build did not make is refused",
-            other
-            == f"package.py: PyPI holds {release.project} {release.python_version} with "
+            other == f"package.py: PyPI holds {release.project} {release.python_version} with "
             f"`stray.whl`, which this build did not make, and a version is uploaded once. {BUMP}",
         ),
         (

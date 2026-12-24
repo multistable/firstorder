@@ -12,6 +12,7 @@ use wire::{Code, Open, Refusal};
 
 use crate::act::{Act, body};
 use crate::failed::{at_finish, before_finish};
+use crate::in_force::still_in_force;
 use crate::judging::Judging;
 use crate::named::{self, Makes};
 
@@ -37,13 +38,13 @@ impl From<Failure> for Stop {
 
 /// Commits `command`, which `caller` sent to `card` under `key`, the caller's own, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
+/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
 ///
 /// `judging` is the policy that judges it. A create is sent to the card that it creates.
 ///
 /// # Errors
 ///
-/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
+/// The command's refusal: the domain's, as its receipt holds it; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, or a policy was kept after `judging` was read, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
 pub async fn commit<S: Store>(
     store: &S,
     judging: &Judging,
@@ -121,6 +122,14 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
                 "The key was given before with another command, or to another card, and a key names one command: send this one under a new key.",
             ))))
         };
+    }
+    let (unit, in_force) = still_in_force(store, unit, sent.judging).await?;
+    if !in_force {
+        // The unit wrote nothing, and is dropped.
+        return Err(Stop::Answer(Box::new(Refusal::new(
+            Code::Busy,
+            "A policy was kept after the command was judged and before it was decided, and nothing of the command was kept. Send the same command again under its key: the policy kept last judges it.",
+        ))));
     }
     let (mut unit, number) = match first {
         First::Board(board) => {
