@@ -13,7 +13,7 @@ Status: accepted
 - **A pull request's plan owes what its change reaches.** `ci plan` takes the answer of `ci owed`, and prints the crates whose tests the run owes in a line of their own, `crates=`, beside `members=`. A member is owed by a change to its own paths, and by a change to a path that a member it reads publishes. A member whose folder holds crates is owed exactly where one of its crates is.
 - **Every pull request runs every check that runs no test,** the repository's among them, once: `cargo xtask verify --fast`. Then it runs the tests of each member that the plan names, with `cargo xtask verify --tests --member <name> --crates <crates>`.
 - **The tests of the crates run for the crates that are owed alone.** Nextest builds the workspace's tests as ever, and runs those of the owed crates alone, by a filter for each, `-E package(=<crate>)`. The other checks of the crates run as they are.
-- **What stays whole.** A change to a held path, or to nothing, owes everything, as before. So does a plan of the base that names a member that the change no longer has. A plan of the base that names no crates owes every crate's tests, so a planner older than this one narrows nothing. A change that owes every member and every crate runs `verify` whole. Every run of `main`, of the schedule and by hand owes everything.
+- **What stays whole.** A change to a held path, or to nothing, owes everything, as before. So does a plan of the base that names a member that the change no longer has. A plan of the base with no line `crates=`, as a planner older than this one prints it, owes every crate's tests, so such a planner narrows nothing. A change that owes every member and every crate runs `verify` whole. Every run of `main`, of the schedule and by hand owes everything.
 
 ## Alternatives
 
@@ -26,5 +26,5 @@ Status: accepted
 ## Consequences
 
 - A change to a crate runs the tests of that crate and of each crate that depends on it, and no other member's tests unless it touches what that member reads. A change to the published language reaches most of the crates, and runs most of their tests.
-- What a pull request's run does not see, `main`'s whole run finds, one merge later: a file that a crate reads while it runs, and a path that a crate names in any other way than by a literal.
+- What a pull request's run does not see, `main`'s whole run finds, one merge later: a file that a crate reads while it is built or while it runs, and a file that a crate names in any other way than by a literal `include_str!` or `include_bytes!`.
 - A run that is not whole judges no entry of the list of known findings; `main`'s run judges it at every merge.
