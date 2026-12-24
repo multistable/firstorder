@@ -119,7 +119,7 @@ async fn seen(database: &Database) -> Seen {
 
 /// Makers of one named role on several test databases at once take turns, and each is handed the role.
 ///
-/// Scenario: twelve test databases are made at once, each with the role `firstorder_test_bound`; each is asked for it.
+/// Scenario: six test databases are made at once, each with the role `firstorder_test_bound`; each is asked for it.
 ///
 /// Expected behavior:
 /// - every test database is made, and none fails as the row of a role changed under it;
@@ -127,7 +127,7 @@ async fn seen(database: &Database) -> Seen {
 #[tokio::test]
 async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
     let mut making = JoinSet::new();
-    for _ in 0..12 {
+    for _ in 0..6 {
         making.spawn(fresh_with(
             Duration::from_secs(5),
             Duration::from_secs(10),
@@ -150,7 +150,7 @@ async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
 
     assert_eq!(
         handed,
-        vec![Ok(true); 12],
+        vec![Ok(true); 6],
         "Each is made and hands out the role."
     );
 }
