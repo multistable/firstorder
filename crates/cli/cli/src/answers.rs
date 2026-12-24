@@ -18,7 +18,7 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Unread, closest, reading};
+use crate::words::{Either, Unread, closest, reading};
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
@@ -116,7 +116,7 @@ pub fn takes(words: &[OsString]) -> bool {
     taken(COMMANDS, words)
 }
 
-/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, with `input`, and with `say`, which writes a line that it says before its answer; or, where they name none, the refusal that says each command of `list` and what it takes, and the closest; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs.
+/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, what its form read of the words after its own, `input`, and `say`, which writes a line that it says before its answer; or, where they name none, the refusal that says each command of `list` and what it takes, and the closest; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs.
 ///
 /// # Errors
 ///
@@ -130,16 +130,16 @@ pub(crate) fn answered(
 ) -> std::io::Result<Answer> {
     match named(list, words) {
         Some((command, rest)) => match reading(&command.form, rest) {
-            Ok(_) => (command.run)(program, rest, input, say),
-            Err(unread) => Answer::of(&misread(&command, &unread)),
+            Ok(given) => (command.run)(program, &given, input, say),
+            Err(unread) => Answer::of(&misread::<()>(&command, &unread)),
         },
         None => Answer::of(&unnamed(list, words)),
     }
 }
 
-/// Returns whether a command of `list` takes `words`, as [`takes`] says of the program's own list.
+/// Returns whether a command of `list` takes `words`, as [`takes`] says of the program's own list: the command's form takes the words after its own.
 pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
-    named(list, words).is_some_and(|(command, rest)| (command.takes)(rest))
+    named(list, words).is_some_and(|(command, rest)| reading(&command.form, rest).is_ok())
 }
 
 /// Returns the command of `list` that `words` name, and the words after its own: the one command whose words open the line, since no two commands' words open one another; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
@@ -217,8 +217,8 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     )
 }
 
-/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`.
-fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf that finds a flag that its form requires missing, which the reader refused already, gives it too.
+pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     let words = command.words;
     let fix = match unread {
         Unread::NotText | Unread::Places(_) => format!("Give `{words}` {}.", command.given),
@@ -259,6 +259,13 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
         Unread::NotOneOf { what, valid: _ } => format!(
             "Give `{words}` one of the values of `{what}` that the refusal's details list under `valid`."
         ),
+        Unread::NotWritten { what, written } => {
+            format!("Give `{words}` each `{what}` written `{written}`.")
+        }
+        Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
+        Unread::Neither(Either { one, other }) | Unread::Both(Either { one, other }) => {
+            format!("Give `{words}` either `{one}` or `{other}`, with its value, and not both.")
+        }
     };
     let details = unread.details();
     let refusal = Refusal::new(Code::Usage, &unread.message(words));

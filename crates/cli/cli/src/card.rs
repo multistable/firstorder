@@ -106,16 +106,6 @@ pub(crate) fn unmade<R>(
     Envelope::passed(command, refusal, fix, vec![describe()]).with_args(args)
 }
 
-/// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.
-pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> {
-    Envelope::refused(
-        command,
-        Refusal::new(wire::Code::Usage, message),
-        fix,
-        vec![describe()],
-    )
-}
-
 /// Returns `card show` of `card`, as a next action.
 pub(crate) fn show(card: &str) -> NextAction {
     NextAction::literal(
@@ -161,13 +151,8 @@ pub(crate) fn linking(card: &str) -> NextAction {
 
 /// Returns each role's name, as the published language writes it, in the order of the board's columns.
 pub(crate) fn roles() -> Vec<String> {
-    Role::ALL.iter().copied().map(role).collect()
-}
-
-/// Returns the name of `role`, as the published language writes it.
-pub(crate) fn role(role: Role) -> String {
-    match serde_json::to_value(role) {
-        Ok(Value::String(name)) => name,
-        Ok(_) | Err(_) => format!("{role:?}"),
-    }
+    Role::ALL
+        .iter()
+        .map(|role| role.name().to_owned())
+        .collect()
 }

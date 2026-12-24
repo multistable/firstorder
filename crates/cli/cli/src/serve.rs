@@ -4,20 +4,21 @@
 //! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Database`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 use wire::policy::People;
-use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
+use wire::{Envelope, NextAction, Saying, Served};
 
+use crate::answers::misread;
 use crate::commands::{POLICY_CHECK, SERVE};
 use crate::database::{self, Database, database};
 use crate::describe::describe;
 use crate::policy::{self, Judgements, MEND};
 use crate::refused::Refused;
 use crate::shell::quoted;
+use crate::words::{Given, Unread};
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
@@ -50,8 +51,8 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// The words of `serve` after its own: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
-pub(crate) struct Words<'a> {
+/// The words of `serve` after its own, as its form read them: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
+struct Words<'a> {
     /// The folder of `--policy`.
     policy: &'a str,
     /// The address of `--database`, where it is given.
@@ -62,37 +63,24 @@ pub(crate) struct Words<'a> {
     first_token: Option<&'a str>,
 }
 
-/// Returns the words of `serve` that `words`, those after its own, give: `--policy` and its folder, and `--database`, `--listen` and `--first-token` where they are given, each once and with its value, in any order, each value of UTF-8 text; none where they give anything else.
-pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let given = crate::words::read(&SERVE.form, words)?.named;
-    Some(Words {
-        policy: given.get("--policy").copied()?,
-        database: given.get("--database").copied(),
-        listen: given.get("--listen").copied(),
-        first_token: given.get("--first-token").copied(),
-    })
-}
-
-/// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose words, address or folder are wrong is refused before anything connects.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects.
 pub(crate) fn answer(
     named: &dyn Database,
     serve: &dyn Serve,
     judgements: &dyn Judgements,
-    words: &[OsString],
+    given: &Given<'_>,
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
     let command = SERVE.line();
     let describe = vec![describe()];
-    let Some(given) = self::words(words) else {
-        return Envelope::refused(
-            &command,
-            Refusal::new(
-                Code::Usage,
-                "`serve` takes `--policy` and its folder, and `--database`, `--listen` and `--first-token` each at most once with its value, and this line gives it something else.",
-            ),
-            "Give `serve` `--policy <folder>`, and `--database <address>`, `--listen <host>:<port>` or `--first-token <file>` where they are wanted.",
-            describe,
-        );
+    let Some(policy) = given.value("--policy") else {
+        return misread(&SERVE, &Unread::Missing("--policy"));
+    };
+    let given = Words {
+        policy,
+        database: given.value("--database"),
+        listen: given.value("--listen"),
+        first_token: given.value("--first-token"),
     };
     let mut args = Map::from_iter([
         ("policy".to_owned(), Value::from(given.policy)),
