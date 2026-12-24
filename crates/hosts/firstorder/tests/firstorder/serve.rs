@@ -32,7 +32,7 @@ const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json"
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
 /// The variable that names the database to serve on.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
+pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {

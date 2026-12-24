@@ -88,7 +88,7 @@ fn each_sort_of_caller_comes_through_one_door() {
 ///
 /// Expected behavior:
 /// - each holds the address;
-/// - neither holds the token, nor its 43 characters after its kind.
+/// - neither holds the token, nor its 43 characters after its type.
 #[test]
 fn the_debug_of_credentials_writes_the_address_alone() {
     let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";

@@ -3,8 +3,8 @@
 
 use std::num::NonZeroU32;
 
-use wire::Refusal;
 use wire::board::{Command, CommandKey, Create};
+use wire::{Code, Refusal};
 
 /// One call of the server: an endpoint, with what it carries. The caller's token is the transport's, never the call's.
 #[derive(Clone, Copy)]
@@ -63,6 +63,29 @@ pub struct Stop {
     pub refusal: Box<Refusal>,
     /// What to do about it, as instructions; absent where the server that refused wrote none.
     pub fix: Option<String>,
+}
+
+impl Stop {
+    /// Returns the refusal `code`, with its `message`, and `fix`, what to do about it, as the client says them: the one way that the client and the command line's stand-ins make a stop, beside [`of`](Self::of) and [`bug`](Self::bug). The command line's `Refused` is made the same way, of the same parts.
+    #[must_use]
+    pub fn new(code: Code, message: &str, fix: &str) -> Self {
+        Self::of(Refusal::new(code, message), fix)
+    }
+
+    /// Returns `refusal`, as it was made, its details among it, with `fix`.
+    #[must_use]
+    pub fn of(refusal: Refusal, fix: &str) -> Self {
+        Self {
+            refusal: Box::new(refusal),
+            fix: Some(fix.to_owned()),
+        }
+    }
+
+    /// Returns the refusal `bug`, with its `message`, whose fix is [`REPORT`]: a fault that the client met in itself.
+    #[must_use]
+    pub fn bug(message: &str) -> Self {
+        Self::new(Code::Bug, message, REPORT)
+    }
 }
 
 /// What answered a call: its body, and what the client says where that body is no envelope, which the transport alone can word, since it knows its door.

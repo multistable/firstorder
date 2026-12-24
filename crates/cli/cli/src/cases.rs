@@ -6,9 +6,10 @@
 use std::io::{self, BufRead};
 
 use serde_json::Value;
-use wire::{CaseAnswer, CaseAnswers, Code, Envelope, NextAction, Outcome, Refusal};
+use wire::{CaseAnswer, CaseAnswers, Code, Envelope, Outcome, Refusal};
 
-use crate::commands::{DESCRIBE, DEV_CASES};
+use crate::commands::DEV_CASES;
+use crate::describe::describe;
 
 /// What the rules said of one case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,15 +42,14 @@ const UNKNOWN_RULE: &str =
 ///
 /// Where `input` cannot be read.
 pub(crate) fn answer(rules: &dyn Rules, input: impl BufRead) -> io::Result<Envelope<CaseAnswers>> {
-    let command = format!("firstorder {}", DEV_CASES.words);
-    let next = || {
-        vec![NextAction::literal(
-            &format!("firstorder {}", DESCRIBE.words),
-            DESCRIBE.says,
-        )]
-    };
+    let command = DEV_CASES.line();
     let refused = |code, message: String, fix| {
-        Envelope::refused(&command, Refusal::new(code, &message), fix, next())
+        Envelope::refused(
+            &command,
+            Refusal::new(code, &message),
+            fix,
+            vec![describe()],
+        )
     };
     let mut answers = Vec::new();
     for (at, line) in input.split(b'\n').enumerate() {
@@ -90,5 +90,9 @@ pub(crate) fn answer(rules: &dyn Rules, input: impl BufRead) -> io::Result<Envel
             outcome,
         });
     }
-    Ok(Envelope::answered(&command, CaseAnswers(answers), next()))
+    Ok(Envelope::answered(
+        &command,
+        CaseAnswers(answers),
+        vec![describe()],
+    ))
 }

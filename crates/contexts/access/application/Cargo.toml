@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-application"
-description = "Access's use cases: the first token, kept for the first owner where no owner holds a live one, in a unit of the board's store."
+description = "Access's use cases: the first token, kept for the first owner where no owner holds a live one, in a unit of the board's store; and a token's bearer, read outside any unit."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
