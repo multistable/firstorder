@@ -30,7 +30,7 @@ Never says: session, for a person signed in; lane; ledger; check, resource or st
 ```sh
 cargo test --package firstorder-access-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's and the application's tests alone (the server: `../../utils/AGENTS.md`):
+# The store's and the application's tests alone (the server: `../../utils/pg/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-access-infrastructure --package firstorder-access-application
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-access-infrastructure
