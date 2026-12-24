@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of a put: a create where the key holds an object, two creates at once, and an overwrite.
 
-use firstorder_objects::{Mode, Objects, Put};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use firstorder_objects::{Key, Mode, Objects, Put};
 
 use super::given::key;
 
@@ -36,39 +38,80 @@ pub(crate) async fn a_create_of_a_key_that_holds_an_object_changes_nothing_and_s
     assert_eq!(objects.get(&at).await.unwrap(), Some(b"first".to_vec()));
 }
 
+/// How many times two creates race for a key of their own: enough that a create which looks for its key and then writes is caught at every run, since most rounds of two threads that start together meet in that gap, and few enough that a folder runs them well within a test's time.
+const ROUNDS: usize = 200;
+
+/// Creates `bytes` under each of `keys`, in their order, on a runtime of its own. Before each it counts itself in `arrived` and spins until the other thread has too, so that the two creates of a round start within a moment of each other: a thread that slept until the other woke it would start later than a store in memory takes to create.
+fn creates<O: Objects + Sync>(
+    objects: &O,
+    keys: &[Key],
+    bytes: &[u8],
+    arrived: &AtomicUsize,
+) -> Vec<Put> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    keys.iter()
+        .enumerate()
+        .map(|(round, at)| {
+            let bytes = bytes.to_vec();
+            arrived.fetch_add(1, Ordering::AcqRel);
+            while arrived.load(Ordering::Acquire) < 2 * (round + 1) {
+                std::hint::spin_loop();
+            }
+            runtime
+                .block_on(objects.put(at, bytes, Mode::Create))
+                .unwrap()
+        })
+        .collect()
+}
+
 /// Of two creates of one key at once, exactly one writes, and a get reads its bytes.
 ///
-/// Scenario: an empty store is asked to create `manifests/1` with `one` and with `two`, both at once, sixteen times over, each time under a key of its own.
+/// Scenario: an empty store is asked, on two threads at once, to create `manifests/0` with `one` and with `two`, then `manifests/1`, and so on for each of the clause's rounds, the two threads starting each round together. The caller's thread waits for them.
 ///
 /// Expected behavior:
-/// - each time, one create is written and the other is present;
-/// - a get reads the bytes of the one that was written.
+/// - in every round, one create is written and the other is present;
+/// - a get of each key reads the bytes of the create that was written.
 ///
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects>(objects: &O) {
-    for round in 0..16 {
-        let at = key(&format!("manifests/{round}"));
+pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sync>(objects: &O) {
+    let keys: Vec<Key> = (0..ROUNDS)
+        .map(|round| key(&format!("manifests/{round}")))
+        .collect();
+    let arrived = AtomicUsize::new(0);
 
-        let (one, two) = tokio::join!(
-            objects.put(&at, b"one".to_vec(), Mode::Create),
-            objects.put(&at, b"two".to_vec(), Mode::Create),
-        );
-        let (one, two) = (one.unwrap(), two.unwrap());
+    let (ones, twos) = std::thread::scope(|scope| {
+        let one = scope.spawn(|| creates(objects, &keys, b"one", &arrived));
+        let two = scope.spawn(|| creates(objects, &keys, b"two", &arrived));
+        (one.join().unwrap(), two.join().unwrap())
+    });
 
-        let winner = match (one, two) {
-            (Put::Written, Put::Present) => b"one".to_vec(),
-            (Put::Present, Put::Written) => b"two".to_vec(),
-            (Put::Written, Put::Written) | (Put::Present, Put::Present) => {
-                panic!(
-                    "round {round}: one create writes, and the other finds it, but they answered {one:?} and {two:?}"
-                )
-            }
+    let lost: Vec<usize> = (0..ROUNDS)
+        .filter(|&round| {
+            !matches!(
+                (ones[round], twos[round]),
+                (Put::Written, Put::Present) | (Put::Present, Put::Written)
+            )
+        })
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "of {ROUNDS} rounds, {} did not have one create written and the other present, the first being round {:?}",
+        lost.len(),
+        lost.first(),
+    );
+    for (round, at) in keys.iter().enumerate() {
+        let winner = if ones[round] == Put::Written {
+            b"one"
+        } else {
+            b"two"
         };
         assert_eq!(
-            objects.get(&at).await.unwrap(),
-            Some(winner),
+            objects.get(at).await.unwrap(),
+            Some(winner.to_vec()),
             "round {round}"
         );
     }
