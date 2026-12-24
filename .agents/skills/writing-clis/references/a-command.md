@@ -72,7 +72,7 @@ Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which pla
 - It never prints, and never ends the process: it returns its answer, and the program's `main` writes it.
 - It never answers in a second form: no text beside the line, and no line that is not an envelope.
 - It never chooses an exit status: the code gives it.
-- It never puts into a message what its caller must read as data: that goes in `details`, by `Refusal::with_details`: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole).
+- It never puts into a message what its caller must read as data: that goes in `details`, by `Refusal::with_details`, or by `Refusal::with_shape` from a shape of the published language: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole).
 - It never offers a next action that the list lacks, or one that needs a guess before it runs.
 - It never tries again by itself. It answers once, and `retryable` tells its caller whether the same command may succeed.
 
