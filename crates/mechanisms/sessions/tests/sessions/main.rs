@@ -6,4 +6,6 @@ mod lines;
 #[cfg(test)]
 mod rules;
 #[cfg(test)]
+mod seals;
+#[cfg(test)]
 mod segments;
