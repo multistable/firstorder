@@ -10,6 +10,6 @@ pub(crate) mod programs;
 pub(crate) mod queries;
 pub(crate) mod secrets;
 pub(crate) mod shape;
-mod tree;
+pub(crate) mod tree;
 pub(crate) mod weakened;
-mod workspace;
+pub(crate) mod workspace;

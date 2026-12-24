@@ -6,7 +6,7 @@ use std::time::Duration;
 use firstorder_pg::{Database, Failure, Unmigrated, migrate};
 use sqlx::migrate::Migrator;
 
-use crate::{fresh, kept};
+use crate::fresh;
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -57,12 +57,9 @@ async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
     );
     let again = migrate(database, HISTORY, migrations()).await;
     let ran = versions(database).await;
-    kept(
-        database,
-        "UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1",
-    )
-    .await
-    .unwrap();
+    test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
+        .await
+        .unwrap();
     let changed = migrate(database, HISTORY, migrations()).await;
     test.remove().await.unwrap();
 
@@ -90,8 +87,7 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
         .unwrap();
     let database = test.database();
     let first = migrate(database, HISTORY, migrations()).await;
-    kept(
-        database,
+    test.kept(
         "CREATE TABLE third (n integer);
         INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
         VALUES (3, 'third', true, '\\x03', 1)",
@@ -104,12 +100,9 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
         migrate(database, HISTORY, migrations()).await,
     ];
     let ran = versions(database).await;
-    kept(
-        database,
-        "UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1",
-    )
-    .await
-    .unwrap();
+    test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
+        .await
+        .unwrap();
     let changed = migrate(database, HISTORY, migrations()).await;
     test.remove().await.unwrap();
 
@@ -136,9 +129,7 @@ async fn a_migration_that_postgres_fails_is_failed_with_its_code_and_keeps_nothi
         .await
         .unwrap();
     let database = test.database();
-    kept(database, "CREATE TABLE second (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE second (n integer)").await.unwrap();
 
     let failed = migrate(database, HISTORY, migrations()).await;
     let left = (
@@ -172,7 +163,7 @@ async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
         migrate(database, HISTORY, migrations()),
         migrate(database, HISTORY, migrations()),
         async {
-            let waited = waiting(database).await;
+            let waited = test.waiter().await.unwrap().is_some();
             (waited, holding.finish().await)
         },
     );
@@ -222,9 +213,7 @@ async fn a_run_that_failed_keeps_no_lock() {
         .await
         .unwrap();
     let database = test.database();
-    kept(database, "CREATE TABLE second (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE second (n integer)").await.unwrap();
 
     let failed = migrate(database, HISTORY, migrations()).await;
     let mut reading = database.begin().await.unwrap();
@@ -243,7 +232,7 @@ async fn a_run_that_failed_keeps_no_lock() {
     assert!(failed.is_err(), "{failed:?}");
     assert_eq!(held, 0);
 
-    kept(database, "DROP TABLE second").await.unwrap();
+    test.kept("DROP TABLE second").await.unwrap();
     let again = migrate(database, HISTORY, migrations()).await;
     let ran = versions(database).await;
     test.remove().await.unwrap();
@@ -277,28 +266,6 @@ async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
     assert_eq!(ran, [1, 2]);
     assert_eq!(reported(other).as_deref(), Some("42P07"));
     assert!(!other_kept);
-}
-
-/// Waits until a session of `database` waits for a lock, and returns whether one came to, within two seconds.
-async fn waiting(database: &Database) -> bool {
-    for _ in 0..400 {
-        let mut reading = database.begin().await.unwrap();
-        let waits: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
-            AND wait_event_type = 'Lock')",
-        )
-        .fetch_one(reading.connection())
-        .await
-        .unwrap();
-        if waits {
-            return true;
-        }
-        sqlx::query("SELECT pg_sleep(0.005)")
-            .execute(reading.connection())
-            .await
-            .unwrap();
-    }
-    false
 }
 
 /// Returns the code that Postgres reported where `run` failed so, and none for any other outcome.
