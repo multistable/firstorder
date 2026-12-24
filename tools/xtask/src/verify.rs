@@ -238,7 +238,7 @@ fn owed<'a>(
     worded.collect()
 }
 
-/// Returns the words of the test check `run` for the crates `chosen` alone, or none where it is left no crate. Nextest's run takes a filter of each crate's tests, `-E package(=<crate>)`, which it joins, and builds what it built; another check runs as it is.
+/// Returns the words of the test check `run` for the crates `chosen` alone, or none where it is left no crate. Nextest's run takes a filter of each crate's tests, `-E package(=<crate>)`, which it joins, and builds what it built; it passes where the crates hold no test, since each is a crate of the workspace, and a crate that holds none has none to fail. Another check runs as it is.
 fn narrowed(run: &str, chosen: &Chosen) -> Option<String> {
     if run.split_whitespace().next() != Some(NEXTEST) {
         return Some(run.to_owned());
@@ -247,7 +247,10 @@ fn narrowed(run: &str, chosen: &Chosen) -> Option<String> {
         return None;
     }
     let filters = chosen.0.iter().map(|name| format!("-E package(={name})"));
-    Some(format!("{run} {}", filters.collect::<Vec<_>>().join(" ")))
+    Some(format!(
+        "{run} --no-tests=pass {}",
+        filters.collect::<Vec<_>>().join(" ")
+    ))
 }
 
 /// Runs the commands `checks` of the member `member`, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.

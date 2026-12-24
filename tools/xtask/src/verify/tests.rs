@@ -16,7 +16,7 @@ fn chosen(names: &[&str]) -> Chosen {
 /// Scenario: the tests' check, the examples' check and the tool's check of the programs are each given the crates `wire` and `firstorder`.
 ///
 /// Expected behavior:
-/// - the tests' check keeps every word, `--workspace` among them, and takes a filter of each crate's tests after them, in the order given;
+/// - the tests' check keeps every word, `--workspace` among them, passes where the crates hold no test, as a new crate's skeleton holds none, and takes a filter of each crate's tests after them, in the order given;
 /// - the other two are unchanged.
 #[test]
 fn nextest_runs_the_tests_of_the_crates_given_alone() {
@@ -25,7 +25,7 @@ fn nextest_runs_the_tests_of_the_crates_given_alone() {
     assert_eq!(
         narrowed(TESTS, &given).as_deref(),
         Some(
-            "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E package(=wire) -E package(=firstorder)"
+            "cargo-nextest nextest run --locked --workspace --ignore-default-filter --no-tests=pass -E package(=wire) -E package(=firstorder)"
         )
     );
     for other in [
