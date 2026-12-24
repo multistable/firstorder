@@ -144,7 +144,7 @@ title = "Two"
 
 /// A text that is no plan is refused `plan_shape`, at the line and the column where its reading stopped.
 ///
-/// Scenario: three TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one written as the brief's first shape, `v = 1`, and one whose piece's `needs` is a text and not a list; then a JSON text whose `on` is 0.
+/// Scenario: three TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, and one whose piece's `needs` is a text and not a list; then a JSON text whose `on` is 0.
 ///
 /// Expected behavior:
 /// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details, where the key or the value that it refuses begins: line 5, column 2; line 2, column 5; line 8, column 9; line 1, column 16;
