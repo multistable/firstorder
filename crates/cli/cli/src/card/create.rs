@@ -40,7 +40,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 
 /// Answers `card create` with `words` after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
 pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
-    let command = format!("firstorder {}", CARD_CREATE.words);
+    let command = CARD_CREATE.line();
     let Some(given) = self::words(words) else {
         return unread(
             &command,
@@ -87,7 +87,7 @@ fn again(given: &Words<'_>, key: &str) -> NextAction {
         description: Some(format!("The {name} that was given before.")),
         ..Param::default()
     };
-    let mut line = format!("firstorder {} --title <title>", CARD_CREATE.words);
+    let mut line = format!("{} --title <title>", CARD_CREATE.line());
     let mut params = BTreeMap::from([("title".to_owned(), words("title"))]);
     if given.body.is_some() {
         line = format!("{line} --body <body>");

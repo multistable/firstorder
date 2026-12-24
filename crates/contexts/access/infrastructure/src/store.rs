@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use access_domain::{Email, Hash, TokenKind};
+use access_domain::{Email, Hash, TokenType};
 use access_ports::{Failure, Found, Store};
 use pg::{Database, Transaction};
 use uuid::Uuid;
@@ -142,7 +142,7 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         hash: &Hash,
         actor: ActorId,
-        kind: TokenKind,
+        r#type: TokenType,
     ) -> Result<Transaction, Failure> {
         if !unit.taken(TOKENS, &[]) {
             return Err(Failure::Misused(
@@ -173,9 +173,9 @@ impl Store for PostgresStore {
             )",
             &hash.bytes()[..],
             actor.as_uuid(),
-            kind.word(),
+            r#type.word(),
             made,
-            i64::from(kind.lasts())
+            i64::from(r#type.lasts())
         )
         .execute(unit.connection())
         .await
@@ -199,15 +199,16 @@ impl Store for PostgresStore {
         if !row.live {
             return Ok(Found::Ended);
         }
-        let kind = TokenKind::read(&row.kind).ok_or_else(|| {
+        // The column keeps its first name, `kind`, and holds the token's type.
+        let r#type = TokenType::read(&row.kind).ok_or_else(|| {
             Failure::Corrupt(format!(
-                "A token's kind, `{}`, is no kind's word.",
+                "A token's type, `{}`, is no type's word.",
                 row.kind
             ))
         })?;
         Ok(Found::Live {
             actor: ActorId::from_uuid(row.actor),
-            kind,
+            r#type,
         })
     }
 
