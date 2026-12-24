@@ -3,20 +3,32 @@
 
 use super::{KIND, UNCOMPARED, branch};
 
-/// What the check says to do where a shape is lost.
-const FIX: &str = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does.";
-
 /// Two definitions of another contract: an object, and an integer.
 const TWO: &str = r#"{ "$defs": { "A": { "type": "object" }, "B": { "type": "integer" } } }
 "#;
 
-/// Returns the exit and the lines of the check of the schemas, where `origin/main` holds `files` and the change writes `changed` at `contracts/a.json`.
+/// How a finding of a loss in `contracts/a.json` opens.
+const LOSS: &str = "[OUT-003] contracts/a.json:1: A program";
+
+/// Returns the exit and the findings, each without its fix, of the check of the schemas, where `origin/main` holds `files` and the change writes `changed` at `contracts/a.json`; it asserts that a loss says the rule's own fix, and a place that the check cannot compare the check's.
 fn said(name: &str, files: &[(&str, &str)], changed: &str) -> (Option<i32>, Vec<String>) {
     let tree = branch(name, files);
     tree.write("contracts/a.json", changed);
     let said = tree.xtask("schemas");
-    let lines = said.out.lines().map(str::to_owned);
-    (said.exit, lines.collect())
+    if said.out.lines().any(|line| line.starts_with(LOSS)) {
+        tree.says_explained(&said.out, LOSS, "OUT-003");
+    }
+    let messages = said
+        .out
+        .lines()
+        .map(|line| match line.split_once(" — fix: ") {
+            Some((message, fix)) => {
+                assert!(line.starts_with(LOSS) || fix == UNCOMPARED, "{line}");
+                message.to_owned()
+            }
+            None => line.to_owned(),
+        });
+    (said.exit, messages.collect())
 }
 
 /// A place that repeats the references of one already compared, but with other keywords beside them, is compared in full.
@@ -54,15 +66,14 @@ fn a_place_that_repeats_a_reference_with_other_keywords_beside_it_is_compared_in
         &gained,
     );
 
-    let lost = format!(
-        "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `p2` said `type` of `\"object\"`, and says `\"integer\"`. — fix: {FIX}"
-    );
-    let unfollowed = format!(
-        "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `k2` holds beside its reference `kinds.json#/$defs/Kind` a `anyOf` whose own references name no file, and would be read in `kinds.json`, not in `a.json`. — fix: {UNCOMPARED}"
-    );
+    let lost = "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `p2` said `type` of `\"object\"`, and says `\"integer\"`.";
+    let unfollowed = "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `k2` holds beside its reference `kinds.json#/$defs/Kind` a `anyOf` whose own references name no file, and would be read in `kinds.json`, not in `a.json`.";
     assert_eq!(
         [retargeted, beside],
-        [(Some(1), vec![lost]), (Some(1), vec![unfollowed])]
+        [
+            (Some(1), vec![lost.to_owned()]),
+            (Some(1), vec![unfollowed.to_owned()])
+        ]
     );
 }
 
@@ -99,11 +110,9 @@ fn a_place_that_repeats_a_reference_with_the_same_keywords_beside_it_is_compared
         &grown,
     );
 
-    let lost = format!(
-        "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `p1` said `type` of `\"object\"`, and says `\"integer\"`. — fix: {FIX}"
-    );
+    let lost = "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `p1` said `type` of `\"object\"`, and says `\"integer\"`.";
     assert_eq!(
         [retargeted, each_other],
-        [(Some(1), vec![lost]), (Some(0), Vec::new())]
+        [(Some(1), vec![lost.to_owned()]), (Some(0), Vec::new())]
     );
 }
