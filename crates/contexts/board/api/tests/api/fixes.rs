@@ -66,9 +66,8 @@ const CODES: [Code; 58] = [
     Code::Usage,
 ];
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; `stale`, of a command sent with what it expects, which no endpoint takes yet; those of a plan, which no endpoint takes yet either; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
-const UNMET: [Code; 34] = [
-    Code::Stale,
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+const UNMET: [Code; 33] = [
     Code::Taken,
     Code::NoBrief,
     Code::PersonSignoff,
