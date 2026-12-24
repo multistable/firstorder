@@ -204,17 +204,20 @@ title = "Two"
 
 /// A text that is no plan is refused `plan_shape`, at the line and the column where its reading stopped.
 ///
-/// Scenario: three TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, and one whose piece's `needs` is a text and not a list; then a JSON text whose `on` is 0.
+/// Scenario: four TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, one whose piece's `needs` is a text and not a list, and one whose criterion is written with the key `id` on its sixth line, where a criterion's key is `number`; then two JSON texts, one whose `on` is 0 and one whose criterion is written with `id`.
 ///
 /// Expected behavior:
-/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details, where the key or the value that it refuses begins: line 5, column 2; line 2, column 5; line 8, column 9; line 1, column 16;
-/// - each message opens with "The text does not read as a plan: ", and the first names the key `acceptance`.
+/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details: for a TOML text where the key or the value that it refuses begins, and for a JSON text where that key or value ends: line 5, column 2; line 2, column 5; line 8, column 9; line 6, column 1; line 1, column 16; line 1, column 55;
+/// - each message opens with "The text does not read as a plan: ", the first names the key `acceptance`, and each criterion written with `id` names the key `id`;
+/// - `contracts/plan.json` refuses the JSON criterion written with `id` too.
 #[test]
 fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
     let acceptance = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[acceptance]\ncriteria = []\n";
     let first = "\nv = 1\naim = \"a\"\nbehind = \"b\"\n";
     let needs = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nneeds = \"two\"\n";
+    let id = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[[criterion]]\nid = 1\nsays = \"s\"\noracle = \"cases\"\n";
     let zero = r#"{"v": 2, "on": 0, "aim": "a", "behind": "b"}"#;
+    let id_json = r#"{"v": 2, "aim": "a", "behind": "b", "criterion": [{"id": 1, "says": "s", "oracle": "cases"}]}"#;
     let at = |line: u32, column: u32| {
         json!({
             "code": "plan_shape",
@@ -228,14 +231,16 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
         refused(Plan::from_toml(acceptance)),
         refused(Plan::from_toml(first)),
         refused(Plan::from_toml(needs)),
+        refused(Plan::from_toml(id)),
         refused(Plan::from_json(zero)),
+        refused(Plan::from_json(id_json)),
     ];
 
     assert_eq!(
         read.iter()
             .map(|(written, _)| written.clone())
             .collect::<Vec<_>>(),
-        [at(5, 2), at(2, 5), at(8, 9), at(1, 16)]
+        [at(5, 2), at(2, 5), at(8, 9), at(6, 1), at(1, 16), at(1, 55)]
     );
     for (_, message) in &read {
         assert!(
@@ -244,6 +249,11 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
         );
     }
     assert!(read[0].1.contains("`acceptance`"), "{}", read[0].1);
+    for (_, message) in [&read[3], &read[5]] {
+        assert!(message.contains("`id`"), "{message}");
+    }
+    let id_json: Value = serde_json::from_str(id_json).unwrap();
+    assert!(!admits(&schema(PLAN), &id_json));
 }
 
 /// A plan's budget is a whole number of US dollars from 1, which the flow reads as millionths of a dollar, each amount exactly.
