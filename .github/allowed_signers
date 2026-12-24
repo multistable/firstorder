@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-# Who may sign an upload to a registry, in ssh-keygen's ALLOWED SIGNERS format.
-# `.github/workflows/release.yml` reads this file as `main` holds it, never as the
-# run's own ref holds it, and uploads nothing unless a key of it signed the text
-# that names the repository, the commit and the sums of what is uploaded
-# (`packaging/README.md` says how). A line is one person's key, held in hardware
-# (an `sk-` key type), for one GitHub login, restricted to the namespace of that
-# signature, as
+# The keys whose signature lets an upload go to a package registry, as an allowed
+# signers file of `ssh-keygen -Y`. `.github/workflows/release.yml` reads it from
+# `main` alone, whatever ref its run is of, and uploads only where one of these
+# keys signed the text of the repository, the commit and the sums of what goes
+# (`packaging/README.md` gives the text and the commands).
+#
+# Each line that is not a comment is one GitHub login, the namespace, and a key of
+# a security-key type, and nothing more:
 #
 #   <login> namespaces="firstorder-release" sk-ssh-ed25519@openssh.com AAAA...
 #
-# No other form is admitted: no software key, no pattern or list of principals,
-# and no other option. A file that holds no key refuses every upload. This file is
-# a held path: a change to it waits for the maintainer.
+# The workflow refuses the file where any line, the last one too, is of another
+# form, and refuses every upload while the file holds no key. A key's `sk-` type
+# and the touch flag in its signatures are what the key states of itself, and
+# software can make a key that states both: that a key here is held in hardware
+# rests on who may change this file. By `GOVERNANCE.md` the maintainer approves
+# each change to it. It is a held path, but GitHub waits for that approval only
+# where someone else opened the change, and no check yet refuses a change to it
+# that no key of `main`'s file signed.

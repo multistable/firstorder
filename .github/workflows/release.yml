@@ -40,10 +40,11 @@
 #           `.github/allowed_signers` as `main` holds it. Then it uploads them
 #           in the environment `release`, passing over a wheel that PyPI holds.
 #
-# Nothing goes to a registry without the maintainer's signature: an OpenSSH
-# signature (`ssh-keygen -Y sign`) under the namespace `firstorder-release`,
-# by a key held in hardware that a person touched, over this text, each line
-# ending in a line feed, the repository in lower case:
+# Nothing goes to a registry without a signature by a key of the signers' file:
+# an OpenSSH signature (`ssh-keygen -Y sign`) under the namespace
+# `firstorder-release`, by a key of a security-key type whose signature says that
+# a person touched it, over this text, each line ending in a line feed, the
+# repository in lower case:
 #
 #   firstorder release v1
 #   repository <owner>/<name>
@@ -53,7 +54,10 @@
 # The job rebuilds the text from the run's own facts and takes only the
 # signature from the run's inputs, so a signature uploads the bytes that the
 # signed sums name, and no others. A signers' file that holds no key refuses
-# every upload. `packaging/README.md` says how the maintainer signs.
+# every upload. A key's type and its touch flag are what the key states of
+# itself, so the job proves that a key of `main`'s file signed these bytes, and
+# not that the key is held in hardware. `packaging/README.md` says how the
+# maintainer signs.
 # With `nothing` chosen and `commit` given, `fetch` and `check` run whole and the
 # upload does not: it is the dry run of a development build's upload.
 name: release
@@ -275,9 +279,9 @@ jobs:
           mkdir ../upload
           mv -- *.whl ../upload/
       # The signers' file is read as `main` holds it, never as this run's ref
-      # holds it. Each of its lines is held to the one form admitted, the
-      # signature to the text rebuilt from this run's facts, and to the flag
-      # by which a key in hardware says that a person touched it.
+      # holds it. Every line of it, the last one too, is held to the one form
+      # admitted; the signature to the text rebuilt from this run's facts, and
+      # to the flag by which the key says that a person touched it.
       - name: Check the maintainer's signature of this upload against the signers' file of main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -291,45 +295,47 @@ jobs:
           mkdir signed
           gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/.github/allowed_signers?ref=main" > signed/signers
           if ! grep -v '^#' signed/signers | grep -q '[^[:space:]]'; then
-            refuse "The signers' file .github/allowed_signers of main holds no key, so nothing can be uploaded. The maintainer adds the line of a key held in hardware, by a change of its own, as the file's comment says."
+            refuse "The signers' file .github/allowed_signers of main holds no key, so nothing can be uploaded. The maintainer adds the line of a key made on a security key, by a change of its own, as the file's comment says."
           fi
-          number=0
-          while IFS= read -r line; do
-            number=$((number + 1))
-            case "$line" in "" | "#"*) continue ;; esac
-            if ! printf '%s\n' "$line" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])? namespaces="firstorder-release" sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com [A-Za-z0-9+/]+={0,2}'; then
-              refuse "Line $number of the signers' file of main is not of the one form admitted, <login> namespaces=\"firstorder-release\" <sk- key type> <key>. Nothing is uploaded."
-            fi
-          done < signed/signers
+          # grep reads every line, a last one with no line feed too.
+          if wrong=$(grep -n -v -E -x '(#.*)?|[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])? namespaces="firstorder-release" sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com [A-Za-z0-9+/]+={0,2}' signed/signers); then
+            refuse "Line ${wrong%%:*} of the signers' file of main is not of the one form admitted, <login> namespaces=\"firstorder-release\" <sk- key type> <key>. Nothing is uploaded."
+          fi
           if [ -z "$SIGNATURE" ]; then
             refuse "The run carries no signature, and an upload needs the maintainer's: start it again with -f signature=<the signature>, made as packaging/README.md says."
           fi
           printf '%s' "$SIGNATURE" | base64 --decode > signed/signature 2> /dev/null || refuse "\`signature\` is not base64 on one line, which is how packaging/README.md gives it."
           printf 'firstorder release v1\nrepository %s\ncommit %s\nsha256sums %s\n' "${GITHUB_REPOSITORY,,}" "$COMMIT" "$(sha256sum files/SHA256SUMS | cut -d' ' -f1)" > signed/text
-          principals=$(ssh-keygen -Y find-principals -s signed/signature -f signed/signers) || refuse "The signature is by no key of the signers' file of main. Nothing is uploaded."
-          for principal in $principals; do
+          found=$(ssh-keygen -Y find-principals -s signed/signature -f signed/signers) || refuse "The signature is by no key of the signers' file of main. Nothing is uploaded."
+          mapfile -t principals <<< "$found"
+          for principal in "${principals[@]}"; do
             if ssh-keygen -Y verify -f signed/signers -I "$principal" -n firstorder-release -s signed/signature < signed/text; then
+              # An SSHSIG blob: six bytes of magic and four of version, then
+              # the key, the namespace, a reserved field and the hash's name,
+              # and last the signature. A security key's signature is its
+              # type, its own bytes, a byte of flags and a counter of four
+              # bytes; flag 0x01 says that a person touched the key.
               python3 -I -c '
           import base64, sys
-          def strings(blob, count):
-              found = []
-              for _ in range(count):
-                  size = int.from_bytes(blob[:4], "big")
-                  found.append(blob[4 : 4 + size])
-                  blob = blob[4 + size :]
-              return found, blob
-          armoured = open(sys.argv[1]).read().splitlines()
-          blob = base64.b64decode("".join(line for line in armoured if not line.startswith("-----")))
-          (_, _, _, _, signature), _ = strings(blob[10:], 5)
-          (kind,), rest = strings(signature, 1)
-          _, rest = strings(rest, 1)
-          sys.exit(0 if kind.startswith(b"sk-") and len(rest) == 5 and rest[0] & 1 else 1)
+          def field(data, at):
+              end = at + 4 + int.from_bytes(data[at : at + 4], "big")
+              return data[at + 4 : end], end
+          lines = open(sys.argv[1]).read().splitlines()
+          blob = base64.b64decode("".join(line for line in lines if not line.startswith("-----")))
+          at = 10
+          for _ in range(4):
+              _, at = field(blob, at)
+          signature, _ = field(blob, at)
+          kind, at = field(signature, 0)
+          _, at = field(signature, at)
+          flags = signature[at:]
+          sys.exit(0 if kind.startswith(b"sk-") and len(flags) == 5 and flags[0] & 0x01 else 1)
           ' signed/signature || refuse "The signature by $principal does not say that a person touched the key. Nothing is uploaded."
               echo "The upload of $COMMIT is signed by $principal, over the sums $(sha256sum files/SHA256SUMS | cut -d' ' -f1)."
               exit 0
             fi
           done
-          refuse "The signature by $principals does not verify over this upload's text: the repository, the commit $COMMIT and the SHA-256 of its SHA256SUMS. Nothing is uploaded."
+          refuse "The signature by ${principals[*]} does not verify over this upload's text: the repository, the commit $COMMIT and the SHA-256 of its SHA256SUMS. Nothing is uploaded."
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: upload/
