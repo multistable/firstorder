@@ -36,4 +36,3 @@ This replaces [`2026-12-21-a-store-on-one-file.md`](2026-12-21-a-store-on-one-fi
 - The line in `deny.toml` for the durable-execution engine's SDK stays, and refuses it everywhere.
 - Held by the port's suite and the adapter's tests; by review, for a second store or a second engine proposed again.
 - The store's home is the hub of [`crates/utils/`](../../crates/utils/AGENTS.md).
-- The home of the command that runs the whole program on one machine is the command line's hub, [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md).
