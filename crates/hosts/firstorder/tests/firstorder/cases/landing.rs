@@ -203,13 +203,23 @@ fn run(name: &str, state: &str) -> Value {
     json!({"name": name, "state": state, "at": "2026-12-24T08:00:00Z"})
 }
 
-/// Returns pull 2 of `multistable/firstorder`, open, whose `ci-ok` and `design` passed, with `more` runs after them.
+/// Returns pull 2 of `multistable/firstorder`, open, whose `ci-ok` and `design` passed, with `more` runs after them, and whose files the forge listed whole: `src/lib.rs`, modified, which touches nothing.
 fn core(more: &[Value]) -> Value {
+    core_changing(more, "src/lib.rs")
+}
+
+/// Returns pull 2 of `multistable/firstorder` as [`core`] does, but changing the file at `path`.
+fn core_changing(more: &[Value], path: &str) -> Value {
     let runs: Vec<Value> = [run("ci-ok", "passed"), run("design", "passed")]
         .into_iter()
         .chain(more.iter().cloned())
         .collect();
-    open_pull("multistable/firstorder", 2, &json!({"statuses": runs}))
+    let files = json!({"listed": [{"path": path, "edit": "modified", "patch": ""}], "whole": true});
+    open_pull(
+        "multistable/firstorder",
+        2,
+        &json!({"statuses": runs, "files": files}),
+    )
 }
 
 /// Returns pull 7 of `multistable/infrastructure`, merged, with `runs` on its merge's commit.
@@ -217,8 +227,8 @@ fn infra(runs: &Value) -> Value {
     json!({"pull": at("multistable/infrastructure", 7), "state": "merged", "statuses": runs})
 }
 
-/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull kept by a status that a tag requires, a person's merge and a check; and a card with no pull.
-fn open_cases() -> [(Value, Value); 3] {
+/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull, whose files were not read, kept by a status that a tag requires, a person's merge, the sign-off that its unread files owe, and a check; a pull that changes a lockfile, kept by its sign-off; and a card with no pull. No case gives a sign-off, or a touch that a repository's file lifts: the case says neither.
+fn open_cases() -> [(Value, Value); 4] {
     let pull = at("multistable/firstorder", 2);
     let applied = infra(&json!([run("apply/production", "passed")]));
     let ada = json!({"author": {"person": "ada"}, "statuses": [run("ci-ok", "passed")]});
@@ -245,8 +255,21 @@ fn open_cases() -> [(Value, Value); 3] {
                 "kept": [
                     {"status": "waiting", "name": "design", "acts": "nobody", "pull": pull},
                     {"merges": "person", "pull": pull, "acts": "person"},
+                    {"sign_off": [{"pull": pull, "touch": "unshown"}]},
                     {"check": "signoff"},
                 ],
+                "unrequired": [],
+            }),
+        ),
+        (
+            judged(
+                &json!([applied, core_changing(&[], "Cargo.lock")]),
+                &json!([]),
+                AN_HOUR_IN,
+            ),
+            json!({
+                "verdict": "waits",
+                "kept": [{"sign_off": [{"pull": pull, "touch": "dependencies", "path": "Cargo.lock"}]}],
                 "unrequired": [],
             }),
         ),
@@ -306,7 +329,7 @@ fn applied_cases() -> [(Value, Value); 3] {
 
 /// The verdict on a change answers a case made by hand, in landing's own words, as its page says.
 ///
-/// Scenario: six cases of `landing.verdict` go in on one input, as [`open_cases`] and then [`applied_cases`] write them, which between them give each verdict and each sort of thing that keeps a change.
+/// Scenario: seven cases of `landing.verdict` go in on one input, as [`open_cases`] and then [`applied_cases`] write them, which between them give each verdict and each sort of thing that keeps a change, a sign-off among them.
 ///
 /// Expected behavior:
 /// - the exit is 0, and each case is answered, in its order, with the answer written beside it;
