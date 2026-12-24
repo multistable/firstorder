@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{SCHEMA, cases};
+use crate::schema::admitted;
 
 /// The latest commit of each open pull that [`open_pull`] writes.
 const COMMIT: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -136,8 +137,7 @@ fn each_landing_rule_answers_a_case_made_by_hand() {
 
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// The cards that a pull is for answer a case made by hand, in the card lines of a pull's text, as landing's page says.
@@ -166,8 +166,7 @@ fn the_cards_of_a_pull_answer_a_case_made_by_hand() {
             {"rule": "landing.cards", "ok": []},
         ])
     );
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// When the landing of each change of `landing.verdict`'s cases began.
@@ -350,6 +349,5 @@ fn the_verdict_answers_a_case_made_by_hand() {
 
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }

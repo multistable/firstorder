@@ -3,8 +3,21 @@
 
 use std::ffi::OsString;
 
-use cli::Reading;
+use cli::{Reading, Refused};
 use pg::Address;
+
+/// Returns the address of `text`, which this reader read as one before the command was answered, as the command line hands it on: the same reader reads it to the same address, so a text that does not read here is a `bug`, and no caller meets it.
+///
+/// # Errors
+///
+/// `bug` where `text` does not read as an address.
+pub(crate) fn address(text: &str) -> Result<Address, Box<Refused>> {
+    Address::read(text).map_err(|unread| {
+        Refused::bug(&format!(
+            "The database's address, which the program's reader read, does not read again: {unread}"
+        ))
+    })
+}
 
 /// Where the program's environment names the database, and the program's reader of a database's address.
 pub(crate) struct Reader {

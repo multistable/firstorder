@@ -12,6 +12,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The values that stand in for the program's parts, each written once, and the program made
+# of them, for the command line's own tests and its unit tests.
+testing = []
+
 [dependencies]
 client.workspace = true
 # Each command's answer, written as JSON whatever its result's type.
@@ -20,6 +25,11 @@ serde_json.workspace = true
 # How close a word of a wrong line is to a command or a flag, for the closest that a usage refusal gives.
 strsim = { version = "0.11.1", default-features = false }
 wire.workspace = true
+
+[dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-cli = { path = ".", features = ["testing"] }
 
 # The example that answers which lines the program takes; its own tests run with the crate's.
 [[example]]

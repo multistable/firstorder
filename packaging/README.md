@@ -146,7 +146,7 @@ gh workflow run release.yml --ref main -f publish=pypi/development-build -f comm
 
 ### The maintainer's signature
 
-Nothing goes to a registry until a key of the signers' file has signed what goes; the maintainer's is to be one held in a security key, as `ssh-keygen -t ed25519-sk` makes. The signature is an OpenSSH one, under the namespace `firstorder-release`, over this text, each line ending in a line feed:
+Nothing goes to a registry until a key of the signers' file has signed what goes, a key of a security-key type (`sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`): one held in a security key, as `ssh-keygen -t ed25519-sk` makes, or, on a Mac, in the Secure Enclave. The signature is an OpenSSH one, under the namespace `firstorder-release`, over this text, each line ending in a line feed:
 
 ```text
 firstorder release v1
@@ -157,7 +157,7 @@ sha256sums <the SHA-256 of the pre-release's SHA256SUMS>
 
 The upload rebuilds the text from its own run, and takes only the signature from the run's inputs, so a signature lets out the bytes that the signed sums name and no others. The version is not in the text: each wheel's name in the sums states it. It checks the signature against [`.github/allowed_signers`](../.github/allowed_signers) as `main` holds it, never as the run's own ref holds it. Every line of that file, the last one too, must be of the one form that the file's comment gives: one login, the namespace alone, and a key of a security-key (`sk-`) type. The signature must also carry the flag that says a person touched the key. Where any of this fails, or the file holds no key, the run stops and says what is missing, and nothing is uploaded. The type and the flag are what a key states of itself, and software can make a key that states both: the check proves that a key of `main`'s file signed these bytes, and not that the key is held in hardware, which rests on who may change the file. By [`GOVERNANCE.md`](../GOVERNANCE.md) the maintainer approves each change to the signers' file. It is a held path, but GitHub waits for that approval only where someone else opened the change, and no check yet refuses a change to it that no key of `main`'s file signed.
 
-To sign the development build of `<commit>`, with the key's file or its handle in `<key>`, at a terminal:
+To sign the development build of `<commit>`, with the key's file or its handle in `<key>`, at a terminal (for a key in a Mac's Secure Enclave, with `SSH_SK_PROVIDER=/usr/lib/ssh-keychain.dylib` set, the system's own library by which `ssh-keygen` reaches it):
 
 ```sh
 commit=<commit>

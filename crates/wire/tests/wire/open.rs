@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 
-/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, and a condition holds, does not, or is not known to. A contract that is not named here publishes none closed.
+/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; and a piece's size is one of three steps of one scale. A contract that is not named here publishes none closed.
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/dev-cases.json", &["CaseAnswer"]),
     (
@@ -16,6 +16,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ),
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/boards.json", &["Holds"]),
+    ("contracts/plan.json", &["Size"]),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. A contract that defines nothing beside its root, as an id's, has no definition to name.
@@ -58,7 +59,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, `doctor --replay` 2, a refusal's code and class, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, and a board as an object 3, its manager, the source of a default, and a column's role.
+/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, `doctor --replay` 2, a refusal's code and class, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; and the plan 2: a criterion's oracle and a piece's holder.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -119,7 +120,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/doctor-replay.json", 2),
             ("contracts/organisation-id.json", 0),
             ("contracts/permissions.json", 1),
-            ("contracts/boards.json", 3)
+            ("contracts/boards.json", 3),
+            ("contracts/plan.json", 2)
         ]
     );
 }
