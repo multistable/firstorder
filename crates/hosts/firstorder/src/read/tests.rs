@@ -13,7 +13,7 @@ use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use super::OnGitHub;
 
 /// The one check of an answer against its committed schema, which the built program's tests make: one file, which both reach.
-#[path = "../../tests/firstorder/schema.rs"]
+#[path = "../../tests/shared/schema.rs"]
 mod schema;
 
 /// The pull that the stand-in holds: the first of its repository, open.

@@ -27,6 +27,7 @@ mod refusals;
 #[cfg(test)]
 mod running;
 #[cfg(test)]
+#[path = "../shared/schema.rs"]
 mod schema;
 #[cfg(test)]
 mod serve;

@@ -3,7 +3,7 @@
 
 mod forge;
 /// The made-up policy of the host's tests, which the engine's tests keep: one file, which both reach.
-#[path = "../../tests/engine/policy.rs"]
+#[path = "../../tests/shared/policy.rs"]
 mod policy;
 
 use std::cell::Cell;
