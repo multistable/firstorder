@@ -62,7 +62,10 @@ impl Both {
     /// Returns every line of `card`, in the card's order, as the log holds them.
     async fn entries(&self, card: CardId) -> Vec<Entry> {
         let board = self.empty.store();
-        let (unit, _) = board.lock(board.begin().await.unwrap(), card).await.unwrap();
+        let (unit, _) = board
+            .lock(board.begin().await.unwrap(), card)
+            .await
+            .unwrap();
         let (unit, entries) = board.lines(unit, card).await.unwrap();
         board.finish(unit).await.unwrap();
         entries
