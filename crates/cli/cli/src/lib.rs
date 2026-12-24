@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 //!
-//! The commands are those of [`COMMANDS`], each one entry of the list and one leaf's file. A line that is not a command is answered too: the refusal says what to run instead. Under the feature `testing`, `testing` holds the values that stand in for the program's parts, each written once, and the program made of them, which the tests of the command line and of the host run the commands with.
+//! The commands are those of [`COMMANDS`], each one entry of the list and one leaf's file. A line that is not a command is answered too: the refusal says what to run instead. Under the feature `testing`, `testing` holds the values that stand in for the program's parts, each written once, and the program made of them, which the command line's own tests and its unit tests run the commands with.
 
 mod answers;
 mod card;
