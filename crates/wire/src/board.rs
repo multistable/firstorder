@@ -60,7 +60,7 @@ pub use card::{
     CardClosed, CardCreated, CardEdited, CardReopened, CardSplit, Close, Closing, Create, Edit,
     Piece, Priority, Reopen, Split,
 };
-pub use check::{Check, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
+pub use check::{Check, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive};
 pub use command::{Command, PlatformCommand};
 pub use comment::{
     Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
