@@ -1,10 +1,10 @@
 The Python tools, and the packages to come.
 
-`python/` is the uv workspace of the tools that hold the repository's Python to its rules. It holds no package yet: the client and the agent enter here, each with its tests, and the tool that runs their tests is locked with the first of them.
+`python/` is the uv workspace of the tools that hold the Python under `python/` to its rules. It holds no package yet: the client and the agent enter here, each with its tests, and the tool that runs their tests is locked with the first of them.
 
 ## Rules
 
-- **One file sets the rules of all Python,** [`python/pyproject.toml`](pyproject.toml). A package's own manifest, once there is one, says what the package is, and sets no rule. Held by review.
+- **One file sets the rules of the Python under `python/`,** [`python/pyproject.toml`](pyproject.toml). A package's own manifest, once there is one, says what the package is, and sets no rule. Held by review.
 - **Each tool is locked by the hashes of its files, and no release younger than 14 days is taken,** since a bad one is most often withdrawn in its first days. Held by `--locked` in each check, which refuses a lock that the settings do not match, and by `exclude-newer` in `python/pyproject.toml`.
 - **A tool is locked once a check runs it,** and not before. Held by review.
 - **ruff lays out every Python file under `python/`,** as it does by itself, with the length of a line that the other languages here have. Held by the check `layout`.

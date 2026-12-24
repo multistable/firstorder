@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# The Python tools, and the one home of the rules that all Python here is held to, that of
-# `packaging/` too: each tool at the version that `uv.lock` holds, by the hashes of its files.
-# `members.toml`, at the repository's top, lists the commands that run them. It holds no
-# package yet. It follows kinegraph's at d1a5293.
+# The Python tools, and the one home of the rules that the Python under `python/` is held to:
+# each tool at the version that `uv.lock` holds, by the hashes of its files. `members.toml`, at
+# the repository's top, lists the commands that run them. It holds no package yet. It follows
+# kinegraph's at d1a5293.
 [tool.uv]
 # The oldest that will do. The one that the checks run is in `tools/xtask/tools.toml`.
 required-version = ">=0.13.6"
