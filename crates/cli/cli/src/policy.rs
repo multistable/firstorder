@@ -12,7 +12,8 @@ use serde_json::{Map, Value};
 use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
 use wire::{Code, Envelope, NextAction, Refusal};
 
-use crate::commands::{DESCRIBE, POLICY_CHECK};
+use crate::commands::POLICY_CHECK;
+use crate::describe::describe;
 use crate::shell::quoted;
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
@@ -37,7 +38,7 @@ pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
 
 /// Answers `policy check` with `words` after its own: the files read, where the policy holds, or the refusal that says each of its problems. A line that names no one folder is refused before anything is read.
 pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelope<Checked> {
-    let command = format!("firstorder {}", POLICY_CHECK.words);
+    let command = POLICY_CHECK.line();
     let Some(folder) = folder(words) else {
         return Envelope::refused(
             &command,
@@ -46,10 +47,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelop
                 "`policy check` takes one folder, and this line gives it none, more than one, or one that is no UTF-8 text.",
             ),
             "Give `policy check` the one folder that holds `board.toml`, `people.toml` and `tags.toml`.",
-            vec![NextAction::literal(
-                &format!("firstorder {}", DESCRIBE.words),
-                DESCRIBE.says,
-            )],
+            vec![describe()],
         );
     };
     let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
@@ -65,7 +63,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelop
 
 /// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems, as [`held`] does.
 fn checked(judgements: &dyn Judgements, folder: &str) -> Result<Checked, Box<Refusal>> {
-    let texts = held(judgements, folder)?;
+    let (texts, _) = held(judgements, folder)?;
     Ok(Checked {
         read: PolicyFile::ALL
             .iter()
@@ -76,17 +74,17 @@ fn checked(judgements: &dyn Judgements, folder: &str) -> Result<Checked, Box<Ref
     })
 }
 
-/// Returns the text of each policy file in `folder`, under its name, where the policy that they hold holds; or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
+/// Returns the text of each policy file in `folder`, under its name, and the policy that they hold, as read, where it holds; or the refusal `bad_policy` that says each of its problems: those of the folder's reading, the policy files that cannot be read as text, else those of the policy's, else those that the contexts judge.
 pub(crate) fn held(
     judgements: &dyn Judgements,
     folder: &str,
-) -> Result<BTreeMap<String, String>, Box<Refusal>> {
+) -> Result<(BTreeMap<String, String>, Policy), Box<Refusal>> {
     let texts = texts(folder)?;
     let policy = Policy::read(&texts)?;
     if let Some(refused) = refusal(&judgements.judge(&policy)) {
         return Err(Box::new(refused));
     }
-    Ok(texts)
+    Ok((texts, policy))
 }
 
 /// Returns the text of each policy file in `folder`, under its name, and each other name in it under no text, so that the policy's reading tells it none of the policy's files, whatever it holds; or the refusal that says each policy file that cannot be read as a file of UTF-8 text, in the order of the policy files. The reading would call such a file missing, so the policy is not read while one stands. Where the folder cannot be read, none of its files can be, and each policy file is said to be one that cannot be read, with why the folder could not be.

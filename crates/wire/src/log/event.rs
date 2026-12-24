@@ -15,8 +15,8 @@ use crate::board::{
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptLost, CardHandedOn, PullClosed, PullMerged, PullOpened, TurnEnded, TurnStarted,
-    TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
+    TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::sample::Sample;
 
@@ -126,6 +126,12 @@ pub enum Event {
     /// The engine found closed without merging a pull that a link ties to the card.
     #[serde(rename = "pull.closed")]
     PullClosed(PullClosed),
+    /// A pool claimed an attempt of a turn.
+    #[serde(rename = "attempt.claimed")]
+    AttemptClaimed(AttemptClaimed),
+    /// An attempt of a turn was heard to run.
+    #[serde(rename = "attempt.started")]
+    AttemptStarted(AttemptStarted),
 }
 
 impl Event {
@@ -165,6 +171,8 @@ impl Event {
         ("pull.opened", NonZeroU16::MIN),
         ("pull.merged", NonZeroU16::MIN),
         ("pull.closed", NonZeroU16::MIN),
+        ("attempt.claimed", NonZeroU16::MIN),
+        ("attempt.started", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -179,43 +187,55 @@ impl Event {
         self.listed().1
     }
 
-    /// Returns the event's kind and its `v`: each case names its own, and a new case has no answer until it names one. [`Self::KINDS`] lists them again, in the order of the kinds, and a test holds the list to these cases.
+    /// Returns the event's kind and its `v`, as [`Self::KINDS`] lists them: each case names its place there, and a new case has no answer until it names one.
     const fn listed(&self) -> (&'static str, NonZeroU16) {
         match self {
-            Self::CardCreated(_) => ("card.created", NonZeroU16::MIN),
-            Self::CardEdited(_) => ("card.edited", NonZeroU16::MIN),
-            Self::CardMoved(_) => ("card.moved", NonZeroU16::MIN),
-            Self::CardAccepted(_) => ("card.accepted", NonZeroU16::MIN),
-            Self::CardDeclined(_) => ("card.declined", NonZeroU16::MIN),
-            Self::CardClosed(_) => ("card.closed", NonZeroU16::MIN),
-            Self::CardReopened(_) => ("card.reopened", NonZeroU16::MIN),
-            Self::CardSplit(_) => ("card.split", NonZeroU16::MIN),
-            Self::CardTaken(_) => ("card.taken", NonZeroU16::MIN),
-            Self::CardHandedBack(_) => ("card.handed_back", NonZeroU16::MIN),
-            Self::CardAssigned(_) => ("card.assigned", NonZeroU16::MIN),
-            Self::CommentAdded(_) => ("comment.added", NonZeroU16::MIN),
-            Self::CommentEdited(_) => ("comment.edited", NonZeroU16::MIN),
-            Self::CommentWithdrawn(_) => ("comment.withdrawn", NonZeroU16::MIN),
-            Self::NoteAdded(_) => ("note.added", NonZeroU16::MIN),
-            Self::TagAdded(_) => ("tag.added", NonZeroU16::MIN),
-            Self::TagRemoved(_) => ("tag.removed", NonZeroU16::MIN),
-            Self::LinkAdded(_) => ("link.added", NonZeroU16::MIN),
-            Self::LinkRemoved(_) => ("link.removed", NonZeroU16::MIN),
-            Self::FileAttached(_) => ("file.attached", NonZeroU16::MIN),
-            Self::AskPut(_) => ("ask.put", NonZeroU16::MIN),
-            Self::AskShown(_) => ("ask.shown", NonZeroU16::MIN),
-            Self::AskAnswered(_) => ("ask.answered", NonZeroU16::MIN),
-            Self::AskWithdrawn(_) => ("ask.withdrawn", NonZeroU16::MIN),
-            Self::CheckSet(_) => ("check.set", NonZeroU16::MIN),
-            Self::CheckWaived(_) => ("check.waived", NonZeroU16::MIN),
-            Self::TurnStarted(_) => ("turn.started", NonZeroU16::MIN),
-            Self::AttemptLost(_) => ("attempt.lost", NonZeroU16::MIN),
-            Self::TurnStopping(_) => ("turn.stopping", NonZeroU16::MIN),
-            Self::TurnEnded(_) => ("turn.ended", NonZeroU16::MIN),
-            Self::CardHandedOn(_) => ("card.handed_on", NonZeroU16::MIN),
-            Self::PullOpened(_) => ("pull.opened", NonZeroU16::MIN),
-            Self::PullMerged(_) => ("pull.merged", NonZeroU16::MIN),
-            Self::PullClosed(_) => ("pull.closed", NonZeroU16::MIN),
+            Self::CardCreated(_) => Self::at::<0>(),
+            Self::CardEdited(_) => Self::at::<1>(),
+            Self::CardMoved(_) => Self::at::<2>(),
+            Self::CardAccepted(_) => Self::at::<3>(),
+            Self::CardDeclined(_) => Self::at::<4>(),
+            Self::CardClosed(_) => Self::at::<5>(),
+            Self::CardReopened(_) => Self::at::<6>(),
+            Self::CardSplit(_) => Self::at::<7>(),
+            Self::CardTaken(_) => Self::at::<8>(),
+            Self::CardHandedBack(_) => Self::at::<9>(),
+            Self::CardAssigned(_) => Self::at::<10>(),
+            Self::CommentAdded(_) => Self::at::<11>(),
+            Self::CommentEdited(_) => Self::at::<12>(),
+            Self::CommentWithdrawn(_) => Self::at::<13>(),
+            Self::NoteAdded(_) => Self::at::<14>(),
+            Self::TagAdded(_) => Self::at::<15>(),
+            Self::TagRemoved(_) => Self::at::<16>(),
+            Self::LinkAdded(_) => Self::at::<17>(),
+            Self::LinkRemoved(_) => Self::at::<18>(),
+            Self::FileAttached(_) => Self::at::<19>(),
+            Self::AskPut(_) => Self::at::<20>(),
+            Self::AskShown(_) => Self::at::<21>(),
+            Self::AskAnswered(_) => Self::at::<22>(),
+            Self::AskWithdrawn(_) => Self::at::<23>(),
+            Self::CheckSet(_) => Self::at::<24>(),
+            Self::CheckWaived(_) => Self::at::<25>(),
+            Self::TurnStarted(_) => Self::at::<26>(),
+            Self::AttemptLost(_) => Self::at::<27>(),
+            Self::TurnStopping(_) => Self::at::<28>(),
+            Self::TurnEnded(_) => Self::at::<29>(),
+            Self::CardHandedOn(_) => Self::at::<30>(),
+            Self::PullOpened(_) => Self::at::<31>(),
+            Self::PullMerged(_) => Self::at::<32>(),
+            Self::PullClosed(_) => Self::at::<33>(),
+            Self::AttemptClaimed(_) => Self::at::<34>(),
+            Self::AttemptStarted(_) => Self::at::<35>(),
+        }
+    }
+
+    /// Returns the kind and the `v` at `PLACE` in [`Self::KINDS`], read as the program is built: a place past the list fails the build.
+    const fn at<const PLACE: usize>() -> (&'static str, NonZeroU16) {
+        const {
+            let Some((_, [listed, ..])) = Self::KINDS.split_at_checked(PLACE) else {
+                panic!("a case names a place past the list of kinds");
+            };
+            *listed
         }
     }
 }
@@ -270,6 +290,16 @@ impl Sample for Event {
         all.extend(PullOpened::samples().into_iter().map(Self::PullOpened));
         all.extend(PullMerged::samples().into_iter().map(Self::PullMerged));
         all.extend(PullClosed::samples().into_iter().map(Self::PullClosed));
+        all.extend(
+            AttemptClaimed::samples()
+                .into_iter()
+                .map(Self::AttemptClaimed),
+        );
+        all.extend(
+            AttemptStarted::samples()
+                .into_iter()
+                .map(Self::AttemptStarted),
+        );
         all
     }
 }

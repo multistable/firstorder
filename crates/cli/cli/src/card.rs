@@ -17,7 +17,8 @@ use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
-use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
+use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW};
+use crate::describe::describe;
 use crate::shell::quoted;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
@@ -30,14 +31,9 @@ pub trait Keys {
     fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
 }
 
-/// Returns what turns a refusal of the command line's own into its stop, with `fix`.
-pub(crate) fn stop(fix: &'static str) -> impl Fn(Refusal) -> Box<Stop> {
-    move |refusal| {
-        Box::new(Stop {
-            refusal: Box::new(refusal),
-            fix: Some(fix.to_owned()),
-        })
-    }
+/// Returns what gives a refusal of a reader of the command's words as the command line's own, with `fix`.
+pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
+    move |refusal| Refused::of(refusal, fix)
 }
 
 /// What to do about a key that `--key` gives and that is no key.
@@ -49,12 +45,10 @@ const KEY: &str =
 /// # Errors
 ///
 /// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
-pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
+pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Refused>> {
     match given {
-        Some(given) => given.parse().map_err(stop(KEY)),
-        None => keys
-            .fresh()
-            .map_err(|refused| Box::new(Stop::from(*refused))),
+        Some(given) => given.parse().map_err(refusing(KEY)),
+        None => keys.fresh(),
     }
 }
 
@@ -66,17 +60,17 @@ const EXPECT: &str = "Give `--expect` the revision of the card that you read, a 
 /// # Errors
 ///
 /// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
-pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop>> {
+pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
     let Some(given) = given else {
         return Ok(None);
     };
     wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            stop(EXPECT)(Refusal::new(
-                wire::Code::Usage,
+            Refused::usage(
                 &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-            ))
+                EXPECT,
+            )
         })
 }
 
@@ -102,6 +96,16 @@ pub(crate) fn answered<R>(
     }
 }
 
+/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `describe` to run next. The same line is not offered: no refusal made before a call is of the class that a repeat may mend. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
+pub(crate) fn unmade<R>(
+    command: &str,
+    refused: Box<Refused>,
+    args: Map<String, Value>,
+) -> Envelope<R> {
+    let Stop { refusal, fix } = Stop::from(*refused);
+    Envelope::passed(command, refusal, fix, vec![describe()]).with_args(args)
+}
+
 /// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.
 pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> {
     Envelope::refused(
@@ -112,15 +116,10 @@ pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> 
     )
 }
 
-/// Returns `describe`, as a next action.
-pub(crate) fn describe() -> NextAction {
-    NextAction::literal(&format!("firstorder {}", DESCRIBE.words), DESCRIBE.says)
-}
-
 /// Returns `card show` of `card`, as a next action.
 pub(crate) fn show(card: &str) -> NextAction {
     NextAction::literal(
-        &format!("firstorder {} {}", CARD_SHOW.words, quoted(card)),
+        &format!("{} {}", CARD_SHOW.line(), quoted(card)),
         CARD_SHOW.says,
     )
 }
@@ -135,7 +134,7 @@ pub(crate) fn moving(card: &str) -> NextAction {
     NextAction {
         params: Some(BTreeMap::from([("role".to_owned(), role)])),
         ..NextAction::literal(
-            &format!("firstorder {} {} <role>", CARD_MOVE.words, quoted(card)),
+            &format!("{} {} <role>", CARD_MOVE.line(), quoted(card)),
             CARD_MOVE.says,
         )
     }
@@ -151,8 +150,8 @@ pub(crate) fn linking(card: &str) -> NextAction {
         params: Some(BTreeMap::from([("address".to_owned(), address)])),
         ..NextAction::literal(
             &format!(
-                "firstorder {} {} --kind pull --address <address>",
-                CARD_LINK.words,
+                "{} {} --kind pull --address <address>",
+                CARD_LINK.line(),
                 quoted(card)
             ),
             CARD_LINK.says,
@@ -162,7 +161,7 @@ pub(crate) fn linking(card: &str) -> NextAction {
 
 /// Returns each role's name, as the published language writes it, in the order of the board's columns.
 pub(crate) fn roles() -> Vec<String> {
-    Role::ALL.into_iter().map(role).collect()
+    Role::ALL.iter().copied().map(role).collect()
 }
 
 /// Returns the name of `role`, as the published language writes it.

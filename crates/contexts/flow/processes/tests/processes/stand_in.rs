@@ -13,7 +13,7 @@ use firstorder_flow_processes::Ticks;
 pub(crate) use flow_application::testing::pull;
 use flow_application::testing::{Scripted, found};
 use flow_application::{
-    Advanced, Engine, Failure, Following, Landing, Lease, LeaseNumber, Look, Read, Reading,
+    Advanced, Asking, Engine, Failure, Following, Landing, Lease, LeaseNumber, Look, Reading,
 };
 use serde_json::json;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
@@ -245,7 +245,7 @@ impl Engine for StandIn {
         }))
     }
 
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
         let landing = Landing::new(self.forge.clone());
         async move { landing.read(links).await }
     }

@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use access_domain::{Email, Hash, TokenKind};
+use access_domain::{Email, Hash, TokenType};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
 
 use crate::Failure;
 
-/// Access's store: what keeps the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, with its actor, its kind, when it was made and when it ends.
+/// Access's store: what keeps the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, with its actor, its type, when it was made and when it ends.
 ///
 /// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. The tokens' lock, which [`Store::live`] takes, comes after the board's cards and before the unit's time, and a token is kept only under it.
 ///
@@ -33,7 +33,7 @@ pub trait Store: Send + Sync {
         owners: &[Email],
     ) -> impl Future<Output = Result<(Self::Unit, bool), Failure>> + Send;
 
-    /// Returns the actor of `email`, keeping `id` for it where the store keeps none: an address is one actor, and keeps the first id that was given for it.
+    /// Returns the actor of `address`, keeping `id` for it where the store keeps none: an address is one actor, and keeps the first id that was given for it.
     ///
     /// # Errors
     ///
@@ -41,7 +41,7 @@ pub trait Store: Send + Sync {
     fn actor(
         &self,
         unit: Self::Unit,
-        email: &Email,
+        address: &Email,
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
@@ -56,17 +56,17 @@ pub trait Store: Send + Sync {
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
-    /// Keeps a token by its `hash` alone, of `actor` and of `kind`: made at the unit's time, and ending as long after it as its kind lasts.
+    /// Keeps a token by its `hash` alone, of `actor` and of `type`: made at the unit's time, and ending as long after it as its type lasts. `actor` is a person's: the platform's actor holds no token.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, or keeps no such actor; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, keeps no such actor, or `actor` is the platform's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_token(
         &self,
         unit: Self::Unit,
         hash: &Hash,
         actor: ActorId,
-        kind: TokenKind,
+        r#type: TokenType,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns what the store keeps of the token of `hash`, outside any unit, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept.
@@ -76,14 +76,14 @@ pub trait Store: Send + Sync {
     /// [`Failure::Corrupt`] where its row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn token(&self, hash: &Hash) -> impl Future<Output = Result<Found, Failure>> + Send;
 
-    /// Returns the actor of each of `emails` that the store keeps one of, by its address, outside any unit; an address that has none is left out. It reads only what a unit kept.
+    /// Returns the actor of each of `addresses` that the store keeps one of, by its address, outside any unit; an address that has none is left out. It reads only what a unit kept.
     ///
     /// # Errors
     ///
     /// [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn actors(
         &self,
-        emails: &[Email],
+        addresses: &[Email],
     ) -> impl Future<Output = Result<BTreeMap<Email, ActorId>, Failure>> + Send;
 }
 
@@ -98,8 +98,8 @@ pub enum Found {
     Live {
         /// Whose token it is.
         actor: ActorId,
-        /// Its kind.
-        kind: TokenKind,
+        /// Its type.
+        r#type: TokenType,
     },
 }
 

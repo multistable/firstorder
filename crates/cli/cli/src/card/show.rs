@@ -23,7 +23,7 @@ pub(crate) fn card(words: &[OsString]) -> Option<&str> {
 
 /// Answers `card show` with `words` after its own: the card as the server answers it, whole, or the refusal whole.
 pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<CardView>> {
-    let command = format!("firstorder {}", CARD_SHOW.words);
+    let command = CARD_SHOW.line();
     let Some(card) = card(words) else {
         return unread(
             &command,

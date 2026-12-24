@@ -114,12 +114,17 @@ pub enum Reading {
     Lost,
     /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
-    /// Every other failure, with a sentence that gives its case and its code, and never the words that Postgres said: a row of a unique key already kept, which only a store whose rows break its own bounds meets; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
+    /// Every other failure, with a sentence that gives its case, and its code where Postgres gave one, and never the words that Postgres said: a row of a unique key already kept, said as [`Reading::UNIQUE`] says, or as the store says where its callers can meet one ([`Reading::of`]); every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
     Corrupt(String),
 }
 
-impl From<Failure> for Reading {
-    fn from(failure: Failure) -> Self {
+impl Reading {
+    /// What a row of a unique key already kept means to a store whose callers cannot meet one, since it writes each key under a lock or from ids that it draws itself: the store's rows break its own bounds.
+    pub const UNIQUE: &'static str = "The store's rows break a bound of its own shape.";
+
+    /// Reads `failure` as [`Reading::from`] does, but says a row of a unique key already kept with `unique`, the store's own sentence of what it means there, in place of [`Reading::UNIQUE`]: for a store whose callers can meet one while its rows are sound, as one that gives an id again.
+    #[must_use]
+    pub fn of(failure: Failure, unique: &str) -> Self {
         let failure = failure.since_opened();
         let said = failure.to_string();
         match failure {
@@ -128,11 +133,15 @@ impl From<Failure> for Reading {
             Failure::OutOfOrder => {
                 Self::Misused("A step of the unit came before the last one that it took.")
             }
-            Failure::Unique { constraint: _ } => Self::Corrupt(format!(
-                "{said} The store's rows break a bound of its own shape."
-            )),
+            Failure::Unique { constraint: _ } => Self::Corrupt(format!("{said} {unique}")),
             Failure::Reported { code: _, words: _ } => Self::Corrupt(said),
         }
+    }
+}
+
+impl From<Failure> for Reading {
+    fn from(failure: Failure) -> Self {
+        Self::of(failure, Self::UNIQUE)
     }
 }
 
