@@ -377,7 +377,7 @@ async fn a_store_that_went_away_answers_busy() {
         answers.map(|(_, answer)| answer["fix"].as_str().unwrap_or_default().to_owned()),
         [
             "Send the same request again once the store answers.",
-            "Send the same request again, under the same key, once the store answers.",
+            "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
         ]
     );
     assert_eq!(exit, Some(0), "{line}");

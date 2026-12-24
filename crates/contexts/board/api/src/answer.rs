@@ -187,7 +187,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::BadKey => BAD_KEY,
         Code::Busy => by_endpoint(
             endpoint,
-            "Send the same request again, under the same key, once the store answers.",
+            "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
             "Send the same request again once the store answers.",
         ),
         Code::Bug => REPORT,
