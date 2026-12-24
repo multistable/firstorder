@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
 struct Recording {

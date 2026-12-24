@@ -703,6 +703,7 @@ dependencies = [
 name = "firstorder-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-cli",
  "firstorder-client",
  "firstorder-wire",
  "serde",

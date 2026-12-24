@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
+use crate::Refused;
 use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
 use crate::shell::quoted;
 
@@ -26,7 +27,7 @@ pub trait Keys {
     /// # Errors
     ///
     /// Where the system gives no randomness, `bug`, with what to do about it.
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>>;
+    fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
 }
 
 /// What to do about a key that `--key` gives and that is no key.
@@ -46,7 +47,9 @@ pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Bo
                 fix: Some(KEY.to_owned()),
             })
         }),
-        None => keys.fresh(),
+        None => keys
+            .fresh()
+            .map_err(|refused| Box::new(Stop::from(*refused))),
     }
 }
 
