@@ -28,6 +28,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | print, or end the process | [`decide-apart-from-apply.md`](../../patterns/decide-apart-from-apply.md) |
 | reach the clock, a file, a setting or an outside system | [`ports-as-one-value.md`](../../patterns/ports-as-one-value.md) |
 | act on an outside system | [`look-before-you-act.md`](../../patterns/look-before-you-act.md) |
+| write what the tree already does more than one way | [`the-file-to-copy.md`](../../patterns/the-file-to-copy.md) |
 
 ## The rules, each in one line
 
