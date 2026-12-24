@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use cli::{DevRead, FORGE_TOKEN_VARIABLE, Unasked};
+use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
 use landing_application::Landing;
 use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -23,7 +23,7 @@ impl OnGitHub<'_> {
     /// # Errors
     ///
     /// `usage` where the token is no UTF-8 text, or holds a character that no header may hold; `bug` where the client finds no roots of trust on this machine.
-    pub(crate) fn forge(&self) -> Result<GitHub, Box<Unasked>> {
+    pub(crate) fn forge(&self) -> Result<GitHub, Box<Refused>> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
             Some(token) => Some(token.into_string().map_err(|_| {
@@ -53,7 +53,7 @@ impl DevRead for OnGitHub<'_> {
     fn read(
         &self,
         pulls: &[PullRef],
-    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -72,8 +72,8 @@ impl DevRead for OnGitHub<'_> {
 }
 
 /// Returns why the forge was not asked.
-fn unasked(code: Code, message: &str, fix: &str) -> Box<Unasked> {
-    Box::new(Unasked {
+fn unasked(code: Code, message: &str, fix: &str) -> Box<Refused> {
+    Box::new(Refused {
         refusal: Refusal::new(code, message),
         fix: fix.to_owned(),
     })
