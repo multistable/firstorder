@@ -27,7 +27,7 @@ pub enum Layer {
 
 impl Layer {
     /// Every layer, in the map's order: from the top down.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: &[Self] = &[
         Self::Api,
         Self::Processes,
         Self::Application,

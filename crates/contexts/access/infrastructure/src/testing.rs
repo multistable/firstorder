@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, and its units, which the board's store would begin and finish.
 
-use std::time::Duration;
-
-use pg::{Failure as Postgres, NotMade, TestDatabase, Timeouts, Transaction};
+use pg::{Failure as Postgres, NotMade, TestDatabase, Transaction};
 
 use crate::{PostgresStore, migrate};
-
-/// How long a unit waits for a lock, and how long it may sit idle: as the store's own tests have them.
-const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(1),
-    idle: Duration::from_secs(10),
-};
 
 /// An empty database of its own on the tests' server, brought to access's shape.
 pub struct Empty {
@@ -35,7 +27,7 @@ impl Empty {
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create() -> Result<Self, Unmade> {
-        let test = TestDatabase::create(TIMEOUTS)
+        let test = TestDatabase::create(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
         migrate(test.database()).await.map_err(Unmade::Shape)?;

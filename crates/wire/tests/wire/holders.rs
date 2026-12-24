@@ -8,7 +8,7 @@ use crate::contracts::{EVENTS, admits, definition, schema};
 use crate::entries::written;
 
 /// Each place in a payload that holds a card's holder, as its kind and its field.
-const HOLDERS: [(&str, &str); 2] = [("card.created", "holder"), ("card.taken", "from")];
+const HOLDERS: &[(&str, &str)] = &[("card.created", "holder"), ("card.taken", "from")];
 
 /// Returns each place in a payload of `root` that holds a holder, as its kind and its field.
 fn holders(root: &Value) -> Vec<(&str, &str)> {
@@ -43,7 +43,7 @@ fn a_holder_of_another_sort_is_kept_and_a_malformed_one_is_refused() {
     let mut planted = 0;
 
     assert_eq!(holders(&root), HOLDERS);
-    for (kind, field) in HOLDERS {
+    for &(kind, field) in HOLDERS {
         for line in written().into_iter().filter(|line| line["kind"] == kind) {
             let held = |holder: Value| {
                 let mut planted = line.clone();

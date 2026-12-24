@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate.
+//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate; and the policy that judges an advance and the platform's command that it sends, the one that the store kept last, though it was kept after the engine's value was built.
 
+use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{Advanced, Platform, Reading, Step, Unable, advance};
+use flow_application::testing::Holding;
+use flow_application::{Advanced, Bound, Engine as _, Landing, Reading, Step, Unable, advance};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why};
 use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
-use super::super::{Both, line, typed};
-use super::{Held, accepted, investigation, left_first, left_investigation, platform};
+use super::super::{Both, line, policy, typed};
+use super::{accepted, investigation, left_first, left_investigation, platform};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
 fn into_working(card: CardId) -> Line {
@@ -27,6 +29,27 @@ fn into_working(card: CardId) -> Line {
     )
 }
 
+/// Returns the files of the tests' policy, but that its one board is `ot`, and not the board of the tests' cards.
+fn elsewhere() -> BTreeMap<String, String> {
+    let mut files = policy();
+    let board = files["board.toml"].replace(
+        "id = \"fo\"\nprefix = \"FO\"",
+        "id = \"ot\"\nprefix = \"OT\"",
+    );
+    files.insert("board.toml".to_owned(), board);
+    files
+}
+
+/// Returns the files of the tests' policy, but that its tag `paused` holds nothing.
+fn unheld() -> BTreeMap<String, String> {
+    let mut files = policy();
+    files.insert(
+        "tags.toml".to_owned(),
+        "[tag.paused]\nmeans = \"Paused.\"\n".to_owned(),
+    );
+    files
+}
+
 /// A closed card that owes nothing is retired, and due at no time, after the move that closed it made it due.
 ///
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and declined at 6 s, before any turn acted on it; the engine advances it at 10 s, follows the log at 12 s, and advances it again at 13 s.
@@ -38,7 +61,6 @@ fn into_working(card: CardId) -> Line {
 #[tokio::test]
 async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -51,10 +73,10 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     both.written(6, &[line(made, Event::CardDeclined(declined))])
         .await;
 
-    let moved = both.advance(10, lease, made, &held).await.unwrap();
+    let moved = both.advance(10, lease, made).await.unwrap();
     both.follow(12, lease, 10).await;
     let due = both.due(12).await;
-    let retired = both.advance(13, lease, made, &held).await.unwrap();
+    let retired = both.advance(13, lease, made).await.unwrap();
 
     assert_eq!(
         moved,
@@ -80,7 +102,6 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
 #[tokio::test]
 async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -88,14 +109,18 @@ async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_tim
     both.follow(8, lease, 10).await;
     let due = both.due(8).await;
     let newer = Twisted::new(both.board(10), Twist::Newer);
-    let platform = Platform {
-        actor: platform(),
-        judging: &held.judging,
-        tags: &held.tags,
-    };
 
     let unread = Reading::Unread { until: None };
-    let advanced = advance(&newer, &both.flow(), platform, lease, made, &unread).await;
+    let advanced = advance(
+        &newer,
+        &both.flow(),
+        &both.access(),
+        platform(),
+        lease,
+        made,
+        &unread,
+    )
+    .await;
 
     assert_eq!(due, [made]);
     assert_eq!(
@@ -112,7 +137,7 @@ async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_tim
 
 /// A card whose board the policy in force no longer states is left alone, answered so, and due at no time, after it was due.
 ///
-/// Scenario: an engine claims a lease at 0 s; a card is created at 5 s; the engine follows the log at 8 s, and advances the card at 10 s under a policy that states no board.
+/// Scenario: an engine claims a lease at 0 s; a card is created at 5 s; the engine follows the log at 8 s; a policy that states another board, and not the card's, is kept at 9 s; the engine advances the card at 10 s.
 ///
 /// Expected behavior:
 /// - before the advance, the card is due by 8 s;
@@ -120,16 +145,15 @@ async fn a_card_that_holds_a_newer_programs_line_is_left_alone_and_due_at_no_tim
 #[tokio::test]
 async fn a_card_whose_board_the_policy_no_longer_states_is_unjudged_and_due_at_no_time() {
     let mut both = Both::create().await;
-    let mut held = Held::read();
-    held.judging.boards.clear();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
     both.follow(8, lease, 10).await;
     let due = both.due(8).await;
+    both.keep(&elsewhere()).await;
 
-    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
 
     assert_eq!(due, [made]);
     assert_eq!(advanced, Advanced::Unjudged);
@@ -148,14 +172,13 @@ async fn a_card_whose_board_the_policy_no_longer_states_is_unjudged_and_due_at_n
 #[tokio::test]
 async fn a_lost_turns_hand_on_is_left_with_its_step_and_why() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
     both.written(6, &investigation(made, Ending::Lost)).await;
 
-    let advanced = both.advance(10, lease, made, &held).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
 
     assert_eq!(
         advanced,
@@ -181,7 +204,6 @@ async fn a_lost_turns_hand_on_is_left_with_its_step_and_why() {
 #[tokio::test]
 async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [paused, free] = both.created(5, 2).await[..] else {
         panic!("two cards")
@@ -193,8 +215,8 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
     both.follow(8, lease, 10).await;
 
-    let waits = both.advance(10, lease, paused, &held).await.unwrap();
-    let begins = both.advance(10, lease, free, &held).await.unwrap();
+    let waits = both.advance(10, lease, paused).await.unwrap();
+    let begins = both.advance(10, lease, free).await.unwrap();
 
     assert_eq!(waits, Advanced::Waits { until: None });
     assert_eq!(begins, left_investigation());
@@ -204,7 +226,7 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
 
 /// A card's yes, and its word on the gate, each change its step as the board reads them.
 ///
-/// Scenario: an engine claims a lease at 0 s; two cards of the type `feature`, which the program holds, are created in intake at 5 s; one is accepted at 6 s; a person moves both into working at 7 s. The engine advances each at 10 s under three policies: one that gates `feature`, one that does not, and one that states no type.
+/// Scenario: an engine claims a lease at 0 s; two cards of the type `feature`, which the program holds, are created in intake at 5 s; one is accepted at 6 s; a person moves both into working at 7 s. The engine advances each at 10 s under three policies, each kept in turn as the last: one that gates `feature`, one that does not, and one that states no type.
 ///
 /// Expected behavior:
 /// - where `feature` is gated, the card with the yes begins a build, and the one without waits for a line (of the log);
@@ -213,9 +235,9 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
 #[tokio::test]
 async fn a_yes_and_the_gate_each_change_the_step() {
     let mut both = Both::create().await;
-    let gated = Held::under(&typed("{ feature = { gated = true } }"));
-    let ungated = Held::under(&typed("{ feature = { gated = false } }"));
-    let untyped = Held::read();
+    let gated = typed("{ feature = { gated = true } }");
+    let ungated = typed("{ feature = { gated = false } }");
+    let untyped = policy();
     let lease = both.hold(0, None).await.unwrap().number;
     let [yes, awaited] = both.created(5, 2).await[..] else {
         panic!("two cards")
@@ -225,9 +247,10 @@ async fn a_yes_and_the_gate_each_change_the_step() {
         .await;
     let mut answers = Vec::new();
 
-    for held in [&gated, &ungated, &untyped] {
+    for files in [&gated, &ungated, &untyped] {
+        both.keep(files).await;
         for card in [yes, awaited] {
-            answers.push(both.advance(10, lease, card, held).await.unwrap());
+            answers.push(both.advance(10, lease, card).await.unwrap());
         }
     }
 
@@ -245,5 +268,85 @@ async fn a_yes_and_the_gate_each_change_the_step() {
             waits,
         ]
     );
+    both.remove().await;
+}
+
+/// The engine judges each advance by the policy that the store kept last: one kept after the engine's value was built judges its next advance, with no restart.
+///
+/// Scenario: the store keeps a policy whose tag `paused` holds nothing; an engine claims a lease at 0 s, and its value is built, its units at 10 s; a card that the program holds is created in intake at 5 s, and tagged `paused` at 6 s. The engine's value advances the card; the store then keeps a policy whose tag `paused` holds turns, and the same value advances the card again.
+///
+/// Expected behavior:
+/// - the first advance leaves the card's investigation, since no runner runs;
+/// - the second waits, for no time, under the hold of turns that the later policy gives the tag.
+#[tokio::test]
+async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
+    let mut both = Both::create().await;
+    both.keep(&unheld()).await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let engine = Bound {
+        board: both.board(10),
+        flow: both.flow(),
+        access: both.access(),
+        landing: Landing::new(Holding::default()),
+        actor: platform(),
+    };
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    let tag = TagAdded {
+        name: TagName::try_from("paused".to_owned()).unwrap(),
+        plain: false,
+    };
+    both.written(6, &[line(made, Event::TagAdded(tag))]).await;
+    let unread = Reading::Unread { until: None };
+
+    let before = engine.advance(lease, made, &unread).await.unwrap();
+    both.keep(&policy()).await;
+    let after = engine.advance(lease, made, &unread).await.unwrap();
+
+    assert_eq!(before, left_investigation());
+    assert_eq!(after, Advanced::Waits { until: None });
+    both.remove().await;
+}
+
+/// The platform's command that the engine sends is judged by the policy that the store kept last: one kept after the engine's value was built and had advanced a card judges the next move that it sends, whose line carries that policy's number.
+///
+/// Scenario: an engine claims a lease at 0 s, and its value is built, its units at 10 s; two cards that the program holds are created in intake at 5 s, and a person accepts the second at 6 s. The engine's value advances the first card; the store then keeps another policy, and the same value advances the second card.
+///
+/// Expected behavior:
+/// - the first advance leaves the first card's investigation, since no runner runs;
+/// - the second moves the second card into waiting to start, for `accepted`, by the platform's line, which carries the number of the policy kept after the first advance.
+#[tokio::test]
+async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_sends() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let engine = Bound {
+        board: both.board(10),
+        flow: both.flow(),
+        access: both.access(),
+        landing: Landing::new(Holding::default()),
+        actor: platform(),
+    };
+    let [first, yes] = both.created(5, 2).await[..] else {
+        panic!("two cards")
+    };
+    both.written(6, &[accepted(yes)]).await;
+    let unread = Reading::Unread { until: None };
+
+    let before = engine.advance(lease, first, &unread).await.unwrap();
+    let later = both.keep(&unheld()).await;
+    let moved = engine.advance(lease, yes, &unread).await.unwrap();
+    let entries = both.entries(yes).await;
+
+    assert_eq!(before, left_investigation());
+    assert_eq!(
+        moved,
+        Advanced::Moved {
+            to: Role::WaitingToStart,
+            why: Why::Accepted
+        }
+    );
+    let last = entries.last().unwrap();
+    assert_eq!((last.actor, last.policy), (platform(), later));
     both.remove().await;
 }
