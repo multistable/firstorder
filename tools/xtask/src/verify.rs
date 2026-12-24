@@ -111,7 +111,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     let failed = count(failures.len(), "failed tool");
     let commands = count(commands, "command");
     let of: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
-    let (of, kinds) = (of.join(", "), if asked.fast { "lints" } else { "checks" });
+    let (of, kinds) = (of.join(", "), if asked.fast { FAST } else { "checks" });
     writeln!(
         err,
         "verify: {found} and {failed} in {commands}, the {kinds} of {of}, {took:.1} s"
@@ -123,6 +123,9 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         (true, true) => 0,
     })
 }
+
+/// What the summary line of a run with `--fast` says that it ran: the checks that run no test, since a lint is the workspace's own alone.
+const FAST: &str = "checks that run no test,";
 
 /// Says on `err` what each command came to, and returns its findings and its failures. A fault is counted once, at the first command that meets it, so that the counts add up to the lines printed.
 fn noted(ended: Vec<Ended>, err: &mut impl Write) -> io::Result<(Vec<Finding>, Vec<Failure>)> {

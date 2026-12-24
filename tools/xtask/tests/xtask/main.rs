@@ -116,7 +116,7 @@ fn the_words_choose_which_checks_run() {
         ("verify --member ant", "in 2 commands, the checks of ant, "),
         (
             "verify --fast --member ant",
-            "in 1 command, the lints of ant, ",
+            "in 1 command, the checks that run no test, of ant, ",
         ),
     ];
     for (line, sum) in sums {
