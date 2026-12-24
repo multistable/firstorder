@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
+use crate::Refused;
 use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
 use crate::shell::quoted;
 
@@ -26,7 +27,17 @@ pub trait Keys {
     /// # Errors
     ///
     /// Where the system gives no randomness, `bug`, with what to do about it.
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>>;
+    fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
+}
+
+/// Returns what turns a refusal of the command line's own into its stop, with `fix`.
+pub(crate) fn stop(fix: &'static str) -> impl Fn(Refusal) -> Box<Stop> {
+    move |refusal| {
+        Box::new(Stop {
+            refusal: Box::new(refusal),
+            fix: Some(fix.to_owned()),
+        })
+    }
 }
 
 /// What to do about a key that `--key` gives and that is no key.
@@ -40,20 +51,17 @@ const KEY: &str =
 /// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
 pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
     match given {
-        Some(given) => given.parse().map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some(KEY.to_owned()),
-            })
-        }),
-        None => keys.fresh(),
+        Some(given) => given.parse().map_err(stop(KEY)),
+        None => keys
+            .fresh()
+            .map_err(|refused| Box::new(Stop::from(*refused))),
     }
 }
 
 /// What to do about a value of `--expect` that is no revision.
 const EXPECT: &str = "Give `--expect` the revision of the card that you read, a whole number from 1, as its card view shows it under `revision`, or leave it out.";
 
-/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given: a whole number from 1, in decimal digits alone, as the endpoint reads it.
+/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given, read as the endpoint reads it: [`wire::endpoints::revision`].
 ///
 /// # Errors
 ///
@@ -62,18 +70,13 @@ pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop
     let Some(given) = given else {
         return Ok(None);
     };
-    Some(given)
-        .filter(|given| given.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|given| given.parse::<NonZeroU32>().ok())
+    wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            Box::new(Stop {
-                refusal: Box::new(Refusal::new(
-                    wire::Code::Usage,
-                    &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-                )),
-                fix: Some(EXPECT.to_owned()),
-            })
+            stop(EXPECT)(Refusal::new(
+                wire::Code::Usage,
+                &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
+            ))
         })
 }
 

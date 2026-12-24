@@ -8,7 +8,7 @@ use ureq::Agent;
 use wire::endpoints::{CARD, COMMAND, CREATE, EXPECT, KEY, TOKEN};
 use wire::{Code, Refusal};
 
-use crate::call::{Call, Response, Stop, Transport};
+use crate::call::{Call, REPORT, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
 
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
@@ -249,6 +249,6 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
 fn bug(message: &str) -> Stop {
     Stop {
         refusal: Box::new(Refusal::new(Code::Bug, message)),
-        fix: Some("Report the refusal, with the line that met it.".to_owned()),
+        fix: Some(REPORT.to_owned()),
     }
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` asks, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` asks through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
 
 use std::ffi::OsString;
 
 use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
+use landing_application::Landing;
 use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
+
+use crate::machine::runtime;
 
 /// The forge, with what the program's environment and its composition gave it.
 pub(crate) struct OnGitHub<'a> {
@@ -53,19 +56,9 @@ impl DevRead for OnGitHub<'_> {
         &self,
         pulls: &[PullRef],
     ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| {
-                unasked(
-                    Code::Bug,
-                    &format!("The runtime did not start: {error}."),
-                    "Run it again; where it fails again, report it.",
-                )
-            })?;
-        runtime.block_on(async {
-            let forge = self.forge()?;
-            Ok(landing_ports::Forge::read(&forge, pulls).await)
+        runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
+            let landing = Landing::new(self.forge()?);
+            Ok(landing.ask(pulls).await)
         })
     }
 }

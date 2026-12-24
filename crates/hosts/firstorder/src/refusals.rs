@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusals of the commands that open the database: why it could not be opened, why its stores did not do what they were asked, and the refusals `away`, `usage` and `bug`, each with what a caller does about it.
 
-use board_application::Failure;
+use board_application::{Failure, access_failed};
 use cli::Refused;
 use pg::Address;
 use serde_json::{Map, Value};
@@ -101,13 +101,7 @@ pub(crate) fn unkept(
     doing: &str,
     command: &str,
 ) -> Box<Refused> {
-    let read = match failure {
-        access_application::Failure::Busy => Failure::Busy,
-        access_application::Failure::Lost => Failure::Lost,
-        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
-        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
-    };
-    unstored(read, address, doing, command)
+    unstored(access_failed(failure), address, doing, command)
 }
 
 /// Reads why the flow's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
@@ -154,6 +148,6 @@ pub(crate) fn usage(message: &str, fix: &str) -> Box<Refused> {
 pub(crate) fn bug(message: &str) -> Box<Refused> {
     Box::new(Refused {
         refusal: Refusal::new(Code::Bug, message),
-        fix: "Report the refusal, with the line that ran it.".to_owned(),
+        fix: client::REPORT.to_owned(),
     })
 }

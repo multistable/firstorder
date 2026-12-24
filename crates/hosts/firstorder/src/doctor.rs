@@ -8,6 +8,7 @@ use pg::{Address, Database, Fit, Timeouts};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Replayed};
 
+use crate::machine::runtime;
 use crate::refusals::{bug, unaddressed, unopened, unstored, usage};
 
 /// The command, as a refusal's fix names it.
@@ -21,11 +22,8 @@ pub(crate) struct Doctor {
 
 impl DoctorReplay for Doctor {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(replayed(database, self.timeouts))
+        runtime(tokio::runtime::Builder::new_current_thread())?
+            .block_on(replayed(database, self.timeouts))
     }
 }
 

@@ -128,9 +128,7 @@ def wheel(
     wheel."""
     refused = [tag for tag in platform["wheel"] if not pypi_accepts(tag)]
     if refused:
-        refuse(
-            f"PyPI refuses the platform tag `{refused[0]}`, so no wheel is written"
-        )
+        refuse(f"PyPI refuses the platform tag `{refused[0]}`, so no wheel is written")
     unfit = unmet(platform, binary)
     if unfit:
         refuse(f"{unfit}, so no wheel is written")
