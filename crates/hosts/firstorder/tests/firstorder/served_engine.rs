@@ -155,8 +155,8 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     reason = "the engine is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
 )]
 async fn held(test: &TestDatabase) {
-    let board = PostgresStore::new(test.database().clone());
-    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(test.bound());
+    let flow = flow_infrastructure::PostgresStore::new(test.bound());
     let start = Instant::now();
     // A channel that nobody sends on paces the looks.
     let (_tell, pace) = mpsc::channel::<()>();
@@ -180,7 +180,7 @@ async fn held(test: &TestDatabase) {
 
 /// Returns the platform's actor that access answers, in a unit of its own, asked with `id`.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
-    let board = PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(test.bound());
     let access = access_infrastructure::PostgresStore::new(test.database().clone());
     let unit = board.begin().await.unwrap();
     let (unit, platform) = access.platform(unit, id).await.unwrap();
@@ -204,8 +204,8 @@ async fn due_long_ago(test: &TestDatabase, card: CardId) {
         .await
         .unwrap();
     flow_infrastructure::migrate(test.database()).await.unwrap();
-    let board = PostgresStore::new(test.database().fixed(LONG_AGO));
-    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(test.bound().fixed(LONG_AGO));
+    let flow = flow_infrastructure::PostgresStore::new(test.bound());
     let lease = hold_lease(&board, &flow, None).await.unwrap().unwrap();
     let then: Time = serde_json::from_value(json!("2026-01-01T00:00:00Z")).unwrap();
     let unit = board.begin().await.unwrap();
