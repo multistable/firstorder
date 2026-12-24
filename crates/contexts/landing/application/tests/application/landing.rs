@@ -3,6 +3,7 @@
 
 use firstorder_landing_application::testing::{Holding, found, pull};
 use firstorder_landing_application::{Failed, Landing};
+use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
@@ -11,6 +12,19 @@ use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 fn over(holds: Vec<(PullRef, Result<PullFound, ForgeFailure>)>) -> (Landing, Holding) {
     let forge = Holding::new(holds);
     (Landing::new(forge.clone()), forge)
+}
+
+/// A forge that breaks its port on purpose: it answers each pull as it holds it, as the stand-in does, and answers on after its own failure, where the port says that each later pull is answered as the failed one was. Only it can show that reading an asking stops at the forge's first failure of its own, whatever the forge answers after it.
+struct PastItsFailure(Holding);
+
+impl Forge for PastItsFailure {
+    async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
+        let mut answers = Vec::new();
+        for pull in pulls {
+            answers.extend(self.0.read(std::slice::from_ref(pull)).await);
+        }
+        answers
+    }
 }
 
 /// Returns the link numbered `n`'s id.
@@ -152,7 +166,7 @@ async fn a_pull_not_found_leaves_the_others_found() {
 
 /// The first answer that the forge itself failed ends the asking: the pulls answered before it owe what they owe, and those after it, found or not, are not reached.
 ///
-/// Scenario: a card's links to pulls 1, 2, 3 and 4, and the link 5, of the kind `related`, which names no pull; the stand-in holds pull 1 open, no pull 2, which is missing, answers pull 3 limited until 19 December 2026, 08:00 UTC, and holds pull 4 merged. The link 6 is not among those read.
+/// Scenario: a card's links to pulls 1, 2, 3 and 4, and the link 5, of the kind `related`, which names no pull; a forge that answers on past its own failure holds pull 1 open, no pull 2, which is missing, answers pull 3 limited until 19 December 2026, 08:00 UTC, and answers pull 4 merged after it. The link 6 is not among those read.
 ///
 /// Expected behavior:
 /// - the asking answers that it ended limited until that time;
@@ -164,11 +178,11 @@ async fn a_failure_of_the_forge_ends_the_asking() {
     let merged = PullState::Merged {
         commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
     };
-    let (landing, _) = over(vec![
+    let landing = Landing::new(PastItsFailure(Holding::new(vec![
         (pull(1), Ok(found(1, PullState::Open))),
         (pull(3), Err(ForgeFailure::Limited { until })),
         (pull(4), Ok(found(4, merged))),
-    ]);
+    ])));
     let mut links = (1..=4)
         .map(|n| link(n, &pull(n).to_string()))
         .collect::<Vec<_>>();
