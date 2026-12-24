@@ -21,7 +21,11 @@ const CLOSED: &[(&str, &[&str])] = &[
 fn closed(root: &Value) -> Vec<&str> {
     let shut = |defined: &Value| defined.get("enum").is_some() || defined.get("oneOf").is_some();
     let own = shut(root).then(|| root["title"].as_str().unwrap());
-    let defined = root.get("$defs").and_then(Value::as_object).into_iter().flatten();
+    let defined = root
+        .get("$defs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
     own.into_iter()
         .chain(
             defined
