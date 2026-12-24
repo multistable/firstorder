@@ -39,20 +39,13 @@ impl Folder {
 }
 
 impl Objects for Folder {
-    fn put(
-        &self,
-        key: &Key,
-        bytes: Vec<u8>,
-        mode: Mode,
-    ) -> impl Future<Output = Result<Put, Failure>> + Send {
-        async move {
-            match through::write(&self.store, key, bytes, mode).await {
-                Ok(()) => Ok(Put::Written),
-                Err(object_store::Error::AlreadyExists { .. }) if !self.is_a_folder(key) => {
-                    Ok(Put::Present)
-                }
-                Err(error) => Err(Failure::of(&error)),
+    async fn put(&self, key: &Key, bytes: Vec<u8>, mode: Mode) -> Result<Put, Failure> {
+        match through::write(&self.store, key, bytes, mode).await {
+            Ok(()) => Ok(Put::Written),
+            Err(object_store::Error::AlreadyExists { .. }) if !self.is_a_folder(key) => {
+                Ok(Put::Present)
             }
+            Err(error) => Err(Failure::of(&error)),
         }
     }
 
@@ -68,13 +61,11 @@ impl Objects for Folder {
         through::list(&self.store, prefix)
     }
 
-    fn delete(&self, key: &Key) -> impl Future<Output = Result<(), Failure>> + Send {
-        async move {
-            match through::remove(&self.store, key).await {
-                Ok(()) => Ok(()),
-                Err(_) if self.is_a_folder(key) => Ok(()),
-                Err(error) => Err(Failure::of(&error)),
-            }
+    async fn delete(&self, key: &Key) -> Result<(), Failure> {
+        match through::remove(&self.store, key).await {
+            Ok(()) => Ok(()),
+            Err(_) if self.is_a_folder(key) => Ok(()),
+            Err(error) => Err(Failure::of(&error)),
         }
     }
 }
