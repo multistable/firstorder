@@ -11,11 +11,8 @@ use pg::TestDatabase;
 use wire::board::ActorId;
 use wire::policy;
 
-use super::{LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use super::{LOCAL, LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
 use crate::policy::folder;
-
-/// The id of the one organisation that the program serves.
-const LOCAL: &str = "local";
 
 /// Returns the actor's id numbered `n`, which no run draws.
 fn actor(n: u8) -> ActorId {
