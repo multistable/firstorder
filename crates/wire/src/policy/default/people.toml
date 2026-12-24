@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The default policy names no person. Its week is worked Monday to Friday, in UTC.
+
+person = []
+
+[working]
+days = ["monday", "tuesday", "wednesday", "thursday", "friday"]
+zone = "UTC"
+
+[reminders]
+unseen_after_hours = 24
