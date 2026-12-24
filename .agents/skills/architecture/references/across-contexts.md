@@ -8,7 +8,7 @@ How one context asks another, in which words, and what never crosses. Open this 
 
 **A context asks the contexts below it, and never one above or beside it.** The order is the list `contexts` of [`crates/map.toml`](../../../../crates/map.toml), from the top down.
 
-**It asks from its own `application`, and through the other's `application` alone, or through that of the context between them.** No other layer imports anything of another context: a `domain`, a `ports`, an `infrastructure`, an `api` and a `processes` each import their own context only. What one of them needs of a lower context, its own `application` hands it, as the last case of *What an application hands up* says.
+**It asks from its own `application`, and through the other's `application` alone, or through that of a context between them.** No other layer imports anything of another context: a `domain`, a `ports`, an `infrastructure`, an `api` and a `processes` each import their own context only. What one of them needs of a lower context, its own `application` hands it, as the last case of *What an application hands up* says.
 
 So a rule of `domain` that needs a fact of a lower context does not fetch it. The use case of `application` asks the lower context, and hands the answer to the domain as a value.
 

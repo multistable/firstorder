@@ -58,7 +58,7 @@ Two files state the facts, and this skill repeats neither. [`crates/map.toml`](.
 | Rule | Held by |
 |---|---|
 | A context reaches the contexts below it, and never one above or beside it | MAP-001 |
-| It reaches one from its own `application`, through that one's `application` alone, or through that of the context between them | MAP-001 |
+| It reaches one from its own `application`, through that one's `application` alone, or through that of a context between them | MAP-001 |
 | A context reaches of a lower one only what that one's `application` publishes from its root | MAP-001; the compiler |
 | An application hands up its use cases' values, the `domain` types that a caller reads, its store's port where two stores share a unit, and what its own layers above, or a context above, take from below | review |
 | Two contexts speak in those names and in the types of the published language | review |
