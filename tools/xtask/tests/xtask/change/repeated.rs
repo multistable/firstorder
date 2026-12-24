@@ -33,8 +33,8 @@ fn a_place_that_repeats_a_reference_with_other_keywords_beside_it_is_compared_in
     let typed = r#"{ "type": "object", "properties": { "p1": { "$ref": "kinds.json#/$defs/A", "type": "string" }, "p2": { "$ref": "kinds.json#/$defs/A" } } }
 "#;
     let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
-    let twice = r##"{ "type": "object", "properties": { "k1": { "$ref": "kinds.json#/$defs/Kind" }, "k2": { "$ref": "kinds.json#/$defs/Kind" } }, "$defs": { "X": { "type": "string" } } }
-"##;
+    let twice = r#"{ "type": "object", "properties": { "k1": { "$ref": "kinds.json#/$defs/Kind" }, "k2": { "$ref": "kinds.json#/$defs/Kind" } }, "$defs": { "X": { "type": "string" } } }
+"#;
     let gained = twice.replace(
         r#""k2": { "$ref": "kinds.json#/$defs/Kind" }"#,
         r##""k2": { "$ref": "kinds.json#/$defs/Kind", "anyOf": [{ "$ref": "#/$defs/X" }] }"##,
