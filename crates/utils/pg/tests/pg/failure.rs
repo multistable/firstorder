@@ -297,3 +297,45 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
         )
     );
 }
+
+/// A store whose callers can meet a unique key says what one means there in its own sentence, and every other failure reads as the common reading reads it.
+///
+/// Scenario: a unique key, one with no name, a database that is not there and a reported code are read with a store's own sentence for a unique key.
+///
+/// Expected behavior:
+/// - each unique key is corrupt, with its case and the store's sentence in place of the common one;
+/// - the database that is not there is lost, and the code corrupt, as the common reading reads them.
+#[test]
+fn a_store_says_its_own_sentence_for_a_unique_key() {
+    let own = "Another row holds that id.";
+    let read = [
+        Failure::Unique {
+            constraint: Some("actors_pkey".to_owned()),
+        },
+        Failure::Unique { constraint: None },
+        Failure::Reported {
+            code: Some("3D000".to_owned()),
+            words: "a database that is not there".to_owned(),
+        },
+        Failure::Reported {
+            code: Some("42P01".to_owned()),
+            words: "a table that is not there".to_owned(),
+        },
+    ]
+    .map(|failure| Reading::of(failure, own));
+
+    assert_eq!(
+        read,
+        [
+            Reading::Corrupt(
+                "A row of the unique key `actors_pkey` is already kept. Another row holds that id."
+                    .to_owned()
+            ),
+            Reading::Corrupt(
+                "A row of a unique key is already kept. Another row holds that id.".to_owned()
+            ),
+            Reading::Lost,
+            Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
+        ]
+    );
+}

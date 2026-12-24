@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: the server's two roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: the server's two roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
@@ -116,6 +116,57 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
     fresh.remove().await;
 
     assert_eq!(kind, "person");
+}
+
+/// An id or a token given again is corrupt with access's own sentence, which says that another row holds it, and not with the common reading's, which says that the rows break their bounds.
+///
+/// Scenario: a unit keeps Grace's actor as the id 1 and her token 1; a later unit asks for Alan's actor with the id 1; another keeps Ada's actor as the id 2 and the token 1 for her.
+///
+/// Expected behavior:
+/// - Alan's actor is `Corrupt`, naming the key of the actors' ids, with access's sentence;
+/// - Ada's token is `Corrupt`, naming the key of the tokens' hashes, with access's sentence.
+#[tokio::test]
+async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
+    let fresh = Fresh::create().await;
+    let store = fresh.store();
+    let grace = email("grace@example.com");
+    let ada = email("ada@example.com");
+    let unit = fresh.begin(at(0, 0)).await;
+    let (unit, _) = store.live(unit, slice::from_ref(&grace)).await.unwrap();
+    let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
+    let unit = store
+        .keep_token(unit, &token(1).hash(), kept, TokenKind::Laptop)
+        .await
+        .unwrap();
+    fresh.finish(unit).await;
+
+    let unit = fresh.begin(at(1, 0)).await;
+    let id = store
+        .actor(unit, &email("alan@example.com"), actor(1))
+        .await
+        .err();
+    let unit = fresh.begin(at(2, 0)).await;
+    let (unit, _) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
+    let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
+    let again = store
+        .keep_token(unit, &token(1).hash(), holder, TokenKind::Laptop)
+        .await
+        .err();
+    fresh.remove().await;
+
+    let said = "Another row already holds that id or that token, which its caller gave again.";
+    assert_eq!(
+        id,
+        Some(Failure::Corrupt(format!(
+            "A row of the unique key `actors_pkey` is already kept. {said}"
+        )))
+    );
+    assert_eq!(
+        again,
+        Some(Failure::Corrupt(format!(
+            "A row of the unique key `tokens_pkey` is already kept. {said}"
+        )))
+    );
 }
 
 /// A database dropped since the store opened it reads as a connection gone.

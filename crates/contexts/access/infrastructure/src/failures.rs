@@ -2,16 +2,30 @@
 //! How a failure of Postgres, or of its driver, or a run of migrations that did not end well, reads as a failure of the store.
 
 use access_ports::Failure;
-use pg::{Failure as Postgres, Reading};
+use pg::{Failure as Postgres, Reading, Unmigrated};
+
+/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, or a token that the store keeps already, and the rows are sound. No caller that draws its ids and its tokens at random meets one.
+const UNIQUE: &str =
+    "Another row already holds that id or that token, which its caller gave again.";
 
 /// Reads the driver's `error` as the store's.
 pub(crate) fn of(error: &sqlx::Error) -> Failure {
     read(Postgres::of(error))
 }
 
-/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a database dropped since the program opened it, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], a row of a unique key already kept among them, an actor's id that another address holds or a token kept twice, which no caller that draws its ids and its tokens at random meets, and a history of migrations that does not fit them.
-pub(crate) fn read(failure: impl Into<Reading>) -> Failure {
-    match failure.into() {
+/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store, with access's own sentence for a unique key: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a database dropped since the program opened it, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], a row of a unique key already kept among them, said as [`UNIQUE`] says.
+pub(crate) fn read(failure: Postgres) -> Failure {
+    stored(Reading::of(failure, UNIQUE))
+}
+
+/// Reads why access's migrations did not run, or why whether they fit could not be read, as the store's: a history that does not fit them is [`Failure::Corrupt`].
+pub(crate) fn unmigrated(unmigrated: Unmigrated) -> Failure {
+    stored(unmigrated.into())
+}
+
+/// Returns the store's failure of `reading`, case by case.
+fn stored(reading: Reading) -> Failure {
+    match reading {
         Reading::Busy => Failure::Busy,
         Reading::Lost => Failure::Lost,
         Reading::Misused(sentence) => Failure::Misused(sentence),

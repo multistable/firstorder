@@ -4,7 +4,7 @@
 use access_ports::Failure;
 use pg::Database;
 
-use crate::failures::read;
+use crate::failures::unmigrated;
 
 /// The table that keeps which of access's migrations a database has run: access's own, so that it numbers its migrations from 1, and named so since its first migration.
 const HISTORY: &str = "access_migrations";
@@ -29,5 +29,5 @@ pub async fn migrate(database: &Database, roles: Option<Roles<'_>>) -> Result<()
     });
     pg::migrate(database, HISTORY, sqlx::migrate!(), &told)
         .await
-        .map_err(read)
+        .map_err(unmigrated)
 }
