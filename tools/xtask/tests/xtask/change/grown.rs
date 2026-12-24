@@ -331,3 +331,81 @@ fn a_reference_to_another_contract_is_judged_under_the_file_that_makes_it() {
         assert!(said.out.contains(found), "{name}: {}", said.out);
     }
 }
+
+/// A place that the check cannot follow is refused by the change that writes it, and by no change after it, so that a run on `main` judges nothing.
+///
+/// Scenario: a contract whose field refers to another contract with an `anyOf` beside the reference, whose reference names no file, is added by a change; then the same contract stands on `main`, and a change writes only a source file.
+///
+/// Expected behavior:
+/// - the added contract is one finding, under its own path, which says that the check cannot compare the shape and names the place;
+/// - the change that writes only a source file is no finding.
+#[test]
+fn an_unfollowable_place_is_refused_by_the_change_that_writes_it_alone() {
+    let unfollowable = r##"{ "type": "object", "properties": { "k": { "$ref": "kinds.json#/$defs/Kind", "anyOf": [{ "$ref": "#/$defs/X" }] } }, "$defs": { "X": { "type": "string" } } }
+"##;
+    let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
+    let added = branch("unfollowable-added", &[("contracts/kinds.json", &kinds)]);
+    added.write("contracts/a.json", unfollowable);
+    let standing = branch(
+        "unfollowable-standing",
+        &[
+            ("contracts/a.json", unfollowable),
+            ("contracts/kinds.json", &kinds),
+        ],
+    );
+    standing.write("src/other.rs", "// another change\n");
+
+    let (added, standing) = (added.xtask("schemas"), standing.xtask("schemas"));
+
+    let opening = "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `k` holds beside its reference `kinds.json#/$defs/Kind` a `anyOf`";
+    assert_eq!(
+        (added.exit, added.out.lines().count()),
+        (Some(1), 1),
+        "{}",
+        added.out
+    );
+    assert!(added.out.starts_with(opening), "{}", added.out);
+    assert_eq!((standing.exit, standing.out.as_str()), (Some(0), ""));
+}
+
+/// Each keyword that the comparison reads deeper is refused beside a reference to another contract where its own references name no file.
+///
+/// Scenario: for each of `$defs`, `additionalProperties`, `allOf`, `anyOf`, `items`, `oneOf` and `properties`, a change adds a contract whose field refers to another contract with that keyword beside the reference, holding a reference that names no file.
+///
+/// Expected behavior:
+/// - each is one finding, which names its keyword.
+#[test]
+fn each_keyword_read_deeper_is_refused_beside_a_reference_to_another_contract() {
+    let local = r##"{ "$ref": "#/$defs/X" }"##;
+    let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
+    let keywords = [
+        ("$defs", format!("{{ \"Y\": {local} }}")),
+        ("additionalProperties", local.to_owned()),
+        ("allOf", format!("[{local}]")),
+        ("anyOf", format!("[{local}]")),
+        ("items", local.to_owned()),
+        ("oneOf", format!("[{local}]")),
+        ("properties", format!("{{ \"p\": {local} }}")),
+    ];
+    for (keyword, value) in keywords {
+        let name = format!("deeper-{}", keyword.trim_start_matches('$'));
+        let tree = branch(&name, &[("contracts/kinds.json", &kinds)]);
+        tree.write(
+            "contracts/a.json",
+            &format!(
+                r#"{{ "type": "object", "properties": {{ "k": {{ "$ref": "kinds.json#/$defs/Kind", "{keyword}": {value} }} }}, "$defs": {{ "X": {{ "type": "string" }} }} }}"#
+            ),
+        );
+
+        let said = tree.xtask("schemas");
+
+        let named = format!("a `{keyword}` whose own references name no file");
+        assert_eq!(
+            (said.exit, said.out.lines().count()),
+            (Some(1), 1),
+            "{keyword}: {}",
+            said.out
+        );
+        assert!(said.out.contains(&named), "{keyword}: {}", said.out);
+    }
+}
