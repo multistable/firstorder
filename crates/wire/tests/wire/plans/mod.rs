@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The plan, read from TOML as a person writes one and from JSON as the program keeps one, against its published schema; and refused as `plan_shape` where its text is no plan.
+//! The plan, read from TOML as a person writes one and from JSON, against its published schema; refused as `plan_shape` where its text is no plan; and its budget, in whole US dollars, as the flow counts money.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::CardType;
-use firstorder_wire::board::plan::{PieceHolder, Plan, Signer};
+use firstorder_wire::board::plan::{Dollars, PieceHolder, Plan, Signer};
+use firstorder_wire::flow::UsdMicros;
 use serde_json::{Value, json};
 
 use crate::contracts::{PLAN, admits, schema};
@@ -21,13 +22,13 @@ not_doing  = ["exporting to a database"]
 stops_when = ["an export would need a line that the log does not keep"]
 
 [[criterion]]
-id     = 1
+number = 1
 says   = "An exported log reads back to the same cards."
 oracle = "trial"
 by     = "an engineer, on three boards of a test cell"
 
 [[criterion]]
-id     = 2
+number = 2
 says   = "A log of ten thousand lines exports inside a second."
 oracle = "cases"
 
@@ -123,7 +124,7 @@ fn the_schema_takes_what_the_reader_takes() {
         "v": 2,
         "aim": "a",
         "behind": "b",
-        "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+        "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
         "piece": [{"id": "p", "title": "t", "done_when": "d"}],
         "milestone": [{"id": "m", "title": "M", "after": ["p"]}],
     });
@@ -151,7 +152,7 @@ fn a_signer_is_the_owner_or_a_persons_id_in_the_schema_as_in_the_reader() {
             "v": 2,
             "aim": "a",
             "behind": "b",
-            "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+            "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
             "milestone": [{"id": "m", "title": "M", "signs": signs}],
         })
     };
@@ -243,4 +244,40 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
         );
     }
     assert!(read[0].1.contains("`acceptance`"), "{}", read[0].1);
+}
+
+/// A plan's budget is a whole number of US dollars from 1, which the flow reads as millionths of a dollar, each amount exactly.
+///
+/// Scenario: a plan written as JSON with a budget of 1, and the same plan with a budget of 0; then the amounts of 0, 1 and 400 dollars, and of the greatest that a budget holds, 4 294 967 295 dollars, each read as millionths.
+///
+/// Expected behavior:
+/// - the reader takes the budget of 1, and `contracts/plan.json` admits it;
+/// - the reader refuses the budget of 0 with `plan_shape`, and the schema refuses it too;
+/// - there is no amount of 0 dollars;
+/// - 1 dollar is 1 000 000 millionths, 400 dollars 400 000 000, and 4 294 967 295 dollars 4 294 967 295 000 000.
+#[test]
+fn a_budget_is_whole_dollars_from_one_which_the_flow_reads_as_millionths_exactly() {
+    let budgeted = |budget: u32| {
+        json!({
+            "v": 2,
+            "aim": "a",
+            "behind": "b",
+            "budget": budget,
+            "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
+        })
+    };
+    let micros = |dollars: u32| Dollars::new(dollars).map(Dollars::micros);
+
+    assert_eq!(
+        Plan::from_json(&budgeted(1).to_string()).unwrap().budget,
+        Dollars::new(1)
+    );
+    assert!(admits(&schema(PLAN), &budgeted(1)));
+    let (written, _) = refused(Plan::from_json(&budgeted(0).to_string()));
+    assert_eq!(written["code"], "plan_shape");
+    assert!(!admits(&schema(PLAN), &budgeted(0)));
+    assert_eq!(micros(0), None);
+    assert_eq!(micros(1), UsdMicros::new(1_000_000));
+    assert_eq!(micros(400), UsdMicros::new(400_000_000));
+    assert_eq!(micros(u32::MAX), UsdMicros::new(4_294_967_295_000_000));
 }
