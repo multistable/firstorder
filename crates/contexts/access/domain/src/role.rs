@@ -16,11 +16,11 @@ pub enum DefaultRole {
     Maintainer,
     /// A board's engineer: every act on a card but what a relation alone gives, and the card's private words and transcripts.
     Engineer,
-    /// A board's reporter: creates cards, comments, answers what is put to them, and may be a card's owner.
+    /// A board's reporter: creates cards, comments, attaches files, answers what is put to them, and may be a card's owner.
     Reporter,
     /// A board's viewer: reads.
     Viewer,
-    /// A guest of a board, admitted at a desk: creates cards, comments and answers, on their own cards alone.
+    /// A guest of a board, admitted at a desk: creates cards, comments, attaches files and answers, on their own cards alone.
     Guest,
 }
 
