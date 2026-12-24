@@ -6,7 +6,7 @@ use super::Told;
 /// What to do about a suppression that silences nothing, which oxlint says no fix for.
 const SILENCES_NOTHING: &str = "correct the line, or take out the suppression that it is";
 
-/// What to do about another fault of no rule, such as code that does not parse, which oxlint says no fix for.
+/// What to do about another fault of no rule, such as code that does not parse, which oxlint says no fix for, nor ruff where it names it `invalid-syntax`.
 const OF_NO_RULE: &str = "correct the code where the message points, as it says";
 
 /// Returns each error that the tool printed, in its order.
@@ -60,7 +60,7 @@ fn command(line: &str) -> Option<Told> {
     Some(Told::new(Some(rule), at, message, fix))
 }
 
-/// Reads ruff's message of the rule `code`: what follows the code, and the `: ` that its formatter puts after it, up to its help. The path before the code may hold the code too, as a folder named for it does. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message.
+/// Reads ruff's message of the rule `code`: what follows the code, and the `: ` that its formatter puts after it, up to its help. The path before the code may hold the code too, as a folder named for it does. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message. Code that does not parse, which ruff names `invalid-syntax` and gives no help, takes the fix of a fault of no rule.
 fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
     let said = text
         .split_once(&format!(": {code}"))
@@ -70,5 +70,6 @@ fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
         .and_then(|(message, last)| Some((message, last.trim_start().strip_prefix("help: ")?)));
     let (message, help) = help.unzip();
     let message = message.unwrap_or(said).trim_start_matches([':', ' ']);
+    let help = help.or((code == "invalid-syntax").then_some(OF_NO_RULE));
     Told::new(Some(format!("ruff/{code}")), at, message, help)
 }
