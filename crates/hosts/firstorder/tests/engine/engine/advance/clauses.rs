@@ -6,10 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::testing::Holding;
-use flow_application::{
-    Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
-};
+use flow_application::{Advanced, Engine as _, EngineParts, Reading, Step, Unable, advance};
+use landing_application::Landing;
+use landing_application::testing::Scripted;
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -325,7 +324,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Holding::default()),
+        landing: Landing::new(Scripted::default()),
         actor: platform(),
     };
     let [made] = both.created(5, 1).await[..] else {
@@ -362,7 +361,7 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Holding::default()),
+        landing: Landing::new(Scripted::default()),
         actor: platform(),
     };
     let [first, yes] = both.created(5, 2).await[..] else {
