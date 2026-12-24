@@ -6,6 +6,8 @@ use std::net::TcpListener;
 
 use crate::tree::Tree;
 
+mod unpacked;
+
 /// A member whose check runs the tool `pinned`, which names what it finds.
 const MEMBERS: &str = "[member.one]\nholds = \"\"\n[member.one.check.its]\nrun = \"pinned\"\nreport = \"files\"\nfix = \"mend it\"\n";
 

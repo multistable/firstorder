@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, git's hook, and the packages that each member's lock names. It names the pinned images, and asks nothing of Docker.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
@@ -243,14 +243,7 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
         let program = kept.join(&tool.program);
         program.is_file() && pins::sum(&program).is_ok_and(|sum| sum == tool.program_sha256)
     };
-    let unwritten = |error: io::Error| {
-        let fix = format!("delete `{FOLDER}`, and {INSTALL}");
-        Failure::new(
-            name,
-            &format!("`{FOLDER}` cannot be written: {error}"),
-            &fix,
-        )
-    };
+    let unwritten = |error| unwritable(name, &error);
     let steps = || {
         let made = fs::create_dir_all(&files).and_then(|()| fs::create_dir_all(&bin));
         made.map_err(unwritten)?;
@@ -277,7 +270,17 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
     ended
 }
 
-/// Fetches a tool's archive, and unpacks it in `files` where its bytes are the pinned ones.
+/// Returns the failure of the tool `name`, whose files [`FOLDER`] cannot take.
+fn unwritable(name: &str, error: &io::Error) -> Failure {
+    let fix = format!("delete `{FOLDER}`, and {INSTALL}");
+    Failure::new(
+        name,
+        &format!("`{FOLDER}` cannot be written: {error}"),
+        &fix,
+    )
+}
+
+/// Fetches a tool's archive, and takes its program out into `files` where its bytes are the pinned ones.
 fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     let Tool {
         name,
@@ -316,15 +319,31 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         let fix = "use nothing from that address before you know what changed there";
         return Err(Failure::new(name, &what, fix));
     }
-    let mut tar = Command::new("tar");
-    said(
-        name,
-        tar.arg("-xzf").arg(archive).arg("-C").arg(files),
-        &again,
-    )?;
-    let what = if !files.join(program).is_file() {
+    // The program alone is taken out, to the path that `program` names in `files`: no other
+    // entry of the archive is written, whatever path the archive gives it. A zip is read by
+    // `unzip`, and any other archive by `tar`, as gzip's.
+    let placed = files.join(program);
+    let unwritten = |error| unwritable(name, &error);
+    let made = placed.parent().map_or(Ok(()), fs::create_dir_all);
+    let out = made
+        .and_then(|()| File::create(&placed))
+        .map_err(unwritten)?;
+    let zipped = Path::new(url)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    let (unpacker, words) = if zipped {
+        ("unzip", ["-p"].as_slice())
+    } else {
+        ("tar", ["-xzOf"].as_slice())
+    };
+    let mut taken = Command::new(unpacker);
+    taken.args(words).arg(archive).arg(program).stdout(out);
+    said(name, &mut taken, &again)?;
+    let runs = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&placed, runs).map_err(unwritten)?;
+    let what = if !placed.is_file() {
         format!("its archive holds no `{program}`")
-    } else if sum(&files.join(program))? != *program_sha256 {
+    } else if sum(&placed)? != *program_sha256 {
         format!("the `{program}` of its archive is not the one that `program_sha256` pins")
     } else {
         return Ok(());
