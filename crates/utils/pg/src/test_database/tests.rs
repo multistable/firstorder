@@ -126,7 +126,11 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
         NotMade::Unset
         | NotMade::Unreadable
         | NotMade::Failed(
-            Failure::Busy | Failure::Lost | Failure::OutOfOrder | Failure::Unique { constraint: _ },
+            Failure::Busy
+            | Failure::Lost
+            | Failure::OutOfOrder
+            | Failure::BoundAgain
+            | Failure::Unique { constraint: _ },
         ) => None,
     };
     assert_eq!(code.as_deref(), Some("22023"));
