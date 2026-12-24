@@ -29,8 +29,8 @@ struct Broken {
 enum Unfollowed {
     /// It names no schema, or names one through too many references in a row.
     Nothing(String),
-    /// A keyword beside it, which the comparison reads deeper, holds a reference of its own file, which the check would read in the file that the reference names: [`unread`] says where.
-    Beside,
+    /// A keyword beside it, which the comparison reads deeper, holds a reference of its own file, which the check would read in the file that the reference names; it says which.
+    Beside(String),
 }
 
 /// The keywords whose schemas the comparison reads deeper, following the references inside them.
@@ -128,14 +128,14 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
                 .broken
                 .reads
                 .push("the schema is gone, or is no JSON".to_owned()),
-            (None, Some(_) | None) => {}
-        }
-        // A place that the check cannot follow is refused by the change that writes it, and by none after it.
-        if let Some(new) = is.get(file).filter(|new| was.get(file) != Some(*new)) {
-            sides
-                .broken
-                .uncompared
-                .extend(unread(new, file, "the shape"));
+            // A contract that the change adds has no older side, so each place in it that the check cannot follow is refused here.
+            (None, Some(new)) => {
+                sides
+                    .broken
+                    .uncompared
+                    .extend(unread(new, file, "the shape", &is));
+            }
+            (None, None) => {}
         }
         findings.extend(reported(&path, sides.broken, &change)?);
     }
@@ -177,7 +177,7 @@ fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>,
         .collect())
 }
 
-/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and one that it cannot follow is not compared; one of the older side that names nothing, or that it cannot follow, is read as it is written.
+/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and a place of the newer side that it cannot follow is refused, unless the older side held the same place, equal, and could not follow it either; one of the older side that names nothing, or that it cannot follow, is read as it is written.
 fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
     if let (Some(old), Some(new)) = (reference(was), reference(is)) {
         let own = was.file == sides.file && is.file == sides.file && old.starts_with('#');
@@ -197,20 +197,26 @@ fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
         }
     }
     let written = |place: Place<'_>| (place.value.clone(), place.file.to_owned());
+    let standing = was.value == is.value && was.file == is.file;
     let ((was, was_file), (is, is_file)) = match (followed(was, sides.was), followed(is, sides.is))
     {
-        // What the newer side cannot follow is not compared: where the change wrote it, `unread` refuses it.
-        (Ok(_) | Err(Unfollowed::Nothing(_) | Unfollowed::Beside), Err(Unfollowed::Beside)) => {
+        // A place that the check cannot follow is refused by the change that brings it or alters it, and by none that leaves it as it was.
+        (Err(Unfollowed::Beside(_)), Err(Unfollowed::Beside(_))) if standing => return,
+        (
+            Ok(_) | Err(Unfollowed::Nothing(_) | Unfollowed::Beside(_)),
+            Err(Unfollowed::Beside(why)),
+        ) => {
+            sides.broken.uncompared.push(format!("{at} {why}"));
             return;
         }
         (
-            Ok(_) | Err(Unfollowed::Nothing(_) | Unfollowed::Beside),
+            Ok(_) | Err(Unfollowed::Nothing(_) | Unfollowed::Beside(_)),
             Err(Unfollowed::Nothing(why)),
         ) => {
             sides.broken.reads.push(format!("{at} refers to {why}"));
             return;
         }
-        (Err(Unfollowed::Nothing(_) | Unfollowed::Beside), Ok(new)) => (written(was), new),
+        (Err(Unfollowed::Nothing(_) | Unfollowed::Beside(_)), Ok(new)) => (written(was), new),
         (Ok(old), Ok(new)) => (old, new),
     };
     let (was, is) = match (&was, &is) {
@@ -316,6 +322,32 @@ fn keywords(
     if let (None, Some(Value::Array(new))) = (was.get("required"), is.get("required")) {
         required(at, new.iter(), &mut sides.broken);
     }
+    added(was, is, new_file, at, sides);
+}
+
+/// Adds to what `sides` found each place that `is` holds and `was` does not, in a keyword read deeper or as a field or a definition, which the check cannot follow, as [`unread`] finds them: a place with no older side is refused where it stands. `file` is the contract that holds `is`.
+fn added(
+    was: &Map<String, Value>,
+    is: &Map<String, Value>,
+    file: &str,
+    at: &str,
+    sides: &mut Sides<'_>,
+) {
+    for (key, new) in is {
+        let found = match (key.as_str(), was.get(key), new) {
+            (key, None, _) if DEEPER.contains(&key) => {
+                let alone = Map::from_iter([(key.to_owned(), new.clone())]);
+                unread(&Value::Object(alone), file, at, sides.is)
+            }
+            ("properties" | "$defs", Some(Value::Object(old)), Value::Object(new)) => new
+                .iter()
+                .filter(|(name, _)| !old.contains_key(*name))
+                .flat_map(|(name, inner)| unread(inner, file, &format!("{at}, `{name}`"), sides.is))
+                .collect(),
+            _ => Vec::new(),
+        };
+        sides.broken.uncompared.extend(found);
+    }
 }
 
 /// Adds to `broken` each permission that `was` published and `is` does not, or publishes with other facts, at the place `at`; a permission added is growth.
@@ -348,9 +380,13 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), Unfoll
         let (other, pointer) = named.split_once('#').unwrap_or((named.as_str(), ""));
         let other = other.trim_start_matches("./");
         if !other.is_empty() && other != file {
-            let deeper = DEEPER.iter().any(|key| value.get(*key).is_some_and(local));
-            if deeper {
-                return Err(Unfollowed::Beside);
+            let deeper = DEEPER
+                .iter()
+                .find(|key| value.get(**key).is_some_and(local));
+            if let Some(key) = deeper {
+                return Err(Unfollowed::Beside(format!(
+                    "holds beside its reference `{named}` a `{key}` whose own references name no file, and would be read in `{other}`, not in `{file}`"
+                )));
             }
             other.clone_into(&mut file);
         }
@@ -385,38 +421,41 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), Unfoll
     )))
 }
 
-/// Returns each place of `schema`, which the contract `file` holds, where a keyword beside a reference to another contract is read deeper and holds a reference that names no file, which following the reference would read in the other contract; `at` names the place as [`compare`] does.
-fn unread(schema: &Value, file: &str, at: &str) -> Vec<String> {
+/// Returns each place of `schema`, which the contract `file` holds, that [`followed`] cannot follow in `folder`, at any depth that the comparison reads; `at` names the place as [`compare`] does.
+fn unread(schema: &Value, file: &str, at: &str, folder: &Folder) -> Vec<String> {
     let fields = match schema {
         Value::Object(fields) => fields,
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
             return Vec::new();
         }
     };
-    let named = fields.get("$ref").and_then(Value::as_str).unwrap_or("#");
-    let other = named.split_once('#').map_or(named, |(other, _)| other);
-    let other = other.trim_start_matches("./");
-    let here = DEEPER
-        .iter()
-        .filter(|key| !other.is_empty() && other != file && fields.get(**key).is_some_and(local))
-        .map(|key| format!("{at} holds beside its reference `{named}` a `{key}` whose own references name no file, and would be read in `{other}`, not in `{file}`"));
+    let here = match followed(
+        Place {
+            value: schema,
+            file,
+        },
+        folder,
+    ) {
+        Err(Unfollowed::Beside(why)) => Some(format!("{at} {why}")),
+        Ok(_) | Err(Unfollowed::Nothing(_)) => None,
+    };
     let below = fields
         .iter()
         .flat_map(|(key, inner)| match (key.as_str(), inner) {
             ("properties" | "$defs", Value::Object(named)) => named
                 .iter()
-                .flat_map(|(name, inner)| unread(inner, file, &format!("{at}, `{name}`")))
+                .flat_map(|(name, inner)| unread(inner, file, &format!("{at}, `{name}`"), folder))
                 .collect(),
             ("anyOf" | "oneOf" | "allOf", Value::Array(items)) => items
                 .iter()
-                .flat_map(|inner| unread(inner, file, at))
+                .flat_map(|inner| unread(inner, file, at, folder))
                 .collect(),
             ("items" | "additionalProperties", _) => {
-                unread(inner, file, &format!("{at}, each of it"))
+                unread(inner, file, &format!("{at}, each of it"), folder)
             }
             _ => Vec::new(),
         });
-    here.chain(below).collect()
+    here.into_iter().chain(below).collect()
 }
 
 /// Returns whether `value` holds, at any depth, a reference that names no file: one that is read in the file that holds it.
