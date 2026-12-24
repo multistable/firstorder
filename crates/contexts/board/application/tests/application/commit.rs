@@ -87,6 +87,55 @@ async fn a_command_judged_by_a_policy_that_another_followed_writes_nothing_and_i
     assert_eq!(policies, [later]);
 }
 
+/// A command sent again under a key that holds its receipt is answered by that receipt, whatever policy was kept since: it is not judged again, and writes nothing.
+///
+/// Scenario: on a store that keeps a policy of the board `main`, the first, a person commits the create of the card 1 on `main` under the key `create-1`, judged by the first policy; another policy that states `main` and `side` is kept; the person sends the same create under the same key, judged by the first policy still.
+///
+/// Expected behavior:
+/// - the second is answered as the first was, by its receipt, and is not refused `busy`;
+/// - the log's head does not move.
+#[tokio::test]
+async fn a_command_sent_again_under_a_key_that_holds_its_receipt_is_answered_by_it_after_a_policy_is_kept()
+ {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let (made, person, made_key) = (create(1, Some("main")), caller(), key("create-1"));
+    let first = commit(
+        &store,
+        &judging(&["main"]),
+        card(1),
+        &made,
+        &person,
+        &made_key,
+        None,
+    )
+    .await;
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store
+        .keep_policy(unit, &files(&["main", "side"]))
+        .await
+        .unwrap();
+    store.finish(unit).await.unwrap();
+    let before = head(&store).await;
+
+    let again = commit(
+        &store,
+        &judging(&["main"]),
+        card(1),
+        &made,
+        &person,
+        &made_key,
+        None,
+    )
+    .await;
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert!(first.is_ok(), "{first:?}");
+    assert_eq!(again, first);
+    assert_eq!(after, before);
+}
+
 /// A key given again with another command, or with the same command to another card, is refused `key_reused`, writes nothing, and keeps the receipt that it held.
 ///
 /// Scenario: the card 1 is created; a comment is committed on it under the key `words`; under `words` again, another comment is sent to the card 1, and the first comment to the card 2; last, the first comment is sent to the card 1 under `words` once more.
