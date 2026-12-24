@@ -23,7 +23,7 @@ A fourth way runs the whole program on one machine, for a first try and for the 
 - **The line between the planes is the same in every shape,** so a team moves from one to another with no change to the product. An organisation moves between control planes by export and import.
 - **Any hosted service that the maintainers run is a deployment of the public release and nothing else, and the maintainers use it under the rules that every customer has. There is no enterprise edition, no private overlay and no setting for one organisation.**
 - **A managed pool is a pool, and it is one organisation's.** It is the public pool's chart and the public images, with the same calls and the same profile of isolation. Each organisation's managed pool has its own namespace, runner, egress, lake writer and gateway, each with rights in that namespace alone and with that organisation's secrets alone. Nothing that holds a secret or a right is shared between two organisations.
-- **Before an operator runs managed pools for a second organisation on the same compute,** every session's pod runs in a micro virtual machine of its own, so that two organisations never share a kernel. What holds an organisation's secrets runs on nodes of that organisation's own. Each organisation's lake has its own bucket and key, and session compute is metered by organisation.
+- **Before an operator runs managed pools for a second organisation on the same compute,** every pod that runs a turn runs in a micro virtual machine of its own, so that two organisations never share a kernel. What holds an organisation's secrets runs on nodes of that organisation's own. Each organisation's lake has its own bucket and key, and session compute is metered by organisation.
 
 ## Alternatives
 

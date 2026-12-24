@@ -18,3 +18,5 @@ wire.workspace = true
 [dev-dependencies]
 # The tests read the instant of their entries from its JSON form, as the board's do.
 serde_json.workspace = true
+# The properties of an attempt's life are held over any order of what befalls it.
+proptest.workspace = true
