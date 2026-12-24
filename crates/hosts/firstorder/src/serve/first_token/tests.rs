@@ -9,7 +9,7 @@ use std::slice;
 use std::str::FromStr;
 use std::time::Duration;
 
-use access_application::{Store as _, Token, TokenKind};
+use access_application::{Store as _, Token, TokenType};
 use access_domain::Email;
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
@@ -125,7 +125,7 @@ async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
         asked.found,
         Some(Found::Live {
             actor: _,
-            kind: TokenKind::Laptop
+            r#type: TokenType::Laptop
         })
     ));
     assert!(asked.live);

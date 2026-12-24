@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Store, Token, TokenKind};
+use access_application::{Store, Token, TokenType};
 use access_domain::Email;
 use access_ports::Found;
 use serde_json::json;
@@ -96,12 +96,12 @@ async fn serve_writes_the_first_token_once() {
     );
     assert_eq!(mode, 0o600);
     assert_eq!(credentials.url, format!("http://{listen}"));
-    assert_eq!(token.kind(), TokenKind::Laptop);
+    assert_eq!(token.r#type(), TokenType::Laptop);
     assert_eq!(
         found,
         Found::Live {
             actor: owner,
-            kind: TokenKind::Laptop
+            r#type: TokenType::Laptop
         }
     );
     assert_ne!(owner, unknown);
