@@ -57,9 +57,9 @@ def python_spelling(version: str) -> str:
     Refuses any other form."""
     found = VERSION.fullmatch(version)
     if found is None:
-        sys.exit(
-            f"package.py: the workspace's version `{version}` is not `X.Y.Z` or "
-            "`X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms a version takes."
+        refuse(
+            f"the workspace's version `{version}` is not `X.Y.Z` or "
+            "`X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms a version takes"
         )
     major, minor, patch, pre, number = found.groups()
     return f"{major}.{minor}.{patch}" + (f"{PYTHON_PRE[pre]}{number}" if pre else "")
@@ -112,7 +112,7 @@ class Release:
         for platform in self.platforms:
             if platform["target"] == target:
                 return platform
-        sys.exit(f"package.py: `{target}` is no target of `{RELEASE.relative_to(ROOT)}`.")
+        refuse(f"`{target}` is no target of `{RELEASE.relative_to(ROOT)}`")
 
     def fields(self) -> list[tuple[str, str]]:
         """The fields that every wheel's `METADATA` carries, and no other: what
