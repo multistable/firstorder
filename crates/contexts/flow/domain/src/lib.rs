@@ -27,7 +27,7 @@ pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use reads::{Looked, READ_EVERY_MINUTES, due_a_read, next_read};
 pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;
-pub use share::{Balance, Balances, Budget, Share, allowance, share};
+pub use share::{Balance, Balances, Level, Share, allowance, share};
 pub use situation::{Decided, Gate, Situation};
 pub use step::{Step, next_step};
 pub use turn::{Ended, Phase, Running, TURN_MINUTES, Turn};

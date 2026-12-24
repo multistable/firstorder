@@ -18,3 +18,4 @@
 # each change to it. It is a held path, but GitHub waits for that approval only
 # where someone else opened the change, and no check yet refuses a change to it
 # that no key of `main`'s file signed.
+raufer namespaces="firstorder-release" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBIg+xYgzTfhGrvxAIdV7tdVW94x9eTNvQRUOWIOiGJC4wBP+6LZPiaWi5fMv8y5ufksnxlKYZGAdAyCFCwNokXsAAAAEc3NoOg==
