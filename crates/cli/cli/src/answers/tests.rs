@@ -19,7 +19,7 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::{DevRead, Unasked};
 use crate::serve::{Reading, Serve, Serving, Unserved};
-use crate::words::{Form, Places, read};
+use crate::words::{Flag, Form, Place, Places, read};
 
 /// A part of the program that no planted command asks.
 struct Nothing;
@@ -95,8 +95,8 @@ const PLANTED: Command = Command {
     effect: Effect::Reads,
     given: "and one word",
     form: Form {
-        places: Places::Exactly(1),
-        names: &["--flag"],
+        places: Places::These(&[Place::any("word")]),
+        flags: &[Flag::valued("--flag")],
     },
     takes: |words| read(&PLANTED.form, words).is_some(),
     run: |_, words, _, _| {
@@ -124,7 +124,7 @@ const fn bare(words: &'static str) -> Command {
 }
 
 /// Two commands that no list of the program holds, side by side, which take the same: nothing.
-const BARE: [Command; 2] = [bare("planted first"), bare("planted second")];
+const BARE: &[Command] = &[bare("planted first"), bare("planted second")];
 
 /// Returns the words of `line`, parted by a space.
 fn words(line: &str) -> Vec<OsString> {
@@ -165,7 +165,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 /// - the list of two neither takes `dev planted card --flag on` nor answers it but with that refusal, whose fix names its two commands.
 #[test]
 fn a_command_is_run_taken_and_told_by_its_entry_alone() {
-    let planted = [BARE.as_slice(), &[PLANTED]].concat();
+    let planted = [BARE, &[PLANTED]].concat();
     let line = "dev planted card --flag on";
     let expected = json!({
         "ok": true,
@@ -178,7 +178,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     assert!(!taken(&planted, &words("dev planted --flag on")));
     let fix = "Give `planted first` or `planted second` and nothing after it, or `dev planted` and one word.";
     assert_eq!(answer(&planted, "nosuch").0["fix"], fix);
-    assert!(!taken(&BARE, &words(line)));
+    assert!(!taken(BARE, &words(line)));
     let refused = json!({
         "ok": false,
         "command": "firstorder",
@@ -187,6 +187,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             "class": "usage",
             "message": "This line names no command, or gives one more than it takes.",
             "retryable": false,
+            "details": {"closest": []},
         },
         "fix": "Give `planted first` or `planted second` and nothing after it.",
         "next_actions": [{
@@ -194,7 +195,56 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             "description": "Say what the program is, and the parts that it is made of.",
         }],
     });
-    assert_eq!(answer(&BARE, line), (refused, 2));
+    assert_eq!(answer(BARE, line), (refused, 2));
+}
+
+/// A line is read by the form of the command that it names before that command runs: a flag may stand before the word by place, and a line that the form does not take is refused with the closest flags as data, and the command never runs; a line that names no command gives the closest commands.
+///
+/// Scenario: a list of the test's own, `planted first`, `planted second` and `dev planted`, which takes one word and `--flag` with its value, and answers both when it runs, is given `dev planted` with `--flag` before its word; then with a flag misspelt; then a line whose command is misspelt.
+///
+/// Expected behavior:
+/// - the flag before the word is read as after it: the planted command answers the word and the flag's value, exit 0;
+/// - the misspelt flag is refused `usage`, exit 2, for `dev planted`, saying that it takes no such flag, with the flag and the closest of its flags, `--flag`, in its details, a fix that names its one flag, and `describe` alone to run next: the planted command, which would answer, did not run;
+/// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and `describe` alone to run next.
+#[test]
+fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
+    let planted = [BARE, &[PLANTED]].concat();
+    let describe = json!([{
+        "command": "firstorder describe",
+        "description": "Say what the program is, and the parts that it is made of.",
+    }]);
+
+    let before = answer(&planted, "dev planted --flag on card");
+    let misspelt = answer(&planted, "dev planted card --flga on");
+    let unnamed = answer(&planted, "dev plantd card");
+
+    let answered = json!({
+        "ok": true,
+        "command": "firstorder dev planted",
+        "result": {"places": ["card"], "named": {"--flag": "on"}},
+        "next_actions": [],
+    });
+    assert_eq!(before, (answered, 0));
+    let refused = json!({
+        "ok": false,
+        "command": "firstorder dev planted",
+        "error": {
+            "code": "usage",
+            "class": "usage",
+            "message": "`dev planted` takes no flag `--flga`.",
+            "retryable": false,
+            "details": {"flag": "--flga", "closest": ["--flag"]},
+        },
+        "fix": "Give `dev planted` no flag but `--flag`; give a path that opens with `--` as `./--…`.",
+        "next_actions": describe,
+    });
+    assert_eq!(misspelt, (refused, 2));
+    assert_eq!(
+        unnamed.0["error"]["details"],
+        json!({"closest": ["dev planted"]})
+    );
+    assert_eq!(unnamed.0["next_actions"], describe);
+    assert_eq!(unnamed.1, 2);
 }
 
 /// No two commands of the program's list have words of which one's open the other's, by whole words, so that a line names one command at most.
@@ -256,6 +306,41 @@ impl Write for Refusing {
 
     fn flush(&mut self) -> io::Result<()> {
         Err(io::Error::from(self.0))
+    }
+}
+
+/// No usage refusal holds a value that a line gave a flag, so that a secret given as one, a database's address with its password among them, is printed nowhere: a flag is named, and never written with its value.
+///
+/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`.
+///
+/// Expected behavior:
+/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, and as naming no command where it takes none;
+/// - no part of the line printed holds the secret.
+#[test]
+fn no_usage_refusal_holds_a_value_given_to_a_flag() {
+    const SECRET: &str = "keeper_s3cret";
+    for command in COMMANDS {
+        let words = command.words;
+        let mut lines = vec![(format!("{words} --nosuch={SECRET}"), "--nosuch")];
+        for flag in command.form.flags {
+            let name = flag.name;
+            lines.push((format!("{words} {name}={SECRET}"), name));
+            lines.push((format!("{words} {name} {SECRET} {name} again"), name));
+        }
+        for (line, flag) in lines {
+            let (said, exit) = answer(COMMANDS, &line);
+
+            assert_eq!(
+                (exit, &said["error"]["code"]),
+                (2, &json!("usage")),
+                "{line}"
+            );
+            assert!(!said.to_string().contains(SECRET), "{line}: {said}");
+            if !command.form.takes_nothing() {
+                assert_eq!(said["command"], format!("firstorder {words}"), "{line}");
+                assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
+            }
+        }
     }
 }
 

@@ -10,7 +10,7 @@ import re
 import sys
 import tomllib
 from pathlib import Path
-from typing import TypedDict
+from typing import NoReturn, TypedDict
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RELEASE = ROOT / "packaging" / "release.toml"
@@ -47,14 +47,19 @@ VERSION = re.compile(
 PYTHON_PRE = {"alpha": "a", "beta": "b", "rc": "rc"}
 
 
+def refuse(why: str) -> NoReturn:
+    """Ends the run, and says why."""
+    sys.exit(f"package.py: {why}.")
+
+
 def python_spelling(version: str) -> str:
     """The version as PyPI spells it: `1.2.3` stays, `1.2.3-rc.1` is `1.2.3rc1`.
     Refuses any other form."""
     found = VERSION.fullmatch(version)
     if found is None:
-        sys.exit(
-            f"package.py: the workspace's version `{version}` is not `X.Y.Z` or "
-            "`X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms a version takes."
+        refuse(
+            f"the workspace's version `{version}` is not `X.Y.Z` or "
+            "`X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms a version takes"
         )
     major, minor, patch, pre, number = found.groups()
     return f"{major}.{minor}.{patch}" + (f"{PYTHON_PRE[pre]}{number}" if pre else "")
@@ -107,7 +112,7 @@ class Release:
         for platform in self.platforms:
             if platform["target"] == target:
                 return platform
-        sys.exit(f"package.py: `{target}` is no target of `{RELEASE.relative_to(ROOT)}`.")
+        refuse(f"`{target}` is no target of `{RELEASE.relative_to(ROOT)}`")
 
     def fields(self) -> list[tuple[str, str]]:
         """The fields that every wheel's `METADATA` carries, and no other: what

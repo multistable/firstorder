@@ -48,6 +48,12 @@ cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
+cargo xtask ci image --name <name>
+    prints `reference=` and the reference by which `tools/xtask/tools.toml` pins the image `<name>`, as the workflow takes it: the tool's own reader of that file, so that no workflow reads it another way
+    exit 0: printed; 2: the file cannot be read, or pins no image of that name
+cargo xtask ci owed --between <base> <head>
+    prints what the change between the two commits owes beside the checks that run no test, read from this checkout, which is the head's: `whole=` whether it owes everything, `members=` the members whose checks it owes, and `crates=` the crates whose tests it owes, with each crate that depends on one of them
+    exit 0: read; 2: the change, the members or the crates cannot be read
 cargo xtask ci rules --live <file>
     prints each way in which the rules that GitHub applies to `main`, as its API gives them in the file, differ from `.github/rules.toml`
     exit 0: none; 1: at least one; 2: either cannot be read
@@ -233,7 +239,7 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
     while let Some(word) = words.next() {
         let takes = match word {
             "--between" => 2,
-            "--event" | "--base" | "--due" | "--jobs" | "--live" => 1,
+            "--event" | "--base" | "--due" | "--jobs" | "--live" | "--name" => 1,
             other => return Err(format!("`ci` takes no `{other}`")),
         };
         let values: Vec<&str> = words.by_ref().take(takes).collect();
@@ -256,6 +262,13 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
             between: between(&given)?,
             base: one("--base"),
         }),
+        Some("image") => Ok(Ci::Image {
+            name: needs("--name")?,
+        }),
+        Some("owed") => match between(&given)? {
+            Some(between) => Ok(Ci::Owed { between }),
+            None => Err("`ci owed` needs `--between`".to_owned()),
+        },
         Some("rules") => Ok(Ci::Rules {
             live: needs("--live")?,
         }),
@@ -263,7 +276,7 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
             due: needs("--due")?,
             jobs: needs("--jobs")?,
         }),
-        _ => Err("`ci` takes `plan`, `rules` or `verdict`".to_owned()),
+        _ => Err("`ci` takes `plan`, `image`, `owed`, `rules` or `verdict`".to_owned()),
     }
 }
 

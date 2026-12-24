@@ -8,6 +8,9 @@
 /.claude/settings.local.json @raufer
 /.config/ @raufer
 /.github/ @raufer
+/.oxlintrc.jsonc @raufer
+/.prettierignore @raufer
+/.prettierrc.yaml @raufer
 /Cargo.toml @raufer
 /GOVERNANCE.md @raufer
 /LICENSE @raufer
@@ -27,4 +30,9 @@
 /sgconfig.yml @raufer
 /tools/hooks/ @raufer
 /tools/xtask/ @raufer
+/tsconfig.base.json @raufer
+/typescript/firstorder/generate.ts @raufer
+/typescript/firstorder/package.json @raufer
+/typescript/firstorder/pnpm-workspace.yaml @raufer
+/typescript/firstorder/tsconfig.json @raufer
 /zizmor.yml @raufer
