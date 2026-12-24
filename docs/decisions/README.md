@@ -47,7 +47,7 @@ What it costs, what it makes harder, and what holds it: a rule's id, a test, or 
 - **A record cites only what is in this repository, but for a fact of a library from outside,** cited by that library's name, version and file and said to be outside. A published version does not change, so every citation still resolves.
 - **A record is the home of no rule.** The change that accepts it writes the rule into the hub or the page that owns it, and the record points there.
 - **A decision record says the decision and its reasons, and nothing of what is built today.** The specification's pages say what is built, and a record points to its page.
-- **A record may come before the change that builds its decision.** It then says so under Consequences, and names the page or the hub that will be the rule's home, in words where it is not yet in the repository. The change that builds the decision, and not the one that accepts the record, writes the rule there and points to the record.
+- **A record may come before the change that builds its decision.** The change that builds the decision, and not the one that accepts the record, writes the rule into the page that the record points to, and points to the record.
 
 ## Who accepts one
 
