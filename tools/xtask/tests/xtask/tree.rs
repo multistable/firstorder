@@ -36,12 +36,12 @@ impl Tree {
         tree
     }
 
-    /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. What git ignores stays there from an earlier run, which is what was built.
+    /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. Of what an earlier run left there, only `target/` stays, which is what was built: what git ignores beside it, as an environment that an install made, is taken away, so that the copy installs afresh.
     pub(crate) fn copy(name: &str) -> Self {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
         fs::create_dir_all(&tree.0).unwrap();
         tree.run("git init --quiet");
-        tree.run("git clean --quiet --force -d");
+        tree.run("git clean --quiet --force -d -x --exclude=/target/");
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let listed = Command::new("git")
             .args(["ls-files", "--cached", "--others", "--exclude-standard"])
