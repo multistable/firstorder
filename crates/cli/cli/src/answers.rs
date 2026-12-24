@@ -72,7 +72,7 @@ impl Answer {
 ///
 /// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
-/// [`takes`] reads a line as this does, with no part of the program, and shows it; the command line's tests make their `Program` once, of stand-ins, in `tests/cli/stand_ins.rs`.
+/// [`takes`] reads a line as this does, with no part of the program, and shows it; the command line's tests make their `Program` once, of the stand-ins that the crate hands up under its feature `testing`.
 ///
 /// # Errors
 ///
