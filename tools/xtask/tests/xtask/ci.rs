@@ -435,3 +435,32 @@ fn unready() -> Vec<Unready> {
         ),
     ]
 }
+
+/// The workflow takes an image's pinned reference from the tool's own reader of the pins, which reads the row in any layout that TOML allows, and says so where no image has the name.
+///
+/// Scenario: the pins hold the image `postgres` with its keys in another order than the repository's, with no spaces round `=`, and with a comment after its header; the tool is asked for `postgres`, then for `redis`, which is pinned nowhere.
+///
+/// Expected behavior:
+/// - `postgres` prints its reference as the workflow takes it, and exits 0;
+/// - `redis` prints nothing, exits 2, and says that no image of that name is pinned.
+#[test]
+fn an_image_s_reference_is_read_as_the_pins_say_it() {
+    let tree = Tree::new("ci-image", MEMBERS);
+    let digest = "a".repeat(64);
+    tree.write(
+        "tools/xtask/tools.toml",
+        &format!(
+            "[[image]] # the tests' server\nreference=\"example.org/postgres:16.15@sha256:{digest}\"\nversion=\"16.15\"\nname=\"postgres\"\n"
+        ),
+    );
+    let said = tree.xtask("ci image --name postgres");
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert_eq!(
+        said.out,
+        format!("reference=example.org/postgres:16.15@sha256:{digest}\n")
+    );
+    let said = tree.xtask("ci image --name redis");
+    assert_eq!(said.exit, Some(2));
+    assert_eq!(said.out, "");
+    assert!(said.err.contains("pins no image `redis`"), "{}", said.err);
+}
