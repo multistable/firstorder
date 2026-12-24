@@ -17,6 +17,7 @@ use crate::fixtures::{
     COMMIT, Given, HOUR, PLAIN, PROGRAM, judge, number, pull, read, status, table,
 };
 
+mod evidence;
 mod protected;
 mod requirements;
 

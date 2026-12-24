@@ -17,7 +17,7 @@ use super::{CORE, SITE, both, changes, check, kept, may_merge, open, run, waits}
 use crate::fixtures::{HOUR, PROGRAM, number, pull, read, status, table};
 
 /// Returns the verdict on the change whose pulls are `reads` and `unread`, under `table`, with the checks `checks`, its sign-off as `sign_off` says, and the touches that each repository of `lifts` lifts, an hour into its landing.
-fn judged(
+pub(super) fn judged(
     reads: &[PullRead],
     unread: &[PullRef],
     table: &Repositories,
@@ -333,8 +333,8 @@ fn a_change_owes_its_sign_off_for_every_open_pull_whatever_its_text_asks() {
     );
 }
 
-/// The files that [`a_sign_off_adds_a_row_to_who_lets_a_change_land_and_changes_none`] draws from: a lockfile, a binary file, a plain file, and a file that the forge did not show.
-fn pool() -> Vec<PullFile> {
+/// The files that the properties of law 16 draw from: a lockfile, a binary file, a plain file, and a file that the forge did not show.
+pub(super) fn pool() -> Vec<PullFile> {
     [
         modified("Cargo.lock"),
         modified("logo.png"),
@@ -347,7 +347,7 @@ fn pool() -> Vec<PullFile> {
 }
 
 /// Returns `reads` with each open pull's files listed as `listed`, whole where `whole` says.
-fn with_files(reads: &[PullRead], listed: &[PullFile], whole: Whole) -> Vec<PullRead> {
+pub(super) fn with_files(reads: &[PullRead], listed: &[PullFile], whole: Whole) -> Vec<PullRead> {
     reads
         .iter()
         .cloned()
@@ -367,7 +367,7 @@ fn with_files(reads: &[PullRead], listed: &[PullFile], whole: Whole) -> Vec<Pull
 
 /// Whether the forge listed a pull's files whole, as the property draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Whole {
+pub(super) enum Whole {
     /// It listed every file.
     Listed,
     /// It listed only part of them.
