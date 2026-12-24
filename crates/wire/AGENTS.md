@@ -19,14 +19,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs), [`src/description.rs`](src/description.rs), [`src/cases.rs`](src/cases.rs): an answer's shapes, a refusal's code and class, and `dev cases`'s answer.
-- [`src/log/`](src/log/): the log's entry and the one sum of its events, above the contexts' modules.
-- [`src/board.rs`](src/board.rs), [`src/flow.rs`](src/flow.rs) and [`src/landing/`](src/landing/): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
-- [`src/access.rs`](src/access.rs), with its folder: the caller, an organisation's id, the permissions. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
-- [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
-- [`src/map.rs`](src/map.rs): the map's rows, contexts and layers.
-- [`src/open.rs`](src/open.rs): how a set or a sum that may grow is published, and read.
-- [`src/generated.rs`](src/generated.rs): the files written from the types, which [`examples/schemas.rs`](examples/schemas.rs) writes.
+- [`src/lib.rs`](src/lib.rs): its modules, each saying in its own file what it holds; [`examples/schemas.rs`](examples/schemas.rs) writes `contracts/`.
 
 ## Language
 
@@ -53,6 +46,9 @@ Owns:
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is the sentence of a next action or of a placeholder.
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
+- **object**: a thing that is configured, of one shape in any **collection**, which its address names: an `id`, a slug its maker chooses; an opaque `etag`, which a write sends back; a `generation`, which a write to the `spec` raises; `managed_by`; the `spec`, what a client wrote; the **defaults (of an object)**, each value in force that the spec leaves out, with its source; and the **status (of an object)**, the server's alone: the generation it `observed` and its conditions. A **write** of one may hold what a read answered, and **expects (of a write)** it absent or at an etag, as a command (to the board) does a revision; a **problem (of a write)** is one thing that it refuses, at its path.
+- **manager**: who manages an object, from a set that may grow, with its own id: absent while managed by hand; only it writes the object or hands it over.
+- **condition**: what an object waits on or fails at: its `type` and its `reason`, a word each; whether it `holds`, true, false or unknown; its `message`; `since` when.
 
 Reads from other parts: command, case and rule, which [`cli/cli/`](../cli/cli/AGENTS.md)'s hub owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session), organisation, token and permission, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
 
