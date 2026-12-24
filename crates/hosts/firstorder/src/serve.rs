@@ -128,7 +128,7 @@ where
         let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(&database, &files, &address, landing).await?;
+    let engine = engine::engine(&database, &address, landing).await?;
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))
