@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The cases of the commands of `package.py`, as a person or a workflow runs them."""
 
+import json
 import os
 import subprocess
 import sys
@@ -9,10 +10,12 @@ import tomllib
 from pathlib import Path
 
 from producer.binaries import stand_in_binary
+from producer.cases.image import wheels
 from producer.cases.outcomes import Cases, command
 from producer.cases.planted import laid_out, of_system, recorded, stand_in_notices
 from producer.cases.stand_ins import stand_in_cargo, stand_in_checkout
 from producer.files import write_zip
+from producer.image import linux
 from producer.notices import WRITTEN_FROM, keep
 from producer.release import PROGRAM, ROOT, Release
 
@@ -122,6 +125,52 @@ def command_cases(release: Release) -> Cases:
                 ran.returncode == 1
                 and "were written from another `Cargo.lock`" in ran.stderr
                 and not out.exists(),
+            )
+        )
+    return results
+
+
+def workflow_cases(release: Release) -> Cases:
+    """The cases of the commands by which a workflow splits its platforms and
+    takes a wheel's program: `matrix --others` names each platform that
+    `image-matrix` does not, and `program` writes the wheel's program, byte
+    for byte, ready to run."""
+    results: Cases = []
+    every = json.loads(command("matrix").stdout)["include"]
+    others = json.loads(command("matrix", "--others").stdout)["include"]
+    images = json.loads(command("image-matrix").stdout)["include"]
+    apart = sorted(entry["target"] for entry in others)
+    named = sorted(entry["target"] for entry in images)
+    results.append(
+        (
+            "`matrix --others` and `image-matrix` part the platforms of `matrix` between them",
+            sorted(apart + named) == sorted(entry["target"] for entry in every)
+            and not set(apart) & set(named)
+            and named == sorted(platform["target"] for platform, _ in linux(release)),
+        )
+    )
+    notices = stand_in_notices(release)
+    with tempfile.TemporaryDirectory() as folder:
+        programs = wheels(release, Path(folder) / "wheels", notices)
+        platform, architecture = linux(release)[0]
+        out = Path(folder) / "out" / PROGRAM
+        ran = command("program", "--wheel", str(Path(folder) / "wheels" / release.wheel_name(platform)), "--out", str(out))
+        results.append(
+            (
+                "`program` writes the program that a wheel carries, byte for byte, ready to run",
+                ran.returncode == 0
+                and out.read_bytes() == programs[architecture]
+                and out.stat().st_mode & 0o777 == 0o755,
+            )
+        )
+        bare = write_zip(Path(folder) / "bare.whl", [("other.txt", b"a\n", 0o100644)])
+        ran = command("program", "--wheel", str(bare), "--out", str(Path(folder) / "none"))
+        results.append(
+            (
+                "`program` refuses a wheel that holds no program, and writes nothing",
+                ran.returncode == 1
+                and "holds no program at" in ran.stderr
+                and not (Path(folder) / "none").exists(),
             )
         )
     return results
