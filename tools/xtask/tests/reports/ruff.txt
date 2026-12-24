@@ -1,4 +1,5 @@
 ::error title=ruff (T201),file={root}/python/a (b), c/long.py,line=2,col=1,endLine=2,endColumn=6::a (b), c/long.py:2:1: T201 `print` found%0A  help: Remove `print`
+::error title=ruff (T201),file={root}/python/a: T201 b.py,line=2,col=1,endLine=2,endColumn=6::a: T201 b.py:2:1: T201 `print` found%0A  help: Remove `print`
 ::error title=ruff (unformatted),file={root}/python/unformatted/planted.py,line=5,col=7,endLine=5,endColumn=10::unformatted/planted.py:5:7: unformatted: File would be reformatted
 ::error title=ruff (E501),file={root}/python/long.py,line=3,col=101,endLine=3,endColumn=121::long.py:3:101: E501 Line too long (120 > 100)
 ::error title=ruff (invalid-syntax),file={root}/python/broken.py,line=1,col=7,endLine=1,endColumn=8::broken.py:1:7: invalid-syntax: Expected a parameter or the end of the parameter list

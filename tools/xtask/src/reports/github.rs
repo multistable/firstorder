@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reads GitHub's workflow commands of an error, `::error <properties>::<message>`, as ruff, oxlint and vitest print them.
 
+use std::iter;
+
 use super::Told;
 
 /// What to do about a suppression that silences nothing, which oxlint says no fix for.
@@ -60,11 +62,20 @@ fn command(line: &str) -> Option<Told> {
     Some(Told::new(Some(rule), at, message, fix))
 }
 
-/// Reads ruff's message of the rule `code`: what follows the code, and the `: ` that its formatter puts after it, up to its help. The path before the code may hold the code too, as a folder named for it does. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message. Code that does not parse, which ruff names `invalid-syntax` and gives no help, takes the fix of a fault of no rule.
+/// Reads ruff's message of the rule `code`. Ruff opens it with the place, a path that the property `file` ends with and then `:<line>:<col>: `, and the code, and its formatter puts `: ` after the code: all of that is taken off, so that a path that holds the code, as a folder named for it does, or `: ` and the code, keeps the message. A message whose place is not so is kept whole. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message. Code that does not parse, which ruff names `invalid-syntax` and gives no help, takes the fix of a fault of no rule.
 fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
-    let said = text
-        .split_once(&format!(": {code}"))
-        .map_or(text, |(_, said)| said);
+    let from_column = at.and_then(|(file, line)| {
+        let line = format!(":{line}:");
+        // Each path that `file` ends with, from the whole to its last name.
+        let ends = file.match_indices('/').filter_map(|(cut, _)| file.get(cut + 1..));
+        let mut paths = iter::once(file).chain(ends);
+        paths.find_map(|path| text.strip_prefix(path)?.strip_prefix(&*line))
+    });
+    let said = from_column.map_or(text, |after| {
+        let after = after.trim_start_matches(|digit: char| digit.is_ascii_digit());
+        let after = after.strip_prefix(": ").unwrap_or(after);
+        after.strip_prefix(code).unwrap_or(after)
+    });
     let help = said
         .rsplit_once('\n')
         .and_then(|(message, last)| Some((message, last.trim_start().strip_prefix("help: ")?)));
