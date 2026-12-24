@@ -9,7 +9,7 @@ use wire::policy;
 
 /// Returns the actor's id numbered `n`.
 pub(crate) fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    ActorId::numbered(n.into())
 }
 
 /// Returns the address `text`, as access keeps it.

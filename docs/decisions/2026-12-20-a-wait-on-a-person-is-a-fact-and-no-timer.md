@@ -1,6 +1,6 @@
 # A wait on a person is a fact, and no timer reminds them of it
 
-Status: accepted
+Status: narrowed by 2026-12-23-nothing-enters-a-board-except-through-one-of-its-channels.md
 
 ## Context
 

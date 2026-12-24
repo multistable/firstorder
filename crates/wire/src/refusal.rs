@@ -376,6 +376,24 @@ impl Refusal {
         }
     }
 
+    /// Returns the refusal with `shape`, a shape of the published language, as its `details`, each of its fields under its key, in place of any that it had.
+    #[must_use]
+    pub fn with_shape<T: Serialize>(self, shape: &T) -> Self {
+        // A shape that a refusal holds as its details has named fields, so it is always written as an object, and the empty one is never taken.
+        let details = match serde_json::to_value(shape) {
+            Ok(Value::Object(details)) => details,
+            Ok(
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_),
+            )
+            | Err(_) => Map::new(),
+        };
+        self.with_details(details)
+    }
+
     /// Returns what kind of failure it was: a code that this program knows, which a caller branches on, or one that a newer program wrote, which equals no code that this program knows, so that its caller acts on the refusal's class.
     #[must_use]
     pub fn code(&self) -> Open<Code> {
