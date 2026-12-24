@@ -3,7 +3,7 @@
 
 use board_application::Replay;
 use board_infrastructure::PostgresStore;
-use cli::{DoctorReplay, Unserved};
+use cli::{DoctorReplay, Refused};
 use pg::{Address, Database, Fit, Timeouts};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Replayed};
@@ -20,7 +20,7 @@ pub(crate) struct Doctor {
 }
 
 impl DoctorReplay for Doctor {
-    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -37,7 +37,7 @@ impl DoctorReplay for Doctor {
 pub(crate) async fn replayed(
     database: &str,
     timeouts: Timeouts,
-) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
     let address = Address::read(database).map_err(unaddressed)?;
     let database = Database::open(&address, timeouts)
         .await
@@ -93,7 +93,7 @@ const BEHIND: Lacking = Lacking {
 };
 
 /// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `doctor --replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.
-fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Unserved> {
+fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Refused> {
     let migrations = match versions {
         [version] => format!("the board's migration {version} has not run"),
         [first @ .., last] => {
@@ -112,12 +112,12 @@ fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Unserve
         ),
         lacking.fix,
     );
-    let Unserved { refusal, fix } = *refused;
+    let Refused { refusal, fix } = *refused;
     let details = Map::from_iter([
         ("database".to_owned(), Value::from(address.to_string())),
         ("migrations".to_owned(), Value::from(versions.to_vec())),
     ]);
-    Box::new(Unserved {
+    Box::new(Refused {
         refusal: refusal.with_details(details),
         fix,
     })

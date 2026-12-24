@@ -131,12 +131,13 @@ fn a_line_that_its_form_does_not_take_is_read_as_nothing() {
 
 /// A flag that stands alone is read with the words after it and without them, and takes none of them as its value.
 ///
-/// Scenario: a form of one word by place, `--yes`, which stands alone, and `--key` with its value, reads `--yes` after the word, before it, before another flag, and not at all; then twice, and with a word after it that it would take were it a flag with a value.
+/// Scenario: a form of one word by place, `--yes`, which stands alone, and `--key` with its value, reads `--yes` after the word, before it, before another flag, and not at all; then twice, with a word after it that it would take were it a flag with a value, and joined to a value by `=`.
 ///
 /// Expected behavior:
 /// - after the word, before it and before `--key k`, `--yes` is given alone and the word is by place; with no `--yes`, none is given alone;
 /// - twice, it is refused as given twice;
-/// - the word after it is by place, so that a line of two words by place is refused for its places, 2.
+/// - the word after it is by place, so that a line of two words by place is refused for its places, 2;
+/// - joined to a value, it is refused as joined, standing alone, and the refusal neither writes the value nor says that it takes one.
 #[test]
 fn a_flag_that_stands_alone_is_read_with_and_without_words_after_it() {
     let yes = given(&["card"], &[], &["--yes"]);
@@ -160,8 +161,19 @@ fn a_flag_that_stands_alone_is_read_with_and_without_words_after_it() {
     let twice = why(&ONE_AND_ALONE, &words("card --yes --yes"));
     let valued = why(&ONE_AND_ALONE, &words("card --yes other"));
 
+    let joined = why(&ONE_AND_ALONE, &words("card --yes=no"));
+
     assert_eq!(twice, Some(Unread::Twice("--yes")));
     assert_eq!(valued, Some(Unread::Places(2)));
+    let alone = Unread::Joined {
+        flag: "--yes",
+        alone: true,
+    };
+    assert_eq!(joined, Some(alone.clone()));
+    assert_eq!(
+        alone.message("dev planted"),
+        "This line gives `--yes` a value after `=`, and `dev planted` takes it alone."
+    );
 }
 
 /// A declared choice takes each value of its set, and refuses a value outside it with the set, whether the value is a word by place or a flag's.
@@ -228,7 +240,10 @@ fn each_reason_is_read_with_its_facts() {
         ),
         (
             read("card --key=secret"),
-            Unread::Joined("--key"),
+            Unread::Joined {
+                flag: "--key",
+                alone: false,
+            },
             json!({"flag": "--key"}),
         ),
         (
