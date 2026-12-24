@@ -7,7 +7,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is access as it runs. Held by review.
 - **A token is kept by its hash alone, and no `Debug`, line or row holds its text:** only the file that `serve --first-token` writes does, and no value that the program's step returns holds it. Held by law 1's tests, by `a_tokens_debug_writes_its_kind_alone` and `wire`'s `the_debug_of_credentials_writes_the_address_alone`, and by `Token`, which has no `Display`.
 - **Whether a token has ended is the database's to say, by its clock:** the process reads none, and a caller compares no time. Held by law 2's tests, and by `clippy.toml`.
-- **Each migration grants the front's role and the engine's what they may do of access's tables, to the names that its run is told, and makes no role,** so that the store runs as either and passes no row rule by. Held by `the_servers_roles_pass_no_rule_by_and_read_no_history`, and by the suite, which holds the store to each clause as the front's role and as the engine's.
+- **Each migration grants the callers' database role and the platform's what they may do of access's tables, to the names that its run is told, and makes no role,** so that the store runs as either and passes no row rule by. Held by `the_servers_roles_pass_no_rule_by_and_read_no_history`, and by the suite, which holds the store to each clause as the callers' database role and as the platform's.
 - **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
 
 ## Map
@@ -21,13 +21,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 
 ## Language
 
-Owns:
-
-- **front**: the part of a served program that answers requests; it connects to the database as a role of its own.
-
-Reads from flow's page: engine, as [`docs/spec/flow.md`](../../../docs/spec/flow.md) states it.
-
-Reads from access's page: every word that access uses, first token and kind (of a token) among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
+Reads from access's page: every word that access uses, first token, kind (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
 
 Never says: session, for a person signed in; lane; ledger; check, resource or step without its qualifier.
 

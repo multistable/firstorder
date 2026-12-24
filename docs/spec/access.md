@@ -17,6 +17,7 @@ Owns:
 - **store**: what keeps the actors, each person by their address and the platform by none, and the tokens, each by its hash alone, and reads the actors of the addresses that it is asked, outside any unit (`actors`). In this page store alone means this one; board owns **store** for what keeps its log and its cards.
 - **failure (of the store)**: why the store did not do what it was asked, as one of four cases: busy, lost, misused and corrupt, none of them a race.
 - **unit**: what the store writes in, which its caller begins and finishes: what is written in one is kept, or lost, whole.
+- **database role**: a role of Postgres, which access's migrations grant what it may do of access's tables, by the name that their run is told, and which is always said with its qualifier, since a role alone is a person's: the **callers'**, as which the store serves a caller, keeping a person's actor and token and reading a request's token, and the **platform's**, as which it serves the platform, keeping its actor; either reads the actors that a policy names (`DatabaseRoles`).
 - **bearer (of a token)**: the actor whose live token a request shows, with the token's kind. A request that shows no token, a text that is no token of ours, or a token that the store does not keep has no bearer, and nor has one whose token has ended, which is told apart. `Bearer`, `NoBearer`.
 - **first token**: the token that `serve --first-token` keeps for the first owner that the policy lists, where no owner holds one that has not ended: an install's way in before anyone has signed in.
 - **kind (of session)**: what a session may read and do, as the policy states it: building is one kind, and investigating another.
@@ -39,7 +40,7 @@ Owns:
 
 Reads from below: nothing. access is the lowest context.
 
-Translates at: where an outside identity is read: the one that a sign-in gives, or the one that a connector found, becomes an actor.
+Translates at: where an outside identity is read: the one that a sign-in gives, or the one that a connector found, becomes an actor; and in its migrations, where a role of Postgres is a database role.
 
 Never says: session, for a person signed in, which is a sign-in; lane; ledger; check, resource or step without its qualifier.
 

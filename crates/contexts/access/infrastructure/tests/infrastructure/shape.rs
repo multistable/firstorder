@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: the server's two roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's two database roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
@@ -9,11 +9,11 @@ use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Store};
 use pg::{Failure as Postgres, catalogue};
 
-use crate::fresh::{Fresh, ROLES, Role};
+use crate::fresh::{DatabaseRole, Fresh, ROLES};
 
-/// Access's migrations leave the server's two roles passing no row rule by, and give neither of them the history of migrations, which the migrations' role alone writes.
+/// Access's migrations leave its two database roles passing no row rule by, and give neither of them the history of migrations, which the migrations' role alone writes.
 ///
-/// Scenario: on a fresh database of access's shape, the catalogue is read for the server's two roles; then the front's role, and on another such database the engine's, each read the history.
+/// Scenario: on a fresh database of access's shape, the catalogue is read for access's two database roles; then the callers' database role, and on another such database the platform's, each read the history.
 ///
 /// Expected behavior:
 /// - the catalogue finds no flaw;
@@ -22,10 +22,10 @@ use crate::fresh::{Fresh, ROLES, Role};
 async fn the_servers_roles_pass_no_rule_by_and_read_no_history() {
     let mut flaws = Vec::new();
     let mut codes = Vec::new();
-    for role in Role::BOTH {
+    for role in DatabaseRole::BOTH {
         let fresh = Fresh::create_as(role).await;
         flaws.extend(
-            catalogue(fresh.database(), &[ROLES.front, ROLES.engine])
+            catalogue(fresh.database(), &[ROLES.callers, ROLES.platform])
                 .await
                 .unwrap(),
         );

@@ -1,59 +1,63 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A fresh database of access's shape, and what the suite asks of a store's tests, whose store runs as one of the server's two roles.
+//! A fresh database of access's shape, and what the suite asks of a store's tests, whose store runs as one of access's two database roles.
 
 use std::future::Future;
 
 use access_ports::suite::Stores;
-use firstorder_access_infrastructure::{PostgresStore, Roles, migrate};
+use firstorder_access_infrastructure::{DatabaseRoles, PostgresStore, migrate};
 use jiff::Timestamp;
 use pg::{Database, TestDatabase, Transaction};
 use wire::Time;
 
-/// The names of the tests' front's role and engine's role, which the test database makes for each name once for the tests' server.
-pub(crate) const ROLES: Roles<'static> = Roles {
-    front: "firstorder_test_front",
-    engine: "firstorder_test_engine",
+/// The names of the tests' callers' database role and platform's, which the test database makes for each name once for the tests' server.
+pub(crate) const ROLES: DatabaseRoles<'static> = DatabaseRoles {
+    callers: "firstorder_test_callers",
+    platform: "firstorder_test_platform",
 };
 
-/// Which of the server's two roles a store runs as.
+/// Which of access's two database roles a store runs as.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Role {
-    /// The front's.
-    Front,
-    /// The engine's.
-    Engine,
+pub(crate) enum DatabaseRole {
+    /// The callers'.
+    Callers,
+    /// The platform's.
+    Platform,
 }
 
-impl Role {
-    /// Both, the front's first: the suite holds the store to each clause as each of them.
-    pub(crate) const BOTH: [Self; 2] = [Self::Front, Self::Engine];
+impl DatabaseRole {
+    /// Both, the callers' first.
+    pub(crate) const BOTH: [Self; 2] = [Self::Callers, Self::Platform];
+
+    /// Returns its name among the tests' [`ROLES`].
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Callers => ROLES.callers,
+            Self::Platform => ROLES.platform,
+        }
+    }
 }
 
-/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of the server's two roles.
+/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles.
 pub(crate) struct Fresh {
     /// The database.
     test: TestDatabase,
-    /// The database as the role that the store runs as takes it.
+    /// The database as the database role that the store runs as takes it.
     served: Database,
 }
 
 impl Fresh {
-    /// Makes the database, runs access's migrations on it as the migrations' role, and runs the store as the front's role.
+    /// Makes the database, runs access's migrations on it as the migrations' role, and runs the store as the callers' database role.
     pub(crate) async fn create() -> Self {
-        Self::create_as(Role::Front).await
+        Self::create_as(DatabaseRole::Callers).await
     }
 
-    /// Makes the database with the server's two roles, runs access's migrations on it as the migrations' role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
-    pub(crate) async fn create_as(role: Role) -> Self {
-        let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.front, ROLES.engine])
+    /// Makes the database with access's two database roles, runs access's migrations on it as the migrations' role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
+    pub(crate) async fn create_as(role: DatabaseRole) -> Self {
+        let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
             .await
             .unwrap();
         migrate(test.database(), Some(ROLES)).await.unwrap();
-        let served = match role {
-            Role::Front => test.as_role(ROLES.front),
-            Role::Engine => test.as_role(ROLES.engine),
-        }
-        .unwrap();
+        let served = test.as_role(role.name()).unwrap();
         Self { test, served }
     }
 
@@ -67,7 +71,7 @@ impl Fresh {
         self.test.database()
     }
 
-    /// Returns the database as the store's role takes it.
+    /// Returns the database as the store's database role takes it.
     pub(crate) const fn served(&self) -> &Database {
         &self.served
     }
