@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A turn's spend: what it cost, in millionths of a US dollar.
 
+use std::num::NonZeroU64;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +44,22 @@ impl UsdMicros {
             return Self(GREATEST_EXACT);
         }
         Self(sum)
+    }
+
+    /// Returns this amount less `other`, which stays at nothing once it reaches it.
+    #[must_use]
+    pub const fn saturating_sub(self, other: Self) -> Self {
+        Self(self.0.saturating_sub(other.0))
+    }
+
+    /// Returns this amount times `by`, divided by `over` and rounded down to a whole millionth, which stays at the greatest amount once it reaches it. The product is taken whole before the division, so nothing is lost to rounding but the last millionth.
+    #[must_use]
+    pub fn scaled(self, by: u64, over: NonZeroU64) -> Self {
+        let quotient = u128::from(self.0) * u128::from(by) / u128::from(over.get());
+        match u64::try_from(quotient) {
+            Ok(n) if n <= GREATEST_EXACT => Self(n),
+            Ok(_) | Err(_) => Self(GREATEST_EXACT),
+        }
     }
 }
 
