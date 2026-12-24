@@ -16,7 +16,7 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 - [`src/address.rs`](src/address.rs): `Address`, a database's address, read once. [`src/database.rs`](src/database.rs): `Database`, the connections, their clock and the role they log in as, bound to no key. [`src/bound.rs`](src/bound.rs): `Bound`, a database bound to one key. [`src/key.rs`](src/key.rs): `Key`, and `NoKey`, why a text is none. [`src/timeouts.rs`](src/timeouts.rs): `Timeouts`, a role's waits.
 - [`src/transaction.rs`](src/transaction.rs): `Transaction`, and `Isolation`. [`src/failure.rs`](src/failure.rs): `Failure`, and `Reading`, a failure as a store reads it.
 - [`src/migrations.rs`](src/migrations.rs): `migrate`, a context's migrations run under its history, told roles by key; `fits`, whether a history fits them, read and never written, which answers a `Fit`; and `Unmigrated`, why they did not run, or why whether they fit could not be read, with `Unfit` and its `Misfit`, which way a history does not fit.
-- [`src/roles.rs`](src/roles.rs): `catalogue`, the catalogue check, and `Flaw`.
+- [`src/catalogue.rs`](src/catalogue.rs): `catalogue`, the catalogue check, and `Flaw`.
 - [`src/test_database.rs`](src/test_database.rs): `TestDatabase`, an empty database for each test, its handles and a test's helpers; and the reading of the tests' server.
 
 ## Language

@@ -5,22 +5,22 @@
 
 mod address;
 mod bound;
+mod catalogue;
 mod database;
 mod failure;
 mod key;
 mod migrations;
-mod roles;
 mod test_database;
 mod timeouts;
 mod transaction;
 
 pub use address::{Address, Asker, Unread};
 pub use bound::Bound;
+pub use catalogue::{Flaw, catalogue};
 pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
 pub use migrations::{Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate};
-pub use roles::{Flaw, catalogue};
 pub use test_database::{NotMade, TestDatabase};
 pub use timeouts::Timeouts;
 pub use transaction::{Isolation, Transaction};
