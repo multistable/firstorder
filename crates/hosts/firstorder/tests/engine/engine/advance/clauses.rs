@@ -200,7 +200,7 @@ async fn a_lost_turns_hand_on_is_left_with_its_step_and_why() {
 ///
 /// Expected behavior:
 /// - the tagged card waits, for no time, and is due at no time;
-/// - the other's investigation is left, since no runner runs.
+/// - the other's investigation is left, since no runner (of a pool) runs.
 #[tokio::test]
 async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
     let mut both = Both::create().await;
@@ -276,7 +276,7 @@ async fn a_yes_and_the_gate_each_change_the_step() {
 /// Scenario: the store keeps a policy whose tag `paused` holds nothing; an engine claims a lease at 0 s, and its value is built, its units at 10 s; a card that the program holds is created in intake at 5 s, and tagged `paused` at 6 s. The engine's value advances the card; the store then keeps a policy whose tag `paused` holds turns, and the same value advances the card again.
 ///
 /// Expected behavior:
-/// - the first advance leaves the card's investigation, since no runner runs;
+/// - the first advance leaves the card's investigation, since no runner (of a pool) runs;
 /// - the second waits, for no time, under the hold of turns that the later policy gives the tag.
 #[tokio::test]
 async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
@@ -314,7 +314,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
 /// Scenario: an engine claims a lease at 0 s, and its value is built, its units at 10 s; two cards that the program holds are created in intake at 5 s, and a person accepts the second at 6 s. The engine's value advances the first card; the store then keeps another policy, and the same value advances the second card.
 ///
 /// Expected behavior:
-/// - the first advance leaves the first card's investigation, since no runner runs;
+/// - the first advance leaves the first card's investigation, since no runner (of a pool) runs;
 /// - the second moves the second card into waiting to start, for `accepted`, by the platform's line, which carries the number of the policy kept after the first advance.
 #[tokio::test]
 async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_sends() {

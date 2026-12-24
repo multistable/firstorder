@@ -107,7 +107,7 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
 /// Scenario: a card that the program holds is created in intake at 5 s, and linked at 6 s to pull 1, by a link of the kind `pull`; the forge holds pull 1 open. The engine reads the card at 9 s, and advances it at 10 s with that reading.
 ///
 /// Expected behavior:
-/// - the advance leaves the beginning of the card's investigation, since no runner runs;
+/// - the advance leaves the beginning of the card's investigation, since no runner (of a pool) runs;
 /// - the card's log holds `pull.opened` of link 1;
 /// - the card is due at 910 s, the floor (of a card's reads) after the advance, and not a second before.
 #[tokio::test]
