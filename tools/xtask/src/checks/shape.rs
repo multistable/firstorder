@@ -41,14 +41,12 @@ enum Language {
 
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
-    let most = registry::rules().ok().and_then(|rules| {
-        let full = rules.into_iter().find(|(id, _)| id == FULL);
-        full.and_then(|(_, entry)| entry.most)
-    });
-    let Some(most) = most else {
+    let rule = registry::entry(FULL)?;
+    let Some(most) = rule.most else {
         let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
         return Err(Failure::new("xtask", &what, "give it one"));
     };
+    let (parted, taken) = (rule.fix, registry::fix("LINTS-001")?);
     let mut files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
     // What the generator writes is judged by the check that runs it again, and nobody parts its folder; it is read for ast-grep's word all the same.
@@ -81,7 +79,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         line: 1,
         rule: FULL.to_owned(),
         message: format!("The folder holds {files} files of code, and may hold {most}."),
-        fix: "Part the folder into folders, each for one thing.".to_owned(),
+        fix: parted.clone(),
     });
     let mut owed = Table::new();
     owed.insert("workspace".to_owned(), Value::Boolean(true));
@@ -96,7 +94,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         rule: "LINTS-001".to_owned(),
         message: "The crate does not take the workspace's lints, or sets its own beside them."
             .to_owned(),
-        fix: "Let `[lints]` hold `workspace = true`, and nothing else.".to_owned(),
+        fix: taken.clone(),
     });
     found.extend(full.chain(loose));
     Ok(found)

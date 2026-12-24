@@ -53,9 +53,9 @@ Held by MAP-001, for what a crate may import; by the test `the_answer_and_the_ma
 
 ## A published shape
 
-A shape that leaves the program is stated by its type in `crates/wire`, and by the schema that the type writes, under [`contracts/`](../../../../contracts/describe.json). A change to one follows the same order: each word that it brings, which [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md), the hub of the published shapes, states, and the statement, where a page has one; the type; `cargo xtask gen`, which writes the schema, and `pnpm --dir typescript/firstorder run generate`, which writes the TypeScript client's types from it; and then the code that fills the shape. A published shape only grows, so a field or a known value that a change takes away is refused.
+A shape that leaves the program is stated by its type in `crates/wire`, and by the schema that the type writes, under [`contracts/`](../../../../contracts/describe.json). A change to one follows the same order: each word that it brings, which [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md), the hub of the published shapes, states, and the statement, where a page has one; the type; `cargo xtask gen`, which writes the schema, and `pnpm --dir typescript/firstorder run generate`, which writes the TypeScript client's types from it; and then the code that fills the shape. A narrowing meant says why in a [`Shape-Change:` trailer](../../writing-tests/references/changing-a-test.md#a-published-shape-that-narrows-says-why).
 
-Held by the check `gen`, for a schema that is not what its type writes, and by OUT-003, for a shape that lost something.
+Held by the check `gen`, for a schema that is not what its type writes, and by OUT-003, for a shape that lost something with no trailer that excuses it.
 
 ## A decision
 

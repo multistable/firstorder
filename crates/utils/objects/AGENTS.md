@@ -27,7 +27,7 @@ Owns:
 
 - **store (of objects)**: what keeps objects, each under its key, and answers the five calls of `Objects`: `Memory` keeps them in memory, and `Folder` in a folder of the machine's, each object a file whose path from the folder is its key. Another sense than a context's store, which keeps its records in a database.
 - **object (of a store)**: the bytes that a store keeps under one key, written whole and read whole. Another sense than a configured object of the published language, which a store of objects never names.
-- **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../AGENTS.md) owns.
+- **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../pg/AGENTS.md) owns.
 - **segment (of a key)**: one part of a key between its `/`s: lower-case letters, digits, `-`, `_` and `.`, never `.` or `..` alone, and 240 bytes at most (`Key::LONGEST_SEGMENT`).
 - **put (of an object)**: the call that writes an object whole under its key, as an overwrite or a create (`Mode`), and answers whether it wrote it (`Put`): written, or present.
 - **overwrite**: a put that replaces the object that its key holds, if it holds one (`Mode::Overwrite`).
@@ -35,7 +35,7 @@ Owns:
 - **present**: what a create answers where its key held an object already and it changed nothing (`Put::Present`): a lost race, and no failure.
 - **head (of an object)**: the call that answers the size of the object that a key holds (`Size`), or none. Another sense than the board's head (of the log).
 - **prefix (of a listing)**: the text that every key a listing answers begins with, which may end inside a segment. Another sense than the board's prefix (of a board).
-- **failure (of a store of objects)**: why a store did not do what it was asked (`Failure`): one case, which keeps what the object-store library said; a key that holds no object, and a create that finds its key taken, are never one. Another sense than the failure (of Postgres) that [`pg/`](../AGENTS.md) owns.
+- **failure (of a store of objects)**: why a store did not do what it was asked (`Failure`): one case, which keeps what the object-store library said; a key that holds no object, and a create that finds its key taken, are never one. Another sense than the failure (of Postgres) that [`pg/`](../pg/AGENTS.md) owns.
 - **test folder**: an empty folder of its own for one test, `TestFolder`, under the machine's folder for temporary files, which the test reaches as a store, and which is removed with all that it holds when it drops; so a test of a folder names nothing of the machine, as TEST-002 asks.
 
 Reads from the machine: folder and file, in its own sense.

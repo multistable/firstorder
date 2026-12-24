@@ -1,30 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
-use std::process::Command;
-
 use board_infrastructure::testing::{Empty, TIMEOUTS};
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
-use cli::Refused;
 use serde_json::json;
+use wire::Code;
 use wire::board::{CardId, Replayed};
-use wire::{Code, Open};
 
 use super::replayed;
-
-/// An address of a database whose socket's folder does not exist, which no server answers at once.
-const NOWHERE: &str = "postgres:///firstorder?host=/firstorder-no-such-folder&user=nobody";
-
-/// Returns the whole address of `empty`, as `hand_to` gives it to a program's environment.
-fn address(empty: &Empty) -> String {
-    let mut command = Command::new("firstorder");
-    empty.hand_to(&mut command, "FIRSTORDER_DATABASE");
-    let given = command
-        .get_envs()
-        .find_map(|(name, value)| (name == "FIRSTORDER_DATABASE").then_some(value));
-    given.flatten().unwrap().to_str().unwrap().to_owned()
-}
+use crate::handed::address;
+use crate::refused::parts;
+use crate::unreached::NOWHERE;
 
 /// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each.
 async fn two_cards() -> Empty {
@@ -47,17 +34,6 @@ async fn two_cards() -> Empty {
         store.finish(unit).await.unwrap();
     }
     empty
-}
-
-/// Returns the code, the message, the fix and the details of `unserved`.
-fn refused(unserved: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
-    let written = serde_json::to_value(&unserved.refusal).unwrap();
-    (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        &unserved.fix,
-        written["details"].clone(),
-    )
 }
 
 /// A log whose every card folds as kept answers how much it folded, and names no card.
@@ -211,8 +187,8 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
         .await;
     empty.remove().await.unwrap();
 
-    let unserved = found.err().unwrap();
-    let (code, message, fix, details) = refused(&unserved);
+    let refused = found.err().unwrap();
+    let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with(
@@ -257,8 +233,8 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
         .await;
     empty.remove().await.unwrap();
 
-    let unserved = found.err().unwrap();
-    let (code, message, fix, details) = refused(&unserved);
+    let refused = found.err().unwrap();
+    let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with(
@@ -282,10 +258,10 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// Expected behavior:
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
-async fn a_database_that_cannot_be_reached_is_away() {
-    let unserved = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
+async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
+    let refused = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
 
-    let (code, _, fix, details) = refused(&unserved);
+    let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::Away);
     assert!(fix.contains("run `doctor --replay` again"), "{fix}");
     assert_eq!(

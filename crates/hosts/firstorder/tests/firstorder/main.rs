@@ -27,44 +27,29 @@ mod refusals;
 #[cfg(test)]
 mod running;
 #[cfg(test)]
+#[path = "../shared/schema.rs"]
+mod schema;
+#[cfg(test)]
 mod serve;
 #[cfg(test)]
 mod served_engine;
+#[cfg(test)]
+#[path = "../shared/unreached.rs"]
+mod unreached;
 
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 
 use serde_json::{Value, json};
 
-use crate::running::Running;
+use crate::running::{Running, line, program};
+use crate::schema::admitted;
 
 /// The schema of `describe`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");
 
 /// Runs the program with `words` to its end, within the wait of [`running`].
 fn run(words: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(words)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    Running::spawn(&mut command).output()
-}
-
-/// Returns the JSON that `output` holds, or none where it is not one line, or where standard error holds anything.
-fn line(output: &Output) -> Option<Value> {
-    let text = std::str::from_utf8(&output.stdout).ok()?;
-    let one = text.strip_suffix('\n')?;
-    if one.contains('\n') || !output.stderr.is_empty() {
-        return None;
-    }
-    serde_json::from_str(one).ok()
-}
-
-/// Returns whether the committed schema admits `answer`, or none where the schema is not one.
-fn admitted(answer: &Value) -> Option<bool> {
-    let schema: Value = serde_json::from_str(SCHEMA).ok()?;
-    Some(jsonschema::validator_for(&schema).ok()?.is_valid(answer))
+    Running::spawn(&mut program(words)).output()
 }
 
 /// Returns `answer` with `field` set to `value` in the object that `place` points to, or none where nothing stands there.
@@ -88,7 +73,7 @@ fn describe_says_what_the_program_is() {
     let answer = line(&output).unwrap();
 
     assert_eq!(output.status.code(), Some(0));
-    assert!(admitted(&answer).unwrap());
+    assert!(admitted(SCHEMA, &answer));
     assert_eq!(answer["ok"], json!(true));
     assert_eq!(answer["command"], json!("firstorder describe"));
     assert_eq!(answer["result"]["name"], json!("firstorder"));
@@ -115,7 +100,7 @@ fn another_line_is_refused_with_what_to_run() {
         let answer = line(&output).unwrap();
 
         assert_eq!(output.status.code(), Some(2), "{words:?}");
-        assert!(admitted(&answer).unwrap(), "{words:?}");
+        assert!(admitted(SCHEMA, &answer), "{words:?}");
         assert_eq!(answer["error"]["code"], json!("usage"));
         let next = answer["next_actions"][0]["command"].as_str().unwrap();
         let next: Vec<_> = next.split(' ').skip(1).collect();
@@ -146,7 +131,7 @@ fn the_schema_refuses_a_planted_answer() {
         with(&answer, "", "error", &refusal["error"]).unwrap(),
         with(&refusal, "", "result", &answer["result"]).unwrap(),
     ] {
-        assert!(!admitted(&planted).unwrap(), "{planted}");
+        assert!(!admitted(SCHEMA, &planted), "{planted}");
     }
 }
 
@@ -180,8 +165,8 @@ fn the_schema_refuses_a_null() {
         let filled = with(within, place, field, &value).unwrap();
         let nulled = with(within, place, field, &Value::Null).unwrap();
 
-        assert!(admitted(&filled).unwrap(), "{place} {field}");
-        assert!(!admitted(&nulled).unwrap(), "{place} {field}");
+        assert!(admitted(SCHEMA, &filled), "{place} {field}");
+        assert!(!admitted(SCHEMA, &nulled), "{place} {field}");
     }
 }
 
@@ -204,7 +189,7 @@ fn the_schema_admits_what_a_newer_program_may_say() {
         with(&answer, "", "took", &json!(3)).unwrap(),
         with(&refusal, "", "took", &json!(3)).unwrap(),
     ] {
-        assert!(admitted(&newer).unwrap(), "{newer}");
+        assert!(admitted(SCHEMA, &newer), "{newer}");
     }
 }
 
@@ -220,12 +205,8 @@ fn a_closed_output_ends_the_program_quietly() {
     for (words, exit) in [(&["describe"][..], 0), (&[], 2)] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
-        let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-        command
-            .args(words)
-            .stdin(Stdio::null())
-            .stdout(writer)
-            .stderr(Stdio::piped());
+        let mut command = program(words);
+        command.stdout(writer);
         let output = Running::spawn(&mut command).output();
 
         assert_eq!(output.status.code(), Some(exit), "{words:?}");

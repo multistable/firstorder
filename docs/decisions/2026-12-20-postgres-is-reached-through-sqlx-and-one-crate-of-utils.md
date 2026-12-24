@@ -1,6 +1,6 @@
 # Postgres is reached through sqlx, and one crate of `utils` holds its connections, their settings, the transaction and a test's database
 
-Status: accepted
+Status: narrowed by 2026-12-23-organisations-are-native-in-shared-tables.md
 
 ## Context
 
@@ -42,5 +42,5 @@ Status: accepted
 - The driver's types show in this crate's surface. A crate that holds a `Transaction` reaches the database through its connection, and the connection's own methods need no line of `deny.toml`: which crates import this one, and what they do through it, is held by review, as MAP-006 says. A new major release of sqlx changes this crate and its users together.
 - TEST-002's sentence, and the three places that say it again, admit the tests of `utils/pg`. Its check still reads them, so they reach the server only through the crate's helper, and name nothing of the machine themselves.
 - A test of a store needs the Postgres that `cargo xtask verify` starts, so a machine that runs it needs Docker; where there is none, `verify` says what to install.
-- Checked queries need the schema when the program is built: the change that brings them says how.
+- Checked queries need the schema when the program is built.
 - Held by MAP-006, through the line of `deny.toml`; by the crate's tests, in [`crates/utils/pg/tests/pg/`](../../crates/utils/pg/tests/pg/main.rs); and by review, for what it hands on and what stays out.

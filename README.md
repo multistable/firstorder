@@ -27,4 +27,4 @@ These are the names that firstorder's packages will carry. Until the first relea
 
 Open an issue to ask or to propose.
 
-firstorder is licensed under [Apache-2.0](LICENSE).
+firstorder's own code is licensed under [Apache-2.0](LICENSE), and stays under an open-source licence, as [`GOVERNANCE.md`](GOVERNANCE.md) commits.

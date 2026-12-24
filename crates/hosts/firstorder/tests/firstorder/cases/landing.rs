@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{SCHEMA, cases};
+use crate::schema::admitted;
 
 /// The latest commit of each open pull that [`open_pull`] writes.
 const COMMIT: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -136,8 +137,7 @@ fn each_landing_rule_answers_a_case_made_by_hand() {
 
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// The cards that a pull is for answer a case made by hand, in the card lines of a pull's text, as landing's page says.
@@ -166,8 +166,7 @@ fn the_cards_of_a_pull_answer_a_case_made_by_hand() {
             {"rule": "landing.cards", "ok": []},
         ])
     );
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// When the landing of each change of `landing.verdict`'s cases began.
@@ -227,7 +226,7 @@ fn infra(runs: &Value) -> Value {
     json!({"pull": at("multistable/infrastructure", 7), "state": "merged", "statuses": runs})
 }
 
-/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull, whose files were not read, kept by a status that a tag requires, a person's merge, the sign-off that its unread files owe, and a check; a pull that changes a lockfile, kept by its sign-off; and a card with no pull. No case gives a sign-off, or a touch that a repository's file lifts: the case says neither.
+/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull, whose files were not read, kept by a status that a tag requires, a person's merge and the sign-off that its unread files owe, which its check `signoff` is and does not repeat; a pull that changes a lockfile, kept by its sign-off; and a card with no pull. No case gives a sign-off, or a touch that a repository's file lifts: the case says neither.
 fn open_cases() -> [(Value, Value); 4] {
     let pull = at("multistable/firstorder", 2);
     let applied = infra(&json!([run("apply/production", "passed")]));
@@ -256,7 +255,6 @@ fn open_cases() -> [(Value, Value); 4] {
                     {"status": "waiting", "name": "design", "acts": "nobody", "pull": pull},
                     {"merges": "person", "pull": pull, "acts": "person"},
                     {"sign_off": [{"pull": pull, "files": "unlisted"}]},
-                    {"check": "signoff"},
                 ],
                 "unrequired": [],
             }),
@@ -350,6 +348,5 @@ fn the_verdict_answers_a_case_made_by_hand() {
 
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
