@@ -86,3 +86,45 @@ fn finding(name: &str, workflow: &str, what: &str) -> Finding {
                 .to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::judge;
+
+    /// The jobs of a workflow that runs the program's own job beside `verify`.
+    const WORKFLOW: &str = "jobs:\n  plan:\n  verify:\n  program:\n  ci-ok:\n";
+
+    /// Returns the run's list of jobs: `plan` and `verify` succeeded, and `program` ended as `program` says, or is not in the run.
+    fn listed(program: Option<&str>) -> String {
+        let mut jobs = vec![
+            r#"{"name": "plan", "conclusion": "success"}"#.to_owned(),
+            r#"{"name": "verify", "conclusion": "success"}"#.to_owned(),
+        ];
+        jobs.extend(program.map(|ended| format!(r#"{{"name": "program", "conclusion": {ended}}}"#)));
+        format!(r#"{{"jobs": [{}]}}"#, jobs.join(", "))
+    }
+
+    /// The program's own job is owed beside `verify`, and is summed as `verify` is.
+    ///
+    /// Scenario: a run that owes `verify` and `program`; in one, both succeed; in others, `program` is skipped, fails, or is not in the run, while `verify` succeeds.
+    ///
+    /// Expected behavior:
+    /// - the first is green;
+    /// - each other is not, with one finding at the line of `program` that says how it ended.
+    #[test]
+    fn the_program_s_job_is_summed_as_verify_is() {
+        let due = "due=verify program";
+
+        assert!(judge(due, &listed(Some(r#""success""#)), WORKFLOW).unwrap().is_empty());
+        for (program, word) in [
+            (Some(r#""skipped""#), "`skipped`"),
+            (Some(r#""failure""#), "`failure`"),
+            (None, "is not in the run"),
+        ] {
+            let found = judge(due, &listed(program), WORKFLOW).unwrap();
+            assert_eq!(found.len(), 1, "{program:?}");
+            assert_eq!((found[0].line, found[0].rule.as_str()), (4, "CI-001"));
+            assert!(found[0].message.contains(word), "{}", found[0].message);
+        }
+    }
+}
