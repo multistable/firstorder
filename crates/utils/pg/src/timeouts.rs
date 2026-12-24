@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every connection is set to: how long it waits for a lock, and how long one of its transactions may sit idle.
+//! How long a connection waits for a lock, and how long one of its transactions may sit idle: each role's own settings, or what a connection is opened with over them.
 
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ pub struct Timeouts {
 }
 
 impl Timeouts {
-    /// Returns the settings that each connection starts with, by their names in Postgres.
+    /// Returns the two settings, by their names in Postgres.
     pub(crate) fn settings(self) -> [(&'static str, String); 2] {
         [
             ("lock_timeout", milliseconds(self.lock)),

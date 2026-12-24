@@ -36,6 +36,7 @@ from producer.release import (
     Platform,
     Release,
     licence_files,
+    refuse,
     wheel_project,
 )
 from producer.zips import read_zip
@@ -99,7 +100,7 @@ def hatchling_build(
             text=True,
         )
     if done.returncode != 0:
-        sys.exit(f"package.py: hatchling did not write the wheel: {done.stderr.strip()}")
+        refuse(f"hatchling did not write the wheel: {done.stderr.strip()}")
     return out / done.stdout.strip().splitlines()[-1]
 
 
@@ -127,30 +128,30 @@ def wheel(
     wheel."""
     refused = [tag for tag in platform["wheel"] if not pypi_accepts(tag)]
     if refused:
-        sys.exit(
-            f"package.py: PyPI refuses the platform tag `{refused[0]}`, so no wheel is written."
+        refuse(
+            f"PyPI refuses the platform tag `{refused[0]}`, so no wheel is written"
         )
     unfit = unmet(platform, binary)
     if unfit:
-        sys.exit(f"package.py: {unfit}, so no wheel is written.")
+        refuse(f"{unfit}, so no wheel is written")
     unnamed = notices.unnamed(platform["target"])
     if unnamed:
-        sys.exit(
-            f"package.py: the notices do not name `{unnamed[0]}`, which the program of "
-            f"`{platform['target']}` links, so no wheel is written."
+        refuse(
+            f"the notices do not name `{unnamed[0]}`, which the program of "
+            f"`{platform['target']}` links, so no wheel is written"
         )
     notices = library(notices)
     with tempfile.TemporaryDirectory() as folder:
         again = build(release, platform, binary, notices, Path(folder))
         path = build(release, platform, binary, notices, out)
         if again.read_bytes() != path.read_bytes():
-            sys.exit(
-                f"package.py: two builds of `{path.name}` differ, "
-                "and a wheel is the same bytes from the same binary."
+            refuse(
+                f"two builds of `{path.name}` differ, "
+                "and a wheel is the same bytes from the same binary"
             )
     problems = wheel_problems(path, release, platform, notices, binary)
     if problems:
-        sys.exit(f"package.py: the wheel `{path.name}` is wrong: " + "; ".join(problems) + ".")
+        refuse(f"the wheel `{path.name}` is wrong: " + "; ".join(problems))
     return path
 
 
