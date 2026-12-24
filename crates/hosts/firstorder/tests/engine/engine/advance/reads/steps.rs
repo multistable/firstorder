@@ -42,7 +42,7 @@ async fn a_pull_found_open_moves_the_held_card_into_working_in_the_same_advance(
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &read).await;
+    let advanced = both.advance(10, lease, made, &read).await.unwrap();
     let events = both.events(made).await;
     let after = both.read(made).await;
 
@@ -94,7 +94,7 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &read).await;
+    let advanced = both.advance(10, lease, made, &read).await.unwrap();
 
     assert_eq!(advanced, Advanced::Retired);
     assert_eq!(both.pull_lines(made).await, [(link(1), PullState::Open)]);
@@ -121,7 +121,7 @@ async fn a_step_left_undone_keeps_the_readings_lines_and_is_due_for_its_read() {
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    let advanced = both.advance_reading(10, lease, made, &read).await;
+    let advanced = both.advance(10, lease, made, &read).await.unwrap();
 
     assert_eq!(advanced, left_investigation());
     assert_eq!(both.pull_lines(made).await, [(link(1), PullState::Open)]);

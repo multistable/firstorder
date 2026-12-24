@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `cargo xtask ci`: what `.github/workflows/ci.yml` asks of the tool, so that each of its decisions is code with tests, and none is written in the workflow.
 //!
-//! - `ci plan` says what a run owes: the jobs, and the members whose checks `verify` runs ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: the run owes what either owes. That bounds a change only where it touches none of the tool, the workflow, and what builds and runs the tool; such a change plans and judges itself, and review alone holds it.
+//! - `ci plan` says what a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests of some members and crates ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: the run owes what either owes. That bounds a change only where it touches none of the tool, the workflow, and what builds and runs the tool; such a change plans and judges itself, and review alone holds it.
 //! - `ci image` prints the reference by which the pins name an image, read by the tool's own reader of them, so that the workflow reads that file in no other way.
-//! - `ci owed` says what a change owes beside the checks that run no test, by the crates that it reaches and the members whose paths it changes ([`owed`]). No run of CI reads it yet: `ci plan` says what a run owes.
+//! - `ci owed` says what a change owes beside the checks that run no test, by the crates that it reaches and the members whose paths it changes ([`owed`]). A pull request's plan reads it, with what the base's planner says.
 //! - `ci rules` holds the rules that GitHub applies to `main`, as its API gives them, to `.github/rules.toml` ([`rules`]).
 //! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
 

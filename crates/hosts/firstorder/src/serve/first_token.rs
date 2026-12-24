@@ -16,6 +16,7 @@ use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials, Refusal};
 
+use crate::machine::random;
 use crate::refusals::{bug, told, unstored, usage};
 
 #[cfg(test)]
@@ -111,18 +112,6 @@ pub(super) fn drawn() -> Result<ActorId, Box<Refused>> {
             .to_string(),
     )
     .map_err(|_| bug("A random id did not read as an actor's."))
-}
-
-/// Returns `N` bytes drawn at random by the system.
-///
-/// # Errors
-///
-/// `bug` where the system gives none.
-fn random<const N: usize>() -> Result<[u8; N], Box<Refused>> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| bug(&format!("The system gave no random bytes: {error}.")))?;
-    Ok(bytes)
 }
 
 /// Returns the folder that holds `file`: its parent, or the working folder where the path names none.
