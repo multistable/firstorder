@@ -58,7 +58,6 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         asks: std::collections::BTreeMap::new(),
         checks: Vec::new(),
         brief: None,
-        change_signoff: None,
     }
 }
 
