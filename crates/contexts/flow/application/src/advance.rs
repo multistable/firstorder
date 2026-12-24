@@ -8,16 +8,16 @@ use board_application::{
     in_effect, lines, lock, now, platform_moves_open, read_judging,
 };
 use flow_domain::{
-    Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, due_a_read, fold, next_read,
-    next_step,
+    Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, fold, next_read, next_step,
 };
 use flow_ports::Failure as Flow;
 use landing_application::Failed;
 use wire::Time;
-use wire::board::{ActorId, CardId, LinkId, LinkKind, PlatformCommand, Role, Why};
+use wire::board::{ActorId, CardId, LinkId, PlatformCommand, Role, Why};
 use wire::landing::PullState;
 use wire::policy::Stops;
 
+use crate::look::due_links;
 use crate::{Failure, Reading};
 
 /// What one advance of a card did.
@@ -104,7 +104,7 @@ where
     if situation(&held, &judging).is_none() {
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     }
-    let due = due_links(&held, &run);
+    let due: Vec<LinkId> = due_links(&held, &run).map(|link| link.link).collect();
     let looked = looked(reading, &due);
     let (unit, held, run) = match owed(reading, &due, &run).as_slice() {
         [] => (unit, held, run),
@@ -126,7 +126,10 @@ where
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
-    let read = (!due_links(&held, &run).is_empty()).then(|| next_read(looked, at));
+    let read = due_links(&held, &run)
+        .next()
+        .is_some()
+        .then(|| next_read(looked, at));
     let step = next_step(&run, &situation, at);
     let (unit, due, advanced) = match step {
         Step::Move { to, why } => {
@@ -202,16 +205,6 @@ where
         .map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(advanced)
-}
-
-/// Returns the links of `card` that are due a read, by what `run` holds of each one's pull: its live links of the kind `pull`, as [`due_a_read`] says.
-fn due_links(card: &Card, run: &Run) -> Vec<LinkId> {
-    let pull = LinkKind::pull();
-    card.links
-        .values()
-        .filter(|link| link.kind == pull && due_a_read(run, &link.link))
-        .map(|link| link.link)
-        .collect()
 }
 
 /// Returns what `reading` is, judged against `due`, the links that the unit finds due a read.
