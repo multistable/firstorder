@@ -148,6 +148,6 @@ pub(crate) fn usage(message: &str, fix: &str) -> Box<Refused> {
 pub(crate) fn bug(message: &str) -> Box<Refused> {
     Box::new(Refused {
         refusal: Refusal::new(Code::Bug, message),
-        fix: "Report the refusal, with the line that ran it.".to_owned(),
+        fix: client::REPORT.to_owned(),
     })
 }

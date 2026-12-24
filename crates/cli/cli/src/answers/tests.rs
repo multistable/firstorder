@@ -4,93 +4,13 @@
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
-use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::board::{CardId, CommandKey, Replayed};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::policy::{Policy, Problem};
-use wire::{Code, Envelope, Refusal, Saying, Served};
+use wire::{Envelope, Saying};
 
-use super::{Answer, Program, after, answered, sayer, taken};
-use crate::card::Keys;
-use crate::cases::{Ruled, Rules};
+use super::{Answer, after, answered, sayer, taken};
 use crate::commands::{COMMANDS, Command, Effect};
-use crate::database::{Database, Reading};
-use crate::doctor::DoctorReplay;
-use crate::policy::Judgements;
-use crate::read::DevRead;
-use crate::refused::Refused;
-use crate::serve::{Serve, Serving};
+use crate::testing::program;
 use crate::words::{Flag, Form, Place, Places, Takes, read};
-
-/// A part of the program that no planted command asks.
-struct Nothing;
-
-impl Rules for Nothing {
-    fn answer(&self, _: &str, _: &Value) -> Ruled {
-        Ruled::NoSuchRule
-    }
-}
-
-impl Judgements for Nothing {
-    fn judge(&self, _: &Policy) -> Vec<Problem> {
-        Vec::new()
-    }
-}
-
-impl DevRead for Nothing {
-    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
-        Ok(Vec::new())
-    }
-}
-
-impl Transport for Nothing {
-    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
-        Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Bug, "No test here calls a server.")),
-            fix: None,
-        }))
-    }
-}
-
-impl Keys for Nothing {
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
-        Err(Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Bug, "No test here makes a key.")),
-            fix: None,
-        }))
-    }
-}
-
-impl Database for Nothing {
-    fn variable(&self) -> Option<OsString> {
-        None
-    }
-
-    fn read(&self, _: &str) -> Reading {
-        Reading::Address
-    }
-}
-
-impl Serve for Nothing {
-    fn serve(
-        &self,
-        _: Serving,
-        _: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Refused>> {
-        let refusal = Refusal::new(Code::Bug, "No planted command serves.");
-        let fix = "Serve in a test of the built program.".to_owned();
-        Err(Box::new(Refused { refusal, fix }))
-    }
-}
-
-impl DoctorReplay for Nothing {
-    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        let refusal = Refusal::new(Code::Bug, "No planted command replays.");
-        let fix = "Replay in a test of the built program.".to_owned();
-        Err(Box::new(Refused { refusal, fix }))
-    }
-}
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
 const PLANTED: Command = Command {
@@ -137,20 +57,9 @@ fn words(line: &str) -> Vec<OsString> {
 
 /// Returns the line that `list` answers `line` with, read as JSON, and the status to exit with.
 fn answer(list: &[Command], line: &str) -> (Value, u8) {
-    let program = Program {
-        version: "1.2.3",
-        rules: &Nothing,
-        judgements: &Nothing,
-        database: &Nothing,
-        serve: &Nothing,
-        dev_read: &Nothing,
-        doctor_replay: &Nothing,
-        transport: &Nothing,
-        keys: &Nothing,
-    };
     let answer = answered(
         list,
-        &program,
+        &program(),
         &words(line),
         &mut std::io::empty(),
         &mut |_| true,

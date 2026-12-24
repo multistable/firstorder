@@ -6,10 +6,10 @@ use std::ffi::OsString;
 use client::{Client, Read, Stop};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Command, Committed, Link, LinkKind, Target};
-use wire::{Envelope, NextAction, Refusal};
+use wire::{Envelope, NextAction};
 
 use crate::answers::Program;
-use crate::card::{answered, expect, key, show, unread};
+use crate::card::{answered, expect, key, show, stop, unread};
 use crate::commands::CARD_LINK;
 use crate::shell::quoted;
 use crate::words::read;
@@ -129,14 +129,4 @@ fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
         line = format!("{line} --key {}", quoted(key));
     }
     NextAction::literal(&line, CARD_LINK.says)
-}
-
-/// Returns what turns a refusal of the command line's own into its stop, with `fix`.
-fn stop(fix: &'static str) -> impl Fn(Refusal) -> Box<Stop> {
-    move |refusal| {
-        Box::new(Stop {
-            refusal: Box::new(refusal),
-            fix: Some(fix.to_owned()),
-        })
-    }
 }
