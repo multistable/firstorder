@@ -201,7 +201,6 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         serde_json::from_str(include_str!("../../../../../contracts/dev-read.json")).unwrap();
     let stand_in = StandIn::start();
     let server = crate::serve::Server {
-        variable: None,
         forge: OnGitHub {
             address: &stand_in.address,
             token: Some(OsString::from_vec(vec![0xff])),
@@ -209,21 +208,12 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         settings: crate::serve::SETTINGS,
         errors: |_| {},
     };
-    let program = cli::Program {
-        version: "1.2.3",
-        rules: &crate::cases::Recorded,
-        judgements: &crate::policy::Contexts,
-        serve: &server,
-        dev_read: &server.forge,
-        doctor_replay: &crate::doctor::Doctor {
-            timeouts: crate::serve::SETTINGS.timeouts,
-        },
-        transport: &client::Http::new(
-            client::found(None, None, || client::Filed::Missing(None)),
-            client::CALL,
-        ),
-        keys: &crate::card::Fresh,
-    };
+    let transport = client::Http::new(
+        client::found(None, None, || client::Filed::Missing(None)),
+        client::CALL,
+    );
+    let database = crate::database::Reader { variable: None };
+    let program = crate::program(&database, &server, &transport);
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();
 

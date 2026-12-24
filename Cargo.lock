@@ -828,6 +828,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-objects"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-pg"
 version = "0.1.0-alpha.1"
 dependencies = [
