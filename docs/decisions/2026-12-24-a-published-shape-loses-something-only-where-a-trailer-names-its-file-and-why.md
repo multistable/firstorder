@@ -40,5 +40,5 @@ Status: accepted
 
 - A program built against a development build may find a field gone in the next one. The merge's message on `main` names the file and the reason.
 - The check cannot tell a true reason from a false one. Review holds it.
-- Held by OUT-003, in the check `schemas`: `a_shape_changed_on_purpose_says_so`, in [`tools/xtask/tests/xtask/change.rs`](../../tools/xtask/tests/xtask/change.rs). The change that gave the check its trailer wrote when the trailer is owed into [`changing-a-test.md`](../../.agents/skills/writing-tests/references/changing-a-test.md#a-published-shape-that-narrows-says-why), and that guide stays its home.
-- The rule's other homes still say that a shape only grows, and do not name the trailer: wire's hub, OUT-003's own sentence, and the fix of the check `schemas` in `members.toml`. The changes that own them name it, and point here.
+- Held by OUT-003, in the check `schemas`: `a_shape_changed_on_purpose_says_so`, in [`tools/xtask/tests/xtask/change.rs`](../../tools/xtask/tests/xtask/change.rs).
+- Its home is [`changing-a-test.md`](../../.agents/skills/writing-tests/references/changing-a-test.md#a-published-shape-that-narrows-says-why).
