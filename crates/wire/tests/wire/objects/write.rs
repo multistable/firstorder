@@ -2,7 +2,7 @@
 //! A client's write of an object: what its body takes, drops and refuses, and how it is judged against the object as held.
 
 use firstorder_wire::object::{
-    BoardSpec, Etag, Generation, Id, ManagedBy, Object, Precondition, Write, judged,
+    BoardSpec, Etag, Expect, Generation, Id, ManagedBy, Object, Write, judged,
 };
 use firstorder_wire::{Code, Refusal, Sample};
 use serde_json::{Value, json};
@@ -153,9 +153,9 @@ fn a_body_or_a_spec_that_is_no_object_is_refused_whole() {
 #[test]
 fn a_write_is_refused_where_what_it_expects_does_not_hold() {
     let ops = held(None);
-    let read = Precondition::At(Etag::new("read"));
+    let read = Expect::At(Etag::new("read"));
 
-    let made = judged(Some(&ops), &Precondition::Absent, None, None).unwrap_err();
+    let made = judged(Some(&ops), &Expect::Absent, None, None).unwrap_err();
     let gone = judged::<BoardSpec>(None, &read, None, None).unwrap_err();
     let moved = judged(Some(&ops), &read, None, None).unwrap_err();
 
@@ -183,7 +183,7 @@ fn only_the_manager_writes_an_object_that_one_manages() {
     let folder = manager("files", "policy");
     let managed = held(Some(workspace.clone()));
     let by_hand = held(None);
-    let at = Precondition::At(Etag::new("held"));
+    let at = Expect::At(Etag::new("held"));
 
     let person = judged(Some(&managed), &at, None, None).unwrap_err();
     let elsewhere = judged(Some(&managed), &at, Some(&other), None).unwrap_err();
@@ -208,7 +208,7 @@ fn only_the_manager_writes_an_object_that_one_manages() {
         Some(workspace.clone())
     );
     assert_eq!(
-        judged::<BoardSpec>(None, &Precondition::Absent, Some(&workspace), None).unwrap(),
+        judged::<BoardSpec>(None, &Expect::Absent, Some(&workspace), None).unwrap(),
         Some(workspace)
     );
 }

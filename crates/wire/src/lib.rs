@@ -62,7 +62,9 @@ pub mod object {
         Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object,
         Source, Status,
     };
-    pub use write::{Precondition, Problem, Problems, Write, judged};
+    pub use write::{Expect, Problem, Problems, Write, judged};
+
+    pub(crate) use shape::slug;
 }
 
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.

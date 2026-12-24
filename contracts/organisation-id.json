@@ -1,7 +1,7 @@
 {
   "type": "string",
-  "pattern": "^[a-z][a-z0-9-]{1,38}$",
-  "description": "An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.",
+  "pattern": "^[a-z][a-z0-9-]{0,37}[a-z0-9]$",
+  "description": "An organisation, by its id: a slug, a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, the last a letter or a digit. It holds no underscore, so that a text whose parts an underscore sets off can hold it.",
   "title": "OrganisationId",
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

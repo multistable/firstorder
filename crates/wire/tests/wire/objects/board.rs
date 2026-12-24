@@ -172,9 +172,9 @@ fn the_contract_admits_each_sample_and_each_reads_back() {
     assert_eq!(written[1]["status"]["conditions"][0]["type"], "Removing");
 }
 
-/// An object's id is a slug of 63 characters at most, and the contract says the same.
+/// An object's id is a slug of 63 characters at most, which ends with a letter or a digit, and the contract says the same.
 ///
-/// Scenario: ids are read at the bounds of the rule, and the contract's definition of an id is asked of each: one of 63 characters and one of 64; one that begins with a digit, with a hyphen, or with a capital; one that holds an underscore; and the empty one.
+/// Scenario: ids are read at the bounds of the rule, and the contract's definition of an id is asked of each: one of 63 characters and one of 64; one that begins with a digit, with a hyphen, or with a capital; one that ends with a hyphen; one that holds an underscore; and the empty one.
 ///
 /// Expected behavior:
 /// - `a`, `a-1` and one of 63 characters are read, and the contract admits each;
@@ -189,7 +189,7 @@ fn an_id_is_a_slug_of_63_characters_at_most() {
         assert!(Id::try_from(good.to_owned()).is_ok(), "{good}");
         assert!(admits(&contract, &json!(good)), "{good}");
     }
-    for bad in [longer.as_str(), "1a", "-a", "Ab", "a_b", ""] {
+    for bad in [longer.as_str(), "1a", "-a", "Ab", "a-", "a_b", ""] {
         let refused = Id::try_from(bad.to_owned()).unwrap_err();
         assert_eq!(
             serde_json::to_value(&refused).unwrap()["code"],

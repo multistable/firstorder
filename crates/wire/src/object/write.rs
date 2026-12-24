@@ -25,9 +25,9 @@ pub struct Write<S> {
     pub managed_by: Option<ManagedBy>,
 }
 
-/// What a write expects of the object as held.
+/// What a write expects of the object as held, as a command (to the board) expects a card's revision: its expect.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Precondition {
+pub enum Expect {
     /// That no object of its id is held: a write that makes one.
     Absent,
     /// That the object is held at this etag, which the client read: a write that replaces one.
@@ -191,14 +191,14 @@ fn at(problem: &Problem) -> String {
     }
 }
 
-/// Judges a write against the object as held under its id, `held`, or none: what the write expects of it, `precondition`; who writes, `writer`, a manager or none for a person; and the manager that the write hands it to, `handed`. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
+/// Judges a write against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and the manager that the write hands it to, `handed`. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
 ///
 /// # Errors
 ///
 /// Refuses `already_exists` a write that makes an object where one is held; `managed_elsewhere` a write by anyone but the manager of an object that one manages, with that manager in `details`; and `stale` a write that replaces an object that is not held at the etag that it read, or not held at all.
 pub fn judged<S>(
     held: Option<&Object<S>>,
-    precondition: &Precondition,
+    expect: &Expect,
     writer: Option<&ManagedBy>,
     handed: Option<ManagedBy>,
 ) -> Result<Option<ManagedBy>, Box<Refusal>> {
@@ -209,19 +209,19 @@ pub fn judged<S>(
         ))
     };
     let Some(held) = held else {
-        return match precondition {
-            Precondition::Absent => Ok(handed.or_else(|| writer.cloned())),
-            Precondition::At(_) => Err(stale()),
+        return match expect {
+            Expect::Absent => Ok(handed.or_else(|| writer.cloned())),
+            Expect::At(_) => Err(stale()),
         };
     };
-    let etag = match precondition {
-        Precondition::Absent => {
+    let etag = match expect {
+        Expect::Absent => {
             return Err(Box::new(Refusal::new(
                 Code::AlreadyExists,
                 "An object of this id is there already: read it, and replace it under the etag that it carries.",
             )));
         }
-        Precondition::At(etag) => etag,
+        Expect::At(etag) => etag,
     };
     let manager = match &held.managed_by {
         Some(manager) if writer != Some(manager) => {

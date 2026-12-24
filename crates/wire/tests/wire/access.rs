@@ -104,17 +104,17 @@ fn the_debug_of_credentials_writes_the_address_alone() {
     }
 }
 
-/// The texts that are an organisation's id: the shortest, the longest, and ones with a digit and a hyphen at each place after the first.
+/// The texts that are an organisation's id: the shortest, the longest, and ones with a digit and a hyphen at each place between the first and the last, and a digit last.
 const IDS: [&str; 5] = [
     "ab",
     "a23456789012345678901234567890123456789",
     "acme",
     "a-1",
-    "z9-",
+    "z-9",
 ];
 
-/// The texts that are no organisation's id: the empty text, one letter, one character past the longest, a digit, a hyphen or a capital first, a capital, an underscore, a dot or a space later, a line feed after it, and a letter of another script.
-const NO_IDS: [&str; 12] = [
+/// The texts that are no organisation's id: the empty text, one letter, one character past the longest, a digit, a hyphen or a capital first, a capital, an underscore, a dot or a space later, a hyphen last, a line feed after it, and a letter of another script.
+const NO_IDS: [&str; 13] = [
     "",
     "a",
     "a234567890123456789012345678901234567890",
@@ -125,11 +125,12 @@ const NO_IDS: [&str; 12] = [
     "ac_me",
     "ac.me",
     "ac me",
+    "z9-",
     "acme\n",
     "acm\u{e9}",
 ];
 
-/// An organisation's id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, and nothing else.
+/// An organisation's id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, the last a letter or a digit, and nothing else.
 ///
 /// Scenario: each of [`IDS`] and of [`NO_IDS`] is read as an organisation's id, from text and from JSON.
 ///

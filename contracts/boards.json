@@ -47,8 +47,8 @@
   "$defs": {
     "Id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9-]{0,62}$",
-      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter, 63 characters at most."
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most."
     },
     "Etag": {
       "type": "string",

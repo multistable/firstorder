@@ -10,14 +10,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, CardId, Via};
+use crate::object::slug;
 use crate::{Code, Grows, Refusal};
 
-/// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
+/// An organisation, by its id: a slug, a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, the last a letter or a digit. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(try_from = "String")]
-pub struct OrganisationId(#[schemars(pattern(r"^[a-z][a-z0-9-]{1,38}$"))] String);
+pub struct OrganisationId(#[schemars(pattern(r"^[a-z][a-z0-9-]{0,37}[a-z0-9]$"))] String);
 
 impl OrganisationId {
     /// Returns the id as it is written.
@@ -30,19 +31,13 @@ impl OrganisationId {
 impl TryFrom<String> for OrganisationId {
     type Error = Refusal;
 
-    /// Reads an organisation's id, and refuses any text but a lower-case letter followed by 1 to 38 lower-case letters, digits or hyphens.
+    /// Reads an organisation's id, and refuses any text that is not a slug of 2 to 39 characters, as an object's id is one.
     fn try_from(text: String) -> Result<Self, Refusal> {
-        let mut characters = text.chars();
-        let first = characters
-            .next()
-            .is_some_and(|first| first.is_ascii_lowercase());
-        let rest = characters
-            .all(|later| later.is_ascii_lowercase() || later.is_ascii_digit() || later == '-');
-        if !(first && rest && (2..=39).contains(&text.len())) {
+        if !slug(&text, 2..=39) {
             return Err(Refusal::new(
                 Code::BadRef,
                 &format!(
-                    "`{text}` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens."
+                    "`{text}` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, the last a letter or a digit."
                 ),
             ));
         }

@@ -6,12 +6,12 @@ use firstorder_wire::{Sample, Saying};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT,
-    SERVE, SERVE_SAYINGS, admits, definition, schema,
+    BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK,
+    RECEIPT, SERVE, SERVE_SAYINGS, admits, definition, schema,
 };
 
-/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, and an account is a person's or a bot's.
-const CONTRACTS: [(&str, &str, &[&str]); 11] = [
+/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, and a condition holds, does not, or is not known to.
+const CONTRACTS: [(&str, &str, &[&str]); 12] = [
     ("describe", DESCRIBE, &[]),
     ("dev cases", DEV_CASES, &["CaseAnswer"]),
     (
@@ -27,6 +27,7 @@ const CONTRACTS: [(&str, &str, &[&str]); 11] = [
     ("serve's sayings", SERVE_SAYINGS, &[]),
     ("card view", CARD_VIEW, &[]),
     ("committed", COMMITTED, &[]),
+    ("boards", BOARDS, &["Holds"]),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one.
@@ -67,7 +68,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, and `serve`'s sayings 1, what a line says.
+/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, and a board as an object 3, its manager, the source of a default, and a column's role.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -114,7 +115,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("serve", 2),
             ("serve's sayings", 1),
             ("card view", 17),
-            ("committed", 2)
+            ("committed", 2),
+            ("boards", 3)
         ]
     );
 }
