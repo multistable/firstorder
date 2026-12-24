@@ -20,7 +20,7 @@ cargo xtask verify               # every check that members.toml lists; --fast l
 cargo xtask explain <rule>       # why a rule holds, and what to do
 ```
 
-The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests' database is a throwaway Postgres 16, which `cargo xtask verify` starts in Docker and removes after; a server of your own, whose address `FIRSTORDER_TEST_POSTGRES_URL` gives, must let its user make databases and roles, with its `psql` on the `PATH`, and keep its data in memory, as the one that `verify` starts does (`--tmpfs`): the tests' allowance is for their work, not for a disk's writes. On the tests' server, `verify` also writes again each crate's descriptions of its queries, from the crate's migrations, and refuses those that differ from the crate's `.sqlx/`.
+The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests' database is a throwaway Postgres 17, which `cargo xtask verify` starts in Docker and removes after; a server of your own, whose address `FIRSTORDER_TEST_POSTGRES_URL` gives, must let its user in as a superuser, with its `psql` on the `PATH`, and keep its data in memory, as the one that `verify` starts does (`--tmpfs`): the tests' allowance is for their work, not for a disk's writes. On the tests' server, `verify` also writes again each crate's descriptions of its queries, from the crate's migrations, and refuses those that differ from the crate's `.sqlx/`.
 
 `cargo xtask verify` prints one line for each fault: the rule, the place, what is wrong and what to do. CI runs the same command. It exits 0 where nothing is wrong, 1 where something is, and 2 where a tool could not judge. The checks run on macOS on Apple silicon (`macos-aarch64`) and on Linux on x86-64 (`linux-x86_64`), which are the machines that the tools are pinned for; on another, `verify` and `doctor` say so and exit 2. `cargo xtask land`, `cargo xtask remainder` and their tests need git 2.43 or later.
 
@@ -42,12 +42,13 @@ Every file states its licence: an SPDX line at its head or, for a form that carr
 | A person from outside | That person | `Signed-off-by`, and `Assisted-by` as well if they used an AI tool |
 | The maintainer | The maintainer | No sign-off: the commits are the project owner's own work |
 
-Two more trailers say why a change does what `cargo xtask verify` otherwise refuses. Each names what it is about, and gives a reason after it:
+Three more trailers say why a change does what `cargo xtask verify` otherwise refuses. Each names what it is about, and gives a reason after it:
 
 - `Test-Change: <path>::<test> <reason>`, for a test that the change removes or that asserts less;
-- `Known-Finding: <rule> <path> <reason>`, for an entry that the change adds to `known.toml`.
+- `Known-Finding: <rule> <path> <reason>`, for an entry that the change adds to `known.toml`;
+- `Shape-Change: <path> <reason>`, for a published shape that the change does not only grow, the reason naming the release that holds the older shape, or saying that none does.
 
-A commit ends with no other trailer than these two, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`.
+A commit ends with no other trailer than these three, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`.
 
 `git commit -s` adds `Signed-off-by` with the name and e-mail address of git's configuration. The sign-off certifies the [Developer Certificate of Origin](https://developercertificate.org/) for that commit.
 

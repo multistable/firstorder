@@ -20,6 +20,9 @@ pub use flow_domain::{
 };
 pub use flow_ports::Store;
 pub use follow::{Following, follow_once};
+/// Landing's stand-in for the forge, under the feature `testing`, for the tests of the flow's parts and of the host.
+#[cfg(feature = "testing")]
+pub use landing_application::testing;
 pub use landing_application::{Failed, Landing, Read};
 pub use lease::hold_lease;
 pub use look::{Look, Reading, look};

@@ -3,17 +3,14 @@
 
 mod steps;
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
 use board_ports::Line;
+use flow_application::testing::{Holding, found, pull};
 use flow_application::{Advanced, EngineParts, Landing, LeaseNumber, Read, Reading, advance, look};
 use flow_processes::beat;
-use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
-use wire::landing::{Account, Commit, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{Commit, ForgeFailure, PullFound, PullState};
 use wire::log::Event;
 
 use super::super::{Both, at, line};
@@ -22,50 +19,9 @@ use super::{engine_line, platform};
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 
-/// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order.
-#[derive(Clone, Default)]
-pub(super) struct Holding {
-    /// What it answers of each pull.
-    answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
-    /// The pulls of each asking, in order.
-    asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
-}
-
-impl Forge for Holding {
-    fn read(
-        &self,
-        pulls: &[PullRef],
-    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
-        self.asked.lock().unwrap().push(pulls.to_vec());
-        let answers = pulls
-            .iter()
-            .map(|pull| {
-                self.answers
-                    .get(pull)
-                    .cloned()
-                    .unwrap_or(Err(ForgeFailure::Missing))
-            })
-            .collect();
-        std::future::ready(answers)
-    }
-}
-
-impl Holding {
-    /// Returns the forge holding `answers`, each of the pull numbered as given.
-    fn of(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Self {
-        Self {
-            answers: answers
-                .into_iter()
-                .map(|(n, answer)| (pull(n), answer))
-                .collect(),
-            asked: Arc::default(),
-        }
-    }
-
-    /// Returns the pulls of each asking, in order.
-    fn asked(&self) -> Vec<Vec<PullRef>> {
-        self.asked.lock().unwrap().clone()
-    }
+/// Returns landing's stand-in for the forge holding `answers`, each of the pull numbered as given.
+fn holding(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Holding {
+    Holding::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
 }
 
 impl Both {
@@ -127,11 +83,6 @@ fn pull_line(event: &Event) -> Option<(LinkId, PullState)> {
     None
 }
 
-/// Returns the pull `multistable/firstorder#n`.
-fn pull(n: u32) -> PullRef {
-    format!("multistable/firstorder#{n}").parse().unwrap()
-}
-
 /// Returns the link numbered `n`'s id.
 fn link(n: u32) -> LinkId {
     format!("00000000-0000-0000-0000-0000000a{n:04}")
@@ -167,20 +118,6 @@ fn merge() -> Commit {
     MERGE.parse().unwrap()
 }
 
-/// Returns pull `n` as found in `state`.
-fn found(n: u32, state: PullState) -> PullFound {
-    PullFound {
-        pull: pull(n),
-        state,
-        draft: false,
-        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
-        branch: "reminder".parse().unwrap(),
-        fork: false,
-        author: Account::Person("ada".parse().unwrap()),
-        text: "Card: FO-12".to_owned(),
-    }
-}
-
 /// A reading writes, as the platform's, the state that each link that it reached is owed, and a card whose read reached every link is next due at the floor.
 ///
 /// Scenario: a card that the program holds is created at 5 s, and linked at 6 s to pulls 1, 2 and 3, each by a link of the kind `pull`; the forge holds pull 1 open and pull 2 merged, and no pull 3. The engine reads the card at 9 s, and advances it at 10 s with that reading, then again at 11 s with the same reading.
@@ -198,7 +135,7 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
     };
     both.written(6, &[linked(made, 1), linked(made, 2), linked(made, 3)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Merged { commit: merge() }))),
     ]);
@@ -236,7 +173,7 @@ async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card
         panic!("one card")
     };
     both.written(6, &[linked(made, 1), linked(made, 2)]).await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Open))),
     ]);
@@ -332,7 +269,7 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     };
     both.written(6, &[linked(away, 1), linked(limited, 2)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Err(ForgeFailure::Limited { until: at(2_000) })),
     ]);
@@ -364,7 +301,7 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
     };
     both.written(6, &[linked(away, 1), linked(waiting, 2)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);

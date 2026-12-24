@@ -6,6 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
+use flow_application::testing::Holding;
 use flow_application::{
     Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
 };
@@ -19,7 +20,6 @@ use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line, policy, typed};
-use super::reads::Holding;
 use super::{accepted, investigation, left_first, left_investigation, platform};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
