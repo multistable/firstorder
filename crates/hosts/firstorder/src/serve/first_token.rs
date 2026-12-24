@@ -8,7 +8,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::str::FromStr;
 
-use access_application::{First, Token, TokenKind};
+use access_application::{First, Token, TokenType};
 use board_application::{Store, Unkept};
 use cli::Refused;
 use pg::Address;
@@ -40,7 +40,7 @@ where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
 {
-    let token = Token::made(TokenKind::Laptop, &random()?);
+    let token = Token::made(TokenType::Laptop, &random()?);
     let id = drawn()?;
     let credentials = Credentials {
         url: format!("http://{listened}"),

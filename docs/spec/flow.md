@@ -12,7 +12,7 @@ Owns:
 - **attempt**: one try at a turn, with a token and a spend of its own. It is **offered** once the program is ready for it to run, and no pool has claimed it; **claimed**, once a pool claimed it; **started**, once it is heard to run; and **leaving**, once the program asked it to go, by a stop or since its claim lapsed, until it is **gone**, which only a return by its runner (of a pool) or a call of its pool that no longer lists it says. An attempt still offered when its turn is stopped is **withdrawn (of an offer)**: no pool claimed it, nothing ran, and nothing was lost. The table of an attempt, of law 21, says each move. `Attempt`; the move's result is `Afterwards`.
 - **offer (of an attempt)**: an attempt while it is offered. Always said with its qualifier: board offers the platform's moves.
 - **pool**: where turns run, with room for some of each kind of session at once: one namespace of a cluster, or one machine.
-- **runner (of a pool)**: the program of a pool that claims attempts, starts each where its pool runs turns, and hands back what it cannot run. Always said with its qualifier: a tag has a runner of its own.
+- **runner (of a pool)**: the program of a pool that claims attempts, starts each where its pool runs turns, and hands back what it cannot run, named by the id that it gives itself, `RunnerId`. Always said with its qualifier: a tag has a runner of its own.
 - **claim**: a pool's right to run one attempt, which it took while the attempt was offered; never the engine's, which is the lease (of the engine). It is **listed** once a call of its pool names the attempt among those that the pool holds (`Listing`). It is **heard** of while its pool's calls list it, or while its attempt is heard to run, and it **lapses** `LAPSES_AFTER_MINUTES`, 15 minutes, after it was last heard of. A claim that no call listed, and that a call of its pool does not name, never reached the pool, and is **handed out again**.
 - **return**: the word of a runner (of a pool) that it hands an attempt back, saying what only it knows: that the attempt never started, crashed, was preempted, or could not reach the program.
 - **limit (of a turn)**: when a turn must have ended: `TURN_MINUTES`, 240 minutes, after a pool first claimed one of its attempts. A turn none of whose attempts was claimed has none, however long it waits.
@@ -99,13 +99,15 @@ A law is a statement of this page that code keeps and a named test holds. It ent
 
 24. `allowance` counts a lost attempt's allowance as what it had spent at its last report, over the time that it had run until then, times the time since that report, rounded down, and never more than what was left of its share; an attempt that ran no time before its last report, as one that never reported, has none. No program calls `allowance` yet. Held by `a_lost_attempts_allowance_is_its_rate_over_the_time_unheard_up_to_its_share` and `a_lost_attempts_allowance_never_passes_what_was_left_of_its_share`, in [`shares.rs`](../../crates/contexts/flow/domain/tests/domain/shares.rs).
 
+25. `attempt.claimed` and `attempt.started` move the attempt of the turn that runs, where they name it, as the table of an attempt says of a claim and of a start, and nothing else of the turn but its first claim: the time of its first `attempt.claimed` that names its attempt that runs, which a later claim leaves as it was; it has none until then. Held by `each_state_of_a_turn_meets_each_event_as_its_table_says`, `a_claim_and_a_start_move_the_turns_attempt_as_the_table_of_an_attempt_says` and `a_turns_first_claim_is_when_a_pool_first_claimed_one_of_its_attempts`, in [`turns.rs`](../../crates/contexts/flow/domain/tests/domain/turns.rs).
+
 The turn's table, of law 1. Each row is a state of a card's turn, and each column a kind of line (of the log) that names the turn that runs and its attempt that runs; a cell gives the state after such a line, and – where it changes nothing. A loss gives the turn its next attempt, and counts one where the loss counts, as law 19 says. The loss of a stopping turn's attempt is never written as `attempt.lost`, since law 19 makes it the turn's end; a reader that meets one reads it as the cell says.
 
-| | `turn.started` | `attempt.lost` | `turn.stopping` | `turn.ended` |
-|---|---|---|---|---|
-| no turn runs | going, at its first attempt | – | – | – |
-| going | – | going, at the next attempt | stopping | no turn runs, ended as it says |
-| stopping | – | stopping, at the next attempt | – | no turn runs, ended as it says |
+| | `turn.started` | `attempt.claimed` | `attempt.started` | `attempt.lost` | `turn.stopping` | `turn.ended` |
+|---|---|---|---|---|---|---|
+| no turn runs | going, at its first attempt | – | – | – | – | – |
+| going | – | going, as law 25 says | going, as law 25 says | going, at the next attempt | stopping | no turn runs, ended as it says |
+| stopping | – | stopping, as law 25 says | stopping, as law 25 says | stopping, at the next attempt | – | no turn runs, ended as it says |
 
 The table of steps, of law 6. A row gives its step where it holds and no row above it does.
 
