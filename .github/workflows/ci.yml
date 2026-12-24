@@ -183,10 +183,12 @@ jobs:
       - name: Docker's containerd image store, and the pinned image of the tests' Postgres
         id: image
         run: |
-          reference=$(awk '/^\[/ { image = ($0 == "[[image]]"); name = "" }
-            image && $1 == "name" { name = $3 }
-            image && name == "\"postgres\"" && $1 == "reference" { gsub(/"/, "", $3); print $3 }' tools/xtask/tools.toml)
-          echo "reference=$reference" | tee -a "$GITHUB_OUTPUT"
+          # The pin, by the tool's own reader of `tools.toml`, which the step before built.
+          if pinned=$(cargo xtask ci image --name postgres); then
+            echo "$pinned" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The tool read no pin of the tests' image: the tests pull it"
+          fi
           # Docker's own settings are kept, with the store added to them.
           config=/etc/docker/daemon.json
           { sudo cat "$config" 2> /dev/null || true; } |
