@@ -32,7 +32,7 @@ async fn a_role_made_for_a_name_passes_no_rule_by() {
 /// Scenario: on an empty database, where the migrations' role makes the table `marks` and the superuser the table `theirs`, the superuser plants five roles: a member of the migrations' role, the owner of `theirs`, one that bypasses every rule, a superuser, and one that it then drops. The catalogue is read for the first two, then the next two, then the last and a role that the test database made for a name.
 ///
 /// Expected behavior:
-/// - the member is a member of the migrations' role, and the owner owns `theirs`;
+/// - the member is a member of the migrations' role, which owns `marks`, and the owner owns `theirs`;
 /// - of the next two, one bypasses, and one is a superuser;
 /// - the dropped role is absent, and the named role has no flaw.
 #[tokio::test]
@@ -72,7 +72,10 @@ async fn each_way_that_a_role_passes_a_rule_by_is_a_flaw() {
         Ok(vec![
             Flaw::Member {
                 role: member,
-                of: "firstorder_test_owner".to_owned()
+                of: Box::new(Flaw::Owns {
+                    role: "firstorder_test_owner".to_owned(),
+                    table: "marks".to_owned()
+                })
             },
             Flaw::Owns {
                 role: owner,
@@ -88,6 +91,83 @@ async fn each_way_that_a_role_passes_a_rule_by_is_a_flaw() {
         ])
     );
     assert_eq!(third, Ok(vec![Flaw::Absent { role: absent }]));
+}
+
+/// A role that is a member of a superuser, or of a role that may bypass every rule, directly or through another role, is flawed as that role is: as either, it reads every row that the rule keeps from it.
+///
+/// Scenario: on an empty database, made with a named role of its own, the table `marks` holds two rows under a rule that is enabled with no policy, and every role may read it; the superuser plants a superuser, a role that bypasses every rule and a third role that is neither, makes the named role a member of the one that bypasses and of the third, and the third a member of the superuser. The catalogue is read for the named role; then, as that role, `marks` is counted, and counted again after it sets its role to the superuser, and in another transaction to the one that bypasses.
+///
+/// Expected behavior:
+/// - the named role is a member of the one that bypasses, and of the superuser, and of nothing else that is flawed;
+/// - as itself it reads no row, and as either of the two it reads both.
+#[tokio::test]
+async fn a_member_of_a_superuser_or_of_a_role_that_bypasses_is_flawed_as_that_role_is() {
+    let planted = format!("firstorder_planted_{}", Uuid::new_v4().simple());
+    let heir = format!("{planted}_heir");
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[&heir])
+        .await
+        .unwrap();
+    test.kept(
+        "CREATE TABLE marks (n integer);
+        INSERT INTO marks VALUES (1), (2);
+        ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+        GRANT SELECT ON marks TO PUBLIC;",
+    )
+    .await
+    .unwrap();
+    let [bypasser, between, superuser] =
+        ["bypasser", "between", "superuser"].map(|role| format!("{planted}_{role}"));
+    run(
+        &test,
+        format!(
+            "CREATE ROLE {bypasser} BYPASSRLS;
+            CREATE ROLE {between};
+            CREATE ROLE {superuser} SUPERUSER;
+            GRANT {bypasser}, {between} TO {heir};
+            GRANT {superuser} TO {between};"
+        ),
+    )
+    .await;
+
+    let flaws = catalogue(test.database(), &[&heir]).await;
+    let served = test.as_role(&heir).unwrap();
+    let mut counts = Vec::new();
+    for becomes in [None, Some(&superuser), Some(&bypasser)] {
+        let mut reading = served.begin().await.unwrap();
+        if let Some(role) = becomes {
+            sqlx::raw_sql(AssertSqlSafe(format!("SET LOCAL ROLE {role}")))
+                .execute(reading.connection())
+                .await
+                .unwrap();
+        }
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM marks")
+            .fetch_one(reading.connection())
+            .await
+            .unwrap();
+        drop(reading);
+        counts.push(count);
+    }
+    run(
+        &test,
+        format!("DROP ROLE {heir}, {between}, {bypasser}, {superuser};"),
+    )
+    .await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        flaws,
+        Ok(vec![
+            Flaw::Member {
+                role: heir.clone(),
+                of: Box::new(Flaw::Bypasses { role: bypasser }),
+            },
+            Flaw::Member {
+                role: heir,
+                of: Box::new(Flaw::Superuser { role: superuser }),
+            },
+        ])
+    );
+    assert_eq!(counts, [0, 2, 2]);
 }
 
 /// Runs `statements` in one transaction of the tests' superuser, and keeps it.

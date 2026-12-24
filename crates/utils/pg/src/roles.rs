@@ -3,6 +3,18 @@
 
 use crate::{Database, Failure};
 
+/// Each role whose standing lets the role `$1` pass a row rule by, as Postgres's catalogue reads it: the role itself first, then, unless it is a superuser, whom every role counts as a member, each role that it is a member of, directly or through others, in the order of their names. Each comes with whether it is the role itself, whether it is a superuser, whether it may bypass every rule, and the tables of the database that it owns, in any schema but Postgres's.
+const STANDING: &str = "SELECT o.rolname::text, o.oid = r.oid, o.rolsuper, o.rolbypassrls,
+    ARRAY(SELECT c.relname::text FROM pg_class c
+        JOIN pg_namespace s ON s.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p') AND c.relowner = o.oid
+        AND s.nspname NOT IN ('pg_catalog', 'information_schema')
+        ORDER BY 1)
+    FROM pg_roles r JOIN pg_roles o
+        ON o.oid = r.oid OR (NOT r.rolsuper AND pg_has_role(r.oid, o.oid, 'MEMBER'))
+    WHERE r.rolname = $1
+    ORDER BY o.oid <> r.oid, 1";
+
 /// What lets a role pass a row rule by, as [`catalogue`] reads it from Postgres's catalogue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Flaw {
@@ -28,18 +40,18 @@ pub enum Flaw {
         /// The table's name.
         table: String,
     },
-    /// The role is a member of a role that owns a table, and so may act as that role, whom the table's rule does not bind.
+    /// The role is a member, directly or through others, of a role that is a superuser, may bypass every rule or owns a table, and so may act as that role, by `SET ROLE` or by the rights that it inherits, and pass the rule by as that role would.
     Member {
         /// The role's name.
         role: String,
-        /// The name of the role that owns a table.
-        of: String,
+        /// The flaw of the role that it is a member of: a superuser, a role that bypasses, or one that owns a table, each of which names that role.
+        of: Box<Self>,
     },
 }
 
-/// Reads from the catalogue of `database` what lets each of `roles` pass a row rule by, in their order: a role that the server does not hold, a superuser, a role that may bypass every rule, one that owns a table of the database, or one that is a member, directly or through another, of a role that owns one. Which roles a rule is to bind is the caller's to say; for those, a deployment's database answers none.
+/// Reads from the catalogue of `database` what lets each of `roles` pass a row rule by, in their order: a role that the server does not hold, a superuser, a role that may bypass every rule, one that owns a table of the database, or one that is a member, directly or through others, of a role that is any of these, which is read as that role is. Which roles a rule is to bind is the caller's to say; for those, a deployment's database answers none.
 ///
-/// A table is one of the database's own, in any schema but Postgres's.
+/// A table is one of the database's own, in any schema but Postgres's. It reads no view and no function, though a view that runs with its owner's rights, or a function that does (`SECURITY DEFINER`), steps round a rule for whoever may call it: that is a check of a database's own objects, and no role's standing.
 ///
 /// # Errors
 ///
@@ -48,46 +60,48 @@ pub async fn catalogue(database: &Database, roles: &[&str]) -> Result<Vec<Flaw>,
     let mut reading = database.begin().await?;
     let mut flaws = Vec::new();
     for &role in roles {
-        let found: Option<(bool, bool, Vec<String>, Vec<String>)> = sqlx::query_as(
-            "SELECT r.rolsuper, r.rolbypassrls,
-                ARRAY(SELECT c.relname::text FROM pg_class c
-                    JOIN pg_namespace s ON s.oid = c.relnamespace
-                    WHERE c.relkind IN ('r', 'p') AND c.relowner = r.oid
-                    AND s.nspname NOT IN ('pg_catalog', 'information_schema')
-                    ORDER BY 1),
-                ARRAY(SELECT DISTINCT o.rolname::text FROM pg_class c
-                    JOIN pg_namespace s ON s.oid = c.relnamespace
-                    JOIN pg_roles o ON o.oid = c.relowner
-                    WHERE c.relkind IN ('r', 'p') AND c.relowner <> r.oid
-                    AND s.nspname NOT IN ('pg_catalog', 'information_schema')
-                    AND NOT r.rolsuper AND pg_has_role(r.oid, c.relowner, 'MEMBER')
-                    ORDER BY 1)
-            FROM pg_roles r WHERE r.rolname = $1",
-        )
-        .bind(role)
-        .fetch_optional(reading.connection())
-        .await
-        .map_err(|error| Failure::of(&error))?;
-        let role = role.to_owned();
-        let Some((superuser, bypasses, owns, of)) = found else {
-            flaws.push(Flaw::Absent { role });
-            continue;
-        };
-        if superuser {
-            flaws.push(Flaw::Superuser { role: role.clone() });
+        let standing: Vec<(String, bool, bool, bool, Vec<String>)> = sqlx::query_as(STANDING)
+            .bind(role)
+            .fetch_all(reading.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+        if standing.is_empty() {
+            flaws.push(Flaw::Absent {
+                role: role.to_owned(),
+            });
         }
-        if bypasses {
-            flaws.push(Flaw::Bypasses { role: role.clone() });
+        for (name, itself, superuser, bypasses, owns) in standing {
+            let found = own(&name, superuser, bypasses, owns);
+            if itself {
+                flaws.extend(found);
+            } else {
+                flaws.extend(found.into_iter().map(|of| Flaw::Member {
+                    role: role.to_owned(),
+                    of: Box::new(of),
+                }));
+            }
         }
-        flaws.extend(owns.into_iter().map(|table| Flaw::Owns {
-            role: role.clone(),
-            table,
-        }));
-        flaws.extend(of.into_iter().map(|of| Flaw::Member {
-            role: role.clone(),
-            of,
-        }));
     }
     reading.finish().await?;
     Ok(flaws)
+}
+
+/// Returns the flaws of the role `role` by its own standing alone: a superuser where `superuser`, one that bypasses where `bypasses`, and the owner of each table of `owns`.
+fn own(role: &str, superuser: bool, bypasses: bool, owns: Vec<String>) -> Vec<Flaw> {
+    let mut flaws = Vec::new();
+    if superuser {
+        flaws.push(Flaw::Superuser {
+            role: role.to_owned(),
+        });
+    }
+    if bypasses {
+        flaws.push(Flaw::Bypasses {
+            role: role.to_owned(),
+        });
+    }
+    flaws.extend(owns.into_iter().map(|table| Flaw::Owns {
+        role: role.to_owned(),
+        table,
+    }));
+    flaws
 }
