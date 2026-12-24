@@ -109,7 +109,7 @@ Owns:
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: an engineer or an owner, as anywhere board judges a role, since whom the ask for a yes is put to is not board's to judge; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation with its values, owner among them, token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation, its owner alone, token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 
