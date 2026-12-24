@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 7 and 10: the verdict on a change, which may merge one pull of the program's at its latest commit, waits on what keeps it, or ended; and a verdict that the reads' order never changes. Laws 8 and 9 are in `requirements`.
+//! Laws 16 and 10: the verdict on a change, which may merge one pull of the program's at its latest commit, waits on what keeps it, or ended; and a verdict that the reads' order never changes. Laws 8 and 9 are in `requirements`, and law 16's sign-off is in `protected`.
+
+use std::collections::BTreeMap;
 
 use firstorder_landing_domain::{
-    Apply, Change, Ended, Flaw, Kept, Pulls, Status, Unrequired, Verdict, WAITS_AT_MOST_SECONDS,
-    WhoActs, verdict,
+    Apply, Change, Ended, Flaw, Kept, Pulls, SignOff, Status, Unrequired, Verdict,
+    WAITS_AT_MOST_SECONDS, WhoActs, verdict,
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -15,6 +17,8 @@ use crate::fixtures::{
     COMMIT, Given, HOUR, PLAIN, PROGRAM, judge, number, pull, read, status, table,
 };
 
+mod evidence;
+mod protected;
 mod requirements;
 
 /// The repository that lands first.
@@ -110,6 +114,8 @@ fn a_flawed_change_waits_on_its_flaws_alone() {
         .unwrap(),
         require: Vec::new(),
         checks: Vec::new(),
+        sign_off: SignOff::NotGiven,
+        lifts: BTreeMap::new(),
     };
     let began: Time = read(json!("2026-12-20T09:00:00Z"));
     let program: Login = PROGRAM.parse().unwrap();
@@ -447,6 +453,8 @@ fn judged(reads: Vec<PullRead>, unread: Vec<PullRef>) -> Verdict {
         pulls: Pulls::new(reads, unread).unwrap(),
         require: Vec::new(),
         checks: Vec::new(),
+        sign_off: SignOff::NotGiven,
+        lifts: BTreeMap::new(),
     };
     let began: Time = read(json!("2026-12-20T09:00:00Z"));
     let program: Login = PROGRAM.parse().unwrap();
