@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A database bound to one key: each of its transactions sets the key first, for itself alone.
+
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use firstorder_pg::{Bound, Key, Timeouts, Transaction};
+
+use crate::{fresh, session};
+
+/// What a transaction reads of the key: the setting, where it holds one, and none where it holds none or the empty text, as a row rule compares it.
+async fn read_key(transaction: &mut Transaction) -> Option<String> {
+    sqlx::query_scalar("SELECT nullif(current_setting($1, true), '')")
+        .bind(Bound::SETTING)
+        .fetch_one(transaction.connection())
+        .await
+        .unwrap()
+}
+
+/// A bound transaction holds its key from its first statement on, and the key goes with it: a later transaction on the same connection, kept or dropped before it, holds no key, or its own.
+///
+/// Scenario: a test database is connected again through one connection, and bound to `acme` and to `beta`. On that one session, in turn: a transaction bound to `acme` reads the key first and is finished; one of the database bound to none reads it; one bound to `acme` is dropped unfinished; one bound to none reads it again; one bound to `beta` reads it.
+///
+/// Expected behavior:
+/// - every transaction runs on one session;
+/// - the transaction bound to `acme` reads `acme` at its first statement, and says that its key is `acme`;
+/// - each transaction of the database bound to none reads no key, after the kept one and after the dropped one, and says that it has none;
+/// - the transaction bound to `beta` reads `beta`.
+#[tokio::test]
+async fn a_bound_transaction_holds_its_key_from_its_first_statement_and_no_later_one_does() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let timeouts = Timeouts {
+        lock: wait,
+        idle: wait,
+    };
+    let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
+    let acme = Bound::new(alone.clone(), Key::read("acme").unwrap());
+    let beta = Bound::new(alone.clone(), Key::read("beta").unwrap());
+
+    let mut kept = acme.begin().await.unwrap();
+    let kept_read = read_key(&mut kept).await;
+    let kept_key = kept.key().map(|key| key.as_str().to_owned());
+    let first = session(&mut kept).await.unwrap();
+    kept.finish().await.unwrap();
+    let mut after_kept = alone.begin().await.unwrap();
+    let after_kept_read = (
+        read_key(&mut after_kept).await,
+        after_kept.key().is_none(),
+        session(&mut after_kept).await.unwrap(),
+    );
+    drop(after_kept);
+    let mut dropped = acme.begin().await.unwrap();
+    let dropped_session = session(&mut dropped).await.unwrap();
+    drop(dropped);
+    let mut after_dropped = alone.begin().await.unwrap();
+    let after_dropped_read = (
+        read_key(&mut after_dropped).await,
+        after_dropped.key().is_none(),
+        session(&mut after_dropped).await.unwrap(),
+    );
+    drop(after_dropped);
+    let mut other = beta.begin().await.unwrap();
+    let other_read = (
+        read_key(&mut other).await,
+        session(&mut other).await.unwrap(),
+    );
+    drop(other);
+    drop((acme, beta, alone));
+    test.remove().await.unwrap();
+
+    assert_eq!(kept_read.as_deref(), Some("acme"));
+    assert_eq!(kept_key.as_deref(), Some("acme"));
+    assert_eq!(after_kept_read, (None, true, first));
+    assert_eq!(dropped_session, first);
+    assert_eq!(after_dropped_read, (None, true, first));
+    assert_eq!(other_read, (Some("beta".to_owned()), first));
+}
+
+/// Two databases bound to two keys over the same connections each read their own key, at once.
+///
+/// Scenario: a test database is bound to `acme` and to `beta`; a transaction of each is begun, and both are held while each reads the key.
+///
+/// Expected behavior:
+/// - the transaction bound to `acme` reads `acme`, and the one bound to `beta` reads `beta`;
+/// - they run on two sessions.
+#[tokio::test]
+async fn two_bound_databases_each_read_their_own_key_at_once() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let acme = Bound::new(test.database().clone(), Key::read("acme").unwrap());
+    let beta = Bound::new(test.database().clone(), Key::read("beta").unwrap());
+
+    let mut first = acme.begin().await.unwrap();
+    let mut second = beta.begin().await.unwrap();
+    let reads = (read_key(&mut first).await, read_key(&mut second).await);
+    let sessions = (
+        session(&mut first).await.unwrap(),
+        session(&mut second).await.unwrap(),
+    );
+    drop((first, second));
+    test.remove().await.unwrap();
+
+    assert_eq!(reads, (Some("acme".to_owned()), Some("beta".to_owned())));
+    assert_ne!(sessions.0, sessions.1);
+}
+
+/// A bound database whose clock a test fixed gives its transactions that time, and its key.
+///
+/// Scenario: a test database is bound to `acme`, and its handle's time is fixed at one microsecond past the epoch; a transaction of it is begun.
+///
+/// Expected behavior:
+/// - its time is the one fixed;
+/// - it reads `acme`.
+#[tokio::test]
+async fn a_bound_database_with_a_fixed_clock_keeps_its_key() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let acme = Bound::new(test.database().clone(), Key::read("acme").unwrap()).fixed(1);
+
+    let mut transaction = acme.begin().await.unwrap();
+    let time = transaction.time().await.unwrap();
+    let read = read_key(&mut transaction).await;
+    drop(transaction);
+    test.remove().await.unwrap();
+
+    assert_eq!(time, 1);
+    assert_eq!(read.as_deref(), Some("acme"));
+}

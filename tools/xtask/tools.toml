@@ -155,6 +155,46 @@ sha256 = "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4"
 program = "cargo-about-0.9.3-x86_64-unknown-linux-musl/cargo-about"
 program_sha256 = "e902609296601f873c08ca912acea0c37b375128ea3940eb307a76080afb8211"
 
+# Of 7 December 2026, as its index says. It runs the checks of the members written in
+# TypeScript, and the programs of their packages.
+[[tool]]
+name = "node"
+version = "26.15.0"
+machine = "macos-aarch64"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz"
+sha256 = "6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406"
+program = "node-v26.15.0-darwin-arm64/bin/node"
+program_sha256 = "01664f317e265db40aafb46abcc7c3800fda6f315a07349219d9041da0722e8b"
+
+[[tool]]
+name = "node"
+version = "26.15.0"
+machine = "linux-x86_64"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz"
+sha256 = "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+program = "node-v26.15.0-linux-x64/bin/node"
+program_sha256 = "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+
+# Of 2 December 2026, as its registry says. `packageManager`, in the `package.json` of each
+# folder that has a lock of its own, names the same release, which pnpm would otherwise fetch.
+[[tool]]
+name = "pnpm"
+version = "12.26.0"
+machine = "macos-aarch64"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-darwin-arm64.tar.gz"
+sha256 = "3b71a8a0cf3f1bdb8d65c2d06bf54575201ee4a62b7ec568e874af5c31022760"
+program = "pnpm"
+program_sha256 = "2f270311bf8fe3ba29dc957fb2705198d444986f769017058e8f0f6d9a6630ee"
+
+[[tool]]
+name = "pnpm"
+version = "12.26.0"
+machine = "linux-x86_64"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-linux-x64.tar.gz"
+sha256 = "1b27412c9d86763b5722a6e563c34f894e9ddcfa8f613d8778a476633b4e4402"
+program = "pnpm"
+program_sha256 = "95bf6454f13c4189fcfa4a6f58ec05a39cd916f909874d0669e34dca4f863044"
+
 # Of 6 October 2026, as its configuration says. Postgres 16, for the tests of the store,
 # from AWS's copy of Docker's official image, since Docker Hub limits the pulls of CI's
 # machines that are not signed in.

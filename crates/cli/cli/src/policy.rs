@@ -68,7 +68,8 @@ fn checked(judgements: &dyn Judgements, folder: &str) -> Result<Checked, Box<Ref
     let texts = held(judgements, folder)?;
     Ok(Checked {
         read: PolicyFile::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|file| texts.contains_key(file.name()))
             .collect(),
         disagreeing: Vec::new(),

@@ -10,7 +10,7 @@ use crate::finding::{Failure, Finding, Form, sentence};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 9] = [
+const TOOLS: [(&str, &str); 12] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -26,6 +26,18 @@ const TOOLS: [(&str, &str); 9] = [
     (
         "clippy/",
         "https://rust-lang.github.io/rust-clippy/stable/index.html#{rule}",
+    ),
+    (
+        "oxlint/",
+        "https://oxc.rs/docs/guide/usage/linter/rules/{rule}.html, which shows an example; `.oxlintrc.jsonc` says which rules hold, and why",
+    ),
+    (
+        "oxlint",
+        "https://oxc.rs/docs/guide/usage/linter/rules.html: a suppression silences nothing where no rule meets its line",
+    ),
+    (
+        "tsc/",
+        "https://www.typescriptlang.org/tsconfig/, for what `tsconfig.base.json` asks of the compiler: the message of `{rule}` says what does not agree",
     ),
     (
         "rustc/E",
