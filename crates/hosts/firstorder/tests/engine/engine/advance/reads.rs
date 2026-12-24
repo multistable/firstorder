@@ -5,7 +5,7 @@ mod steps;
 
 use board_ports::Line;
 use flow_application::testing::{Holding, found, pull};
-use flow_application::{Advanced, EngineParts, Landing, LeaseNumber, Read, Reading, advance, look};
+use flow_application::{Advanced, Asking, Landing, LeaseNumber, Reading, Rig, advance, look};
 use flow_processes::beat;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
@@ -26,7 +26,7 @@ fn holding(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Holding {
 
 impl Both {
     /// Looks at `card` at `seconds`, and reads the pulls that the look finds due a read from `forge`.
-    async fn reading(&self, seconds: u32, card: CardId, forge: &Holding) -> Read {
+    async fn reading(&self, seconds: u32, card: CardId, forge: &Holding) -> Asking {
         let looked = look(&self.board(seconds), card).await.unwrap();
         Landing::new(forge.clone()).read(&looked.links).await
     }
@@ -305,7 +305,7 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let engine = |seconds: u32| EngineParts {
+    let engine = |seconds: u32| Rig {
         board: both.board(seconds),
         flow: both.flow(),
         access: both.access(),

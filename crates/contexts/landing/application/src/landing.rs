@@ -7,13 +7,13 @@ use landing_ports::Forge;
 use wire::board::LinkAdded;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
-use crate::read::{Read, named};
+use crate::asking::{Asking, named};
 
 /// What one asking of the forge answers, as [`Forge::read`] gives it.
 type Answers = Vec<Result<PullFound, ForgeFailure>>;
 
 /// The forge, as [`Landing`] holds it: [`Forge`], its answer boxed, so that the value names no forge's type.
-trait Asking: Send + Sync {
+trait HeldForge: Send + Sync {
     /// Returns what the forge holds now of each of `pulls`, in their order.
     fn ask<'a>(
         &'a self,
@@ -21,7 +21,7 @@ trait Asking: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Answers> + Send + 'a>>;
 }
 
-impl<F: Forge> Asking for F {
+impl<F: Forge> HeldForge for F {
     fn ask<'a>(
         &'a self,
         pulls: &'a [PullRef],
@@ -33,7 +33,7 @@ impl<F: Forge> Asking for F {
 /// Landing, as a context above reaches it: its use cases over the forge that the host built it with.
 pub struct Landing {
     /// The forge.
-    forge: Box<dyn Asking>,
+    forge: Box<dyn HeldForge>,
 }
 
 impl Landing {
@@ -45,11 +45,11 @@ impl Landing {
         }
     }
 
-    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none; the first answer that the forge itself failed ends the asking, as [`Read::failed`] says.
-    pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded> + Clone) -> Read {
+    /// Reads the pulls that `links` name, as law 13 says: those of the kind `pull` whose address is written as a pull is, each pull once, in one asking of the forge, in the order first named. A pull not found is kept as none; the first answer that the forge itself failed ends the asking, as [`Asking::failed`] says.
+    pub async fn read<'a>(&self, links: impl IntoIterator<Item = &'a LinkAdded> + Clone) -> Asking {
         let pulls = asked(links.clone());
         let answers = self.forge.ask(&pulls).await;
-        Read::answered(links, pulls.into_iter().zip(answers))
+        Asking::answered(links, pulls.into_iter().zip(answers))
     }
 }
 

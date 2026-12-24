@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use board_application::{Store, access};
 use flow_domain::{Lease, LeaseNumber};
-use landing_application::{Landing, Read};
+use landing_application::{Asking, Landing};
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
@@ -51,7 +51,7 @@ pub trait Engine: Send + Sync {
     fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send;
 
     /// Reads the pulls that `links` name, in one asking of the forge, outside any unit, as landing's [`Landing::read`] does.
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a;
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a;
 
     /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the policy in force.
     ///
@@ -66,8 +66,8 @@ pub trait Engine: Send + Sync {
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 }
 
-/// The engine's parts, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
-pub struct EngineParts<B, F, A> {
+/// The engine's rig, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
+pub struct Rig<B, F, A> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
@@ -80,7 +80,7 @@ pub struct EngineParts<B, F, A> {
     pub actor: ActorId,
 }
 
-impl<B, F, A> Engine for EngineParts<B, F, A>
+impl<B, F, A> Engine for Rig<B, F, A>
 where
     B: Store,
     F: flow_ports::Store<Unit = B::Unit>,
@@ -109,7 +109,7 @@ where
         look(&self.board, card)
     }
 
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
         self.landing.read(links)
     }
 
