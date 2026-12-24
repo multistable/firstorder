@@ -21,11 +21,14 @@ const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
 
-/// What a file that a program writes says in its opening lines, as `typescript/firstorder/generate.ts` writes it.
-const WRITTEN: &str = "and never by hand";
+/// The first and the third line of the header that `typescript/firstorder/generate.ts` opens each file that it writes with: its licence, and the command that writes it. The second names the contract that it is written from, between [`FROM`]'s two halves.
+const HEADER: [&str; 2] = [
+    "// SPDX-License-Identifier: Apache-2.0",
+    "//     pnpm --dir typescript/firstorder run generate",
+];
 
-/// The opening lines of a file in which [`WRITTEN`] is read.
-const OPENING: usize = 3;
+/// The two halves of the header's second line, between which it names the contract.
+const FROM: [&str; 2] = ["// Written from `", "`, and never by hand, by:"];
 
 /// The language of a file of code, which says the forms in which ast-grep's word may stand.
 #[derive(Clone, Copy)]
@@ -48,17 +51,14 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     };
     let mut files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
-    // What a program writes is judged by the check that runs it again, and nobody parts its folder.
+    // What the generator writes is judged by the check that runs it again, and nobody parts its folder; it is read for ast-grep's word all the same.
     let mut written = Vec::new();
     for file in &files {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        if text
-            .lines()
-            .take(OPENING)
-            .any(|line| line.contains(WRITTEN))
-        {
+        if generated(&text) {
             written.push(file.clone());
-        } else if !file.starts_with("tools/xtask/planted/") {
+        }
+        if !file.starts_with("tools/xtask/planted/") {
             // The planted faults are judged where the tests put them.
             let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
             let language = if rust {
@@ -100,6 +100,22 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     });
     found.extend(full.chain(loose));
     Ok(found)
+}
+
+/// Returns whether a file opens with the generator's whole [`HEADER`]: a phrase of it, in a file that a person writes, lifts nothing.
+fn generated(text: &str) -> bool {
+    let mut lines = text.lines();
+    let [licence, command] = HEADER;
+    let [from, by] = FROM;
+    let named = |line: &str| {
+        let schema = line
+            .strip_prefix(from)
+            .and_then(|rest| rest.strip_suffix(by));
+        schema.is_some_and(|schema| !schema.is_empty() && !schema.contains('`'))
+    };
+    lines.next() == Some(licence)
+        && lines.next().is_some_and(named)
+        && lines.next() == Some(command)
 }
 
 /// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.

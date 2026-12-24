@@ -2,7 +2,7 @@
 //! The ids, the names, a card's key, a board's prefix and the priority, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::collections::HashSet;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use firstorder_wire::board::{
     CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
@@ -207,6 +207,29 @@ fn an_amount_is_made_up_to_its_bound_and_refused_past_it() {
         UsdMicros::new(1).unwrap().saturating_add(greatest),
         greatest
     );
+}
+
+/// An amount less another stays at nothing, and an amount scaled is rounded down to a whole millionth and stays at the greatest.
+///
+/// Scenario: 2 is taken from 5, and 5 from 2; 7 is scaled by 1 over 2, by 3 over 2 and by 0 over 9; 2^53 − 1 is scaled by 2 over 1, and by 2 over 2.
+///
+/// Expected behavior:
+/// - 5 less 2 is 3, and 2 less 5 is nothing;
+/// - 7 by 1 over 2 is 3, by 3 over 2 is 10, and by 0 over 9 is nothing;
+/// - 2^53 − 1 by 2 over 1 stays at 2^53 − 1, and by 2 over 2 is 2^53 − 1, the product taken whole before it is divided.
+#[test]
+fn an_amount_less_another_stays_at_nothing_and_one_scaled_is_rounded_down() {
+    let amount = |n: u64| UsdMicros::new(n).unwrap();
+    let over = |n: u64| NonZeroU64::new(n).unwrap();
+    let greatest = amount(GREATEST_EXACT);
+
+    assert_eq!(amount(5).saturating_sub(amount(2)), amount(3));
+    assert_eq!(amount(2).saturating_sub(amount(5)), amount(0));
+    assert_eq!(amount(7).scaled(1, over(2)), amount(3));
+    assert_eq!(amount(7).scaled(3, over(2)), amount(10));
+    assert_eq!(amount(7).scaled(0, over(9)), amount(0));
+    assert_eq!(greatest.scaled(2, over(1)), greatest);
+    assert_eq!(greatest.scaled(2, over(2)), greatest);
 }
 
 /// A turn's number is read from 1, and an attempt's next is the number after it, which stays at the greatest number once it is reached.

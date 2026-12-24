@@ -5,7 +5,7 @@ use wire::landing::FilePath;
 
 use super::Touch;
 use super::Touch::{Agent, Binary, Build, Ci, Dependencies, Guides, Tests};
-use PathPattern::{Around, Ends, Kind, Name, Under, Within};
+use PathPattern::{Around, Ends, Extension, Name, Under, Within};
 
 /// The pattern of a known path: how a [`KnownPath`] knows a path. A path's parts are parted by `/`, its last part is the file's name, and every other part is a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,12 +20,12 @@ pub enum PathPattern {
     Within(&'static str),
     /// A file whose name ends with this text, with at least one character before it, in any folder: `_test.go` knows `src/main_test.go`.
     Ends(&'static str),
-    /// A file of this kind: the letters after the last full stop of its name, with at least one character before that stop, compared whatever their case: `png` knows `assets/Logo.PNG`.
-    Kind(&'static str),
+    /// A file of this extension, compared whatever its case: `png` knows `assets/Logo.PNG`.
+    Extension(&'static str),
 }
 
 impl PathPattern {
-    /// Returns whether this pattern knows `path`. Every text but a kind is compared as it is written, character by character.
+    /// Returns whether this pattern knows `path`. Every text but an extension is compared as it is written, character by character.
     #[must_use]
     pub fn knows(&self, path: &FilePath) -> bool {
         let path = path.as_str();
@@ -44,11 +44,17 @@ impl PathPattern {
                 !folders.is_empty() && folders.split('/').any(|part| part == folder)
             }
             Self::Ends(end) => name.len() > end.len() && name.ends_with(end),
-            Self::Kind(kind) => name.rsplit_once('.').is_some_and(|(stem, letters)| {
-                !stem.is_empty() && letters.eq_ignore_ascii_case(kind)
-            }),
+            Self::Extension(letters) => {
+                extension(name).is_some_and(|its| its.eq_ignore_ascii_case(letters))
+            }
         }
     }
+}
+
+/// Returns the extension of the file whose name is `name`: the letters after the last full stop of it, with at least one character before that stop; none where it has none.
+pub(crate) fn extension(name: &str) -> Option<&str> {
+    name.rsplit_once('.')
+        .and_then(|(stem, letters)| (!stem.is_empty()).then_some(letters))
 }
 
 /// A known path: a touch, and the pattern of the paths that show it.
@@ -69,8 +75,8 @@ const fn known(touch: Touch, pattern: PathPattern) -> KnownPath {
 ///
 /// How a path is matched, so that a path that is missed is one more line here:
 /// - a name, a beginning, an end and a folder are compared as they are written, character by character, so that a tool that reads a name in more than one case, as make reads `makefile` and `Makefile`, needs a line for each case;
-/// - a kind alone is compared whatever its case;
-/// - a name, a beginning and an end, an end, a kind, and a folder of a name match at any depth, the root among them; only a folder from the root, [`Under`], matches at the root alone, for what a tool reads only there;
+/// - an extension alone is compared whatever its case;
+/// - a name, a beginning and an end, an end, an extension, and a folder of a name match at any depth, the root among them; only a folder from the root, [`Under`], matches at the root alone, for what a tool reads only there;
 /// - a path may match more than one known path, and shows each of their touches, as a Gradle build script shows both its dependencies and the build.
 pub const KNOWN_PATHS: &[KnownPath] = &[
     // Dependencies. Rust.
@@ -106,7 +112,7 @@ pub const KNOWN_PATHS: &[KnownPath] = &[
     // Ruby.
     known(Dependencies, Name("Gemfile")),
     known(Dependencies, Name("Gemfile.lock")),
-    known(Dependencies, Kind("gemspec")),
+    known(Dependencies, Extension("gemspec")),
     // The JVM.
     known(Dependencies, Name("pom.xml")),
     known(Dependencies, Name("build.gradle")),
@@ -116,8 +122,8 @@ pub const KNOWN_PATHS: &[KnownPath] = &[
     known(Dependencies, Name("gradle.lockfile")),
     known(Dependencies, Name("libs.versions.toml")),
     // .NET.
-    known(Dependencies, Kind("csproj")),
-    known(Dependencies, Kind("fsproj")),
+    known(Dependencies, Extension("csproj")),
+    known(Dependencies, Extension("fsproj")),
     known(Dependencies, Name("packages.lock.json")),
     known(Dependencies, Name("Directory.Packages.props")),
     known(Dependencies, Name("NuGet.config")),
@@ -149,7 +155,7 @@ pub const KNOWN_PATHS: &[KnownPath] = &[
     // Containers.
     known(Build, Name("Dockerfile")),
     known(Build, Around("Dockerfile.", "")),
-    known(Build, Kind("dockerfile")),
+    known(Build, Extension("dockerfile")),
     known(Build, Name("Containerfile")),
     known(Build, Name("compose.yml")),
     known(Build, Name("compose.yaml")),
@@ -248,65 +254,65 @@ pub const KNOWN_PATHS: &[KnownPath] = &[
     known(Tests, Ends("_test.rb")),
     known(Tests, Ends("_test.exs")),
     known(Tests, Ends("_test.dart")),
-    // Binary files, by their kind. Images and documents.
-    known(Binary, Kind("png")),
-    known(Binary, Kind("jpg")),
-    known(Binary, Kind("jpeg")),
-    known(Binary, Kind("gif")),
-    known(Binary, Kind("bmp")),
-    known(Binary, Kind("ico")),
-    known(Binary, Kind("webp")),
-    known(Binary, Kind("avif")),
-    known(Binary, Kind("tif")),
-    known(Binary, Kind("tiff")),
-    known(Binary, Kind("psd")),
-    known(Binary, Kind("pdf")),
+    // Binary files, by their extension. Images and documents.
+    known(Binary, Extension("png")),
+    known(Binary, Extension("jpg")),
+    known(Binary, Extension("jpeg")),
+    known(Binary, Extension("gif")),
+    known(Binary, Extension("bmp")),
+    known(Binary, Extension("ico")),
+    known(Binary, Extension("webp")),
+    known(Binary, Extension("avif")),
+    known(Binary, Extension("tif")),
+    known(Binary, Extension("tiff")),
+    known(Binary, Extension("psd")),
+    known(Binary, Extension("pdf")),
     // Archives and packages.
-    known(Binary, Kind("zip")),
-    known(Binary, Kind("gz")),
-    known(Binary, Kind("tgz")),
-    known(Binary, Kind("bz2")),
-    known(Binary, Kind("xz")),
-    known(Binary, Kind("zst")),
-    known(Binary, Kind("7z")),
-    known(Binary, Kind("rar")),
-    known(Binary, Kind("tar")),
-    known(Binary, Kind("jar")),
-    known(Binary, Kind("war")),
-    known(Binary, Kind("whl")),
-    known(Binary, Kind("egg")),
-    known(Binary, Kind("apk")),
-    known(Binary, Kind("deb")),
-    known(Binary, Kind("rpm")),
-    known(Binary, Kind("dmg")),
-    known(Binary, Kind("msi")),
+    known(Binary, Extension("zip")),
+    known(Binary, Extension("gz")),
+    known(Binary, Extension("tgz")),
+    known(Binary, Extension("bz2")),
+    known(Binary, Extension("xz")),
+    known(Binary, Extension("zst")),
+    known(Binary, Extension("7z")),
+    known(Binary, Extension("rar")),
+    known(Binary, Extension("tar")),
+    known(Binary, Extension("jar")),
+    known(Binary, Extension("war")),
+    known(Binary, Extension("whl")),
+    known(Binary, Extension("egg")),
+    known(Binary, Extension("apk")),
+    known(Binary, Extension("deb")),
+    known(Binary, Extension("rpm")),
+    known(Binary, Extension("dmg")),
+    known(Binary, Extension("msi")),
     // Compiled code.
-    known(Binary, Kind("exe")),
-    known(Binary, Kind("dll")),
-    known(Binary, Kind("so")),
-    known(Binary, Kind("dylib")),
-    known(Binary, Kind("a")),
-    known(Binary, Kind("o")),
-    known(Binary, Kind("obj")),
-    known(Binary, Kind("lib")),
-    known(Binary, Kind("bin")),
-    known(Binary, Kind("wasm")),
-    known(Binary, Kind("class")),
-    known(Binary, Kind("dex")),
-    known(Binary, Kind("pyc")),
-    known(Binary, Kind("node")),
+    known(Binary, Extension("exe")),
+    known(Binary, Extension("dll")),
+    known(Binary, Extension("so")),
+    known(Binary, Extension("dylib")),
+    known(Binary, Extension("a")),
+    known(Binary, Extension("o")),
+    known(Binary, Extension("obj")),
+    known(Binary, Extension("lib")),
+    known(Binary, Extension("bin")),
+    known(Binary, Extension("wasm")),
+    known(Binary, Extension("class")),
+    known(Binary, Extension("dex")),
+    known(Binary, Extension("pyc")),
+    known(Binary, Extension("node")),
     // Fonts, sound, video and stores.
-    known(Binary, Kind("ttf")),
-    known(Binary, Kind("otf")),
-    known(Binary, Kind("woff")),
-    known(Binary, Kind("woff2")),
-    known(Binary, Kind("eot")),
-    known(Binary, Kind("mp3")),
-    known(Binary, Kind("wav")),
-    known(Binary, Kind("ogg")),
-    known(Binary, Kind("flac")),
-    known(Binary, Kind("mp4")),
-    known(Binary, Kind("mov")),
-    known(Binary, Kind("webm")),
-    known(Binary, Kind("sqlite")),
+    known(Binary, Extension("ttf")),
+    known(Binary, Extension("otf")),
+    known(Binary, Extension("woff")),
+    known(Binary, Extension("woff2")),
+    known(Binary, Extension("eot")),
+    known(Binary, Extension("mp3")),
+    known(Binary, Extension("wav")),
+    known(Binary, Extension("ogg")),
+    known(Binary, Extension("flac")),
+    known(Binary, Extension("mp4")),
+    known(Binary, Extension("mov")),
+    known(Binary, Extension("webm")),
+    known(Binary, Extension("sqlite")),
 ];

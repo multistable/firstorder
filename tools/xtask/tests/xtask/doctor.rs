@@ -341,3 +341,23 @@ fn the_install_puts_each_members_packages_in_place() {
     let named = "tool `one/install` failed: `false` ended with exit status: 1. — fix: Run `false` and read what it says, then run `cargo xtask doctor --install` again.";
     assert!(failed.err.starts_with(named), "{}", failed.err);
 }
+
+/// Where no member owes the check `install`, the install puts no packages in place, and asks for no pinned tool.
+///
+/// Scenario: a repository of git's that pins no tool is installed, first with a `members.toml` that is empty, then with one that does not read.
+///
+/// Expected behavior:
+/// - both installs exit 0.
+#[test]
+fn an_install_with_no_packages_to_put_asks_for_no_tool() {
+    let tree = Tree::new("no-packages", "");
+    tree.run("git init --quiet");
+    tree.write("tools/hooks/pre-push", "");
+
+    let empty = tree.xtask("doctor --install");
+    tree.write("members.toml", "[member");
+    let unread = tree.xtask("doctor --install");
+
+    assert_eq!(empty.exit, Some(0), "{}", empty.err);
+    assert_eq!(unread.exit, Some(0), "{}", unread.err);
+}

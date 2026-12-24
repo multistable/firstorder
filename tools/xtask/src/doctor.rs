@@ -199,24 +199,33 @@ fn install(root: &Path, tools: &[Tool]) -> Result<(), Failure> {
 const PACKAGES: &str = "install";
 
 /// Runs each member's check [`PACKAGES`], with the pinned tools first on `PATH`: so the store of packages holds what each lock names, and a check or a test that installs offline finds it there. Returns the first failure.
+///
+/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` does not read, has no packages to put in place, and `verify` names what is wrong with the file.
 fn packages(root: &Path) -> Result<(), Failure> {
+    let listed = members::chosen(root, None).unwrap_or_default();
+    let installs: Vec<(String, &members::Check)> = listed
+        .iter()
+        .flat_map(|(member, listed)| {
+            let installs = listed.check.iter().filter(|(name, _)| name == PACKAGES);
+            installs.map(move |(name, check)| (format!("{member}/{name}"), check))
+        })
+        .collect();
+    if installs.is_empty() {
+        return Ok(());
+    }
     let path = pins::path(root)?;
-    let unread = |why: String| Failure::new("xtask", &why, "correct `members.toml`");
-    for (member, listed) in members::chosen(root, None).map_err(unread)? {
-        let installs = listed.check.iter().filter(|(name, _)| name == PACKAGES);
-        for (name, check) in installs {
-            let words: Vec<&str> = check.run.split_whitespace().collect();
-            let Some((program, words)) = words.split_first() else {
-                continue;
-            };
-            let mut command = Command::new(program);
-            command.args(words).current_dir(root).env("PATH", &path);
-            let fix = format!(
-                "run `{}` and read what it says, then {INSTALL} again",
-                check.run
-            );
-            said(&format!("{member}/{name}"), &mut command, &fix)?;
-        }
+    for (named, check) in installs {
+        let words: Vec<&str> = check.run.split_whitespace().collect();
+        let Some((program, words)) = words.split_first() else {
+            continue;
+        };
+        let mut command = Command::new(program);
+        command.args(words).current_dir(root).env("PATH", &path);
+        let fix = format!(
+            "run `{}` and read what it says, then {INSTALL} again",
+            check.run
+        );
+        said(&named, &mut command, &fix)?;
     }
     Ok(())
 }
