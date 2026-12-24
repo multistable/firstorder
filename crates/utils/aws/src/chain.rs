@@ -16,7 +16,7 @@ use crate::credentials::Credentials;
 use crate::https::Https;
 use crate::region::Region;
 
-/// Where the credentials of a call come from, looked for again at each call: the SDK's chain, as a workload finds its own where it runs; or the credentials given; or none. Its `Debug` writes nothing of them.
+/// Where the credentials of a call come from: the SDK's chain, as a workload finds its own where it runs; or the credentials given; or none. It is asked again each time that its credentials are asked for, as [`Chain::credentials`] asks for them; the key service's client keeps what it found between calls, in the SDK's own cache of identities, and asks again only shortly before the credentials end, or fifteen minutes on where they name no end. Its `Debug` writes nothing of them.
 #[derive(Clone)]
 pub struct Chain {
     /// What finds them, as the SDK takes it.
@@ -42,7 +42,7 @@ impl Chain {
         }
     }
 
-    /// Returns the chain that gives `credentials` at each call.
+    /// Returns the chain that gives `credentials` each time that it is asked.
     #[must_use]
     pub fn given(credentials: &Credentials) -> Self {
         Self {
