@@ -17,16 +17,14 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/receipt.json", &["Receipt"]),
 ];
 
-/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one.
+/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. A contract that defines nothing beside its root, as an id's, has no definition to name.
 fn closed(root: &Value) -> Vec<&str> {
     let shut = |defined: &Value| defined.get("enum").is_some() || defined.get("oneOf").is_some();
     let own = shut(root).then(|| root["title"].as_str().unwrap());
+    let defined = root.get("$defs").and_then(Value::as_object).into_iter().flatten();
     own.into_iter()
         .chain(
-            root["$defs"]
-                .as_object()
-                .unwrap()
-                .iter()
+            defined
                 .filter(|(_, defined)| shut(defined))
                 .map(|(name, _)| name.as_str()),
         )
@@ -55,7 +53,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, and `doctor --replay` 2, a refusal's code and class.
+/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, `doctor --replay` 2, a refusal's code and class, and the organisation's id none, since an id is a pattern and defines nothing beside its root.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -113,7 +111,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/serve-sayings.json", 1),
             ("contracts/card-view.json", 17),
             ("contracts/committed.json", 2),
-            ("contracts/doctor-replay.json", 2)
+            ("contracts/doctor-replay.json", 2),
+            ("contracts/organisation-id.json", 0)
         ]
     );
 }
