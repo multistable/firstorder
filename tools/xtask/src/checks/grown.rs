@@ -86,8 +86,6 @@ const NOTES: [&str; 5] = ["$comment", "$schema", "description", "examples", "tit
 /// Returns a finding for each way in which a schema no longer says what it did.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let change = Change::of(root)?;
-    // What to do instead, in the rule's own words.
-    let fix = registry::fix("OUT-003")?;
     let read = |text: Option<String>| serde_json::from_str::<Value>(&text?).ok();
     let (mut was, mut is) = (Folder::new(), Folder::new());
     for path in change.held(SCHEMAS)? {
@@ -137,30 +135,26 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             }
             (None, None) => {}
         }
-        findings.extend(reported(&path, sides.broken, &change, &fix)?);
+        findings.extend(reported(&path, sides.broken, &change)?);
     }
     Ok(findings)
 }
 
-/// Returns the findings of OUT-003 that `broken` holds for the contract at `path`, a loss with the rule's `fix`, or none where a commit of `change` says that it means them.
-fn reported(
-    path: &str,
-    broken: Broken,
-    change: &Change,
-    fix: &str,
-) -> Result<Vec<Finding>, Failure> {
+/// Returns the findings of OUT-003 that `broken` holds for the contract at `path`, a loss with the rule's own fix, or none where a commit of `change` says that it means them.
+fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>, Failure> {
     let meant =
         !(broken.reads.is_empty() && broken.writes.is_empty() && broken.uncompared.is_empty())
             && change.says(TRAILER, path)?;
     if meant {
         return Ok(Vec::new());
     }
-    let finding = |message: String, to_do: &str| Finding {
+    let lost = registry::fix("OUT-003")?;
+    let finding = |message: String, fix: &str| Finding {
         path: path.to_owned(),
         line: 1,
         rule: "OUT-003".to_owned(),
         message,
-        fix: to_do.to_owned(),
+        fix: fix.to_owned(),
     };
     let reads = broken
         .reads
@@ -177,7 +171,7 @@ fn reported(
     });
     Ok(reads
         .chain(writes)
-        .map(|message| finding(message, fix))
+        .map(|message| finding(message, &lost))
         .chain(uncompared)
         .collect())
 }
