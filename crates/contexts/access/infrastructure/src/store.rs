@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres: the tokens' lock, the actors, each a person or the platform, and the tokens.
+//! The store on Postgres: its own units, in which an organisation and its members are made; the tokens' lock, the actors, each a person or the platform, and the tokens.
 
 use std::collections::BTreeMap;
 
-use access_domain::{Email, Hash, TokenKind};
-use access_ports::{Failure, Found, Store};
-use pg::{Database, Transaction};
+use access_domain::{Email, Hash, TokenType};
+use access_ports::{Failure, Found, Organisation, Store};
+use pg::{Database, Key, Transaction};
 use uuid::Uuid;
+use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
@@ -17,7 +18,7 @@ const TOKENS: u16 = 700;
 /// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes. A clone is the same store: it takes its connections from the same database.
 #[derive(Clone)]
 pub struct PostgresStore {
-    /// The database, whose connections the reads outside a unit take, and whose clock says whether a token has ended.
+    /// The database, bound to none, whose connections the reads outside a unit and the store's own units take, and whose clock says whether a token has ended.
     database: Database,
 }
 
@@ -31,6 +32,85 @@ impl PostgresStore {
 
 impl Store for PostgresStore {
     type Unit = Transaction;
+
+    async fn begin(&self) -> Result<Transaction, Failure> {
+        self.database.begin().await.map_err(read)
+    }
+
+    async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
+        unit.finish().await.map_err(read)
+    }
+
+    async fn organisation(
+        &self,
+        mut unit: Transaction,
+        id: &OrganisationId,
+    ) -> Result<(Transaction, Organisation), Failure> {
+        if unit.key().is_some() {
+            return Err(Failure::Misused(
+                "`organisation` came in a unit bound to an organisation already: a unit makes one.",
+            ));
+        }
+        // Every organisation's id is a key, which a test of the crate holds.
+        let key = Key::read(id.as_str()).map_err(|_| {
+            Failure::Corrupt(format!(
+                "The organisation's id `{id}` is no key of a database."
+            ))
+        })?;
+        let made = unit.time().await.map_err(read)?;
+        let new = sqlx::query_scalar!(
+            r#"INSERT INTO organisations (id, made)
+            VALUES ($1::text, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')
+            ON CONFLICT (id) DO NOTHING
+            RETURNING true AS "new!""#,
+            id.as_str(),
+            made
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if new.is_some() {
+            let unit = unit.bind_to(key).await.map_err(read)?;
+            return Ok((unit, Organisation::New));
+        }
+        // A second statement, so that a unit that waited for another's row of the same id
+        // reads it once the other is kept.
+        let removed = sqlx::query_scalar!(
+            r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
+            id.as_str()
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?
+        .ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "The store keeps no organisation `{id}`, though it kept one as it was asked."
+            ))
+        })?;
+        let kept = if removed {
+            Organisation::Removed
+        } else {
+            Organisation::Kept
+        };
+        Ok((unit, kept))
+    }
+
+    async fn member(&self, mut unit: Transaction, actor: ActorId) -> Result<Transaction, Failure> {
+        let Some(key) = unit.key().map(|key| key.as_str().to_owned()) else {
+            return Err(Failure::Misused(
+                "`member` came in a unit bound to no organisation: a member is kept in their organisation's.",
+            ));
+        };
+        sqlx::query!(
+            "INSERT INTO members (org, actor) VALUES ($1::text, $2) ON CONFLICT DO NOTHING",
+            key,
+            actor.as_uuid()
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        Ok(unit)
+    }
 
     async fn live(
         &self,
@@ -142,7 +222,7 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         hash: &Hash,
         actor: ActorId,
-        kind: TokenKind,
+        r#type: TokenType,
     ) -> Result<Transaction, Failure> {
         if !unit.taken(TOKENS, &[]) {
             return Err(Failure::Misused(
@@ -173,9 +253,9 @@ impl Store for PostgresStore {
             )",
             &hash.bytes()[..],
             actor.as_uuid(),
-            kind.word(),
+            r#type.word(),
             made,
-            i64::from(kind.lasts())
+            i64::from(r#type.lasts())
         )
         .execute(unit.connection())
         .await
@@ -199,15 +279,16 @@ impl Store for PostgresStore {
         if !row.live {
             return Ok(Found::Ended);
         }
-        let kind = TokenKind::read(&row.kind).ok_or_else(|| {
+        // The column keeps its first name, `kind`, and holds the token's type.
+        let r#type = TokenType::read(&row.kind).ok_or_else(|| {
             Failure::Corrupt(format!(
-                "A token's kind, `{}`, is no kind's word.",
+                "A token's type, `{}`, is no type's word.",
                 row.kind
             ))
         })?;
         Ok(Found::Live {
             actor: ActorId::from_uuid(row.actor),
-            kind,
+            r#type,
         })
     }
 

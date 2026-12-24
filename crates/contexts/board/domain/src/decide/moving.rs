@@ -3,7 +3,8 @@
 
 use wire::access::Caller;
 use wire::board::{
-    CardAssigned, CardMoved, CardType, Grounds, Move, PlatformCommand, Role, TagAdded, Why,
+    CardAssigned, CardMoved, CardType, Grounds, Move, PlatformCommand, Role, SIGNOFF, Subject,
+    TagAdded, Why,
 };
 use wire::log::Event;
 use wire::{Code, Open, Time};
@@ -223,14 +224,17 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Returns what the agent's table reads of the card.
+/// Returns what the agent's table reads of the card: its sign-off as the card's check [`SIGNOFF`] stands, which is that sign-off's one home.
 fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) -> AgentFacts {
+    let signoff = card.checks.iter().find(|on| {
+        on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
+    });
     AgentFacts {
         gate: gate(card, given),
         attempt,
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
-        change_signoff: card.change_signoff,
+        signoff: signoff.map(|on| on.set.state.clone()),
         closed_at: card.closed.as_ref().map(|closed| closed.at),
         cited,
         reporter: card.reporter,

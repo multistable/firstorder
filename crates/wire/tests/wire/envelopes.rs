@@ -151,16 +151,10 @@ fn each_answer_of_an_endpoint_is_what_its_contract_admits() {
             .as_object()
             .unwrap()
             .keys()
-            .filter(|field| [
-                "type",
-                "engineer",
-                "from",
-                "gate",
-                "closed",
-                "brief",
-                "change_signoff"
-            ]
-            .contains(&field.as_str()))
+            .filter(
+                |field| ["type", "engineer", "from", "gate", "closed", "brief"]
+                    .contains(&field.as_str())
+            )
             .count(),
         0,
         "{}",

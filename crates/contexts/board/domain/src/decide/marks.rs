@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What marks a card: its tags, with the rules of a declared tag's group and setters; its links, of which `duplicate` is the kind that a rule judges; and its files.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use wire::access::Caller;
 use wire::board::{
     Attach, CardEdited, FileAttached, Link, LinkAdded, LinkKind, LinkRemoved, Tag, TagAdded,
@@ -114,7 +116,26 @@ pub(super) fn may_set(
     declared: Option<&Declared>,
     caller: &Caller,
 ) -> Result<(), Refused> {
-    let who = Who::of(caller);
+    may_set_by(name, declared, Who::of(caller), |setter| {
+        match (setter, caller) {
+            (Setter::Kind(kind), Caller::Turn(turn)) => turn.kind == *kind,
+            (Setter::Actor(setter), _) => *setter == actor(caller),
+            (Setter::Kind(_), _) => false,
+        }
+    })
+}
+
+/// Judges whether `who` may add the tag `name` or remove it, as [`may_set`] says, where `is` says whether a setter that the tag declares is the caller.
+///
+/// # Errors
+///
+/// Returns `person_only` or `not_yours` where they may not.
+pub(crate) fn may_set_by(
+    name: &TagName,
+    declared: Option<&Declared>,
+    who: Who,
+    is: impl Fn(&Setter) -> bool,
+) -> Result<(), Refused> {
     let Some(declared) = declared else {
         return may(who, MARKERS, "tag a card");
     };
@@ -135,15 +156,7 @@ pub(super) fn may_set(
             ),
         ));
     }
-    let setter = declared
-        .setters
-        .iter()
-        .any(|setter| match (setter, caller) {
-            (Setter::Kind(kind), Caller::Turn(turn)) => turn.kind == *kind,
-            (Setter::Actor(setter), _) => *setter == actor(caller),
-            (Setter::Kind(_), _) => false,
-        });
-    if who == Who::Engineer || setter {
+    if who == Who::Engineer || declared.setters.iter().any(is) {
         Ok(())
     } else {
         Err(refuse(
@@ -151,6 +164,53 @@ pub(super) fn may_set(
             &format!("Only an engineer, or one of its setters, adds or removes the tag `{name}`."),
         ))
     }
+}
+
+/// Returns, for each tag of `names` that a new card would be created with, in its order, what refuses it, judged as a `tag` would be beside the tags named before it: a tag named a second time, `duplicate`; one that `sets` refuses; and a declared tag, by `declared`, that disagrees with one named before it, `tag_conflict`, whose sentence names the first key that they disagree over. None for a tag that the card may carry. Every rule that judges the tags of a new card asks this: a create, and a plan's pieces.
+pub(crate) fn new_tags(
+    names: &[TagName],
+    declared: &BTreeMap<TagName, Declared>,
+    sets: impl Fn(&TagName, Option<&Declared>) -> Result<(), Refused>,
+) -> Vec<Option<Refused>> {
+    let mut seen = BTreeSet::new();
+    let mut standing: Vec<(&TagName, &Declared)> = Vec::new();
+    names
+        .iter()
+        .map(|name| {
+            if !seen.insert(name) {
+                return Some(refuse(
+                    Code::Duplicate,
+                    &format!("The tag `{name}` is named twice."),
+                ));
+            }
+            let declaration = declared.get(name);
+            if let Err(refused) = sets(name, declaration) {
+                return Some(refused);
+            }
+            let declaration = declaration?;
+            let disagreeing = standing.iter().find_map(|(other, earlier)| {
+                disagreement(declaration, earlier)
+                    .first()
+                    .map(|first| (*other, *first))
+            });
+            if let Some((other, first)) = disagreeing {
+                return Some(refuse(
+                    Code::TagConflict,
+                    &match (first, declaration.group.as_ref()) {
+                        (Over::Group, Some(group)) => format!(
+                            "The tags `{other}` and `{name}` are both of the group `{group}`, and a card carries one at most."
+                        ),
+                        (key, _) => format!(
+                            "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
+                            key.name()
+                        ),
+                    },
+                ));
+            }
+            standing.push((name, declaration));
+            None
+        })
+        .collect()
 }
 
 /// Decides a link.

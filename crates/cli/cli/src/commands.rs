@@ -6,7 +6,7 @@ use std::io::{self, BufRead};
 
 use wire::Saying;
 
-use crate::answers::{Answer, Program};
+use crate::answers::{Answer, PROGRAM, Program};
 use crate::card::{create, link, moves, roles, show};
 use crate::words::{Choice, Flag, Form, Place, Places};
 use crate::{cases, describe, doctor, policy, read, serve};
@@ -47,6 +47,13 @@ pub struct Command {
     pub(crate) takes: fn(&[OsString]) -> bool,
     /// Its run.
     pub(crate) run: Run,
+}
+
+impl Command {
+    /// Returns the line that runs this command, the program's name and then its words, with nothing after them: the one way that its answer names it and a next action begins it.
+    pub(crate) fn line(&self) -> String {
+        format!("{PROGRAM} {}", self.words)
+    }
 }
 
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
