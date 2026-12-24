@@ -15,7 +15,7 @@ use wire::policy::{self, People, Person};
 
 /// Returns the actor's id numbered `n`.
 fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    ActorId::numbered(n.into())
 }
 
 /// Returns the laptop's token whose 32 bytes are each `n`.
