@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one.
+//! The store's port: the actors and the tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one; and what the store is given to make an organisation.
 
 use std::collections::BTreeMap;
 use std::future::Future;
 
 use access_domain::{Email, Hash, TokenKind};
+use wire::access::OrganisationId;
 use wire::board::ActorId;
+use wire::policy;
 
 use crate::Failure;
 
@@ -99,4 +101,24 @@ pub enum Found {
         /// Its kind.
         kind: TokenKind,
     },
+}
+
+/// What an organisation is made from: its id, and the address of the person named first in it, as access keeps an address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewOrganisation {
+    /// The organisation's id.
+    pub id: OrganisationId,
+    /// The address of the person named first in it.
+    pub first: Email,
+}
+
+impl NewOrganisation {
+    /// Returns the organisation `id`, with the person at `first`, as the policy writes an address, named first in it.
+    #[must_use]
+    pub fn new(id: OrganisationId, first: &policy::Email) -> Self {
+        Self {
+            id,
+            first: Email::read(first),
+        }
+    }
 }

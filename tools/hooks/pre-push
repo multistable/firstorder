@@ -3,9 +3,10 @@
 # Git runs this before each push, in every worktree, once `cargo xtask doctor --install`
 # has pointed it here. A clone's own hook, `hooks/pre-push.local` in the folder that
 # `git rev-parse --git-common-dir` names, is run first, with the words and the lines
-# that git gives. Then `cargo xtask verify` judges what is pushed.
+# that git gives. Then `cargo xtask verify --fast` judges what is pushed: the checks that
+# run no test. The tests run in CI, on the pull request.
 #
-# `verify` judges the files that are checked out. So a push of the commit that is checked
+# `verify --fast` judges the files that are checked out. So a push of the commit that is checked
 # out is judged, where no other change stands beside it, and is refused where one does.
 # A push of another commit, of a tag, or that deletes a branch is not judged here: CI
 # judges every pull request. The files of every commit that is pushed are scanned for
@@ -54,4 +55,4 @@ fi
 cd "$(git rev-parse --show-toplevel)"
 # Git says here which repository it is in. A test that makes one of its own would write to this one.
 unset $(git rev-parse --local-env-vars)
-cargo xtask verify
+cargo xtask verify --fast

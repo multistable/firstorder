@@ -30,7 +30,7 @@ struct Said {
     message: String,
 }
 
-/// Why GitHub gave no pull, as the adapter keeps it while it asks: a limit, which ends the asking of its call, or any other failure. It is the adapter's own, and never published: the call answers [`Unanswered::failure`].
+/// Why GitHub gave no pull, as the adapter reads it from GitHub's answer: a limit, until a time or none, or any other failure. It is the adapter's own, and never published: the call answers [`Unanswered::failure`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unanswered {
     /// GitHub is limiting the account, until the time that it said, or none where it said no time.

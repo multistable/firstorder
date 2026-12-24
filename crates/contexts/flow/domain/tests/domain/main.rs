@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules against the statements of `docs/spec/flow.md`: the turn's table, the judging of a loss, the sessions and the spend that the run keeps, news, and the table of steps.
+//! The flow's rules against the statements of `docs/spec/flow.md`: the turn's table, the judging of a loss, the sessions and the spend that the run keeps, news, the table of steps, and when a card's pulls are read again.
 
 #[cfg(test)]
 mod fixtures;
@@ -13,6 +13,8 @@ mod moves;
 mod news;
 #[cfg(test)]
 mod occasions;
+#[cfg(test)]
+mod reads;
 #[cfg(test)]
 mod sessions;
 #[cfg(test)]
