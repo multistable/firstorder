@@ -26,6 +26,8 @@ fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
 /// What is given beside a plan that the board judges: what its project's log says, which the plan does not hold.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlanGiven {
+    /// The newest revision of the project's plan, against which a plan handed in must be written; none where the project holds no plan yet.
+    pub newest: Option<NonZeroU32>,
     /// The project's pieces that are cut already, each as it was cut, by its id.
     pub cut: BTreeMap<Id, Piece>,
     /// The project's milestones that have passed, by their ids.

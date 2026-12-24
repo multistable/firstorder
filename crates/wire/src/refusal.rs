@@ -63,7 +63,7 @@ pub enum Code {
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
-    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. Or the object is not at the etag that a write sent: it changed, or is gone, since the caller read it. Read it again, and write what is still wanted under its etag.
+    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. Or the object is not at the etag that a write sent: it changed, or is gone, since the caller read it. Read it again, and write what is still wanted under its etag. Or a plan was not written against its project's newest revision: read that revision, and hand the plan in again written against it.
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,

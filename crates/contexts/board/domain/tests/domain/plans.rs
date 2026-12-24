@@ -27,7 +27,7 @@ says = "An exported log reads back."
 oracle = "cases"
 "#;
 
-/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the policy's ceiling is 1000 US dollars; nothing is cut, nothing has passed, no revision dropped an id, and no tag is declared.
+/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the policy's ceiling is 1000 US dollars; it holds no plan yet; nothing is cut, nothing has passed, no revision dropped an id, and no tag is declared.
 pub(crate) fn given() -> PlanGiven {
     PlanGiven {
         owner: Some(ada()),

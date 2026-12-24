@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judging of a plan at hand-in beside its project's facts: the policy's ceiling, the card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
 
+use std::num::NonZeroU32;
+
 use firstorder_board_domain::{Declared, PlanGiven, Setter, judge_hand_in};
 use serde_json::json;
 use wire::access::Kind;
@@ -29,10 +31,10 @@ fn of_area(name: &str) -> (TagName, Declared) {
 
 /// Each refusal of a plan beside its project's facts is given by the smallest plan that earns it, at the value that it is said of.
 ///
-/// Scenario: beside the tests' project, the least plan, each time with one fault: a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
+/// Scenario: beside the tests' project, the least plan, each time with one fault: written against the revision 3 where the project's newest is the 4th; written against none where the project's newest is the 4th; written against the revision 4 where the project holds no plan; a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
 ///
 /// Expected behavior:
-/// - each answers its one problem, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
+/// - each answers its one problem, as the board's law of the plan at hand-in states it: `stale` at `/on` three times; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
 #[test]
 fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it() {
     let dropped = PlanGiven {
@@ -55,7 +57,22 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
         owner: None,
         ..given()
     };
+    let fourth = PlanGiven {
+        newest: NonZeroU32::new(4),
+        ..given()
+    };
     let cases = [
+        (
+            LEAST.replace("v = 2\n", "v = 2\non = 3\n"),
+            fourth.clone(),
+            said("stale", "/on"),
+        ),
+        (LEAST.to_owned(), fourth, said("stale", "/on")),
+        (
+            LEAST.replace("v = 2\n", "v = 2\non = 4\n"),
+            given(),
+            said("stale", "/on"),
+        ),
         (
             LEAST.replace("v = 2\n", "v = 2\nbudget = 1001\n"),
             given(),
@@ -120,10 +137,10 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
 
 /// A plan that earns every refusal of the law at once, of the plan alone and beside its project, is answered in the order that the law states.
 ///
-/// Scenario: beside the tests' project, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area:log` and `area:read` are declared tags of one group, a plan is handed in with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area:log` and `area:read`, and needs the milestone `m`. Its piece `gone` is done when it is written. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
+/// Scenario: beside the tests' project, whose newest revision is the 4th, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area:log` and `area:read` are declared tags of one group, a plan is handed in written against the revision 3, with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area:log` and `area:read`, and needs the milestone `m`. Its piece `gone` is done when it is written. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
 ///
 /// Expected behavior:
-/// - it answers, in this order: `plan_without_aim` at `/aim`; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask`; `plan_shape` at `/piece/3/id`; `piece_id_reused` at `/piece/2/id`;
+/// - it answers, in this order: `stale` at `/on`; `plan_without_aim` at `/aim`; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask`; `plan_shape` at `/piece/3/id`; `piece_id_reused` at `/piece/2/id`;
 /// - then the piece `one`'s: `piece_already_cut` at `/piece/0`, `criterion_unknown` at `/piece/0/proves/0`, `piece_needs_unknown` at `/piece/0/needs/0`;
 /// - then the piece `two`'s: `piece_without_proof` at `/piece/1`, `type_unknown` at `/piece/1/type`, `duplicate` at `/piece/1/tags/1`, `tag_conflict` at `/piece/1/tags/3`;
 /// - then the milestone `m`'s: `milestone_follows_unknown` at `/milestone/0/after/1`, `criterion_unknown` at `/milestone/0/criteria/0`, `signer_unknown` at `/milestone/0/signs`;
@@ -138,10 +155,11 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
             .collect(),
         dropped: ["gone".parse::<Id>().unwrap()].into(),
         tags: [of_area("area:log"), of_area("area:read")].into(),
+        newest: NonZeroU32::new(4),
         ..given()
     };
     let text = concat!(
-        "v = 2\nbudget = 1001\n",
+        "v = 2\non = 3\nbudget = 1001\n",
         "\n[[decision]]\nask = 8\n",
         "\n[[piece]]\nid = \"one\"\ntitle = \"One, again\"\nproves = [1]\nneeds = [\"ghost\"]\n",
         "\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\ntype = \"chore\"\n",
@@ -155,6 +173,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     assert_eq!(
         problems(text, &beside),
         [
+            said("stale", "/on"),
             said("plan_without_aim", "/aim"),
             said("plan_without_behind", "/behind"),
             said("plan_without_proof", "/criterion"),
@@ -177,9 +196,9 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     );
 }
 
-/// What a project gives beside its plan lets the plan be handed in where it holds: a budget at the ceiling, a cut piece carried as it was cut, a person's signature, and a tag that only an engineer or its setters may set.
+/// What a project gives beside its plan lets the plan be handed in where it holds: written against the newest revision, a budget at the ceiling, a cut piece carried as it was cut, a person's signature, and a tag that only an engineer or its setters may set.
 ///
-/// Scenario: beside the tests' project, with the piece `one` cut as the least plan with it writes it and a declared tag `area:log` that only an investigation's turn may set besides an engineer, the least plan is handed in with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area:log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
+/// Scenario: beside the tests' project, whose newest revision is the 4th, with the piece `one` cut as the least plan with it writes it and a declared tag `area:log` that only an investigation's turn may set besides an engineer, the least plan is handed in written against the revision 4, with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area:log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
 ///
 /// Expected behavior:
 /// - both answer no problem: the tag is judged as an engineer's, since an engineer accepts the plan.
@@ -200,12 +219,13 @@ fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
             },
         )]
         .into(),
+        newest: NonZeroU32::new(4),
         ..given()
     };
     let text = |budget: u32| {
         format!(
             "{}{ONE}\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\nproves = [1]\ntype = \"change\"\ntags = [\"area:log\"]\n{M}signs = \"00000000-0000-0000-0000-000000000004\"\n",
-            LEAST.replace("v = 2\n", &format!("v = 2\nbudget = {budget}\n"))
+            LEAST.replace("v = 2\n", &format!("v = 2\non = 4\nbudget = {budget}\n"))
         )
     };
     let unbounded = PlanGiven {
@@ -253,19 +273,23 @@ fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
 
 /// The refusals beside a project's facts say what is wrong and how to mend it, and those of a revision against what its project already did are of the class `conflict`.
 ///
-/// Scenario: beside a project with no owner whose card holds no ask, whose earlier revision dropped `one` and whose board takes `change` alone, a plan is handed in with a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
+/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and whose board takes `change` alone, a plan is handed in written against the revision 3, with a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
 ///
 /// Expected behavior:
-/// - it answers, in this order: `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
+/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
 #[test]
 fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
         owner: None,
         asks: 0,
         dropped: ["one".parse::<Id>().unwrap()].into(),
+        newest: NonZeroU32::new(4),
         ..given()
     };
-    let text = format!("{LEAST}\n[[decision]]\nask = 1\n{ONE}type = \"chore\"\n{M}");
+    let text = format!(
+        "{}\n[[decision]]\nask = 1\n{ONE}type = \"chore\"\n{M}",
+        LEAST.replace("v = 2\n", "v = 2\non = 3\n")
+    );
 
     let found: Vec<_> = judge_hand_in(&plan(&text), &beside)
         .iter()
@@ -285,6 +309,11 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     assert_eq!(
         found,
         [
+            row(
+                "stale",
+                "conflict",
+                "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."
+            ),
             row(
                 "decision_unknown",
                 "invalid",

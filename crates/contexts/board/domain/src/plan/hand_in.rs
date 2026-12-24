@@ -11,10 +11,10 @@ use crate::plan::{Place, PlanGiven, at, beside, circles};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
-/// The problems come in this order: no aim, nothing said of what keeps the work from users, no criterion, a budget above the policy's ceiling; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
+/// The problems come in this order: a plan not written against its project's newest revision, no aim, nothing said of what keeps the work from users, no criterion, a budget above the policy's ceiling; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
 #[must_use]
 pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
-    let mut found = Vec::new();
+    let mut found: Vec<Refusal> = beside::stale(plan, given).into_iter().collect();
     if plan.aim.trim().is_empty() {
         found.push(at(
             Code::PlanWithoutAim,

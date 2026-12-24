@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the policy's ceiling, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
+//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the policy's ceiling, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
 use wire::board::TagName;
 use wire::board::plan::{Milestone, Piece, Plan, Signer};
@@ -7,6 +7,23 @@ use wire::{Code, Refusal};
 
 use crate::decide::{Who, may_set_by, new_tags};
 use crate::plan::{PlanGiven, at};
+
+/// Returns the `stale` of a plan that was not written against its project's newest revision, at its `on`: one written against another revision, one that names none where the project holds a plan already, or one that names one where the project holds none.
+pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
+    let message = match (plan.on, given.newest) {
+        (Some(on), Some(newest)) if on != newest => format!(
+            "The plan was written against the revision {on}, and its project's newest is the revision {newest}: read that revision, and hand the plan in again written against it, with `on = {newest}`."
+        ),
+        (None, Some(newest)) => format!(
+            "The plan names no revision that it was written against, and its project holds the revision {newest} already: read that revision, and hand the plan in again written against it, with `on = {newest}`."
+        ),
+        (Some(on), None) => format!(
+            "The plan was written against the revision {on}, and its project holds no plan yet: hand in its first plan without `on`."
+        ),
+        (Some(_), Some(_)) | (None, None) => return None,
+    };
+    Some(at(Code::Stale, &message, &["on"]))
+}
 
 /// Returns the `budget_over_ceiling` of a plan whose budget is above the policy's ceiling, at its budget.
 pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {

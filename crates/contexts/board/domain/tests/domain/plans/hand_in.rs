@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judging of a plan at hand-in: each refusal from the smallest plan that earns it, every problem at once, and the circles of what pieces and milestones need.
 
+use std::num::NonZeroU32;
+
 use firstorder_board_domain::{PlanGiven, judge_hand_in};
 use serde_json::json;
 use wire::Sample;
@@ -10,16 +12,20 @@ use super::{LEAST, given, plan, problems, said, written};
 
 /// A plan that says what a plan must, and whose every id names something, answers no problem.
 ///
-/// Scenario: the least plan, and the plan of the published samples that says every part, are handed in beside the tests' project, of which nothing is cut and nothing has passed.
+/// Scenario: the least plan, a first plan, is handed in beside the tests' project, which holds no plan yet; and the plan of the published samples that says every part, written against the revision 4, beside the same project whose newest revision is the 4th. Of neither is anything cut, and nothing has passed.
 ///
 /// Expected behavior:
 /// - neither answers a problem.
 #[test]
 fn a_plan_that_holds_answers_no_problem() {
     let whole = &Plan::samples()[0];
+    let fourth = PlanGiven {
+        newest: NonZeroU32::new(4),
+        ..given()
+    };
 
     assert_eq!(judge_hand_in(&plan(LEAST), &given()), []);
-    assert_eq!(judge_hand_in(whole, &given()), []);
+    assert_eq!(judge_hand_in(whole, &fourth), []);
 }
 
 /// Each refusal of a plan at hand-in is given by the smallest plan that earns it, at the value that it is said of.
