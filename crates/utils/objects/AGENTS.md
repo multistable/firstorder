@@ -1,4 +1,4 @@
-A store of objects, each by its key, which decides nothing and knows no part of the program: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory.
+A store of objects, each by its key, which decides nothing and knows no part of the program: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory and in a folder of the machine's, with an empty folder for each test.
 
 The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. One trait, `Objects`, and its stores, each held to one suite.
 
@@ -17,15 +17,19 @@ The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whos
 <!-- end generated map -->
 - [`src/objects.rs`](src/objects.rs): `Objects`, the five calls; `Mode`, how a put writes; `Put`, what it did; `Size`.
 - [`src/key.rs`](src/key.rs): `Key`, and `NoKey`, why a text is none. [`src/failure.rs`](src/failure.rs): `Failure`.
-- [`src/memory.rs`](src/memory.rs): `Memory`, a store in memory. [`src/through.rs`](src/through.rs): the five calls through any store of the library, written once for every store.
+- [`src/memory.rs`](src/memory.rs): `Memory`, a store in memory. [`src/folder.rs`](src/folder.rs): `Folder`, a store in a folder of the machine's. [`src/through.rs`](src/through.rs): the five calls through any store of the library, written once for every store.
+- [`src/test_folder.rs`](src/test_folder.rs): `TestFolder`, an empty folder for each test.
 
 ## Language
 
 Owns:
 
-- **store (of objects)**: what keeps objects, each under its key, and answers the five calls of `Objects`: `Memory` keeps them in memory. Another sense than a context's store, which keeps its records in a database.
+- **store (of objects)**: what keeps objects, each under its key, and answers the five calls of `Objects`: `Memory` keeps them in memory, and `Folder` in a folder of the machine's, each object a file whose path from the folder is its key. Another sense than a context's store, which keeps its records in a database.
 - **object (of a store)**: the bytes that a store keeps under one key, written whole and read whole. Another sense than a configured object of the published language, which a store of objects never names.
 - **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, never `.` or `..`, 255 bytes at most, and 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../AGENTS.md) owns.
+- **test folder**: an empty folder of its own for one test, `TestFolder`, under the machine's folder for temporary files, which the test reaches as a store, and which is removed with all that it holds when it drops; so a test of a folder names nothing of the machine, as TEST-002 asks.
+
+Reads from the machine: folder and file, in its own sense.
 
 Never says: lane; ledger; port, which is a trait of a context's layer `ports`, and adapter, which implements a port: say store (of objects).
 

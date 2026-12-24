@@ -42,7 +42,7 @@ pub(crate) async fn get<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<V
     };
     match read.await {
         Ok(bytes) => Ok(Some(Vec::from(bytes))),
-        Err(object_store::Error::NotFound { .. }) => Ok(None),
+        Err(error) if absent(&error) => Ok(None),
         Err(error) => Err(Failure::of(&error)),
     }
 }
@@ -51,9 +51,27 @@ pub(crate) async fn get<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<V
 pub(crate) async fn head<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<Size>, Failure> {
     match store.head(&key.location()).await {
         Ok(meta) => Ok(Some(Size::of(meta.size))),
-        Err(object_store::Error::NotFound { .. }) => Ok(None),
+        Err(error) if absent(&error) => Ok(None),
         Err(error) => Err(Failure::of(&error)),
     }
+}
+
+/// Whether a failed read says that the key holds no object: the library's `NotFound`, or a folder's answer that a segment of the key is a file and no folder, as `log/a` is where `log/a/b` is read.
+fn absent(error: &object_store::Error) -> bool {
+    if let object_store::Error::NotFound { .. } = error {
+        return true;
+    }
+    let mut cause = std::error::Error::source(error);
+    while let Some(each) = cause {
+        if each
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::NotADirectory)
+        {
+            return true;
+        }
+        cause = each.source();
+    }
+    false
 }
 
 /// Returns every key that begins with `prefix`, sorted. The library lists by whole segments and promises no order, so this lists under the deepest whole segment of the prefix, keeps the keys that begin with all of it, and sorts them. What the store holds under a name that is no key, as a file that another program left in a folder, is left out.
