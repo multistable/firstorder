@@ -24,6 +24,9 @@ workspace = true
 aws-config = { version = "1.14.0", default-features = false }
 # The SDK's credentials, which its signer signs with. No feature: `hardcoded-credentials`
 # and `test-util` are for credentials written into a program, and for the SDK's own tests.
+# `aws-config` names `test-util` in its own manifest, and with it the same feature of
+# `aws-smithy-runtime-api`, so the build takes both: they add the SDK's stand-ins of
+# credentials for tests, which this crate names nowhere.
 aws-credential-types = { version = "1.3.2", default-features = false }
 # The key service, which only the crates that its line of `deny.toml` lists may name. No
 # feature: `default-https-client`, `rustls` and `legacy-https-client`, a client of HTTPS
