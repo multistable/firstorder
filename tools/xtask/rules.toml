@@ -237,11 +237,11 @@ case = "tools/xtask/planted/rust/STRUCT-001"
 shown = ["oxlint/eslint/max-lines"]
 
 [STRUCT-006]
-rule = "A folder holds at most {most} files of code, of every language, that people and agents write: a file that a program writes, and says so in its opening lines, is not counted."
+rule = "A folder holds at most {most} files of code, of every language, that people and agents write: a file that opens with the whole header that `typescript/firstorder/generate.ts` writes is not counted."
 most = 15
 because = "so that what it holds is seen at a glance"
 fix = "Part the folder into folders, each for one thing."
-held = ["tools/xtask/src/checks/shape.rs"]
+held = ["tools/xtask/src/checks/shape.rs", "typescript/firstorder/generate.ts"]
 case = "tools/xtask/tests/xtask/shape.rs::the_shape_is_read_from_what_is_there"
 
 [STRUCT-008]

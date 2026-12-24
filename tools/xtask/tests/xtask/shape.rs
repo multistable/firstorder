@@ -5,11 +5,11 @@ use crate::tree::Tree;
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
-/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code; a folder holds 16 files that a program wrote, and says so; one file holds ast-grep's word at the end of a line of code, and another holds it on its own line, as Rust allows. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
+/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code; a folder holds 16 files that the generator wrote, under its whole header, one of them with ast-grep's word, and another 16 files that a person wrote, which say "and never by hand" in their opening lines, one of them with the word; one file holds ast-grep's word at the end of a line of code, and another holds it on its own line, as Rust allows. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
 ///
 /// Expected behavior:
 /// - outside a repository the command exits 2, and names no fault;
-/// - then the three folders of 16 are findings, and the one of two languages, and both lines of TypeScript that hold the word, and the two crates that do not take the lints, and nothing else: no folder of what a program wrote.
+/// - then the three folders of 16 are findings, and the one of two languages, and the one of what a person wrote, and each line of TypeScript that holds the word, the generator's among them, and the two crates that do not take the lints, and nothing else: no folder of what the generator wrote.
 #[test]
 fn the_shape_is_read_from_what_is_there() {
     let tree = Tree::new("shape", "");
@@ -25,9 +25,13 @@ fn the_shape_is_read_from_what_is_there() {
         tree.write(&format!("mixed/{n}.tsx"), "");
     }
     tree.write("mixed/package.json", "{}");
-    let written = "// SPDX-License-Identifier: Apache-2.0\n// Written from `contracts/a.json`, and never by hand, by:\n";
-    (0..16).for_each(|n| tree.write(&format!("written/{n}.ts"), written));
     let word = concat!("ast-grep", "-ignore");
+    let written = "// SPDX-License-Identifier: Apache-2.0\n// Written from `contracts/a.json`, and never by hand, by:\n//     pnpm --dir typescript/firstorder run generate\n";
+    (0..16).for_each(|n| tree.write(&format!("written/{n}.ts"), written));
+    tree.write("written/0.ts", &format!("{written}fail(); // {word}\n"));
+    let phrased = "// SPDX-License-Identifier: Apache-2.0\n// What it is, written once and never by hand again.\n";
+    (0..16).for_each(|n| tree.write(&format!("phrased/{n}.ts"), phrased));
+    tree.write("phrased/0.ts", &format!("{phrased}fail(); // {word}\n"));
     tree.write(
         "quiet/end.ts",
         &format!("// What it is.\nfail(); // {word}\n"),
@@ -64,11 +68,14 @@ fn the_shape_is_read_from_what_is_there() {
         .map(|line| line.split(": ").next().unwrap());
     let places: Vec<&str> = places.collect();
     let owed = [
+        "[LINTS-002] phrased/0.ts:3",
         "[LINTS-002] quiet/alone.ts:3",
         "[LINTS-002] quiet/end.ts:2",
+        "[LINTS-002] written/0.ts:4",
         "[STRUCT-006] full:1",
         "[STRUCT-006] mixed:1",
         "[STRUCT-006] new:1",
+        "[STRUCT-006] phrased:1",
         "[STRUCT-006] typed:1",
         "[LINTS-001] bare/Cargo.toml:1",
         "[LINTS-001] own/Cargo.toml:1",
