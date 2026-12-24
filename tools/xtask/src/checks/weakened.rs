@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests that a change removes, loosens or skips, which is a finding until a commit of it says why in a `Test-Change` trailer.
 //!
-//! The files of both sides are copied, and ast-grep reads them: each test by its name, its assertions by the matcher that TEST-017 reads (`tools/xtask/patterns/asserts.yml`), and its attributes and those of a module around it, but their docs: one that changes can skip it or let it pass. One that moves to another file is the same test. A planted fault is a test of its own, by its file. The rule is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
+//! The files of both sides are copied, and ast-grep reads them: each test by its name and its file, its assertions by the matcher that TEST-017 reads (`tools/xtask/patterns/asserts.yml`), and its attributes and those of a module around it, but their docs: one that changes can skip it or let it pass. A test is judged first against the tests of its name in its own file, where the file holds as many of them as it did. What is left on each side is matched by name across files, so that one which moves to another file is the same test. A new test whose name a test of another file holds is a new test, and no finding, where each file that held a test of its name holds as many of them as it did. Where one of them moves to another file in the same change, or its file is renamed, the new test is counted with the moved one, and the check finds the moved one changed. A planted fault is a test of its own, by its file. The rule is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -76,7 +76,7 @@ rule:
 ",
 ];
 
-/// The tests of one name, on one side.
+/// The tests of one name on one side: in one file, or those that no file matched, in every file together.
 #[derive(Default)]
 struct Tests {
     /// The file of the last one, and its line there.
@@ -91,6 +91,20 @@ struct Tests {
     moduled: usize,
 }
 
+impl Tests {
+    /// Counts `other`'s tests with these, the last of `other`'s being the last.
+    fn join(&mut self, other: Self) {
+        self.at = other.at;
+        self.count += other.count;
+        self.asserts += other.asserts;
+        self.attributes.extend(other.attributes);
+        self.moduled += other.moduled;
+    }
+}
+
+/// The tests of each name in each file of one side, keyed by the name and then the file.
+type Read = BTreeMap<(String, String), Tests>;
+
 /// Returns a finding for each test that the change weakens and does not account for.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     tool::end_with_this()?;
@@ -103,7 +117,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         now.push(fs::read_to_string(root.join(file)).unwrap_or_default());
     }
     let [before, now] = sides;
-    let mut now = read(root, "now", &files, &now)?;
+    let was = read(root, "before", &files, &before)?;
+    let is = read(root, "now", &files, &now)?;
     let mut findings = Vec::new();
     let mut found = |what: String, path: String, line: u32, id: String| -> Result<(), Failure> {
         if !change.says(TRAILER, &id)? {
@@ -117,8 +132,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         }
         Ok(())
     };
-    for (name, was) in read(root, "before", &files, &before)? {
-        let is = now.remove(&name).unwrap_or_default();
+    for (name, was, is) in paired(was, is) {
         let (what, (path, line)) = if is.count < was.count {
             (
                 format!("The change removes the test `{name}`"),
@@ -153,13 +167,37 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(findings)
 }
 
-/// Returns the tests of `sources`, which are the files `files` on the side `side`, by their names.
-fn read(
-    root: &Path,
-    side: &str,
-    files: &[String],
-    sources: &[String],
-) -> Result<BTreeMap<String, Tests>, Failure> {
+/// Returns each name with its tests before and now, to be compared: in its own file, where the file holds as many tests of the name as it did; and then, by name across files, what is left on each side.
+///
+/// A name that only the side now has left is a new test, and is not returned.
+fn paired(was: Read, mut is: Read) -> Vec<(String, Tests, Tests)> {
+    let mut pairs = Vec::new();
+    let mut left: BTreeMap<String, (Tests, Tests)> = BTreeMap::new();
+    for (key, was) in was {
+        let is = is.remove(&key);
+        let (name, _) = key;
+        match is {
+            Some(is) if is.count == was.count => pairs.push((name, was, is)),
+            is => {
+                let (before, now) = left.entry(name).or_default();
+                before.join(was);
+                if let Some(is) = is {
+                    now.join(is);
+                }
+            }
+        }
+    }
+    for ((name, _), is) in is {
+        if let Some((_, now)) = left.get_mut(&name) {
+            now.join(is);
+        }
+    }
+    pairs.extend(left.into_iter().map(|(name, (was, is))| (name, was, is)));
+    pairs
+}
+
+/// Returns the tests of `sources`, which are the files `files` on the side `side`, by their names and files.
+fn read(root: &Path, side: &str, files: &[String], sources: &[String]) -> Result<Read, Failure> {
     let fails = |what: String| {
         Failure::new(
             "ast-grep",
@@ -192,7 +230,7 @@ fn read(
         let said = String::from_utf8_lossy(&ended.stderr).into_owned();
         return Err(fails(format!("it ended with {}: {said}", ended.status)));
     }
-    let mut all: BTreeMap<String, Tests> = BTreeMap::new();
+    let mut all = Read::new();
     for line in String::from_utf8_lossy(&ended.stdout).lines() {
         let said: Value = serde_json::from_str(line)
             .map_err(|_| fails(String::from_utf8_lossy(&ended.stderr).into_owned()))?;
@@ -209,15 +247,12 @@ fn read(
             .pointer("/range/start/line")
             .and_then(Value::as_u64)
             .unwrap_or_default();
-        let tests = all
-            .entry(text("/metaVariables/single/NAME/text").to_owned())
-            .or_default();
+        let file = files.get(place).cloned().unwrap_or_default();
+        let name = text("/metaVariables/single/NAME/text").to_owned();
+        let tests = all.entry((name, file.clone())).or_default();
         match text("/ruleId") {
             "test" => {
-                tests.at = (
-                    files.get(place).cloned().unwrap_or_default(),
-                    u32::try_from(line + 1).unwrap_or(u32::MAX),
-                );
+                tests.at = (file, u32::try_from(line + 1).unwrap_or(u32::MAX));
                 tests.count += 1;
             }
             "assert" => tests.asserts += 1,
