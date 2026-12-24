@@ -10,7 +10,7 @@ use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
 use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, creation, number, seq_column, time, uuid, via};
+use crate::lines::{body, creation, number, seq_column, time, via};
 use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
@@ -63,7 +63,7 @@ pub(crate) async fn append(
     for (card, revision) in revisions {
         sqlx::query!(
             "UPDATE cards SET revision = $2 WHERE id = $1",
-            uuid(&card)?,
+            card.as_uuid(),
             i64::from(revision.get())
         )
         .execute(unit.connection())
@@ -125,7 +125,7 @@ async fn keep_card(
 ) -> Result<(), Failure> {
     sqlx::query!(
         "INSERT INTO cards (id, board, number, revision) VALUES ($1, $2, $3, 1)",
-        uuid(&card)?,
+        card.as_uuid(),
         board.as_str(),
         i64::from(number.get())
     )
@@ -145,7 +145,7 @@ async fn next_revision(
         Some(last) => i64::from(last.get()),
         None => sqlx::query_scalar!(
             "SELECT revision FROM cards WHERE id = $1",
-            uuid(&line.card)?
+            line.card.as_uuid()
         )
         .fetch_optional(unit.connection())
         .await
@@ -176,10 +176,10 @@ async fn write(
         VALUES ($1, $2, $3, timestamptz 'epoch' + $4::bigint * interval '1 microsecond',
             $5, $6, $7, $8, $9, $10, $11)",
         seq_column(seq),
-        uuid(&line.card)?,
+        line.card.as_uuid(),
         i64::from(revision.get()),
         micros,
-        uuid(&line.actor)?,
+        line.actor.as_uuid(),
         via(line.via)?,
         line.event.kind(),
         i32::from(line.event.v().get()),

@@ -9,8 +9,8 @@ use wire::board::{CardId, Replayed, drifted};
 use wire::{Code, Envelope, NextAction, Refusal};
 
 use crate::commands::{DESCRIBE, DOCTOR_REPLAY};
-use crate::database::{self, database};
-use crate::serve::{Serve, Unserved};
+use crate::database::{self, Database, database};
+use crate::refused::Refused;
 
 /// What to do first about a replay that found a card that drifted. No command mends one.
 const DRIFTED: &str = "Stop acting on the cards that `details.drifted` names, and report this refusal whole, with the line that ran it.";
@@ -22,7 +22,7 @@ pub trait DoctorReplay {
     /// # Errors
     ///
     /// Why it did not replay: the database not reached, not of this program's tables yet, or the store's failure, with what to do about it.
-    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>>;
+    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>>;
 }
 
 /// The words of `doctor --replay` after its own: the database, where it is given.
@@ -42,7 +42,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 /// Answers `doctor --replay` with `words` after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose words or address are wrong is refused before anything connects.
 pub(crate) fn answer(
     doctor: &dyn DoctorReplay,
-    serve: &dyn Serve,
+    named: &dyn Database,
     words: &[OsString],
 ) -> Envelope<Replayed> {
     let command = format!("firstorder {}", DOCTOR_REPLAY.words);
@@ -61,14 +61,14 @@ pub(crate) fn answer(
             describe,
         );
     };
-    let replayed = database(given.database, serve).and_then(|database| doctor.replay(&database));
+    let replayed = database(given.database, named).and_then(|database| doctor.replay(&database));
     match replayed {
         Ok((replayed, cards)) => match drifted(replayed, &cards) {
             None => Envelope::answered(&command, replayed, Vec::new()),
             Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, describe),
         },
-        Err(unserved) => {
-            let next = if unserved.refusal.retryable() {
+        Err(refused) => {
+            let next = if refused.refusal.retryable() {
                 [
                     vec![database::again(
                         &command,
@@ -81,7 +81,7 @@ pub(crate) fn answer(
             } else {
                 describe
             };
-            Envelope::refused(&command, unserved.refusal, &unserved.fix, next)
+            Envelope::refused(&command, refused.refusal, &refused.fix, next)
         }
     }
 }

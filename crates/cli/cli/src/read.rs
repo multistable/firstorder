@@ -10,19 +10,11 @@ use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef}
 use wire::{Code, Envelope, NextAction, Refusal};
 
 use crate::commands::{DESCRIBE, DEV_READ};
+use crate::refused::Refused;
 use crate::shell::quoted;
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
-
-/// Why `dev read` could not ask the forge at all: its refusal, and what to do about it.
-#[derive(Debug)]
-pub struct Unasked {
-    /// The refusal.
-    pub refusal: Refusal,
-    /// What to do about it, as instructions.
-    pub fix: String,
-}
 
 /// The part that the program hands `dev read`, which the host fills: it asks the forge for the pulls named, as the host reads them. The host hands it to [`run`](crate::run), as it hands its server.
 pub trait DevRead {
@@ -32,7 +24,7 @@ pub trait DevRead {
     ///
     /// Where the forge cannot be asked at all, with what to do about it.
     fn read(&self, pulls: &[PullRef])
-    -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>>;
+    -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>>;
 }
 
 /// Returns the pulls that `words`, those after `dev read`'s own, name, each as `owner/name#number`; none where they name none, or where a word names no pull.
@@ -76,8 +68,8 @@ pub(crate) fn answer(dev_read: &dyn DevRead, words: &[OsString]) -> Envelope<For
             let next = again(&answers);
             Envelope::answered(&command, ForgeAnswers(answers), next).with_args(args)
         }
-        Err(unasked) => {
-            Envelope::refused(&command, unasked.refusal, &unasked.fix, describe).with_args(args)
+        Err(refused) => {
+            Envelope::refused(&command, refused.refusal, &refused.fix, describe).with_args(args)
         }
     }
 }

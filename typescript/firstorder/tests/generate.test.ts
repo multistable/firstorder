@@ -19,11 +19,26 @@ async function definitions(schema: string): Promise<string[]> {
   return Object.keys(all ?? {}).map((key) => named(key));
 }
 
-/** Returns each name that a module exports, as often as it exports it. */
+/** Returns the name of the type of a schema's root: that of its title, or of its file. */
+async function titled(schema: string): Promise<string> {
+  const read: unknown = JSON.parse(await readFile(new URL(schema, ROOT), "utf8"));
+  const title = typeof read === "object" && read !== null && "title" in read ? read.title : "";
+  return named(
+    typeof title === "string" && title !== "" ? title : schema.replaceAll(/^.*\/|\.json$/gu, ""),
+  );
+}
+
+/** Returns each name that a module exports, as often as it exports it: those that it declares, and those that it passes on from another module. */
 async function exports(path: string): Promise<string[]> {
   const text = await readFile(new URL(path, ROOT), "utf8");
-  return [...text.matchAll(/^export (?:type|interface) (\w+)/gmu)].map(([, name]) => name ?? "");
+  const declared = [...text.matchAll(/^export (?:type|interface) (\w+)/gmu)];
+  const passed = [...text.matchAll(/^export type \{ ([^}]+) \};$/gmu)];
+  return [
+    ...declared.map(([, name]) => name ?? ""),
+    ...passed.flatMap(([, names]) => (names ?? "").split(", ")),
+  ];
 }
+
 const committed = await readFile(new URL("../src/contracts/describe.ts", import.meta.url), "utf8");
 
 /**
@@ -53,19 +68,30 @@ test("each schema has a module of its own", async () => {
  * Scenario: for each schema of `contracts/`, the names of its definitions are counted against the types that its committed module exports.
  *
  * Expected behavior:
- * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too.
+ * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too;
+ * - nothing else is exported but the root's type: no part of a definition that the compiler names on its own.
  */
 test("every definition of every contract is a type of the client", async () => {
   const counted = await Promise.all(
     (await files()).map(async ({ path, schema }) => {
-      const [names, exported] = await Promise.all([definitions(schema), exports(path)]);
+      const [names, rooted, exported] = await Promise.all([
+        definitions(schema),
+        titled(schema),
+        exports(path),
+      ]);
       const missing = names.filter((name) => !exported.includes(name));
       const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
-      return { schema, missing, twice };
+      // The root's type is the one that may be no definition.
+      const stated = new Set([...names, rooted]);
+      const others = exported.filter((name) => !stated.has(name));
+      return { schema, missing, twice, others };
     }),
   );
 
-  expect(counted.filter(({ missing, twice }) => missing.length + twice.length > 0)).toEqual([]);
+  const wrong = counted.filter(
+    ({ missing, twice, others }) => missing.length + twice.length + others.length > 0,
+  );
+  expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
 });
 

@@ -10,17 +10,17 @@ use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 /// The pull `multistable/firstorder#n`, which the suite asks too.
 pub use landing_ports::suite::pull;
 
-/// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order; once it answers a pull with a failure of its own, it answers each pull after it in the call as that pull was, as the port says. A clone keeps the same askings.
+/// A stand-in forge, scripted by its test: it answers each pull as scripted, missing where it is not, and keeps each asking, in order; once it answers a pull with a failure of its own, it answers each pull after it in the call as that pull was, as the port says. A clone keeps the same askings.
 #[derive(Clone, Debug, Default)]
-pub struct Holding {
+pub struct Scripted {
     /// What it answers of each pull.
     answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
     /// The pulls of each asking, in order.
     asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
 }
 
-impl Holding {
-    /// Returns the forge holding `answers`, each the answer of its pull.
+impl Scripted {
+    /// Returns the forge scripted with `answers`, each the answer of its pull.
     #[must_use]
     pub fn new(
         answers: impl IntoIterator<Item = (PullRef, Result<PullFound, ForgeFailure>)>,
@@ -31,8 +31,8 @@ impl Holding {
         }
     }
 
-    /// Makes the forge answer `pull` with `answer`, in place of what it answered.
-    pub fn hold(&mut self, pull: PullRef, answer: Result<PullFound, ForgeFailure>) {
+    /// Scripts the forge to answer `pull` with `answer`, in place of what it answered.
+    pub fn script(&mut self, pull: PullRef, answer: Result<PullFound, ForgeFailure>) {
         self.answers.insert(pull, answer);
     }
 
@@ -46,7 +46,7 @@ impl Holding {
     }
 }
 
-impl Forge for Holding {
+impl Forge for Scripted {
     fn read(
         &self,
         pulls: &[PullRef],
