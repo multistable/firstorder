@@ -10,9 +10,11 @@ use crate::hook::Hook;
 pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
-cargo xtask verify [--fast] [--member <name> | --repository] [--format text|json|github]
+cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --repository] [--format text|json|github]
     runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings
     --fast     leaves out the checks that run tests
+    --tests    runs the checks that run tests alone
+    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused
     --member   runs one member's checks
     --repository  runs the checks that read the whole repository, which every change owes
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
@@ -44,7 +46,7 @@ cargo xtask gen [--check [--format text|json|github]]
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
-    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and `members=` the members whose checks it runs where it does not
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and where it does not, beside every check that runs no test, `members=` the members whose tests it runs, and `crates=` the crates whose tests those run, or `*` for every crate's
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
@@ -144,6 +146,10 @@ pub(crate) enum Gen {
 pub(crate) struct Verify {
     /// Whether the checks that run tests are left out.
     pub(crate) fast: bool,
+    /// Whether the checks that run tests are run alone.
+    pub(crate) tests: bool,
+    /// The crates whose tests are run, by their packages' names, or none for every crate's.
+    pub(crate) crates: Option<Vec<String>>,
     /// The one member to check, or none for every one.
     pub(crate) member: Option<String>,
     /// Whether to run the repository's checks alone.
@@ -204,12 +210,21 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
         Some(other) => return Err(format!("`{other}` is no command")),
     }
+    verified(words).map(Asked::Verify)
+}
+
+/// Returns which checks the words after `verify` ask for.
+fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, String> {
     let mut asked = Verify {
         fast: false,
+        tests: false,
+        crates: None,
         member: None,
         repository: false,
         form: Form::Text,
     };
+    // `*` asks for every crate's tests, which `--fast` leaves out as it leaves out any.
+    let mut narrowed = false;
     while let Some(word) = words.next() {
         let mut value = || {
             words
@@ -218,6 +233,14 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         };
         match word {
             "--fast" => asked.fast = true,
+            "--tests" => asked.tests = true,
+            "--crates" => {
+                narrowed = true;
+                asked.crates = match value()? {
+                    "*" => None,
+                    named => Some(named.split_whitespace().map(str::to_owned).collect()),
+                };
+            }
             "--member" => asked.member = Some(value()?.to_owned()),
             "--repository" => asked.repository = true,
             "--format" => {
@@ -229,7 +252,13 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
     if asked.repository && asked.member.is_some() {
         return Err("`verify` takes `--member` or `--repository`, not both".to_owned());
     }
-    Ok(Asked::Verify(asked))
+    if asked.fast && (asked.tests || narrowed) {
+        return Err(
+            "`verify` takes `--fast` or `--tests`, not both: `--crates` chooses tests, which `--fast` leaves out"
+                .to_owned(),
+        );
+    }
+    Ok(asked)
 }
 
 /// Returns what the words after `ci` ask for.
