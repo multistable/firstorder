@@ -2,6 +2,8 @@ Who is asking, and what they may do.
 
 The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, its rules: a token, its type and its hash, an address, the owners, the default roles and the relations, and the check of a permission and of a grant's giving, pure, which only it permits; `ports/`, its store's port and suite, and what an organisation is made from; `infrastructure/`, its store on Postgres; and `application/`, its use cases: an organisation's making, the first token and a token's bearer. This hub speaks for each. Its port, `Store`, is its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md). It writes in a unit of the board's store, and makes an organisation in a unit of its own. Its words and laws are its page's: [`docs/spec/access.md`](../../../docs/spec/access.md).
 
+No command calls the check of a permission yet: until board's commands are judged by it, board's tables judge who may act on a card ([`docs/spec/board.md`](../../../docs/spec/board.md#laws)), and a new rule of who may act goes there.
+
 ## Rules
 
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is access as it runs. Held by review.
@@ -26,7 +28,7 @@ Owns: no word.
 
 Reads from access's page: every word that access uses, first token, type (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
 
-Never says: session, for a person signed in; lane; ledger; check, resource or step without its qualifier.
+Never says: what access's page never says, as its `Never says` lists it.
 
 ## Commands
 
