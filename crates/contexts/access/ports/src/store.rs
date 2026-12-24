@@ -19,7 +19,7 @@ use crate::Failure;
 ///
 /// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own.
 pub trait Store: Send + Sync {
-    /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
+    /// A unit of the store: the board's store's own, or one that [`Store::begin`] began, in which an organisation is made. Dropped before it is finished, it writes nothing.
     type Unit: Send;
 
     /// Begins a unit bound to no organisation, in which [`Store::organisation`] makes one, and which the caller finishes by [`Store::finish`].

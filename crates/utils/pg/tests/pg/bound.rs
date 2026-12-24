@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Bound, Key, Timeouts, Transaction};
+use firstorder_pg::{Bound, Failure, Key, Timeouts, Transaction};
 
 use crate::{fresh, marks, session};
 
@@ -173,4 +173,53 @@ async fn a_transaction_bound_after_a_statement_reads_its_key_from_then_on() {
     assert_eq!(after, (Some("acme".to_owned()), Some("acme".to_owned())));
     assert_eq!(kept, [1]);
     assert_eq!(later_read, (None, first));
+}
+
+/// A transaction bound to a key already is refused a second key, its own or another, before the server is asked anything.
+///
+/// Scenario: a test database is bound to `acme`. A transaction of it is asked to be bound to `beta`; another, to `acme` again; a transaction of the database bound to none, bound to `acme` after its first statement, is asked to be bound to `beta`; and a transaction bound to `acme` whose statement Postgres failed is asked to be bound to `beta`.
+///
+/// Expected behavior:
+/// - each ask fails as `Failure::BoundAgain`;
+/// - the last does too, and not as `25P02`, which Postgres answers every statement of a transaction after one that it failed.
+#[tokio::test]
+async fn a_bound_transaction_asked_for_a_second_key_is_refused_before_the_server_is_asked() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let acme = Bound::new(test.database().clone(), Key::read("acme").unwrap());
+    let beta = || Key::read("beta").unwrap();
+
+    let other = acme.begin().await.unwrap().bind_to(beta()).await.err();
+    let same = acme
+        .begin()
+        .await
+        .unwrap()
+        .bind_to(acme.key().clone())
+        .await
+        .err();
+    let later = test
+        .database()
+        .begin()
+        .await
+        .unwrap()
+        .bind_to(Key::read("acme").unwrap())
+        .await
+        .unwrap()
+        .bind_to(beta())
+        .await
+        .err();
+    let mut failed = acme.begin().await.unwrap();
+    let divided = sqlx::raw_sql("SELECT 1 / 0")
+        .execute(failed.connection())
+        .await
+        .is_err();
+    let after_failure = failed.bind_to(beta()).await.err();
+    drop(acme);
+    test.remove().await.unwrap();
+
+    assert_eq!(other, Some(Failure::BoundAgain));
+    assert_eq!(same, Some(Failure::BoundAgain));
+    assert_eq!(later, Some(Failure::BoundAgain));
+    assert!(divided);
+    assert_eq!(after_failure, Some(Failure::BoundAgain));
 }

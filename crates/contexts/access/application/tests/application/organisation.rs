@@ -4,17 +4,13 @@
 use std::slice;
 use std::str::FromStr;
 
-use access_domain::Email;
 use access_infrastructure::testing::Empty;
 use firstorder_access_application::{Made, NewOrganisation, Store, make_organisation};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
 
-/// Returns the actor's id numbered `n`.
-fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
-}
+use crate::given::{actor, address};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -24,11 +20,6 @@ fn id(text: &str) -> OrganisationId {
 /// Returns the organisation `organisation`, with the person at `first` named first in it.
 fn new(organisation: &str, first: &str) -> NewOrganisation {
     NewOrganisation::new(id(organisation), &policy::Email::from_str(first).unwrap())
-}
-
-/// Returns the address `text`, as access keeps it.
-fn address(text: &str) -> Email {
-    Email::read(&policy::Email::from_str(text).unwrap())
 }
 
 /// Returns the platform's actor and Grace's, as the store keeps them, each asked with an id that it keeps already or with one that no test gives, in a unit that is dropped.
