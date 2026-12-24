@@ -70,6 +70,8 @@ struct Place<'a> {
 
 /// The two sides of the comparison, and what it has found.
 struct Sides<'a> {
+    /// The contract compared, whose own definitions are compared where they stand.
+    file: &'a str,
     /// The folder where the change starts.
     was: &'a Folder,
     /// The folder that the change holds.
@@ -108,6 +110,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     for (file, old) in &was {
         let path = format!("{SCHEMAS}{file}");
         let mut sides = Sides {
+            file,
             was: &was,
             is: &is,
             met: BTreeSet::new(),
@@ -156,10 +159,11 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(findings)
 }
 
-/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one in the same file, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and one of the older side is read as it is written.
+/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and one of the older side is read as it is written.
 fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
     if let (Some(old), Some(new)) = (reference(was), reference(is)) {
-        let same = old == new && was.file == is.file;
+        let own = was.file == sides.file && is.file == sides.file && old.starts_with('#');
+        let same = old == new && own;
         let pair = (format!("{}#{old}", was.file), format!("{}#{new}", is.file));
         // What the same reference names, or a pair already compared, is compared where it stands; what stands beside the reference is compared here.
         if same || !sides.met.insert(pair) {

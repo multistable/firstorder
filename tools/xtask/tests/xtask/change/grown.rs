@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A published shape compared through its references: each read as what it names, in its own file or in another contract, and what stands beside it.
 
-use super::{KIND, SCHEMA, branch};
+use super::{KIND, SCHEMA, branch, commit};
 
 /// A reference is read as what it names, in its own file or in another contract of the folder, so that a reference to an equal schema is no change.
 ///
@@ -278,4 +278,56 @@ fn a_reference_that_would_be_read_in_another_file_is_not_compared() {
     let fix = "Write the keyword inside the schema that the reference names";
     assert!(one && out.contains(fix), "{out}");
     assert_eq!(said("kinds.json#/$defs/Kind"), (Some(0), String::new()));
+}
+
+/// A contract whose reference to another contract comes to name less is judged under its own path, and only its own trailer excuses it.
+///
+/// Scenario: `a.json` keeps its reference to `kinds.json`'s `Kind`; in one change `kinds.json` takes a known value from `Kind`, and in another it takes `Kind` away; each commit says the change of `kinds.json` alone.
+///
+/// Expected behavior:
+/// - each is one finding, under `a.json`: that its field no longer knows the value, and that its reference names no schema.
+#[test]
+fn a_reference_to_another_contract_is_judged_under_the_file_that_makes_it() {
+    let referring =
+        r#"{ "type": "object", "properties": { "k": { "$ref": "kinds.json#/$defs/Kind" } } }"#;
+    let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
+    let cases = [
+        (
+            "named-narrowed",
+            kinds.replace(", \"b\": \"Two.\"", ""),
+            "`k` no longer knows the value `b`",
+        ),
+        (
+            "named-gone",
+            "{ \"$defs\": {} }\n".to_owned(),
+            "`k` refers to `kinds.json#/$defs/Kind`, which names no schema",
+        ),
+    ];
+    for (name, changed, found) in cases {
+        let files = [
+            ("contracts/a.json", referring),
+            ("contracts/kinds.json", kinds.as_str()),
+        ];
+        let tree = branch(name, &files);
+        tree.write("contracts/kinds.json", &changed);
+        commit(
+            &tree,
+            "narrow\n\nShape-Change: contracts/kinds.json no release holds it\n",
+        );
+
+        let said = tree.xtask("schemas");
+
+        assert_eq!(
+            (said.exit, said.out.lines().count()),
+            (Some(1), 1),
+            "{name}: {}",
+            said.out
+        );
+        assert!(
+            said.out.starts_with("[OUT-003] contracts/a.json:1:"),
+            "{name}: {}",
+            said.out
+        );
+        assert!(said.out.contains(found), "{name}: {}", said.out);
+    }
 }
