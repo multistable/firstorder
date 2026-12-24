@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a run owes: the jobs, and whether `verify` runs whole or only the checks of some members.
+//! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes the checks of each member whose folder it changes, and of each member that reads one of those; a member that owes no check is not named. A file that moves owes both its places. A change to a file that judges a change, to a file outside every member, or to nothing, owes everything, since it may change what is owed. So does a plan of the base that names a member that the change no longer has. A change that owes every member that owes a check runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's check, `members=` is empty and `whole=no`, and `verify` runs the repository's checks alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. A member that owes no check is not named. A plan of the base that names a member that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::within;
+use super::owed::{self, Owed};
+use crate::checks::workspace;
 use crate::finding::Failure;
-use crate::{hook, members, tool};
+use crate::{members, tool};
 
 /// The jobs that a run may owe beside the plan and `ci-ok`, which every run owes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Job {
-    /// `verify`: whole, or the repository's checks, the scan of every file for secrets among them, and those of each member that the run owes.
+    /// `verify`: whole, or the checks that run no test, the repository's among them, with the tests of each member and each crate that the run owes.
     Verify,
     /// `program`: the program built as a release builds it, and run once, beside `verify`, which reads nothing of it. Every run that owes `verify` owes it.
     Program,
@@ -46,8 +47,35 @@ const DEPENDENCIES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "deny.toml"];
 enum Scope {
     /// Every check, once, as a person runs it.
     Whole,
-    /// The checks of these members, one member at a time.
-    Members(BTreeSet<String>),
+    /// The checks that run no test, and the tests of these members, one member at a time, with the tests of `crates` among those of the member that holds them.
+    Some {
+        /// The members whose tests are owed.
+        members: BTreeSet<String>,
+        /// The crates whose tests are owed.
+        crates: Crates,
+    },
+}
+
+/// The crates whose tests a run owes.
+#[derive(Clone, PartialEq, Eq)]
+enum Crates {
+    /// Every crate's, as a planner that names none owes them: `crates=*`.
+    Every,
+    /// These alone, by their packages' names.
+    These(BTreeSet<String>),
+}
+
+impl Crates {
+    /// Returns the crates of both.
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::These(mut ours), Self::These(theirs)) => {
+                ours.extend(theirs);
+                Self::These(ours)
+            }
+            (Self::Every, _) | (_, Self::Every) => Self::Every,
+        }
+    }
 }
 
 /// What a run owes.
@@ -69,15 +97,19 @@ impl Plan {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
+        let crates = match value("crates=") {
+            None | Some("*") => Crates::Every,
+            Some(listed) => Crates::These(listed.split_whitespace().map(str::to_owned).collect()),
+        };
         let scope = match value("whole=")? {
             "yes" => Scope::Whole,
-            "no" => Scope::Members(members),
+            "no" => Scope::Some { members, crates },
             _ => return None,
         };
         Some(Self { jobs: jobs?, scope })
     }
 
-    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member that the change does not have.
+    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member that the change does not have. A base that names no crates owes every crate's tests.
     pub(crate) fn with(mut self, base: Option<Self>, root: &Path) -> Result<Self, Failure> {
         let Some(base) = base else {
             return everything(root);
@@ -85,31 +117,54 @@ impl Plan {
         let checked = checked(root)?;
         self.jobs.extend(base.jobs);
         self.scope = match (self.scope, base.scope) {
-            (Scope::Members(_), Scope::Members(theirs))
-                if theirs.iter().any(|name| !checked.contains(name)) =>
-            {
+            (
+                Scope::Some {
+                    members: _,
+                    crates: _,
+                },
+                Scope::Some {
+                    members: theirs,
+                    crates: _,
+                },
+            ) if theirs.iter().any(|name| !checked.contains(name)) => {
                 return everything(root);
             }
-            (Scope::Members(mut ours), Scope::Members(theirs)) => {
+            (
+                Scope::Some {
+                    members: mut ours,
+                    crates,
+                },
+                Scope::Some {
+                    members: theirs,
+                    crates: also,
+                },
+            ) => {
                 ours.extend(theirs);
-                owing(ours, &checked)
+                owing(ours, crates.and(also), &checked)
             }
             (Scope::Whole, _) | (_, Scope::Whole) => Scope::Whole,
         };
         Ok(self)
     }
 
-    /// Returns the plan as the workflow reads it: `due=`, `whole=` and `members=`, one line each.
+    /// Returns the plan as the workflow reads it: `due=`, `whole=`, `members=` and `crates=`, one line each. A whole run names no member and no crate; another names the crates whose tests it owes, or `*` for every crate's.
     pub(crate) fn print(&self) -> String {
         let jobs: Vec<&str> = self.jobs.iter().map(|job| job.name()).collect();
-        let (whole, members) = match &self.scope {
-            Scope::Whole => ("yes", Vec::new()),
-            Scope::Members(members) => ("no", members.iter().map(String::as_str).collect()),
+        let joined =
+            |all: &BTreeSet<String>| all.iter().map(String::as_str).collect::<Vec<_>>().join(" ");
+        let (whole, members, crates) = match &self.scope {
+            Scope::Whole => ("yes", String::new(), String::new()),
+            Scope::Some { members, crates } => {
+                let crates = match crates {
+                    Crates::Every => "*".to_owned(),
+                    Crates::These(names) => joined(names),
+                };
+                ("no", joined(members), crates)
+            }
         };
         format!(
-            "due={}\nwhole={whole}\nmembers={}\n",
-            jobs.join(" "),
-            members.join(" ")
+            "due={}\nwhole={whole}\nmembers={members}\ncrates={crates}\n",
+            jobs.join(" ")
         )
     }
 }
@@ -166,51 +221,46 @@ pub(super) fn files(root: &Path, base: &str, head: &str) -> Result<Vec<String>, 
     Ok(files.map(str::to_owned).collect())
 }
 
-/// Returns what the change between `base` and `head` owes.
+/// Returns what the change between `base` and `head` owes: what [`owed::of`] says of it, with the advisories where it changes a manifest, the lock or the policy of the dependencies.
 fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     let files = files(root, base, head)?;
-    let all = members::chosen(root, None)
-        .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
-    let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;
     let mut jobs = BTreeSet::from([Job::Verify, Job::Program]);
-    let mut owed = BTreeSet::new();
-    for file in &files {
-        let member = all.iter().find(|(name, _)| within(file, name));
-        let judges = judging.iter().any(|held| within(file, held));
-        match member {
-            Some((name, _)) if !judges => owed.insert(name.clone()),
-            _ => return everything(root),
-        };
-        if DEPENDENCIES
-            .iter()
-            .any(|name| file.rsplit('/').next() == Some(name))
-        {
-            jobs.insert(Job::Advisories);
-        }
+    let named = |file: &String| file.rsplit('/').next().unwrap_or_default().to_owned();
+    if files
+        .iter()
+        .map(named)
+        .any(|name| DEPENDENCIES.contains(&name.as_str()))
+    {
+        jobs.insert(Job::Advisories);
     }
-    if files.is_empty() {
-        return everything(root);
-    }
-    // A member that reads one that is owed is owed too, until no more are.
-    while let Some(reader) = all.iter().find(|(name, member)| {
-        !owed.contains(name) && member.reads.iter().any(|read| owed.contains(read))
-    }) {
-        owed.insert(reader.0.clone());
-    }
+    let (mut members, crates) = match owed::of(root, base, head)? {
+        Owed::Everything => return everything(root),
+        Owed::Some { members, crates } => (members, crates),
+    };
     let checked = checked(root)?;
-    owed.retain(|name| checked.contains(name));
+    members.retain(|name| checked.contains(name));
+    // Every crate's tests, named one by one, are every crate's.
+    let every = workspace::crates(root)?;
+    let crates = if every.iter().all(|one| crates.contains(&one.name)) {
+        Crates::Every
+    } else {
+        Crates::These(crates)
+    };
     Ok(Plan {
         jobs,
-        scope: owing(owed, &checked),
+        scope: owing(members, crates, &checked),
     })
 }
 
-/// Returns what `verify` runs for the members `owed`: whole where they are every member that owes a check, so that the list of known findings is judged.
-fn owing(owed: BTreeSet<String>, checked: &BTreeSet<String>) -> Scope {
-    if owed.is_superset(checked) {
+/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check, with every crate's tests, so that the list of known findings is judged.
+fn owing(owed: BTreeSet<String>, crates: Crates, checked: &BTreeSet<String>) -> Scope {
+    if owed.is_superset(checked) && crates == Crates::Every {
         Scope::Whole
     } else {
-        Scope::Members(owed)
+        Scope::Some {
+            members: owed,
+            crates,
+        }
     }
 }
 

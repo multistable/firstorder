@@ -71,7 +71,7 @@ fn owed(name: &str, file: &str) -> String {
 ///
 /// Expected behavior:
 /// - `a`'s file owes `crates` with `a` and `b`, and not `lone`;
-/// - the contract owes `packaging`, which reads what `crates` publishes, with `a` and `b`;
+/// - the contract owes `packaging`, which reads what `crates` publishes, with `a` and `b`, and so `crates`, which holds them;
 /// - the root's file owes no member's checks and no test;
 /// - the tool owes everything.
 #[test]
@@ -82,7 +82,7 @@ fn a_change_owes_the_crates_that_it_reaches() {
     );
     assert_eq!(
         owed("owed-contract", "contracts/x.json"),
-        "whole=no\nmembers=packaging\ncrates=a b\n"
+        "whole=no\nmembers=crates packaging\ncrates=a b\n"
     );
     assert_eq!(
         owed("owed-root", "README.md"),

@@ -66,6 +66,7 @@ jobs:
       due: ${{ steps.plan.outputs.due }}
       whole: ${{ steps.plan.outputs.whole }}
       members: ${{ steps.plan.outputs.members }}
+      crates: ${{ steps.plan.outputs.crates }}
       artifact: ${{ steps.keep.outputs.artifact-id }}
       sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
@@ -132,8 +133,9 @@ jobs:
           retention-days: 7
 
   # The build that `main` kept, the pinned tools, then `verify`: whole, or the
-  # repository's checks, the scan for secrets among them, and each member's that
-  # the run owes; then, on `main`, the build kept for later runs.
+  # checks that run no test, the repository's and the scan for secrets among them,
+  # and the tests of each member and crate that the run owes; then, on `main`, the
+  # build kept for later runs.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
@@ -216,12 +218,14 @@ jobs:
             echo "::warning::The kept image is not the pinned one: the tests pull it"
           fi
       # A run that owes everything runs `verify` whole, once, as a person does, so
-      # that the list of known findings is judged whole; another runs the checks of
-      # the repository's and each member's that it owes, which judge no entry of that list.
-      - name: Every check, or those of each member that the run owes
+      # that the list of known findings is judged whole; another runs every check
+      # that runs no test, and then the tests of each member that it owes, of the
+      # crates that it owes alone, which judge no entry of that list.
+      - name: Every check, or those that run no test and the tests that the run owes
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}
           MEMBERS: ${{ needs.plan.outputs.members }}
+          CRATES: ${{ needs.plan.outputs.crates }}
           REF: ${{ github.ref }}
         run: |
           # The store's kill test kills the program twenty times, and a hundred on `main`.
@@ -232,11 +236,12 @@ jobs:
             cargo xtask verify --format github
             exit
           fi
-          # The repository's checks, which every change owes, once; then each member's.
+          # The checks that run no test, which every change owes, the repository's among
+          # them, once; then each member's tests, of the crates that the plan names.
           status=0
-          cargo xtask verify --repository --format github || status=1
+          cargo xtask verify --fast --format github || status=1
           for member in $MEMBERS; do
-            cargo xtask verify --member "$member" --format github || status=1
+            cargo xtask verify --tests --member "$member" --crates "$CRATES" --format github || status=1
           done
           exit "$status"
       # What the checks wrote under `target` is no build: the findings and the logs,
