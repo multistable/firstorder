@@ -1,6 +1,6 @@
 # The contexts
 
-The page of the program's contexts: what a context is, which four there are, the order in which one may use another, and the words whose meaning changes from one to the next. Each context has a page of its own, which states its words.
+The page of the program's contexts: what a context is, which five there are, the order in which one may use another, and the words whose meaning changes from one to the next. Each context has a page of its own, which states its words, from its first code on.
 
 ## 1. What a context is
 
@@ -9,7 +9,7 @@ The page of the program's contexts: what a context is, which four there are, the
 3. No longer held: statement 1.4 says how a word that two contexts use is treated.
 4. A word has one meaning inside a context. Where two contexts mean two things by one word, each keeps its own sense, and a text that speaks of both senses tells them apart, as [`a-word.md`](../../.agents/skills/writing-the-specification/references/a-word.md#one-word-two-meanings) says. The same holds between a context and the map of the workspace. Section 4 points at such words, without listing them all.
 
-## 2. The four
+## 2. The five
 
 | Context | Grade | What it is about | Its page |
 |---|---|---|---|
@@ -17,16 +17,18 @@ The page of the program's contexts: what a context is, which four there are, the
 | landing | core | Whether a change may merge, and merging it. | [`landing.md`](landing.md) |
 | board | core | What the work is, and what people decided about it. | [`board.md`](board.md) |
 | access | generic | Who is asking, and what they may do. | [`access.md`](access.md) |
+| lake | core | The analytical store of the work: its files, and the tables published from them. | none yet: it is written with its first code |
 
 A core context is what the program is for. A generic one answers a question that any such program has to answer.
 
 ## 3. The order
 
-1. The contexts stand in one order, from the top down: flow, landing, board, access.
+1. The four contexts of the work stand in one order, from the top down: flow, landing, board, access.
 2. A context may use the contexts below it, and never one above it.
 3. A context reaches a lower one through that one's application layer alone, and the two speak in the types of the published language. No context reads another's tables, ports or adapters.
-4. access stands at the bottom, because every context asks it and none builds a model of its own on it.
+4. access stands at the bottom, because every other context of the work asks it and none builds a model of its own on it.
 5. board stands above access, because neither needs the other's rules, and whatever takes a command for the board first asks who is calling.
+6. lake stands above the four, apart: it reaches none of them, and none of them reaches it. What it keeps of the work it reads as any client does, in the published language.
 
 ## 4. Where a word changes meaning
 
@@ -78,6 +80,6 @@ Two words are said by no context. **lane** reads as a group of cards to one read
 
 | Statement | Held by |
 |---|---|
-| The four contexts of section 2, each with its sentence, and their order, 3.1 | `crates/map.toml`, which lists them; the test `the_answer_and_the_map_agree` holds the program's own list to the map. That this page says what the map says is held by review |
-| 3.2, and of 3.3 that only an application layer reaches another context, and reaches that one's application layer alone | MAP-001 |
+| The five contexts of section 2, each with its sentence, and their order, 3.1 and 3.6 | `crates/map.toml`, which lists them; the test `the_answer_and_the_map_agree` holds the program's own list to the map. That this page says what the map says is held by review |
+| 3.2, and of 3.3 that only an application layer reaches another context, and reaches that one's application layer alone; of 3.6, that the lake reaches no context and none reaches it | MAP-001 |
 | Every other statement | review |
