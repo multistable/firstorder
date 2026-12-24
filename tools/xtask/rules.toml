@@ -168,7 +168,7 @@ unseen = "A `[patch]` that a cargo setting outside the manifest holds. And wheth
 [MAP-002]
 rule = "A crate below `crates/` is a member of the workspace, stands in a folder that `crates/map.toml` gives it, and its package is named for that folder."
 because = "so that every crate is built, tested and held to the map, and its path says what it may do"
-fix = "Move the crate to the folder of its row, or of its context and layer, and name its package `firstorder-` and the words of that folder after the row."
+fix = "Where the crate stands at no place of the map, move it to the folder of its row, or of its context and layer. Where its package has another name than its folder gives it, name it `firstorder-` and the words of that folder after the row, or move it to the folder that its name is of. Where it is no member of the workspace, add its folder to `members` of the root `Cargo.toml`, or take the crate away."
 held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
 case = "tools/xtask/tests/xtask/map.rs::a_crate_stands_where_the_map_puts_it"
 
