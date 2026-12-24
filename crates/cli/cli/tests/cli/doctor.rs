@@ -6,8 +6,8 @@ use std::ffi::OsString;
 
 use firstorder_cli::{COMMANDS, DoctorReplay, Effect, Program, Reading, Refused, run};
 use serde_json::{Value, json};
-use wire::board::{CardId, Replayed};
 use wire::Code;
+use wire::board::{CardId, Replayed};
 
 use firstorder_cli::testing::{Addresses, program};
 
