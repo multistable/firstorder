@@ -78,7 +78,7 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
 
 /// `serve` on a policy that names no owner makes no organisation, since one is made with the person named first in it, and serves.
 ///
-/// Scenario: the made-up policy's folder, with people who list nobody and no tags, is served on an empty test database, and stopped once ready; access's act is then asked to make the organisation `local`.
+/// Scenario: the made-up policy's folder, with people who list nobody and one tag that names no one, is served on an empty test database, and stopped once ready; access's act is then asked to make the organisation `local`.
 ///
 /// Expected behavior:
 /// - the run is ready and exits 0;
@@ -92,7 +92,11 @@ async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
         "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n",
     )
     .unwrap();
-    fs::remove_file(policy.join("tags.toml")).unwrap();
+    fs::write(
+        policy.join("tags.toml"),
+        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n",
+    )
+    .unwrap();
 
     let run = served_from(&test, &policy);
     let after = made_again(&test).await;

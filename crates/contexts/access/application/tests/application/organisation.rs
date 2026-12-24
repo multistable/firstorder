@@ -50,7 +50,7 @@ async fn kept(empty: &Empty) -> (ActorId, ActorId) {
 /// Expected behavior:
 /// - the first making is new, with the platform's actor 1 and Grace's 2;
 /// - the second finds it kept;
-/// - the store keeps the platform as the actor 1 and Grace as the actor 2.
+/// - the store keeps the platform as the actor 1 and Grace as the actor 2, and Grace as the one member of `acme`.
 #[tokio::test]
 async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
     let empty = Empty::create().await.unwrap();
@@ -64,7 +64,10 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
         .await
         .unwrap();
     let actors = kept(&empty).await;
+    let members = empty.members().await.unwrap();
     empty.remove().await.unwrap();
+
+    assert_eq!(members, [("acme".to_owned(), actor(2))]);
 
     assert_eq!(
         first,
@@ -83,7 +86,8 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
 ///
 /// Expected behavior:
 /// - the first making fails as `Corrupt`;
-/// - the second is new, with the platform's actor 5 and Grace's 6, since the first kept neither the organisation nor the platform's actor.
+/// - the second is new, with the platform's actor 5 and Grace's 6, since the first kept neither the organisation nor the platform's actor;
+/// - the store keeps Grace's actor 6 as the one member.
 #[tokio::test]
 async fn an_organisation_whose_first_rows_fail_keeps_none_of_them() {
     let empty = Empty::create().await.unwrap();
@@ -100,7 +104,10 @@ async fn an_organisation_whose_first_rows_fail_keeps_none_of_them() {
     let made = make_organisation(&store, &acme, actor(5), actor(6))
         .await
         .unwrap();
+    let members = empty.members().await.unwrap();
     empty.remove().await.unwrap();
+
+    assert_eq!(members, [("acme".to_owned(), actor(6))]);
 
     assert!(
         matches!(

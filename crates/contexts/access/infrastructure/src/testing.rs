@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, its units, which the board's store would begin and finish, and an organisation marked removed.
+//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, its units, which the board's store would begin and finish, an organisation marked removed, and the members that it keeps.
 
 use pg::{Failure as Postgres, NotMade, TestDatabase, Transaction};
+use uuid::Uuid;
 use wire::access::OrganisationId;
+use wire::board::ActorId;
 
 use crate::{DatabaseRoles, PostgresStore, migrate};
 
@@ -90,6 +92,25 @@ impl Empty {
                 .map_err(|error| Postgres::of(&error))?;
         writing.finish().await?;
         Ok(marked.rows_affected() == 1)
+    }
+
+    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' role reads them, which no row rule binds: no call of the store reads them yet.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where they were not read.
+    pub async fn members(&self) -> Result<Vec<(String, ActorId)>, Postgres> {
+        let mut reading = self.test.database().begin().await?;
+        let rows: Vec<(String, Uuid)> =
+            sqlx::query_as("SELECT org::text, actor FROM members ORDER BY org, actor")
+                .fetch_all(reading.connection())
+                .await
+                .map_err(|error| Postgres::of(&error))?;
+        reading.finish().await?;
+        Ok(rows
+            .into_iter()
+            .map(|(org, actor)| (org, ActorId::from_uuid(actor)))
+            .collect())
     }
 
     /// Drops the database from the server.
