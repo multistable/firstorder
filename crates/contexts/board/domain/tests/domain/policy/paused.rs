@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18's clause on the tag `paused`: a policy declares it, with a hold of turns, and no kind of session sets it; and the default policy that the program carries has no problem of the board's.
+//! Law 18's clause on the tag `paused`: a policy declares it, with a hold of turns, no kind of session sets it, and it declares no group and no effect but its hold; and the default policy that the program carries has no problem of the board's.
 
 use firstorder_board_domain::policy::problems;
 use wire::Sample;
@@ -34,6 +34,13 @@ const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no 
 
 /// What the board says of a tag `paused` whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
+
+/// Returns what the board says of a tag `paused` that declares `key`, its group or an effect other than its hold.
+fn beside_the_hold(key: &str) -> String {
+    format!(
+        "The tag `paused` declares `{key}`, and it declares no group and no effect but its hold, so that a person can put it on every card: take `{key}` out of `[tag.paused]` in `tags.toml`."
+    )
+}
 
 /// The default policy that the program carries has no problem of the board's.
 ///
@@ -148,5 +155,60 @@ fn a_paused_that_a_kind_of_session_sets_is_a_problem_at_its_set_by() {
             ],
             vec![of_paused(&["set_by"], SET_BY_A_KIND)],
         ]
+    );
+}
+
+/// A gift of one key of the sample's `channel:night` to the tag `paused`.
+type Gift = fn(&mut Tag, &Tag);
+
+/// A tag `paused` that declares a group, or an effect but its hold, is a problem at the pointer of that key, one for each such key, in the order of the keys in `tags.toml`; its meaning is none.
+///
+/// Scenario: the default policy, given the sample's people, gives its `paused` one key of the sample's `channel:night` at a time: its `group`, `route`, `type`, `accept`, `runner`, `scope` and `require`; then `paused` becomes a copy of `channel:night` whole, with its meaning, a kind of session among its setters, and a hold of writes.
+///
+/// Expected behavior:
+/// - each key alone is one problem, at `/tag/paused/<key>` of `tags.toml`, which names the key and says to take it out;
+/// - the copy is a problem at its `group`, its `set_by`, its `route`, `type` and `accept`, its `hold`, and its `runner`, `scope` and `require`, in that order, and none at its `means`.
+#[test]
+fn a_paused_that_declares_a_group_or_an_effect_but_its_hold_is_a_problem_at_each_key() {
+    let sample = Policy::samples().remove(0);
+    let night = sample.tags.tag[&tag("channel:night")].clone();
+    let given = |gift: Gift| {
+        let mut policy = carried();
+        policy.people = sample.people.clone();
+        gift(paused(&mut policy), &night);
+        problems(&policy)
+    };
+    let gifts: [(&str, Gift); 7] = [
+        ("group", |tag, night| tag.group = night.group.clone()),
+        ("route", |tag, night| tag.route = night.route.clone()),
+        ("type", |tag, night| tag.card_type = night.card_type.clone()),
+        ("accept", |tag, night| tag.accept = night.accept.clone()),
+        ("runner", |tag, night| tag.runner = night.runner.clone()),
+        ("scope", |tag, night| tag.scope = night.scope.clone()),
+        ("require", |tag, night| tag.require = night.require.clone()),
+    ];
+
+    let found = (
+        gifts.map(|(_, gift)| given(gift)),
+        given(|tag, night| *tag = night.clone()),
+    );
+
+    let at = |key: &str| of_paused(&[key], &beside_the_hold(key));
+    assert_eq!(
+        found,
+        (
+            gifts.map(|(key, _)| vec![at(key)]),
+            vec![
+                at("group"),
+                of_paused(&["set_by"], SET_BY_A_KIND),
+                at("route"),
+                at("type"),
+                at("accept"),
+                of_paused(&["hold"], NOT_TURNS),
+                at("runner"),
+                at("scope"),
+                at("require"),
+            ],
+        )
     );
 }
