@@ -108,7 +108,7 @@ Owns:
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: an engineer or an owner, as anywhere board judges a role, since whom the ask for a yes is put to is not board's to judge; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation, its owner alone, token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation, its owner alone, token, sign-in, kind (of session) and check (of a permission), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 
@@ -249,11 +249,11 @@ The agent's table, of law 2. A gated card is one whose type waits for a yes, and
 | working | done | ungated | |
 | needs a person | done | ungated | |
 
-The command table, of law 15. A person sends a command from a page, the command line or a connector, and counts as an engineer where they are an engineer or an owner, else as a reporter; their laptop's session has their rights, but where the table says so. A turn is a build's or an investigation's. A command that names a thing on the card, or an option of an ask, is refused where the card holds no such thing, and one that gives words, a title or a reason refuses them empty.
+The command table, of law 15. A person sends a command from a page, the command line or a connector, and counts as an engineer where they are an engineer or an owner, else as a reporter; their laptop's session has their rights, but where the table says so. A turn is a build's or an investigation's. A command that names a thing on the card, or an option of an ask, is refused where the card holds no such thing, and one that gives words, a title or a reason refuses them empty. Until board's commands are judged by access's check (of a permission), which no command calls yet, this table and the tables of moves of laws 2, 4 and 5 judge who may act on a card, and a new rule of who may act goes in them.
 
 | Command | Sent by | Its own rules |
 |---|---|---|
-| `create` | anyone but a build's turn | its tags are judged as `tag` judges them, and law 7; only an engineer, or their laptop, takes a card as they create it |
+| `create` | anyone but a build's turn | its tags are judged as `tag` judges them, and law 7; only an engineer, or their laptop, takes a card as they create it; an investigation's turn creates on any board today, which narrows to its own card's board once board holds that rule, as access's check (of a permission) holds it |
 | `edit` | an engineer, or their laptop | an edit that changes nothing is refused `duplicate` |
 | `move` | a person, their laptop, or a turn | the person's table of law 4, the agent's of law 2, and law 3 for a citation |
 | `accept` | an engineer, or a turn that cites an engineer's words; never a laptop | law 3; only while the card waits for a yes, and a turn's never to a card that carries a no |
