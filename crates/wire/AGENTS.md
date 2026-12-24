@@ -22,7 +22,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 - [`src/envelope.rs`](src/envelope.rs), [`src/refusal.rs`](src/refusal.rs), [`src/next.rs`](src/next.rs), [`src/description.rs`](src/description.rs), [`src/cases.rs`](src/cases.rs): an answer's shapes, a refusal's code and class, and `dev cases`'s answer.
 - [`src/log/`](src/log/): the log's entry and the one sum of its events, above the contexts' modules.
 - [`src/board.rs`](src/board.rs), [`src/flow.rs`](src/flow.rs) and [`src/landing/`](src/landing/): each context's shapes, its events' payloads among them; the board's commands; and the ids, names and values that they refer to.
-- [`src/access.rs`](src/access.rs): the caller. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
+- [`src/access.rs`](src/access.rs): the caller, and an organisation's id. [`src/policy.rs`](src/policy.rs): the policy as read, and what `policy check` answers.
 - [`src/time.rs`](src/time.rs): an instant. [`src/sample.rs`](src/sample.rs): the samples of the shapes.
 - [`src/map.rs`](src/map.rs): the map's rows, contexts and layers.
 - [`src/open.rs`](src/open.rs): how a set or a sum that may grow is published, and read.
@@ -54,7 +54,7 @@ Owns:
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
-Reads from other parts: command, case and rule, which [`cli/cli/`](../cli/cli/AGENTS.md)'s hub owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session) and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
+Reads from other parts: command, case and rule, which [`cli/cli/`](../cli/cli/AGENTS.md)'s hub owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session), organisation and token, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which the hub of [`crates/`](../AGENTS.md) owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense; the crate imports none.
 
 Never says: lane; ledger.
 

@@ -1,13 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; and the id of an organisation, by which every address and token names its own.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
+
+use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::Grows;
 use crate::board::{ActorId, CardId, Via};
+use crate::{Code, Grows, Refusal};
+
+/// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "String")]
+pub struct OrganisationId(#[schemars(pattern(r"^[a-z][a-z0-9-]{1,38}$"))] String);
+
+impl OrganisationId {
+    /// Returns the id as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for OrganisationId {
+    type Error = Refusal;
+
+    /// Reads an organisation's id, and refuses any text but a lower-case letter followed by 1 to 38 lower-case letters, digits or hyphens.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        let mut characters = text.chars();
+        let first = characters
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase());
+        let rest = characters
+            .all(|later| later.is_ascii_lowercase() || later.is_ascii_digit() || later == '-');
+        if !(first && rest && (2..=39).contains(&text.len())) {
+            return Err(Refusal::new(
+                Code::BadRef,
+                &format!(
+                    "`{text}` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens."
+                ),
+            ));
+        }
+        Ok(Self(text))
+    }
+}
+
+impl FromStr for OrganisationId {
+    type Err = Refusal;
+
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        Self::try_from(text.to_owned())
+    }
+}
+
+impl Display for OrganisationId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
 
 /// Who sends a command, as access knows them, one sort to a case.
 #[derive(Clone, Debug, PartialEq, Eq)]
