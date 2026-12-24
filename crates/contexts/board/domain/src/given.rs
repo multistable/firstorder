@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{ActorId, Bytes, CardType, CheckName, FileId, Stage, TagName};
-use wire::policy::{Board, GroupName, Runner};
+use wire::policy::{Board, GroupName, Hold, Runner};
 
 /// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +71,7 @@ pub(crate) const fn counts_as_engineer(role: PersonRole) -> bool {
     }
 }
 
-/// A declared tag, with the effects that the board judges. The others belong to the contexts that judge them.
+/// A declared tag, with the effects that the board judges, and its hold as written, which flow judges. The others belong to the contexts that judge them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {
     /// The group of tags that it is one of, of which a card carries one at most.
@@ -84,6 +84,8 @@ pub struct Declared {
     pub card_type: Option<TagType>,
     /// Who may accept a card that carries it.
     pub acceptance: Option<Acceptance>,
+    /// What it stops on a card that carries it, kept as the policy writes it: the board judges none of it, and flow reads what it stops. Absent from a tag that stops nothing.
+    pub hold: Option<Hold>,
     /// How the turns of a card that carries it run, kept as the policy writes it: the board judges only that a card takes one, and flow judges each part.
     pub runner: Option<Runner>,
     /// The checks that it requires to pass, each before a stage. A status that it requires is landing's.
