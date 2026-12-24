@@ -54,7 +54,6 @@ fn crates() -> Vec<Crate> {
         named_at: 1,
         manifest: String::new(),
         imports: imports.iter().map(import).collect(),
-        library: true,
     };
     CRATES.iter().map(one).collect()
 }

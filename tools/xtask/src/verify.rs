@@ -3,7 +3,7 @@
 //!
 //! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone; `--fast` leaves out the checks that run tests, and `--tests` runs them alone. Only a whole run judges the list of known findings.
 //!
-//! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): a check that names `--workspace` names each crate by `--package` in its place, the tool's own check takes the same words after its own, and any other check runs as it is. Cargo's run of the examples, `--doc`, refuses a crate that has no library, so it is not given one; a check that is left no crate does not run. The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
+//! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each; given no crate, it does not run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is. The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!
 //! A run whose tests need a Postgres starts one beside the checks ([`postgres`]).
 
@@ -26,6 +26,9 @@ use crate::registry;
 use crate::reports::Report;
 use crate::reports::Told;
 use crate::tool::{self, Printed, Ran};
+
+/// The program of nextest's run, as `members.toml` names it.
+const NEXTEST: &str = "cargo-nextest";
 
 /// How many findings are printed in words.
 const SHOWN: usize = 50;
@@ -195,13 +198,8 @@ fn keep(root: &Path, findings: &[Finding]) -> io::Result<()> {
     std::fs::write(root.join(FINDINGS), lines)
 }
 
-/// The crates whose tests a run is given, read against the workspace.
-struct Chosen {
-    /// Their packages' names.
-    names: Vec<String>,
-    /// The names of those of them that have a library.
-    libraries: BTreeSet<String>,
-}
+/// The crates whose tests a run is given, by their packages' names, read against the workspace.
+struct Chosen(Vec<String>);
 
 impl Chosen {
     /// Returns the crates `names`, or why they cannot be read: the workspace cannot be listed, or has no crate of a name.
@@ -215,11 +213,7 @@ impl Chosen {
                 "`--crates` names `{stray}`, which is no crate of the workspace"
             ));
         }
-        let libraries = crates.into_iter().filter(|one| one.library);
-        Ok(Self {
-            names: names.to_vec(),
-            libraries: libraries.map(|one| one.name).collect(),
-        })
+        Ok(Self(names.to_vec()))
     }
 }
 
@@ -244,32 +238,16 @@ fn owed<'a>(
     worded.collect()
 }
 
-/// Returns the words of the test check `run` for the crates `chosen` alone, or none where it is left no crate. `--workspace` gives its place to each crate's `--package`; the tool's own command takes the same words after its own; another check runs as it is. Cargo's run of the examples, `--doc`, is given only the crates that have a library, since it refuses one that has none.
+/// Returns the words of the test check `run` for the crates `chosen` alone, or none where it is left no crate. Nextest's run takes a filter of each crate's tests, `-E package(=<crate>)`, which it joins, and builds what it built; another check runs as it is.
 fn narrowed(run: &str, chosen: &Chosen) -> Option<String> {
-    let words: Vec<&str> = run.split_whitespace().collect();
-    let examples = words.contains(&"--doc");
-    let names = chosen.names.iter();
-    let names = names.filter(|name| !examples || chosen.libraries.contains(*name));
-    let packages: Vec<&str> = names.flat_map(|name| ["--package", name]).collect();
-    let workspace = words.contains(&"--workspace");
-    if !workspace && words.first() != Some(&"xtask") {
+    if run.split_whitespace().next() != Some(NEXTEST) {
         return Some(run.to_owned());
     }
-    if packages.is_empty() {
+    if chosen.0.is_empty() {
         return None;
     }
-    let packages = packages.join(" ");
-    if !workspace {
-        return Some(format!("{run} {packages}"));
-    }
-    let placed = words.iter().map(|word| {
-        if *word == "--workspace" {
-            packages.as_str()
-        } else {
-            word
-        }
-    });
-    Some(placed.collect::<Vec<_>>().join(" "))
+    let filters = chosen.0.iter().map(|name| format!("-E package(={name})"));
+    Some(format!("{run} {}", filters.collect::<Vec<_>>().join(" ")))
 }
 
 /// Runs the commands `checks` of the member `member`, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.

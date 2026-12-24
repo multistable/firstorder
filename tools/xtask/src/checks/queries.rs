@@ -42,24 +42,11 @@ const LACKING: &str = "A query of the crate has no description here: sqlx's macr
 /// What to do about a finding.
 const FIX: &str = "Write the crate's descriptions again from a database that its migrations made, as `cargo xtask explain queries` says, and commit them.";
 
-/// Returns a finding for each description of a crate's queries that is not what sqlx's macros write now, of the crates `named`, or of every crate where none is named. A name of no crate of the workspace is a failure.
-pub(crate) fn check(root: &Path, named: &[String]) -> Result<Vec<Finding>, Failure> {
+/// Returns a finding for each description of a crate's queries that is not what sqlx's macros write now.
+pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let crates = workspace::crates(root)?;
-    if let Some(stray) = named
-        .iter()
-        .find(|name| crates.iter().all(|one| one.name != **name))
-    {
-        let what = format!("the workspace has no crate `{stray}`");
-        return Err(Failure::new(
-            "xtask",
-            &what,
-            "name a crate that `cargo metadata` lists",
-        ));
-    }
-    let chosen = |one: &&Crate| named.is_empty() || named.contains(&one.name);
     let holding: Vec<&Crate> = crates
         .iter()
-        .filter(chosen)
         .filter(|one| root.join(&one.folder).join(STORED).is_dir())
         .collect();
     if holding.is_empty() {

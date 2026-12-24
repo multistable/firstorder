@@ -234,52 +234,6 @@ fn descriptions_written_alike_pass_and_a_given_server_is_reached_by_its_psql() {
     );
 }
 
-/// A crate that is named alone is held alone, and a name of no crate of the workspace is refused before any server is asked.
-///
-/// Scenario: the check runs with the server named for `plain`, which keeps no description; then for `none`, which the workspace does not have.
-///
-/// Expected behavior:
-/// - the first exits 0, finds nothing, and asks no program: the store is not built;
-/// - the second exits 2, names the crate, and asks no program.
-#[test]
-fn a_named_crate_is_held_alone() {
-    let tree = stored("queries-named");
-    let with = [("FIRSTORDER_TEST_POSTGRES_URL", server())];
-    let with: Vec<(&str, &str)> = with
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    let line = |name: &str| format!("{} queries --package {name}", env!("CARGO_BIN_EXE_xtask"));
-
-    let plain = tree.run_with(&line("plain"), &with);
-    let asked = [
-        logged(&tree, "psql.log"),
-        logged(&tree, "cargo.log"),
-        logged(&tree, "docker.log"),
-    ];
-    let none = tree.run_with(&line("none"), &with);
-    let after = [
-        logged(&tree, "psql.log"),
-        logged(&tree, "cargo.log"),
-        logged(&tree, "docker.log"),
-    ];
-
-    assert!(
-        plain.exit == Some(0) && plain.out.is_empty(),
-        "{}{}",
-        plain.out,
-        plain.err
-    );
-    assert!(asked.iter().all(Vec::is_empty), "{asked:?}");
-    assert_eq!(none.exit, Some(2), "{}", none.err);
-    assert!(
-        none.err.contains("workspace has no crate `none`"),
-        "{}",
-        none.err
-    );
-    assert!(after.iter().all(Vec::is_empty), "{after:?}");
-}
-
 /// The option `options` as the addresses of the test write it, with a space as `%20` or as a form writes it, `+`, and as `psql` and the macros are given it, which libpq and sqlx read alike.
 const SEARCHED: &str = "options=-c%20search_path%3Dpublic";
 

@@ -65,12 +65,8 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Guides(form)) => guided(form, out, err),
         Ok(Asked::Tests(form)) => judged(weakened::check, form, out, err),
         Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
-        Ok(Asked::Queries(form, names)) => {
-            judged(|root: &Path| queries::check(root, &names), form, out, err)
-        }
-        Ok(Asked::Programs(form, names)) => {
-            judged(|root: &Path| programs::check(root, &names), form, out, err)
-        }
+        Ok(Asked::Queries(form)) => judged(queries::check, form, out, err),
+        Ok(Asked::Programs(form)) => judged(programs::check, form, out, err),
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
         Ok(Asked::Gen(Gen::Write)) => generated(out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
