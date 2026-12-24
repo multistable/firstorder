@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps and their one time, how long a connection waits, the failures that a caller tells apart and the one reading of a failure as a store's, the run of a context's migrations under a history of its own, told the names of the roles that the caller keys, and the reading of whether a history fits them, the catalogue check of whether a row rule binds a role, and an empty database for each test, which the migrations' role owns and a role that the test names reaches.
+//! The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps and their one time, how long a connection waits, the failures that a caller tells apart and the one reading of a failure as a store's, the run of a context's migrations under a history of its own, told the names of the roles that the caller keys, and the reading of whether a history fits them, the catalogue check of the roles that a row rule binds and of the tables that it keeps apart, and an empty database for each test, which the migrations' role owns and a role that the test names reaches.
 //!
 //! Each `infrastructure` crate that speaks to Postgres takes its transactions from here, so that the stores of two contexts can write in one.
 
@@ -16,7 +16,7 @@ mod transaction;
 
 pub use address::{Address, Asker, Unread};
 pub use bound::Bound;
-pub use catalogue::{Flaw, catalogue};
+pub use catalogue::{Flaw, Gap, catalogue, keyed};
 pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};

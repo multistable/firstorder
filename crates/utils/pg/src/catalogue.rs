@@ -1,7 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The catalogue check, which reads from Postgres's catalogue whether a role that a row rule is to bind may pass it by.
+//! The catalogue check, which reads from Postgres's catalogue whether a role that a row rule is to bind may pass it by, and whether the database's own tables, views and functions keep each key's rows apart.
 
-use crate::{Database, Failure};
+use crate::{Bound, Database, Failure};
+
+/// Prefixes `$then` with the statement's table `tables`: each table of the database's own, in any schema but Postgres's, by its oid and name, with whether its row rule is enabled, the number of its column `$1`, where it has one, and the row rule's form over that column, as Postgres writes a policy's expression back: the column, cast to `text` where it is not of that type, against the setting `$2`, read missing as none and empty as none.
+macro_rules! tables {
+    ($then:literal) => {
+        concat!(
+            "WITH tables AS (
+                SELECT c.oid, c.relname::text AS name, c.relrowsecurity AS ruled, a.attnum AS key,
+                    format('(%s = NULLIF(current_setting(%L::text, true), %L::text))',
+                        CASE WHEN a.atttypid = 'text'::regtype THEN quote_ident(a.attname)
+                            ELSE format('(%s)::text', quote_ident(a.attname)) END,
+                        $2::text, '') AS rule
+                FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+                LEFT JOIN pg_attribute a
+                    ON a.attrelid = c.oid AND a.attname = $1::text AND NOT a.attisdropped
+                WHERE c.relkind IN ('r', 'p')
+                AND s.nspname NOT IN ('pg_catalog', 'information_schema')
+            ) ",
+            $then
+        )
+    };
+}
+
+/// Each table that has no column `$1`, other than those that `$3` names, by its name.
+const UNKEYED: &str =
+    tables!("SELECT name FROM tables WHERE key IS NULL AND name <> ALL ($3::text[]) ORDER BY 1");
+
+/// Each table that has the column `$1` and whose row rule is not enabled, or has no policy for every command, permissive, whose expression is the row rule's form and whose check is that form or none, which Postgres reads as the expression, by its name.
+const UNRULED: &str = tables!(
+    "SELECT t.name FROM tables t
+    WHERE t.key IS NOT NULL AND (NOT t.ruled OR NOT EXISTS (
+        SELECT FROM pg_policy p
+        WHERE p.polrelid = t.oid AND p.polpermissive AND p.polcmd = '*'
+        AND pg_get_expr(p.polqual, p.polrelid) = t.rule
+        AND coalesce(pg_get_expr(p.polwithcheck, p.polrelid), t.rule) = t.rule))
+    ORDER BY 1"
+);
+
+/// Each permissive policy of a table that has the column `$1` whose expression or check, where it has one, is other than the row rule's form, by its table's name and its own: Postgres lets a row through where any permissive policy does, so such a policy lets through a row of another key.
+const WIDENED: &str = tables!(
+    "SELECT t.name, p.polname::text FROM tables t JOIN pg_policy p ON p.polrelid = t.oid
+    WHERE t.key IS NOT NULL AND p.polpermissive
+    AND (coalesce(pg_get_expr(p.polqual, p.polrelid), t.rule) <> t.rule
+        OR coalesce(pg_get_expr(p.polwithcheck, p.polrelid), t.rule) <> t.rule)
+    ORDER BY 1, 2"
+);
+
+/// Each unique index, a primary key's and a unique key's among them, of a table that has the column `$1`, whose first column is not that column, an expression among them; and each foreign key of such a table whose first column is not that column, or whose first column that it references, in a table that has the column, is not it; by its table's name and its own.
+const KEY_NOT_FIRST: &str = tables!(
+    "SELECT t.name, i.relname::text FROM tables t
+    JOIN pg_index x ON x.indrelid = t.oid JOIN pg_class i ON i.oid = x.indexrelid
+    WHERE t.key IS NOT NULL AND x.indisunique AND x.indkey[0] <> t.key
+    UNION ALL
+    SELECT t.name, f.conname::text FROM tables t
+    JOIN pg_constraint f ON f.conrelid = t.oid AND f.contype = 'f'
+    LEFT JOIN tables r ON r.oid = f.confrelid
+    WHERE t.key IS NOT NULL
+    AND (f.conkey[1] <> t.key OR (r.key IS NOT NULL AND f.confkey[1] <> r.key))
+    ORDER BY 1, 2"
+);
+
+/// Each view, or materialized view, of the database's own, in any schema but Postgres's, that does not run with its caller's rights, by its name: a view reads its tables as its owner, whom no row rule that is not forced binds, unless it is made `security_invoker`, and a materialized view keeps the rows that its owner read.
+const VIEWS: &str = "SELECT c.relname::text FROM pg_class c
+    JOIN pg_namespace s ON s.oid = c.relnamespace
+    WHERE c.relkind IN ('v', 'm') AND s.nspname NOT IN ('pg_catalog', 'information_schema')
+    AND NOT coalesce((SELECT o.option_value::boolean FROM pg_options_to_table(c.reloptions) o
+        WHERE o.option_name = 'security_invoker'), false)
+    ORDER BY 1";
+
+/// Each function, or procedure, of the database's own, in any schema but Postgres's, that runs with its owner's rights (`SECURITY DEFINER`), by its name and the types that it takes.
+const FUNCTIONS: &str = "SELECT f.oid::regprocedure::text FROM pg_proc f
+    JOIN pg_namespace s ON s.oid = f.pronamespace
+    WHERE f.prosecdef AND s.nspname NOT IN ('pg_catalog', 'information_schema')
+    ORDER BY 1";
 
 /// Each role whose standing lets the role `$1` pass a row rule by, as Postgres's catalogue reads it: the role itself first, then, unless it is a superuser, whom every role counts as a member, each role that it is a member of, directly or through others, in the order of their names. Each comes with whether it is the role itself, whether it is a superuser, whether it may bypass every rule, and the tables of the database that it owns, in any schema but Postgres's.
 const STANDING: &str = "SELECT o.rolname::text, o.oid = r.oid, o.rolsuper, o.rolbypassrls,
@@ -51,7 +124,7 @@ pub enum Flaw {
 
 /// Reads from the catalogue of `database` what lets each of `roles` pass a row rule by, in their order: a role that the server does not hold, a superuser, a role that may bypass every rule, one that owns a table of the database, or one that is a member, directly or through others, of a role that is any of these, which is read as that role is. Which roles a rule is to bind is the caller's to say; for those, a deployment's database answers none.
 ///
-/// A table is one of the database's own, in any schema but Postgres's. It reads no view and no function, though a view that runs with its owner's rights, or a function that does (`SECURITY DEFINER`), steps round a rule for whoever may call it: that is a check of a database's own objects, and no role's standing.
+/// A table is one of the database's own, in any schema but Postgres's. It reads no view and no function, though a view that runs with its owner's rights, or a function that does (`SECURITY DEFINER`), steps round a rule for whoever may call it: that is a check of a database's own objects, and no role's standing, which [`keyed`] makes.
 ///
 /// # Errors
 ///
@@ -105,4 +178,112 @@ fn own(role: &str, rights: (bool, bool), owns: Vec<String>) -> Vec<Flaw> {
         table,
     }));
     flaws
+}
+
+/// What lets a row of one key reach a transaction of another, or of none, through the database's own tables, views and functions, as [`keyed`] reads it from Postgres's catalogue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gap {
+    /// The table has no column of the key, and its caller did not name it as one that carries none.
+    Unkeyed {
+        /// The table's name.
+        table: String,
+    },
+    /// The table has the key's column, and its row rule is not enabled, or no permissive policy for every command holds the row rule's form, so that it reaches either every row or none.
+    Unruled {
+        /// The table's name.
+        table: String,
+    },
+    /// A permissive policy of the table holds another expression or check than the row rule's form, and so lets through a row that the row rule would keep out.
+    Widened {
+        /// The table's name.
+        table: String,
+        /// The policy's name.
+        policy: String,
+    },
+    /// A unique index of the table, a primary key's or a unique key's among them, or a foreign key of it, does not start with the key's column, or, a foreign key's, references a table that has that column by another first: such a key compares values across keys, and tells one key's rows of another's.
+    KeyNotFirst {
+        /// The table's name.
+        table: String,
+        /// The index's or the foreign key's name.
+        name: String,
+    },
+    /// The view, or the materialized view, reads its tables with its owner's rights, whom the row rule does not bind, and not with its caller's (`security_invoker`).
+    ViewAsOwner {
+        /// The view's name.
+        view: String,
+    },
+    /// The function runs with its owner's rights (`SECURITY DEFINER`), whom the row rule does not bind.
+    FunctionAsOwner {
+        /// The function's name and the types that it takes.
+        function: String,
+    },
+}
+
+/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index or a foreign key that does not start with the column, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
+///
+/// The caller hands the database as its tables' owner, as a context's shape test does: the catalogue holds the same for every role, and the owner reaches all that the check names.
+///
+/// # Errors
+///
+/// The [`Failure`] of the server, where the catalogue could not be read.
+pub async fn keyed(
+    database: &Database,
+    column: &str,
+    outside: &[&str],
+) -> Result<Vec<Gap>, Failure> {
+    let mut reading = database.begin().await?;
+    let read = |error: sqlx::Error| Failure::of(&error);
+    let unkeyed: Vec<String> = sqlx::query_scalar(UNKEYED)
+        .bind(column)
+        .bind(Bound::SETTING)
+        .bind(outside)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    let unruled: Vec<String> = sqlx::query_scalar(UNRULED)
+        .bind(column)
+        .bind(Bound::SETTING)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    let widened: Vec<(String, String)> = sqlx::query_as(WIDENED)
+        .bind(column)
+        .bind(Bound::SETTING)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    let not_first: Vec<(String, String)> = sqlx::query_as(KEY_NOT_FIRST)
+        .bind(column)
+        .bind(Bound::SETTING)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    let views: Vec<String> = sqlx::query_scalar(VIEWS)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    let functions: Vec<String> = sqlx::query_scalar(FUNCTIONS)
+        .fetch_all(reading.connection())
+        .await
+        .map_err(read)?;
+    reading.finish().await?;
+    let tables = unkeyed.into_iter().map(|table| Gap::Unkeyed { table });
+    let rules = unruled.into_iter().map(|table| Gap::Unruled { table });
+    let wider = widened
+        .into_iter()
+        .map(|(table, policy)| Gap::Widened { table, policy });
+    let keys = not_first
+        .into_iter()
+        .map(|(table, name)| Gap::KeyNotFirst { table, name });
+    let views = views.into_iter().map(|view| Gap::ViewAsOwner { view });
+    let functions = functions
+        .into_iter()
+        .map(|function| Gap::FunctionAsOwner { function });
+    Ok(tables
+        .chain(rules)
+        .chain(wider)
+        .chain(keys)
+        .chain(views)
+        .chain(functions)
+        .collect())
 }

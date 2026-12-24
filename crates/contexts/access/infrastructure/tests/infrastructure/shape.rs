@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
@@ -8,7 +8,7 @@ use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::{PostgresStore, migrate};
-use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue};
+use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
 
 use crate::empty::{DatabaseRole, Empty, ROLES};
 
@@ -60,6 +60,22 @@ async fn the_database_roles_pass_no_row_rule_by() {
     empty.remove().await;
 
     assert_eq!(flaws, Ok(vec![]));
+}
+
+/// Access's migrations keep each organisation's rows apart: every table but the list of organisations and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes and foreign keys, and no view or function runs with its owner's rights.
+///
+/// Scenario: on an empty database of access's shape, the catalogue is read for the key `org`, with `organisations` and the history named as carrying none.
+///
+/// Expected behavior:
+/// - the catalogue finds no gap.
+#[tokio::test]
+async fn the_tables_keep_each_organisations_rows_apart() {
+    let empty = Empty::create().await;
+
+    let gaps = keyed(empty.database(), "org", &["organisations", HISTORY]).await;
+    empty.remove().await;
+
+    assert_eq!(gaps, Ok(vec![]));
 }
 
 /// Access's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no column, and nothing to any other role or to every role.
