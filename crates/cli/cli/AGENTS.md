@@ -4,7 +4,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 
 ## Rules
 
-- **Every command is an entry of the one list, `COMMANDS`; a new command adds its entry, its leaf, the leaf's `mod` line, its word below and its lines in `LINES` of `tests/cli/words.rs`, and changes nothing else here, in the example or in the host,** but for a part of the host that none needed, as the skill says. Held by `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants a list of its own; by the census; by review.
+- **Every command is an entry of the one list, `COMMANDS`, which declares what it does; a new command adds its entry, its leaf, the leaf's `mod` line and its word below, and changes nothing else here, in the example or in the host,** but for a part of the host that none needed, as the skill says. Held by `a_command_is_run_taken_and_told_by_its_entry_alone`, the census and review.
 - **A command says all that it takes in its form, and its leaf answers from what the form read, `Given`, never reading its words again; one that takes nothing has `Form::NOTHING`.** Held by the tests of `words` and the census.
 - **The program reads a line by its command's form before the command runs, and refuses one that it does not take with `usage` and its details (of a usage refusal); it never writes a value that a word gave, nor runs or offers a guess,** since a value may be a secret, and an agent takes a guess for a confirmation. A path by place that opens with `--` is given as `./--…`. Held by the tests of `words` and `answers`.
 - **A command returns its answer, and never prints or ends the process; `serve` alone says lines before it, through the sayer that `run` hands each command,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `clippy/exit`.
@@ -27,11 +27,11 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 
 Owns:
 
-- **command (of the command line)**: one entry of `COMMANDS`: the words after the program's name, its sentence, its effect, what it takes and its leaf. In this row command alone means this one; board owns **command (to the board)**.
+- **command (of the command line)**: one entry of `COMMANDS`: the words after the program's name, its sentence, its declarations, what it takes and its leaf. In this row command alone means this one; board owns **command (to the board)**.
 - **leaf**: a command's code that answers from what its form read, in a file of its own.
 - **`describe`**: the command that says what the program is, and the parts that it is made of.
 - **`dev cases`**: the command that answers each case of standard input by its rule, as its sentence in `COMMANDS` says whole.
-- **`dev read`**: the command that asks the forge for each pull named, and answers each as found or with its failure (of the forge), as its sentence and `read.rs` say whole.
+- **`dev read`**: the command that asks the forge for each pull named, as its sentence and `read.rs` say whole.
 - **`doctor --replay`**: the command that replays the board's log, writing nothing, as its sentence in `COMMANDS` says whole.
 - **`DevRead`, `Serve`, `Addresses` and `DoctorReplay`**: what the host hands `dev read`, `serve`, a command that opens a database, and `doctor --replay`, as `Program`'s fields; `Addresses` names the database and reads its address, finding an `AddressRead`.
 - **`policy check`**: the command that reads the policy in one folder, and answers the policy files read, or refuses the policy with each of its problems, in the order that `policy::held` says.
@@ -48,6 +48,7 @@ Owns:
 - **choice (declared)**: the closed set that a word by place or a flag's value is held to, given by the type that owns the set, so that the two cannot disagree: `Choice`. **written (of a word)**: how a word must be written, as `owner/name#number`: `Written`.
 - **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, up to any `=`, or missing; `flags`, the pair given both or neither; `closest`, the commands or flags nearest what was given; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
 - **effect (of a command)**: what a command does to what it reaches: it reads, it writes, or it destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
+- **level (of a command)**: who meets a command first, from 0 to 3: `Level`.
 
 Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer, forge answer, served, saying and credentials (file); from access's page, first token. Reads from the hub of the client's crate, which stands beside this one in the row: client, transport and stop (of a call). Reads from the board's page: policy, policy file, problem (of a policy), checked (policy), replayed, drifted, key (of a command), key (of a card), expect (of a command), revision, card view, committed (of a command), role (of a column) and kind (of a link); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
 
