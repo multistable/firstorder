@@ -112,10 +112,11 @@ fn a_plan_written_in_toml_reads_as_its_json_and_its_schema_admits_it() {
 
 /// The published schema takes what the reader takes: a field that reads with its default may be left out of a plan's JSON as of its TOML.
 ///
-/// Scenario: a plan written as JSON names a piece with neither a type nor a holder, which says when it is done, and a milestone with no signer, which follows the piece.
+/// Scenario: a plan written as JSON names a piece with neither a type nor a holder, which says when it is done, and a milestone with no signer, which follows the piece. Then the same plan with its piece's id empty.
 ///
 /// Expected behavior:
-/// - the reader takes it, and `contracts/plan.json` admits it.
+/// - the reader takes the first, and `contracts/plan.json` admits it;
+/// - the reader refuses the second with `plan_shape`, and the schema refuses it too, since a name is never empty.
 #[test]
 fn the_schema_takes_what_the_reader_takes() {
     let plan = json!({
@@ -129,6 +130,11 @@ fn the_schema_takes_what_the_reader_takes() {
 
     assert!(Plan::from_json(&plan.to_string()).is_ok());
     assert!(admits(&schema(PLAN), &plan));
+    let mut nameless = plan;
+    nameless["piece"][0]["id"] = json!("");
+    let (written, _) = refused(Plan::from_json(&nameless.to_string()));
+    assert_eq!(written["code"], "plan_shape");
+    assert!(!admits(&schema(PLAN), &nameless));
 }
 
 /// A signer is `owner` or a person's actor's id, as the reader takes it and the schema publishes it.
