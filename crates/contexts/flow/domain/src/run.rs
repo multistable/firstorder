@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, LinkId, Seq, Why};
+use wire::board::{ActorId, LinkId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -147,7 +147,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
     }
     let run = Run { wakes, ..run };
     match Said::of(&entry.event) {
-        Said::Turn(event) => turned(run, event, entry.seq),
+        Said::Turn(event) => turned(run, event, entry),
         Said::Accepted => Run {
             follows: run.follows.called(Follow::Accepted),
             ..run
@@ -231,9 +231,10 @@ fn after_a_no(run: &Run) -> Option<Owed> {
     }
 }
 
-/// Folds a turn's `event`, the line (of the log) `seq`, into `run`.
-fn turned(run: Run, event: TurnEvent<'_>, seq: Seq) -> Run {
-    let (turn, moved) = run.turn.after(event);
+/// Folds a turn's `event`, of the line (of the log) `entry`, into `run`.
+fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
+    let seq = entry.seq;
+    let (turn, moved) = run.turn.after(event, entry.at);
     match moved {
         Moved::Began(started) => Run {
             sessions: opened(run.sessions, started, seq),

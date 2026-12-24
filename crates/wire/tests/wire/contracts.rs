@@ -48,6 +48,12 @@ pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permiss
 /// The schema of a board as an object, as the repository holds it.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
+/// The schema of a work order, as the repository holds it.
+pub(crate) const WORK_ORDER: &str = include_str!("../../../../contracts/work-order.json");
+
+/// The definitions of a pool's four calls, as the repository holds them.
+pub(crate) const POOL_RUNNER: &str = include_str!("../../../../contracts/pool-runner.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()

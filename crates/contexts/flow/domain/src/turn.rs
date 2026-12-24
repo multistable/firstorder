@@ -3,12 +3,12 @@
 
 use wire::board::Seq;
 use wire::flow::{
-    AttemptLost, AttemptNumber, Ending, Occasion, SessionNumber, TurnEnded, TurnNumber,
-    TurnStarted, TurnStopping, UsdMicros,
+    AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, Ending, Occasion, SessionNumber,
+    TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
 };
 use wire::{Open, Time};
 
-use crate::attempt::Attempt;
+use crate::attempt::{Afterwards, Attempt};
 use crate::loss::counts;
 
 /// How many minutes a turn may run, from its first claim, before it reaches its limit.
@@ -86,6 +86,10 @@ pub(crate) enum TurnEvent<'a> {
     Stopping(&'a TurnStopping),
     /// `turn.ended`.
     Ended(&'a TurnEnded),
+    /// `attempt.claimed`.
+    Claimed(&'a AttemptClaimed),
+    /// `attempt.started`.
+    Heard(&'a AttemptStarted),
 }
 
 /// What an event did to the turn, which the run's sessions follow.
@@ -107,8 +111,8 @@ pub(crate) enum Moved<'a> {
 }
 
 impl Turn {
-    /// Returns the turn after `event`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
-    pub(crate) fn after(self, event: TurnEvent<'_>) -> (Self, Moved<'_>) {
+    /// Returns the turn after `event`, a line (of the log) written `at`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
+    pub(crate) fn after(self, event: TurnEvent<'_>, at: Time) -> (Self, Moved<'_>) {
         match self {
             Self::Settled(ended) => match event {
                 TurnEvent::Started(started) => (
@@ -125,11 +129,13 @@ impl Turn {
                     }),
                     Moved::Began(started),
                 ),
-                TurnEvent::Lost(_) | TurnEvent::Stopping(_) | TurnEvent::Ended(_) => {
-                    (Self::Settled(ended), Moved::Within)
-                }
+                TurnEvent::Lost(_)
+                | TurnEvent::Stopping(_)
+                | TurnEvent::Ended(_)
+                | TurnEvent::Claimed(_)
+                | TurnEvent::Heard(_) => (Self::Settled(ended), Moved::Within),
             },
-            Self::Running(running) => running.after(event),
+            Self::Running(running) => running.after(event, at),
         }
     }
 }
@@ -147,9 +153,24 @@ impl Running {
         self.turn == turn && self.attempt == attempt
     }
 
-    /// Returns the turn after `event`, while this one runs.
-    fn after(self, event: TurnEvent<'_>) -> (Turn, Moved<'_>) {
+    /// Returns the turn after `event`, a line (of the log) written `at`, while this one runs. A claim of its attempt that runs is its first claim where none was before.
+    fn after(self, event: TurnEvent<'_>, at: Time) -> (Turn, Moved<'_>) {
         match event {
+            TurnEvent::Claimed(claimed) if self.named(claimed.turn, claimed.attempt) => {
+                let next = Self {
+                    is: now(self.is, self.is.claimed()),
+                    first_claim: self.first_claim.or(Some(at)),
+                    ..self
+                };
+                (Turn::Running(next), Moved::Within)
+            }
+            TurnEvent::Heard(heard) if self.named(heard.turn, heard.attempt) => {
+                let next = Self {
+                    is: now(self.is, self.is.started()),
+                    ..self
+                };
+                (Turn::Running(next), Moved::Within)
+            }
             TurnEvent::Lost(lost) if self.named(lost.turn, lost.attempt) => {
                 let counts = match lost.how {
                     Open::Known(how) => u32::from(counts(how)),
@@ -192,7 +213,17 @@ impl Running {
             TurnEvent::Started(_)
             | TurnEvent::Lost(_)
             | TurnEvent::Stopping(_)
-            | TurnEvent::Ended(_) => (Turn::Running(self), Moved::Within),
+            | TurnEvent::Ended(_)
+            | TurnEvent::Claimed(_)
+            | TurnEvent::Heard(_) => (Turn::Running(self), Moved::Within),
         }
+    }
+}
+
+/// Returns where an attempt that is `is` stands after `afterwards`, what a claim or a start makes of it, which is always where it is now.
+const fn now(is: Attempt, afterwards: Afterwards) -> Attempt {
+    match afterwards {
+        Afterwards::Is(now) => now,
+        Afterwards::HandedAgain | Afterwards::Withdrawn | Afterwards::Gone(_) => is,
     }
 }
