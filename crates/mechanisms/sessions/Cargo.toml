@@ -11,3 +11,13 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+# The rules' patterns are ASCII, so the tables of Unicode are left out.
+regex = { version = "1.13.2", default-features = false, features = ["perf", "std"] }
+# Zstandard in Rust alone, so that the program stays one static binary with no C
+# library to build for each target. It writes only its fastest level.
+ruzstd = { version = "0.9.1", default-features = false, features = ["hash", "std"] }
+serde_json.workspace = true
+sha2 = { version = "0.11.3", default-features = false }

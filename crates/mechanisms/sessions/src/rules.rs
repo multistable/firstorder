@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The rules (of redaction): patterns of credentials, each with its name, which blank what they match; and the one set that the binary carries.
+
+use std::borrow::Cow;
+
+use regex::{NoExpand, Regex};
+use serde_json::{Value, json};
+
+use crate::Digest;
+
+/// What a match becomes, with the rule's name in place of `<rule>`. The rules' digest covers it, since a change of it changes what a redaction writes.
+const FORM: &str = "[redacted:<rule>]";
+
+/// A rule (of redaction): a name and a pattern, in the syntax of the `regex` crate, that matches one kind of credential.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rule {
+    /// What a match says it was: lower-case letters, digits and `-`.
+    name: &'static str,
+    /// What it matches.
+    pattern: &'static str,
+}
+
+impl Rule {
+    /// Returns the rule named `name` that matches `pattern`.
+    #[must_use]
+    pub const fn new(name: &'static str, pattern: &'static str) -> Self {
+        Self { name, pattern }
+    }
+
+    /// Returns its name.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Returns its pattern.
+    #[must_use]
+    pub const fn pattern(&self) -> &'static str {
+        self.pattern
+    }
+}
+
+/// The rules (of redaction) of one set, each read once, in their order, with the set's digest.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    /// Each rule, with its pattern read and what its match becomes.
+    read: Vec<(Rule, Regex, String)>,
+    /// The digest of the set.
+    digest: Digest,
+}
+
+/// A rule whose pattern the `regex` crate does not read, by its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreadable(pub &'static str);
+
+impl Rules {
+    /// The rules that the binary carries, each written from the form in which its maker publishes the credential, so that a match is that credential and seldom anything else. What none of them finds: a secret with no form of its own, such as a cloud's secret key or a password; a credential cut across two lines, or across two strings of one line; and one inside an address.
+    pub const BINARY: [Rule; 16] = [
+        // This program's own token: `fo_`, its kind's word, `_`, and 43 characters of the URL-safe alphabet.
+        Rule::new("firstorder-token", "fo_[a-z]+_[A-Za-z0-9_-]{43}"),
+        // GitHub's tokens: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_`, then at least 36 letters and digits, 255 characters in all at most.
+        Rule::new("github-token", "gh[oprsu]_[A-Za-z0-9]{36,251}"),
+        // GitHub's fine-grained personal tokens: `github_pat_`, then at least 82 letters, digits and `_`.
+        Rule::new(
+            "github-fine-grained-token",
+            "github_pat_[A-Za-z0-9_]{82,244}",
+        ),
+        // An AWS access key's id: `AKIA`, or `ASIA` for a temporary one, then 16 capitals and digits.
+        Rule::new("aws-access-key-id", "(?:AKIA|ASIA)[A-Z0-9]{16}"),
+        // Anthropic's keys: `sk-ant-`, the key's kind with its number, `-`, and the key.
+        Rule::new("anthropic-key", "sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{32,}"),
+        // OpenAI's keys of a project, a service account or an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and the key.
+        Rule::new("openai-key", "sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}"),
+        // Slack's tokens: `xoxb-`, `xoxp-`, `xoxa-`, `xoxe-`, `xoxo-`, `xoxr-` or `xoxs-`, and an app's `xapp-`, then the token.
+        Rule::new("slack-token", "(?:xox[abeoprs]|xapp)-[A-Za-z0-9-]{10,}"),
+        // Slack's incoming webhooks and a workflow's triggers, whose address is the credential.
+        Rule::new(
+            "slack-webhook",
+            "https://hooks\\.slack\\.com/(?:services|workflows|triggers)/[A-Za-z0-9_/-]{20,}",
+        ),
+        // Linear's personal API keys: `lin_api_`, and the key.
+        Rule::new("linear-key", "lin_api_[A-Za-z0-9]{32,}"),
+        // Sentry's tokens: `sntrys_` for an organisation's, `sntryu_` for a user's, and the token.
+        Rule::new("sentry-token", "sntry[su]_[A-Za-z0-9+/=_]{32,}"),
+        // Google's API keys: `AIza`, then 35 letters, digits, `-` and `_`.
+        Rule::new("google-api-key", "AIza[A-Za-z0-9_-]{35}"),
+        // Stripe's secret and restricted keys, live or of a test account: `sk_` or `rk_`, `live_` or `test_`, and the key.
+        Rule::new("stripe-key", "[rs]k_(?:live|test)_[A-Za-z0-9]{24,}"),
+        // npm's access tokens: `npm_`, then 36 letters and digits.
+        Rule::new("npm-token", "npm_[A-Za-z0-9]{36}"),
+        // PyPI's API tokens: `pypi-`, and the token.
+        Rule::new("pypi-token", "pypi-[A-Za-z0-9_-]{50,}"),
+        // A JSON web token: a header and a claims set, each a JSON object, so `eyJ` in base64url, and a signature, joined by `.`.
+        Rule::new(
+            "jwt",
+            "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{16,}",
+        ),
+        // A private key, armoured as PEM: from its first line to its last, whatever lies between.
+        Rule::new(
+            "private-key",
+            "(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+        ),
+    ];
+
+    /// Returns the set of `rules`, in their order.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`], with its name, for the first rule whose pattern is no pattern of the `regex` crate.
+    pub fn of(rules: &[Rule]) -> Result<Self, Unreadable> {
+        let read = rules.iter().map(|rule| {
+            let regex = Regex::new(rule.pattern).map_err(|_| Unreadable(rule.name))?;
+            Ok((*rule, regex, FORM.replace("<rule>", rule.name)))
+        });
+        let read = read.collect::<Result<Vec<_>, _>>()?;
+        let named: Vec<Value> = rules
+            .iter()
+            .map(|rule| json!([rule.name, rule.pattern]))
+            .collect();
+        let text = json!({ "form": FORM, "rules": named }).to_string();
+        Ok(Self {
+            read,
+            digest: Digest::of(text.as_bytes()),
+        })
+    }
+
+    /// Returns the rules that the binary carries, [`Rules::BINARY`].
+    #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the binary's patterns are constants, and a test reads each"
+    )]
+    pub fn binary() -> Self {
+        #[expect(
+            clippy::expect_used,
+            reason = "the binary's patterns are constants, and a test reads each"
+        )]
+        Self::of(&Self::BINARY).expect("the binary's own rules are read")
+    }
+
+    /// Returns the set's digest: the SHA-256 of a JSON object that holds what a match becomes, as `form`, and each rule's name and pattern, in order, as `rules`. So any change to the set moves it, and two sets alike have one.
+    #[must_use]
+    pub const fn digest(&self) -> &Digest {
+        &self.digest
+    }
+
+    /// Returns each rule of the set, in its order.
+    pub fn rules(&self) -> impl Iterator<Item = Rule> + '_ {
+        self.read.iter().map(|(rule, _, _)| *rule)
+    }
+
+    /// Returns `text` with each match of each rule, in the set's order, replaced by `[redacted:` and the rule's name and `]`; the text itself where nothing matches.
+    #[must_use]
+    pub fn redact<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        let mut redacted = Cow::Borrowed(text);
+        for (_, regex, becomes) in &self.read {
+            let replaced = match regex.replace_all(&redacted, NoExpand(becomes)) {
+                Cow::Owned(replaced) => Some(replaced),
+                Cow::Borrowed(_) => None,
+            };
+            if let Some(replaced) = replaced {
+                redacted = Cow::Owned(replaced);
+            }
+        }
+        redacted
+    }
+}
