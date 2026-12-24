@@ -26,8 +26,7 @@ Owns:
 - **criterion**: a plan's numbered statement of what will be proven, which its pieces and milestones name by its number. `Criterion`.
 - **oracle (of a criterion)**: how a criterion will be known, from a set that may grow: a reference to compare with, recorded cases, scenarios that no build is shown, or a trial by a named person. `Oracle`.
 - **milestone**: a point of a plan where evidence is gathered and a person signs before the pieces that name it are made cards: with the pieces that it follows, as `after`, the criteria that it asks for, and its signer. `Milestone`.
-- **signer**: who signs a milestone: the owner (of a project), written `owner`, or a person, by their actor's id; always a person. `Signer`.
-- **owner (of a project)**: the person who answers for what a project is for, whom a milestone's `signs = "owner"` names. Never access's role (of a person) of that name, which is the organisation's. No card carries one yet, and nothing yet judges a milestone's signer.
+- **signer**: who signs a milestone: the project's owner, the relation that access states, written `owner`; or a person, by their actor's id; always a person. No card carries an owner yet, and nothing yet judges a milestone's signer. `Signer`.
 - **decision (of a plan)**: an answered ask of a project's card that its plan rests on, by the ask's number among the card's asks, with the earlier ones that it reverses. `PlanDecision`.
 - **decision (of a card)**: what a person, or a rule that a person set, decided of a card: nothing yet, accepted, or declined. `Decision`.
 - **take**: a person's act of holding a card, after which the program stops acting on it; **hand back** gives it back to the program.
@@ -108,7 +107,7 @@ Owns:
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: an engineer or an owner, as anywhere board judges a role, since whom the ask for a yes is put to is not board's to judge; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation with its values, owner among them, token, sign-in and kind (of session), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 

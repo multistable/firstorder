@@ -37,11 +37,11 @@ pub struct Milestone {
     pub r#try: Option<String>,
 }
 
-/// The signer of a milestone: always a person, the owner (of a project), written `owner`, or a person, by their actor's id. The project's engineer may sign too, whoever is named.
+/// The signer of a milestone: always a person, the project's owner, the relation that access states, written `owner`, or a person, by their actor's id. The project's engineer may sign too, whoever is named.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum Signer {
-    /// The owner (of a project), written `owner`.
+    /// The project's owner, the relation that access states, written `owner`.
     #[default]
     Owner,
     /// A person, by their actor's id.
@@ -57,7 +57,7 @@ impl JsonSchema for Signer {
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let actor = generator.subschema_for::<ActorId>();
         json_schema!({
-            "description": "The signer of a milestone: always a person, the owner (of a project), written `owner`, or a person, by their actor's id.",
+            "description": "The signer of a milestone: always a person, the project's owner, the relation that access states, written `owner`, or a person, by their actor's id.",
             "anyOf": [
                 {"type": "string", "const": "owner"},
                 actor,

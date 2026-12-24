@@ -229,7 +229,7 @@ export interface Milestone {
 }
 
 /**
- * The signer of a milestone: always a person, the owner (of a project), written `owner`, or a person, by their actor's id.
+ * The signer of a milestone: always a person, the project's owner, the relation that access states, written `owner`, or a person, by their actor's id.
  */
 export type Signer = "owner" | ActorId;
 
