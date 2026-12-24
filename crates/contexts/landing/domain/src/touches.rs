@@ -8,7 +8,7 @@ mod lines;
 use std::collections::BTreeSet;
 
 use wire::Open;
-use wire::landing::{Edit, FilePath, PullFile, PullFiles};
+use wire::landing::{FileEdit, FilePath, PullFile, PullFiles};
 
 pub use hidden::{HIDDEN, hides};
 pub use known::{KNOWN_PATHS, KnownPath, PathPattern};
@@ -37,6 +37,24 @@ pub enum Touch {
     Hidden,
     /// A file whose text the forge did not show.
     Unshown,
+}
+
+impl Touch {
+    /// Returns whether it is protected: whether a change that it touches waits for an engineer's sign-off, unless its repository's own file lifts it, as law 16 says. Every touch is but a binary file.
+    #[must_use]
+    pub const fn protected(self) -> bool {
+        match self {
+            Self::Dependencies
+            | Self::Build
+            | Self::Ci
+            | Self::Agent
+            | Self::Guides
+            | Self::Tests
+            | Self::Hidden
+            | Self::Unshown => true,
+            Self::Binary => false,
+        }
+    }
 }
 
 /// A touch, said with what shows it.
@@ -101,15 +119,17 @@ fn shown(file: &PullFile) -> BTreeSet<Touch> {
     let extension = known::extension(name).unwrap_or_default();
     let hidden = paths().any(|path| hides(path.as_str())) || text.hides();
     let removed_test = match &file.edit {
-        Open::Known(Edit::Removed) => test(&file.path),
-        Open::Known(Edit::Renamed) => file.was.as_ref().is_some_and(test) && !test(&file.path),
-        Open::Known(Edit::Added | Edit::Modified | Edit::Copied) | Open::Unknown(_) => false,
+        Open::Known(FileEdit::Removed) => test(&file.path),
+        Open::Known(FileEdit::Renamed) => file.was.as_ref().is_some_and(test) && !test(&file.path),
+        Open::Known(FileEdit::Added | FileEdit::Modified | FileEdit::Copied) | Open::Unknown(_) => {
+            false
+        }
     };
     let unshown = match &file.edit {
-        Open::Known(Edit::Removed) => false,
-        Open::Known(Edit::Added | Edit::Modified | Edit::Renamed | Edit::Copied) => {
-            file.patch.is_none()
-        }
+        Open::Known(FileEdit::Removed) => false,
+        Open::Known(
+            FileEdit::Added | FileEdit::Modified | FileEdit::Renamed | FileEdit::Copied,
+        ) => file.patch.is_none(),
         Open::Unknown(_) => true,
     };
     if removed_test || text.skips(extension) || text.loses(extension) {

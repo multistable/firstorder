@@ -156,7 +156,7 @@ async fn lock(unit: &mut Transaction, misused: &'static str) -> Result<i64, Fail
 ///
 /// [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 async fn lasts(unit: &mut Transaction) -> Result<(Time, Time), Failure> {
-    let now = time(unit.time().await.map_err(|failure| read(&failure))?)?;
+    let now = time(unit.time().await.map_err(read)?)?;
     Ok((now, now.plus_seconds(LEASE_SECONDS)))
 }
 

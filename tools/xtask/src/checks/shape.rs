@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, and that each crate takes the workspace's lints.
+//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, of Rust and of TypeScript and but what a program writes, and that each crate takes the workspace's lints.
 //!
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
@@ -15,8 +15,29 @@ use crate::registry;
 /// The rule that says how many files of code a folder may hold.
 const FULL: &str = "STRUCT-006";
 
+/// The files of code, in each language that the repository is written in.
+const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
+
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
+
+/// The first and the third line of the header that `typescript/firstorder/generate.ts` opens each file that it writes with: its licence, and the command that writes it. The second names the contract that it is written from, between [`FROM`]'s two halves.
+const HEADER: [&str; 2] = [
+    "// SPDX-License-Identifier: Apache-2.0",
+    "//     pnpm --dir typescript/firstorder run generate",
+];
+
+/// The two halves of the header's second line, between which it names the contract.
+const FROM: [&str; 2] = ["// Written from `", "`, and never by hand, by:"];
+
+/// The language of a file of code, which says the forms in which ast-grep's word may stand.
+#[derive(Clone, Copy)]
+enum Language {
+    /// Rust's, in which the word turns off one rule on the line below it.
+    Rust,
+    /// TypeScript's, in which the word has no form.
+    TypeScript,
+}
 
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
@@ -28,16 +49,27 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
         return Err(Failure::new("xtask", &what, "give it one"));
     };
-    let files = tree::files(root, &["*.rs"])?.files;
+    let mut files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
-    // The planted faults are judged where the tests put them.
-    for file in files
-        .iter()
-        .filter(|file| !file.starts_with("tools/xtask/planted/"))
-    {
+    // What the generator writes is judged by the check that runs it again, and nobody parts its folder; it is read for ast-grep's word all the same.
+    let mut written = Vec::new();
+    for file in &files {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        found.extend(quieted(file, &text));
+        if generated(&text) {
+            written.push(file.clone());
+        }
+        if !file.starts_with("tools/xtask/planted/") {
+            // The planted faults are judged where the tests put them.
+            let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
+            let language = if rust {
+                Language::Rust
+            } else {
+                Language::TypeScript
+            };
+            found.extend(quieted(file, &text, language));
+        }
     }
+    files.retain(|file| !written.contains(file));
     let mut held: BTreeMap<&str, usize> = BTreeMap::new();
     for file in &files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
@@ -70,14 +102,40 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(found)
 }
 
-/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code.
+/// Returns whether a file opens with the generator's whole [`HEADER`]: a phrase of it, in a file that a person writes, lifts nothing.
+fn generated(text: &str) -> bool {
+    let mut lines = text.lines();
+    let [licence, command] = HEADER;
+    let [from, by] = FROM;
+    let named = |line: &str| {
+        let schema = line
+            .strip_prefix(from)
+            .and_then(|rest| rest.strip_suffix(by));
+        schema.is_some_and(|schema| !schema.is_empty() && !schema.contains('`'))
+    };
+    lines.next() == Some(licence)
+        && lines.next().is_some_and(named)
+        && lines.next() == Some(command)
+}
+
+/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.
 ///
-/// Ast-grep honours the word in more forms than can be told from a line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
-fn quieted(file: &str, text: &str) -> Vec<Finding> {
+/// Ast-grep honours the word in more forms than can be told from a line, among them at the end of a line of code, where it turns off every rule on that line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
+fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {
         if !line.contains(IGNORE) {
+            continue;
+        }
+        if let Language::TypeScript = language {
+            found.push(Finding {
+                path: file.to_owned(),
+                line: u32::try_from(at + 1).unwrap_or(u32::MAX),
+                rule: "LINTS-002".to_owned(),
+                message: "The line holds the word of ast-grep's suppression, which turns off the rules of ours on a line of TypeScript.".to_owned(),
+                fix: "Mend the code, and take the word out: in TypeScript, no rule of ours is turned off.".to_owned(),
+            });
             continue;
         }
         let said = line.trim_start().strip_prefix("// ");
