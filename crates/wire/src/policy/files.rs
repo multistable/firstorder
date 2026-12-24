@@ -34,7 +34,7 @@ pub enum PolicyFile {
 
 impl PolicyFile {
     /// Every file of the policy, in the order in which it is read.
-    pub const ALL: [Self; 4] = [Self::Board, Self::People, Self::Tags, Self::Repositories];
+    pub const ALL: &[Self] = &[Self::Board, Self::People, Self::Tags, Self::Repositories];
 
     /// Returns the file's name.
     #[must_use]

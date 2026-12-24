@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a named status and the beginning of a named status's name.
+//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a file's path, a named status and the beginning of a named status's name.
 //!
 //! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
 
@@ -27,6 +27,11 @@ name!(
     /// A named status, by its name: what the forge calls a check, or a commit's status.
     StatusName,
     "status's name"
+);
+name!(
+    /// A file of a repository, by its path from the repository's root, its folders parted by `/`, as the forge writes it.
+    FilePath,
+    "file's path"
 );
 name!(
     /// The beginning of a named status's name, by which the policy names every named status that begins so: those that report a repository's apply.
@@ -102,7 +107,7 @@ impl Display for Commit {
 pub struct RepositoryName(String);
 
 /// The spaces that a repository's name never holds, one set for the type and for its published pattern: what Unicode counts as white space, and what ECMAScript's `\s`, by which a JSON Schema reads a pattern, matches beside it, U+FEFF.
-const SPACES: [char; 26] = [
+const SPACES: &[char] = &[
     '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{85}', '\u{a0}', '\u{1680}', '\u{2000}',
     '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
     '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',

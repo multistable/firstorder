@@ -54,7 +54,7 @@ pub enum Over {
 
 impl Over {
     /// Every key, in the order of the keys in `tags.toml`.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: &[Self] = &[
         Self::Group,
         Self::Route,
         Self::Type,

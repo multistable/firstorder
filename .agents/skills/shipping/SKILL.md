@@ -17,7 +17,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 1. **Verify.** `cargo xtask verify` exits 0. A finding is mended in the code, never passed over. [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#build-and-check) says what a first run costs, and what each exit means.
 2. **Commit all that the change holds, and nothing else.**
    - Stage each file by its name. Nothing private goes into the tree: no secret, no scratch file, no build output, no path of your machine, nothing of another repository.
-   - The message ends with the trailers of your row in [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#who-answers-for-a-contribution), and with `Test-Change` or `Known-Finding` where the change owes one: [`changing-a-test.md`](../writing-tests/references/changing-a-test.md).
+   - The message ends with the trailers of your row in [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#who-answers-for-a-contribution), and with `Test-Change`, `Known-Finding` or `Shape-Change` where the change owes one: [`changing-a-test.md`](../writing-tests/references/changing-a-test.md).
    - Read the message back with `git log -1 --format=%B`. Every line of it is public.
 3. **Take in `main`.** `git fetch origin`, then `git merge origin/main` where `origin/main` holds a commit that the branch does not. A pushed branch is never rebased, and a push is never forced. Run `cargo xtask verify` again on the merged tree.
 4. **Push the branch,** by its name. Git's hook runs `cargo xtask verify --fast` first, which runs no test, as the card [`landing.md`](../../../.claude/rules/landing.md) says. Where it refuses the push, mend what it found, commit, and push again: no option skips it.

@@ -3,69 +3,25 @@
 
 mod steps;
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
 use board_ports::Line;
+use flow_application::testing::{Holding, found, pull};
 use flow_application::{Advanced, Bound, Landing, LeaseNumber, Read, Reading, advance, look};
 use flow_processes::beat;
-use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
-use wire::landing::{Account, Commit, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{Commit, ForgeFailure, PullFound, PullState};
 use wire::log::Event;
 
 use super::super::{Both, at, line};
-use super::{Held, engine_line, platform};
+use super::{engine_line, platform};
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 
-/// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order.
-#[derive(Clone, Default)]
-struct Holding {
-    /// What it answers of each pull.
-    answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
-    /// The pulls of each asking, in order.
-    asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
-}
-
-impl Forge for Holding {
-    fn read(
-        &self,
-        pulls: &[PullRef],
-    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
-        self.asked.lock().unwrap().push(pulls.to_vec());
-        let answers = pulls
-            .iter()
-            .map(|pull| {
-                self.answers
-                    .get(pull)
-                    .cloned()
-                    .unwrap_or(Err(ForgeFailure::Missing))
-            })
-            .collect();
-        std::future::ready(answers)
-    }
-}
-
-impl Holding {
-    /// Returns the forge holding `answers`, each of the pull numbered as given.
-    fn of(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Self {
-        Self {
-            answers: answers
-                .into_iter()
-                .map(|(n, answer)| (pull(n), answer))
-                .collect(),
-            asked: Arc::default(),
-        }
-    }
-
-    /// Returns the pulls of each asking, in order.
-    fn asked(&self) -> Vec<Vec<PullRef>> {
-        self.asked.lock().unwrap().clone()
-    }
+/// Returns landing's stand-in for the forge holding `answers`, each of the pull numbered as given.
+fn holding(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Holding {
+    Holding::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
 }
 
 impl Both {
@@ -75,24 +31,19 @@ impl Both {
         Landing::new(forge.clone()).read(&looked.links).await
     }
 
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under `held`, as the platform's actor, with `reading`, and returns what the advance answered.
+    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, with `reading`, and returns what the advance answered.
     async fn advance_reading(
         &self,
         seconds: u32,
         lease: LeaseNumber,
         card: CardId,
-        held: &Held,
         reading: &Reading,
     ) -> Advanced {
-        let platform = flow_application::Platform {
-            actor: platform(),
-            judging: &held.judging,
-            tags: &held.tags,
-        };
         advance(
             &self.board(seconds),
             &self.flow(),
-            platform,
+            &self.access(),
+            platform(),
             lease,
             card,
             reading,
@@ -103,11 +54,7 @@ impl Both {
 
     /// Returns the lines (of the log) of `card`, each as its event, in order.
     async fn events(&self, card: CardId) -> Vec<Event> {
-        let board = self.board(0);
-        let unit = board_application::begin(&board).await.unwrap();
-        let (unit, _) = board_application::lock(&board, unit, card).await.unwrap();
-        let (unit, entries) = board_application::lines(&board, unit, card).await.unwrap();
-        board_application::finish(&board, unit).await.unwrap();
+        let entries = self.entries(card).await;
         entries.into_iter().map(|entry| entry.event).collect()
     }
 
@@ -134,11 +81,6 @@ fn pull_line(event: &Event) -> Option<(LinkId, PullState)> {
         return Some((closed.link, PullState::Closed));
     }
     None
-}
-
-/// Returns the pull `multistable/firstorder#n`.
-fn pull(n: u32) -> PullRef {
-    format!("multistable/firstorder#{n}").parse().unwrap()
 }
 
 /// Returns the link numbered `n`'s id.
@@ -176,20 +118,6 @@ fn merge() -> Commit {
     MERGE.parse().unwrap()
 }
 
-/// Returns pull `n` as found in `state`.
-fn found(n: u32, state: PullState) -> PullFound {
-    PullFound {
-        pull: pull(n),
-        state,
-        draft: false,
-        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
-        branch: "reminder".parse().unwrap(),
-        fork: false,
-        author: Account::Person("ada".parse().unwrap()),
-        text: "Card: FO-12".to_owned(),
-    }
-}
-
 /// A reading writes, as the platform's, the state that each link that it reached is owed, and a card whose read reached every link is next due at the floor.
 ///
 /// Scenario: a card that the program holds is created at 5 s, and linked at 6 s to pulls 1, 2 and 3, each by a link of the kind `pull`; the forge holds pull 1 open and pull 2 merged, and no pull 3. The engine reads the card at 9 s, and advances it at 10 s with that reading, then again at 11 s with the same reading.
@@ -201,21 +129,20 @@ fn found(n: u32, state: PullState) -> PullFound {
 #[tokio::test]
 async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floor() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
     both.written(6, &[linked(made, 1), linked(made, 2), linked(made, 3)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Merged { commit: merge() }))),
     ]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    both.advance_reading(10, lease, made, &held, &read).await;
-    both.advance_reading(11, lease, made, &held, &read).await;
+    both.advance_reading(10, lease, made, &read).await;
+    both.advance_reading(11, lease, made, &read).await;
     let lines = both.pull_lines(made).await;
 
     assert_eq!(
@@ -241,20 +168,19 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
 #[tokio::test]
 async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card_due() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
     both.written(6, &[linked(made, 1), linked(made, 2)]).await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Open))),
     ]);
     let read = Reading::Read(both.reading(7, made, &forge).await);
     both.written(8, &[unlinked(made, 1), linked(made, 3)]).await;
 
-    both.advance_reading(10, lease, made, &held, &read).await;
+    both.advance_reading(10, lease, made, &read).await;
     let lines = both.pull_lines(made).await;
 
     assert_eq!(lines, [(link(2), PullState::Open)]);
@@ -273,7 +199,6 @@ async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card
 #[tokio::test]
 async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
@@ -290,7 +215,7 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
     let looked = look(&both.board(8), made).await.unwrap();
     both.written(9, &[unlinked(made, 2)]).await;
     let read = Reading::Read(Landing::new(Holding::default()).read(&[]).await);
-    both.advance_reading(10, lease, made, &held, &read).await;
+    both.advance_reading(10, lease, made, &read).await;
 
     let links: Vec<LinkId> = looked.links.iter().map(|added| added.link).collect();
     assert_eq!(links, [link(2)]);
@@ -308,7 +233,6 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
 #[tokio::test]
 async fn a_card_not_read_is_due_when_it_may_be_read() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [resting, spent] = both.created(5, 2).await[..] else {
         panic!("two cards")
@@ -319,10 +243,9 @@ async fn a_card_not_read_is_due_when_it_may_be_read() {
     let until = Reading::Unread {
         until: Some(at(70)),
     };
-    both.advance_reading(10, lease, resting, &held, &until)
-        .await;
+    both.advance_reading(10, lease, resting, &until).await;
     let now = Reading::Unread { until: None };
-    both.advance_reading(10, lease, spent, &held, &now).await;
+    both.advance_reading(10, lease, spent, &now).await;
 
     assert_eq!(both.pull_lines(resting).await, []);
     assert_eq!(both.pull_lines(spent).await, []);
@@ -340,23 +263,21 @@ async fn a_card_not_read_is_due_when_it_may_be_read() {
 #[tokio::test]
 async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let lease = both.hold(0, None).await.unwrap().number;
     let [away, limited] = both.created(5, 2).await[..] else {
         panic!("two cards")
     };
     both.written(6, &[linked(away, 1), linked(limited, 2)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Err(ForgeFailure::Limited { until: at(2_000) })),
     ]);
 
     let first = Reading::Read(both.reading(9, away, &forge).await);
-    both.advance_reading(10, lease, away, &held, &first).await;
+    both.advance_reading(10, lease, away, &first).await;
     let second = Reading::Read(both.reading(9, limited, &forge).await);
-    both.advance_reading(10, lease, limited, &held, &second)
-        .await;
+    both.advance_reading(10, lease, limited, &second).await;
 
     assert_eq!(both.due(909).await, []);
     assert_eq!(both.due(910).await, [away]);
@@ -375,23 +296,21 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
 #[tokio::test]
 async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() {
     let mut both = Both::create().await;
-    let held = Held::read();
     let [away, waiting] = both.created(5, 2).await[..] else {
         panic!("two cards")
     };
     both.written(6, &[linked(away, 1), linked(waiting, 2)])
         .await;
-    let forge = Holding::of(vec![
+    let forge = holding(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
     let engine = |seconds: u32| Bound {
         board: both.board(seconds),
         flow: both.flow(),
+        access: both.access(),
         landing: Landing::new(forge.clone()),
         actor: platform(),
-        judging: held.judging.clone(),
-        tags: held.tags.clone(),
     };
     let mut mine = None;
     let mut rest = None;

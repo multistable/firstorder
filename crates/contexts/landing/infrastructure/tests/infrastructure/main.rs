@@ -8,6 +8,8 @@ mod pulls;
 #[cfg(test)]
 mod recorded;
 #[cfg(test)]
+mod suite;
+#[cfg(test)]
 mod token;
 
 #[cfg(test)]

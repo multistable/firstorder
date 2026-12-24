@@ -1,6 +1,6 @@
 # Changing a test
 
-A test that exists is a statement that someone relied on. Open this before you change, rename, move or remove a test, when a test fails and you believe that the test is wrong, and when `cargo xtask verify` prints TEST-016 or KNOWN-001.
+A test that exists is a statement that someone relied on. Open this before you change, rename, move or remove a test, when a test fails and you believe that the test is wrong, and when `cargo xtask verify` prints TEST-016, KNOWN-001 or OUT-003.
 
 ## First ask which is wrong
 
@@ -72,6 +72,22 @@ Held by KNOWN-001: `the_known_findings_only_shrink`, in the same file of tests. 
 
 ## A generated file
 
-A test that compares a committed file with its source fails after the source changes. The file is never edited by hand to pass it: run `cargo xtask gen`, read what it wrote, and commit it. Where the change takes something away from a published shape, `cargo xtask verify` refuses it as OUT-003, and that refusal is the answer: keep what was published, and add beside it. [`types.md`](../../coding-style/references/types.md) of `coding-style` says how a published set grows.
+A test that compares a committed file with its source fails after the source changes. The file is never edited by hand to pass it: run `cargo xtask gen`, and `pnpm --dir typescript/firstorder run generate` where a schema changed, read what they wrote, and commit it. Where the change takes something away from a published shape, `cargo xtask verify` refuses it as OUT-003. Most often the answer is to keep what was published, and add beside it; where the change is meant, its commit says so, as [the next section](#a-published-shape-that-narrows-says-why) does. [`types.md`](../../coding-style/references/types.md) of `coding-style` says how a published set grows.
 
 Held by the check `gen`, for a stale file, and by OUT-003, for a shape that lost something.
+
+## A published shape that narrows says why
+
+**A change that takes from a published shape on purpose is named in a commit of the change, with the reason,** so that a reader of the older shape is never broken in silence.
+
+The commit's message ends with a trailer:
+
+```text
+Shape-Change: <path> <reason>
+```
+
+`<path>` is the contract's file from the repository's root, as the finding's own line begins with it, such as `contracts/describe.json`. The reason names the release that holds the older shape, or says that none does. A trailer with no reason admits nothing. Any commit of the change may carry it, and one trailer answers for one file, whatever the change takes from it.
+
+`cargo xtask schemas` compares each contract under `contracts/` with what it was where the change left `main`, each reference read as what it names. `cargo xtask explain OUT-003` says what it does not see.
+
+Held by OUT-003, in the check `schemas`: `a_shape_changed_on_purpose_says_so`, in [`tools/xtask/tests/xtask/change.rs`](../../../../tools/xtask/tests/xtask/change.rs), and `a_reference_to_another_contract_is_judged_under_the_file_that_makes_it`, in [`change/grown.rs`](../../../../tools/xtask/tests/xtask/change/grown.rs) beside it.
