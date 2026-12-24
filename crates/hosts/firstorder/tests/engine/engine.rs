@@ -88,12 +88,12 @@ impl Both {
     /// Returns the board's store, whose units each take `seconds` as their time.
     fn board(&self, seconds: u32) -> BoardStore {
         let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
-        BoardStore::new(self.empty.database().fixed(micros))
+        BoardStore::new(self.empty.bound().fixed(micros))
     }
 
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
-        FlowStore::new(self.empty.database().clone())
+        FlowStore::new(self.empty.bound())
     }
 
     /// Returns access's store.

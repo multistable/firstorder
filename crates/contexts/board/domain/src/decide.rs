@@ -23,6 +23,9 @@ use crate::card::Card;
 use crate::given::Given;
 use who::Refused;
 
+pub(crate) use marks::{may_set_by, new_tags};
+pub(crate) use who::Who;
+
 pub use checks::NEVER_WAIVED;
 pub use moving::{gate, platform_moves_open};
 

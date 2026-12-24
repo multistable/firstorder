@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The card as the log folds it: its fields, and the comments, tags, links, files, asks and checks on it.
 //!
-//! Two fields are set by no event yet, and replay leaves them empty until their event is declared: [`Card::brief`] and [`Card::change_signoff`]. The board's page names them.
+//! One field is set by no event yet, and replay leaves it empty until its event is declared: [`Card::brief`]. The board's page names it.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -64,8 +64,6 @@ pub struct Card {
     pub checks: Vec<Check>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
-    /// The state of the check `signoff` on the card's change. No event sets it until a check may be said of the change, which arrives with landing's change set.
-    pub change_signoff: Option<wire::board::CheckState>,
 }
 
 /// What a person, or a rule a person set, decided of a card.
