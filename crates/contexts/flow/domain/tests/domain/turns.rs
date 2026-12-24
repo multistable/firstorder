@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it.
+//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, and what its lost attempts spent.
 
 use std::collections::BTreeSet;
 
-use firstorder_flow_domain::{Ended, Phase, Run, Running, Turn, fold};
+use firstorder_flow_domain::{Attempt, Ended, Phase, Run, Running, Turn, fold};
 use wire::Open;
 use wire::Sample;
 use wire::access::Kind;
-use wire::flow::{Ending, Loss, Occasion, TurnStarted};
+use wire::flow::{Ending, Loss, Occasion, TurnStarted, UsdMicros};
 use wire::log::Event;
 
-use crate::fixtures::{attempt, ended, entry, folded, lost, session, started, stopping, turn};
+use crate::fixtures::{
+    attempt, ended, entry, folded, lost, lost_spending, session, started, stopping, turn,
+};
 
-/// Returns the tests' first turn, running in session 1 at attempt `a`, with `crashes` of its attempts crashed, in `phase`.
-fn running(a: u32, crashes: u32, phase: Phase) -> Turn {
+/// Returns the tests' first turn, running in session 1 at attempt `a`, which `is` as it says, with `counted` of its lost attempts counted, in `phase`, none of whose attempts a pool claimed, and whose lost attempts spent nothing that they named.
+fn running(a: u32, is: Attempt, counted: u32, phase: Phase) -> Turn {
     Turn::Running(Running {
         turn: turn(1),
         attempt: attempt(a),
+        is,
         session: session(1),
         occasion: Open::Known(Occasion::First),
-        crashes,
+        counted,
+        spent: UsdMicros::default(),
+        first_claim: None,
         phase,
     })
 }
@@ -39,9 +44,12 @@ fn second() -> Turn {
     Turn::Running(Running {
         turn: turn(2),
         attempt: attempt(1),
+        is: Attempt::Offered,
         session: session(1),
         occasion: Open::Known(Occasion::First),
-        crashes: 0,
+        counted: 0,
+        spent: UsdMicros::default(),
+        first_claim: None,
         phase: Phase::Going,
     })
 }
@@ -75,8 +83,8 @@ fn elsewhere(own: u32, other: u32) -> [(&'static str, Event); 4] {
 ///
 /// Expected behavior:
 /// - a start begins the second turn, going at its first attempt in session 1, where no turn runs, and changes nothing where one does;
-/// - the loss of the running attempt gives the turn its next attempt, counted where it crashed and not where it was preempted, and keeps the turn's phase;
-/// - a stop asked of the running attempt puts a going turn into stopping;
+/// - the loss of the running attempt gives the turn its next attempt, offered, counted where it crashed and not where it was preempted, and keeps the turn's phase;
+/// - a stop asked of the running attempt puts a going turn into stopping, its attempt leaving;
 /// - the end of the running attempt settles the turn as it says, lost;
 /// - a loss, a stop or an end where no turn runs, or that names another attempt or another turn, changes nothing.
 #[test]
@@ -124,22 +132,22 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
             settled(Ending::Stopped),
         ],
         [
-            running(2, 1, Phase::Going),
-            running(3, 2, Phase::Going),
-            running(3, 1, Phase::Going),
-            running(2, 1, Phase::Going),
-            running(2, 1, Phase::Stopping),
+            running(2, Attempt::Offered, 1, Phase::Going),
+            running(3, Attempt::Offered, 2, Phase::Going),
+            running(3, Attempt::Offered, 1, Phase::Going),
+            running(2, Attempt::Offered, 1, Phase::Going),
+            running(2, Attempt::Leaving, 1, Phase::Stopping),
             settled(Ending::Lost),
-            running(2, 1, Phase::Going),
+            running(2, Attempt::Offered, 1, Phase::Going),
         ],
         [
-            running(1, 0, Phase::Stopping),
-            running(2, 1, Phase::Stopping),
-            running(2, 0, Phase::Stopping),
-            running(1, 0, Phase::Stopping),
-            running(1, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(2, Attempt::Offered, 1, Phase::Stopping),
+            running(2, Attempt::Offered, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
             settled(Ending::Lost),
-            running(1, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
         ],
     ];
 
@@ -237,7 +245,81 @@ fn a_lost_attempt_never_ends_its_turn() {
     }
 
     match folded(&log).turn {
-        Turn::Running(running) => assert_eq!((running.attempt, running.crashes), (attempt(8), 7)),
+        Turn::Running(running) => assert_eq!((running.attempt, running.counted), (attempt(8), 7)),
         Turn::Settled(ended) => panic!("the turn ended: {ended:?}"),
     }
+}
+
+/// Returns the turn that runs after `events`.
+fn now(events: &[Event]) -> Running {
+    match folded(events).turn {
+        Turn::Running(running) => running,
+        Turn::Settled(ended) => panic!("no turn runs: {ended:?}"),
+    }
+}
+
+/// A turn's attempt is offered at the turn's start and after each loss of the one before it, and leaving once the program asked it to stop.
+///
+/// Scenario: a turn starts; its first attempt crashes, its second is preempted, the program asks its third to stop, and the third is then lost, never started.
+///
+/// Expected behavior:
+/// - after the start, attempt 1 is offered;
+/// - after the crash, attempt 2 is offered, and after the preemption attempt 3;
+/// - after the stop, attempt 3 is leaving;
+/// - after its loss, attempt 4 is offered.
+#[test]
+fn a_turns_attempt_is_offered_at_its_start_and_after_each_loss_and_leaving_once_asked_to_stop() {
+    let log = [
+        started(1, 1, Kind::Build),
+        lost(1, 1, Loss::Crashed),
+        lost(1, 2, Loss::Preempted),
+        stopping(1, 3),
+        lost(1, 3, Loss::NeverStarted),
+    ];
+
+    let seen: Vec<_> = (1..=log.len())
+        .map(|n| {
+            let running = now(log.get(..n).unwrap());
+            (running.attempt, running.is)
+        })
+        .collect();
+
+    assert_eq!(
+        seen,
+        [
+            (attempt(1), Attempt::Offered),
+            (attempt(2), Attempt::Offered),
+            (attempt(3), Attempt::Offered),
+            (attempt(3), Attempt::Leaving),
+            (attempt(4), Attempt::Offered),
+        ]
+    );
+}
+
+/// A running turn keeps what its lost attempts spent, the sum of the spends that their losses name, and its end takes the place of that sum in what the card's turns cost.
+///
+/// Scenario: a turn starts; its first attempt lapses, having spent $0.75; its second crashes, naming no spend; its third vanishes, having spent $1.25; then the turn ends, stopped, at a cost of $2 over all of its attempts.
+///
+/// Expected behavior:
+/// - while it runs, the turn keeps $2.00 spent by its lost attempts, and two of its losses counted;
+/// - while it runs, what the card's ended turns cost stays at nothing;
+/// - once it ends, the card's turns cost $2, its end's spend alone.
+#[test]
+fn a_running_turn_keeps_what_its_lost_attempts_spent() {
+    let mut log = vec![
+        started(1, 1, Kind::Build),
+        lost_spending(1, 1, Loss::Lapsed, 750_000),
+        lost(1, 2, Loss::Crashed),
+        lost_spending(1, 3, Loss::Vanished, 1_250_000),
+    ];
+
+    let running = now(&log);
+    assert_eq!(
+        (running.spent, running.counted),
+        (UsdMicros::new(2_000_000).unwrap(), 2)
+    );
+    assert_eq!(folded(&log).spent, UsdMicros::default());
+
+    log.push(ended(1, 4, Ending::Stopped));
+    assert_eq!(folded(&log).spent, UsdMicros::new(2_000_000).unwrap());
 }

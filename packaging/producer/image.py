@@ -14,17 +14,16 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import NoReturn, TypedDict
+from typing import TypedDict
 
 from producer.files import write_bytes
 from producer.notices import Notices
-from producer.release import EPOCH_SECONDS, LICENCE_FILES, PROGRAM, ROOT, Platform, Release
+from producer.release import EPOCH_SECONDS, LICENCE_FILES, PROGRAM, ROOT, Platform, Release, refuse
 from producer.wheels import places, wheel_problems
 from producer.zips import read_zip
 
@@ -59,11 +58,6 @@ class Manifest(TypedDict):
 
     config: Descriptor
     layers: list[Descriptor]
-
-
-def refuse(why: str) -> NoReturn:
-    """Ends the run, and says why."""
-    sys.exit(f"package.py: {why}.")
 
 
 def linux(release: Release) -> list[tuple[Platform, str]]:

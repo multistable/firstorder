@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: Apache-2.0
+# The build: the one home of the steps that build the program, pack its wheels
+# and build its container image, which `dev-build.yml` and `image.yml` call.
+# With `platforms: all` it builds a wheel for each platform of
+# `packaging/release.toml`; with `platforms: linux` the Linux platforms' alone,
+# which the image needs. It always builds the image, of the Linux wheels'
+# programs, twice on a runner of each Linux platform, and hands it on with its
+# sums.
+#
+# It holds nothing worth taking. Every job here runs the repository's code, a
+# compiler, a package manager or BuildKit, so none has a permission, an
+# environment, a secret or a cache: each reads the public repository as anyone
+# can, and hands its files on as artifacts of the run that called it: `notices`,
+# `wheel-<target>` for each platform, `image-<target>` for each Linux runner's
+# image, and `image`, that one image with its `SHA256SUMS`. Nothing here
+# publishes, attests or signs: the workflow that calls it does, in jobs of its
+# own that build nothing.
+#
+# A tool's version has one home. uv is taken at the version that
+# `tools/xtask/tools.toml` pins, and cargo-about, which writes the notices, is
+# installed from that file by its hash, by the repository's own tool.
+name: build
+
+on:
+  workflow_call:
+    inputs:
+      platforms:
+        description: "`all` builds a wheel for each platform of packaging/release.toml; `linux` the Linux platforms' alone."
+        type: string
+        required: true
+
+permissions: {} # each job names the rights that it uses, and no other
+
+defaults:
+  run:
+    # A failed command stops its step, in a pipe too, and so does an unset
+    # variable.
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {} # none: it runs the repository's code, and reads the public repository as anyone can
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+      others: ${{ steps.plan.outputs.others }}
+      python: ${{ steps.plan.outputs.python }}
+      uv: ${{ steps.plan.outputs.uv }}
+    steps:
+      - name: Refuse a choice of platforms that is not all or linux
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          case "$PLATFORMS" in
+            all | linux) ;;
+            *) echo "::error::\`platforms\` is \`$PLATFORMS\`, and the build knows \`all\` and \`linux\` alone."; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Read the platforms from packaging/release.toml and uv's version from tools/xtask/tools.toml
+        run: |
+          python3 --version
+          python3 -I packaging/package.py version
+          {
+            echo "linux=$(python3 -I packaging/package.py image-matrix)"
+            echo "others=$(python3 -I packaging/package.py matrix --others)"
+            echo "python=$(python3 -I packaging/package.py runtime python)"
+            echo "uv=$(python3 -I packaging/package.py pin uv)"
+          } >> "$GITHUB_OUTPUT"
+          python3 -I packaging/package.py files
+      # A case that fails prints a line that starts with `FAIL`.
+      - name: Run the producer's own cases
+        run: python3 -I packaging/package.py check
+
+  # The program is linked from the crates of `Cargo.lock`, from Rust's standard
+  # library and, on Linux, from musl, so a wheel is a copy of each and carries
+  # their notices. They are written once, for every platform, on one runner:
+  # cargo lists the crates of a target without building for it. cargo-about
+  # writes them from the crates' own packages, with nothing fetched but the
+  # lock's crates, and they are refused unless they name exactly the crates that
+  # cargo lists for the three programs.
+  notices:
+    name: notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {} # none: it runs a compiler and the repository's code, and reads the public repository as anyone can
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: Install the tools that tools/xtask/tools.toml pins, each by its hash
+        run: cargo xtask doctor --install
+      - name: Write the notices, and hold them to the crates that cargo lists for each platform
+        run: |
+          python3 -I packaging/package.py notices --out "$RUNNER_TEMP/notices"
+          (cd "$RUNNER_TEMP/notices" && sha256sum -- *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+          if-no-files-found: error
+          retention-days: 1
+
+  # The program is built on a runner of its own platform, so the step that
+  # installs the wheel runs the program that it carries. The wheel is packed in
+  # the same job, after the build: `platform` asks cargo again for the crates of
+  # its target's program, with nothing fetched, which the build's own fetch
+  # allows, and refuses notices that were written for another list. The Linux
+  # platforms are built in a job of their own, `build-linux`, with the same
+  # steps, so that the image waits for their programs alone, and never for a
+  # runner of another system; and the other platforms are built only when
+  # `platforms` is `all`.
+  build:
+    name: build ${{ matrix.target }}
+    if: ${{ inputs.platforms == 'all' }}
+    needs: [plan, notices]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions: {} # none: it runs a compiler, package managers and the repository's code, and reads the public repository as anyone can
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.others) }}
+    env: &build-env
+      TARGET: ${{ matrix.target }}
+      PROGRAM: ${{ github.workspace }}/target/${{ matrix.target }}/release/firstorder
+      PYTHON: ${{ needs.plan.outputs.python }}
+      WHEEL: ${{ matrix.wheel }}
+    steps: &build-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names, and the target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+          rustc --version
+      # One crate of the program compiles C: `ring`, which `rustls` signs and
+      # hashes with, for the forge's TLS. Rust's own musl target links the
+      # program, but compiles no C, so on the Linux runners `ring`'s build is
+      # handed musl's C compiler (`CC_<target>`). It is Ubuntu's `musl-tools`, at
+      # no pinned version, so the run prints the version that compiled its C.
+      - name: Install musl's C compiler, on Linux
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends musl-tools
+          musl-gcc --version
+      - name: Build the program
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CC_${TARGET//-/_}=musl-gcc"
+          fi
+          cargo build --locked --release --package firstorder --target "$TARGET"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ needs.plan.outputs.uv }}
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock
+        run: |
+          uv venv --no-config --python "$PYTHON" "$RUNNER_TEMP/wheel-env"
+          uv pip install --no-config --python "$RUNNER_TEMP/wheel-env" --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+      - name: Pack the wheel with the one program and the notices, twice, and hold it to the list of what it may hold
+        run: |
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py platform --target "$TARGET" --binary "$PROGRAM" --notices "$RUNNER_TEMP/notices" --out "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/wheel-env/bin/python" -I packaging/package.py check-wheel --notices "$RUNNER_TEMP/notices" "$RUNNER_TEMP/out/$WHEEL"
+          shasum -a 256 "$PROGRAM" "$RUNNER_TEMP/out/$WHEEL"
+      - name: Install the wheel by uv and by pip, on the oldest Python and on the newest, and compare what it says with what the program says
+        run: |
+          wheel="$RUNNER_TEMP/out/$WHEEL"
+          "$PROGRAM" describe > "$RUNNER_TEMP/program"
+          uv python install --no-config 3.11 3.15
+          for python in 3.11 3.15; do
+            by_uv="$RUNNER_TEMP/by-uv-$python"
+            UV_TOOL_DIR="$by_uv/tools" UV_TOOL_BIN_DIR="$by_uv/bin" uv tool install --no-config --offline --no-index --python "$python" "$wheel"
+            "$by_uv/bin/firstorder" describe > "$by_uv/said"
+            cmp "$RUNNER_TEMP/program" "$by_uv/said"
+            by_pip="$RUNNER_TEMP/by-pip-$python"
+            "$(uv python find --no-config --no-project "$python")" -m venv "$by_pip"
+            "$by_pip/bin/python" -m pip install --no-index "$wheel"
+            "$by_pip/bin/firstorder" describe > "$by_pip/said"
+            cmp "$RUNNER_TEMP/program" "$by_pip/said"
+            cmp "$PROGRAM" "$by_pip/bin/firstorder"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.target }}
+          path: ${{ runner.temp }}/out/${{ matrix.wheel }}
+          if-no-files-found: error
+          retention-days: 1
+
+  build-linux:
+    name: build ${{ matrix.target }}
+    needs: [plan, notices]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions: {} # none: it runs a compiler, package managers and the repository's code, and reads the public repository as anyone can
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
+    env: *build-env
+    steps: *build-steps
+
+  # The container image of the Linux wheels' programs, built on a runner of each
+  # Linux platform. Each builds it whole, for every Linux platform, without
+  # emulation, since no step runs in it, and twice, refused unless both builds
+  # are the same bytes and hold the wheels' programs and licence files; then runs
+  # `describe` in its own platform's image, as the image's user, and compares what
+  # it says with what the wheel's program says. The image goes no further than a
+  # registry on the runner. `image-agree` then holds the two runners' images to
+  # the same bytes.
+  image:
+    name: image ${{ matrix.target }}
+    needs: [plan, notices, build-linux]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions: {} # none: it runs BuildKit and the repository's code, and reads the public repository as anyone can
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
+    env:
+      ARCHITECTURE: ${{ matrix.architecture }}
+      WHEEL: ${{ matrix.wheel }}
+      # The registry that the image is pushed to on the runner, from Google's
+      # mirror of Docker Hub, which throttles the runners' anonymous pulls.
+      REGISTRY: mirror.gcr.io/library/registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*-linux-musl
+          path: ${{ runner.temp }}/wheels
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+      - id: pins
+        name: Read the pins of buildx and BuildKit from packaging/release.toml
+        run: |
+          echo "buildx=$(python3 -I packaging/package.py image-pin buildx)" >> "$GITHUB_OUTPUT"
+          echo "buildkit=$(python3 -I packaging/package.py image-pin buildkit)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v${{ steps.pins.outputs.buildx }}
+          driver: docker-container
+          driver-opts: image=${{ steps.pins.outputs.buildkit }}
+          cache-binary: false
+      - name: Build the image twice from the wheels' programs, refused unless both builds are the same bytes and hold those programs and their licence files
+        run: |
+          docker buildx version | grep -F " v$(python3 -I packaging/package.py image-pin buildx) "
+          python3 -I packaging/package.py image --wheels "$RUNNER_TEMP/wheels" --notices "$RUNNER_TEMP/notices" --out "$RUNNER_TEMP/image"
+          (cd "$RUNNER_TEMP/image" && sha256sum -- *)
+      - name: Run describe in this platform's image, as its user, and compare what it says with what the wheel's program says
+        run: |
+          index=$(find "$RUNNER_TEMP/image" -name '*-image-index.json')
+          archive=$(find "$RUNNER_TEMP/image" -name '*-image.oci.tar')
+          digest="sha256:$(sha256sum "$index" | cut -d' ' -f1)"
+          docker run --detach --name registry --publish 127.0.0.1:5000:5000 "$REGISTRY"
+          skopeo copy --all --preserve-digests --dest-tls-verify=false "oci-archive:$archive" docker://127.0.0.1:5000/firstorder:built
+          docker run --rm --platform "linux/$ARCHITECTURE" "127.0.0.1:5000/firstorder@$digest" describe > "$RUNNER_TEMP/in-image"
+          python3 -I packaging/package.py program --wheel "$RUNNER_TEMP/wheels/$WHEEL" --out "$RUNNER_TEMP/program"
+          "$RUNNER_TEMP/program" describe > "$RUNNER_TEMP/by-program"
+          cmp "$RUNNER_TEMP/by-program" "$RUNNER_TEMP/in-image"
+          echo "The $ARCHITECTURE image of $digest runs describe, and says what the wheel's program says."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.target }}
+          path: ${{ runner.temp }}/image
+          if-no-files-found: error
+          retention-days: 1
+
+  # Each runner built the image whole, so the two are held to one another: one
+  # image, the same bytes, from either runner. That image is handed on, as the
+  # artifact `image`, with its sums, for a job that pushes it to hold it to them.
+  image-agree:
+    name: image-agree
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {} # none: it compares files, and reads nothing of the repository's
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+      - name: Hold the images that each runner built to the same bytes
+        run: |
+          built=(images/*)
+          [ "${#built[@]}" = 2 ]
+          diff -r "${built[0]}" "${built[1]}"
+          mkdir image
+          cp -- "${built[0]}"/* image/
+          (cd image && sha256sum -- *) > SHA256SUMS
+          mv SHA256SUMS image/
+          tee -a "$GITHUB_STEP_SUMMARY" < image/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image
+          if-no-files-found: error
+          retention-days: 1
