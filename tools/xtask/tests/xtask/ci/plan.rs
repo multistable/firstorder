@@ -30,12 +30,12 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
 
 /// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes the checks that run no test alone.
 ///
-/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; one a file of `notes`; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
+/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
 ///
 /// Expected behavior:
 /// - the first owes the tests of `docs` alone, and the second those of `site` too, which reads `docs`, and not of `book`, which reads `site`;
 /// - each of `Cargo.toml`, `Cargo.lock` and `deny.toml` owes the advisories too, of `crates` alone;
-/// - `notes`, which owes no check, and `docsx` and the root's file, which are of no member, owe no member's tests: the checks that run no test alone;
+/// - `notes`, which owes no check, `style`, which owes no test, and `docsx` and the root's file, which are of no member, owe no member's tests: the checks that run no test alone, and so `members=` names none of them;
 /// - `k`'s file owes `lib` with the crate `k` alone, and `lib`'s other file owes no test, since `lib` holds crates and that file is of none;
 /// - the move owes both the place it left and the place it went to.
 #[test]
@@ -58,6 +58,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     }
     for (name, file) in [
         ("ci-notes", "notes/a.md"),
+        ("ci-style", "style/a.md"),
         ("ci-prefix", "docsx/a.md"),
         ("ci-root", "README.md"),
         ("ci-lib", "lib/a.rs"),
@@ -159,11 +160,12 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
 
 /// A pull request cannot narrow its own plan: what the base's planner owes stands, and a base that gives no plan owes everything. These are the planted faults of the plan read from main's side.
 ///
-/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then a crate that the change no longer has, as a crate that it renames is, alone and beside a living one; then no `whole=`, and a strange one; then every other member, naming no crates; and last, a change to the tool against a base that names one member.
+/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes `style`, whose checks run no test, as an older planner names it; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then a crate that the change no longer has, as a crate that it renames is, alone and beside a living one; then no `whole=`, and a strange one; then every other member, naming no crates; and last, a change to the tool against a base that names one member.
 ///
 /// Expected behavior:
 /// - the first run owes what either names, and every crate's tests, which the base names none of;
 /// - the second owes what either names, with `j`'s tests alone;
+/// - the third owes `docs` alone, since `style` has no test to run;
 /// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member or one crate gone beside a living one is enough, and a base that owes every member is everything; a change that owes everything stays so, whatever the base names.
 #[test]
 fn a_change_cannot_narrow_its_own_plan() {
@@ -184,6 +186,15 @@ fn a_change_cannot_narrow_its_own_plan() {
     assert_eq!(
         crate_of_base,
         "due=verify program\nwhole=no\nmembers=docs lib\ncrates=j\n"
+    );
+    let lints_of_base = planned(
+        "ci-wide-lints",
+        "docs/a.md",
+        Some("due=verify\nwhole=no\nmembers=style\ncrates=\n"),
+    );
+    assert_eq!(
+        lints_of_base,
+        "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     for (name, base) in [
         ("ci-whole", EVERYTHING),
@@ -223,7 +234,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     assert_eq!(held, EVERYTHING);
 }
 
-/// A change that owes the tests of every member that owes a check, and of every crate, runs `verify` whole, so that the list of known findings is judged; one that owes every member and not every crate does not.
+/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, runs `verify` whole, though it changes nothing of `style`, whose checks run no test, so that the list of known findings is judged; one that owes every member and not every crate does not.
 ///
 /// Scenario: a pull request changes a file of `crates`, one of what `docs` publishes, one of `book`, and one of each crate of `lib`; another the same, with one crate of `lib` alone.
 ///

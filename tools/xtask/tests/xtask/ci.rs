@@ -6,7 +6,7 @@ mod plan;
 
 use crate::tree::Tree;
 
-/// Six members: `docs` reads nothing and publishes its `api`, `site` reads `docs`, `book` reads `site`, `crates` stands alone, `lib` holds the workspace's two crates, `j` and `k`, and `notes` owes no check.
+/// Seven members: `docs` reads nothing and publishes its `api`, `site` reads `docs`, `book` reads `site`, `crates` stands alone, `lib` holds the workspace's two crates, `j` and `k`, each with a check that runs tests and one that runs none; `style` owes the one that runs none alone, and `notes` owes no check.
 const MEMBERS: &str = r#"
 [member.crates]
 holds = "The code."
@@ -14,6 +14,11 @@ holds = "The code."
 run = "true"
 report = "files"
 fix = "a"
+[member.crates.check.t]
+run = "true"
+kind = "test"
+report = "files"
+fix = "t"
 [member.docs]
 holds = "The prose."
 publishes = ["docs/api"]
@@ -21,6 +26,11 @@ publishes = ["docs/api"]
 run = "true"
 report = "files"
 fix = "a"
+[member.docs.check.t]
+run = "true"
+kind = "test"
+report = "files"
+fix = "t"
 [member.site]
 holds = "The pages."
 reads = ["docs"]
@@ -28,6 +38,11 @@ reads = ["docs"]
 run = "true"
 report = "files"
 fix = "a"
+[member.site.check.t]
+run = "true"
+kind = "test"
+report = "files"
+fix = "t"
 [member.book]
 holds = "The book."
 reads = ["site"]
@@ -35,9 +50,25 @@ reads = ["site"]
 run = "true"
 report = "files"
 fix = "a"
+[member.book.check.t]
+run = "true"
+kind = "test"
+report = "files"
+fix = "t"
 [member.lib]
 holds = "A library that nothing reads."
 [member.lib.check.a]
+run = "true"
+report = "files"
+fix = "a"
+[member.lib.check.t]
+run = "true"
+kind = "test"
+report = "files"
+fix = "t"
+[member.style]
+holds = "What the code looks like."
+[member.style.check.a]
 run = "true"
 report = "files"
 fix = "a"
@@ -75,6 +106,7 @@ fn repository(name: &str) -> Tree {
         "lib/k/src/lib.rs",
         "docs/api/a.md",
         "notes/a.md",
+        "style/a.md",
     ] {
         tree.write(file, "a\n");
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. A member that owes no check is not named. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -9,6 +9,7 @@ use std::path::Path;
 use super::owed::{self, Owed};
 use crate::checks::workspace;
 use crate::finding::Failure;
+use crate::members::Kind;
 use crate::{members, tool};
 
 /// The jobs that a run may owe beside the plan and `ci-ok`, which every run owes.
@@ -114,7 +115,7 @@ impl Plan {
         let Some(base) = base else {
             return everything(root);
         };
-        let checked = checked(root)?;
+        let (checked, tested) = checked(root)?;
         let names: BTreeSet<String> = workspace::crates(root)?
             .into_iter()
             .map(|one| one.name)
@@ -150,8 +151,9 @@ impl Plan {
                     crates: also,
                 },
             ) => {
-                ours.extend(theirs);
-                owing(ours, crates.and(also), &checked)
+                // An older planner names a member whose checks are lints alone, which the checks that run no test run.
+                ours.extend(theirs.into_iter().filter(|name| tested.contains(name)));
+                owing(ours, crates.and(also), &tested)
             }
             (Scope::Whole, _) | (_, Scope::Whole) => Scope::Whole,
         };
@@ -248,8 +250,8 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
         Owed::Everything => return everything(root),
         Owed::Some { members, crates } => (members, crates),
     };
-    let checked = checked(root)?;
-    members.retain(|name| checked.contains(name));
+    let (_, tested) = checked(root)?;
+    members.retain(|name| tested.contains(name));
     // Every crate's tests, named one by one, are every crate's.
     let every = workspace::crates(root)?;
     let crates = if every.iter().all(|one| crates.contains(&one.name)) {
@@ -259,13 +261,13 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     };
     Ok(Plan {
         jobs,
-        scope: owing(members, crates, &checked),
+        scope: owing(members, crates, &tested),
     })
 }
 
-/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check, with every crate's tests, so that the list of known findings is judged.
-fn owing(owed: BTreeSet<String>, crates: Crates, checked: &BTreeSet<String>) -> Scope {
-    if owed.is_superset(checked) && crates == Crates::Every {
+/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check of the test kind (`tested`), with every crate's tests, so that the list of known findings is judged.
+fn owing(owed: BTreeSet<String>, crates: Crates, tested: &BTreeSet<String>) -> Scope {
+    if owed.is_superset(tested) && crates == Crates::Every {
         Scope::Whole
     } else {
         Scope::Some {
@@ -275,15 +277,20 @@ fn owing(owed: BTreeSet<String>, crates: Crates, checked: &BTreeSet<String>) -> 
     }
 }
 
-/// Returns the names of the members that owe a check.
-fn checked(root: &Path) -> Result<BTreeSet<String>, Failure> {
+/// Returns the names of the members that owe a check, and of those among them that owe a check of the test kind, which `verify --tests` runs.
+fn checked(root: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Failure> {
     let all = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
-    Ok(all
-        .into_iter()
-        .filter(|(_, member)| !member.check.is_empty())
-        .map(|(name, _)| name)
-        .collect())
+    let (mut checked, mut tested) = (BTreeSet::new(), BTreeSet::new());
+    for (name, member) in all {
+        if member.check.iter().any(|(_, check)| check.kind == Kind::Test) {
+            tested.insert(name.clone());
+        }
+        if !member.check.is_empty() {
+            checked.insert(name);
+        }
+    }
+    Ok((checked, tested))
 }
 
 /// Returns the plan that owes every job, and `verify` whole.
