@@ -9,7 +9,7 @@ use toml::Table;
 const MAP: &str = include_str!("../../../map.toml");
 
 /// The values that the schema keeps because they were published, and that the map and the answer no longer list: the name of the type, and the value.
-const KEPT: [(&str, &str); 1] = [("Row", "pages")];
+const KEPT: [(&str, &str); 2] = [("Row", "connectors"), ("Row", "pages")];
 
 /// Each list that both sides state: its name in the answer and in the map, the name of its sections in the map, and the name of its type in the schema.
 const LISTS: [(&str, &str, &str); 3] = [
@@ -75,12 +75,12 @@ fn differing(map: &str) -> Option<Vec<&'static str>> {
 ///
 /// Expected behavior:
 /// - nothing differs;
-/// - there are seven rows, four contexts and six layers.
+/// - there are seven rows, five contexts and six layers.
 #[test]
 fn the_answer_and_the_map_agree() {
     assert_eq!(differing(MAP).unwrap(), [""; 0]);
     assert_eq!(answered("rows", "Row").unwrap().len(), 7);
-    assert_eq!(answered("contexts", "Context").unwrap().len(), 4);
+    assert_eq!(answered("contexts", "Context").unwrap().len(), 5);
     assert_eq!(answered("layers", "Layer").unwrap().len(), 6);
 }
 
@@ -95,7 +95,7 @@ fn a_planted_map_differs() {
     let missing = planted(r#""board", "access"]"#, r#""board"]"#);
     let added = planted(r#""wire", "utils"]"#, r#""wire", "utils", "extras"]"#)
         + "\n[row.extras]\nsays = \"More.\"\n";
-    let exchanged = planted(r#"["flow", "landing","#, r#"["landing", "flow","#);
+    let exchanged = planted(r#""flow", "landing","#, r#""landing", "flow","#);
     let reworded = planted("The commands, and the typed client.", "The commands.");
     let layerless = planted(r#""ports", "domain"]"#, r#""ports"]"#);
     let relayered = planted("Long coordination that keeps state.", "Coordination.");

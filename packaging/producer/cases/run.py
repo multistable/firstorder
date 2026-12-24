@@ -6,6 +6,7 @@ import sys
 
 from producer.cases.commands import command_cases, door_case, loading
 from producer.cases.folders import folder_cases
+from producer.cases.image import image_cases
 from producer.cases.names import name_cases, tag_cases
 from producer.cases.notices import kept_cases, making_cases, notice_cases, writing_cases
 from producer.cases.pins import pin_cases
@@ -45,6 +46,7 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += folder_cases(release)
     results += pin_cases()
     results += pypi_cases(release)
+    results += image_cases(release)
     results += name_cases()
     results += door_case(release)
     results += loading()
