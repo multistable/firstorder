@@ -8,14 +8,14 @@ mod hand_in;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Id, Piece, problem};
+use wire::board::plan::{Dollars, Id, Piece, problem};
 use wire::board::{ActorId, CardType, TagName};
 use wire::policy::Location;
 use wire::{Code, Refusal};
 
 use crate::given::Declared;
 
-pub use graph::{Place, circles};
+pub use graph::{PieceOrMilestone, circles};
 pub use hand_in::judge_hand_in;
 
 /// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
@@ -42,8 +42,8 @@ pub struct PlanGiven {
     pub asks: u32,
     /// The types of card that the project's board takes.
     pub types: BTreeSet<CardType>,
-    /// The highest budget that the policy lets a plan give its project, in whole US dollars; none where the policy sets none.
-    pub ceiling: Option<NonZeroU32>,
+    /// The highest budget that the policy lets a plan give its project; none where the policy sets none.
+    pub ceiling: Option<Dollars>,
     /// The declared tags, each with the effects that the board judges.
     pub tags: BTreeMap<TagName, Declared>,
 }

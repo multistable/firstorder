@@ -9,10 +9,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::Refusal;
 use crate::policy::problems::bad_policy;
-use crate::policy::{Boards, Location, People, Problem, Repositories, Tags};
+use crate::policy::{Boards, People, Repositories, Tags};
 use crate::sample::Sample;
+use crate::{Location, Problem, Refusal};
 
 /// A file of the policy, by its name, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
@@ -148,12 +148,9 @@ fn one<T: DeserializeOwned>(
             "The file is missing, and the policy needs it.",
         ));
     };
-    toml::from_str::<T>(text).map_err(|error| {
-        let location = error
-            .span()
-            .and_then(|span| Location::in_text(text, span.start))
-            .unwrap_or(Location::Whole);
-        Problem::new(name, location, &sentence(error.message()))
+    toml::from_str::<T>(text).map_err(|error| Problem {
+        file: Some(name.to_owned()),
+        ..Problem::of_toml(text, &error)
     })
 }
 
@@ -166,20 +163,6 @@ fn maybe<T: DeserializeOwned + Default>(
         one(files, file)
     } else {
         Ok(T::default())
-    }
-}
-
-/// Returns `said` as a sentence: its first letter a capital, and a full stop at its end.
-fn sentence(said: &str) -> String {
-    let said = said.trim();
-    let mut letters = said.chars();
-    let opened: String = letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    });
-    if opened.ends_with('.') {
-        opened
-    } else {
-        format!("{opened}.")
     }
 }
 

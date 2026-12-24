@@ -2,7 +2,8 @@
 //! The judgements by which `policy check` checks a policy that read: what each context refuses in it, the board's and then landing's.
 
 use cli::Judgements;
-use wire::policy::{Policy, Problem};
+use wire::Problem;
+use wire::policy::Policy;
 
 /// The program's contexts, as they judge a policy.
 pub(crate) struct Contexts;
