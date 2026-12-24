@@ -11,6 +11,8 @@ use serde::Serialize;
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "lowercase")]
 pub enum Context {
+    /// The analytical store of the work: its files, and the tables published from them.
+    Lake,
     /// What happens next to a piece of work.
     Flow,
     /// Whether a change may merge, and merging it.
@@ -23,5 +25,11 @@ pub enum Context {
 
 impl Context {
     /// Every context, in the map's order: from the top down.
-    pub const ALL: [Self; 4] = [Self::Flow, Self::Landing, Self::Board, Self::Access];
+    pub const ALL: [Self; 5] = [
+        Self::Lake,
+        Self::Flow,
+        Self::Landing,
+        Self::Board,
+        Self::Access,
+    ];
 }
