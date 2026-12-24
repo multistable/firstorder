@@ -12,7 +12,7 @@ const HISTORY: &str = "access_migrations";
 /// The names of the two database roles that access's migrations grant what each may do of access's tables, as access's page states them: the callers', and the platform's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DatabaseRoles<'a> {
-    /// The callers' database role.
+    /// The callers' database role, as which the store serves every caller but the platform.
     pub callers: &'a str,
     /// The platform's database role.
     pub platform: &'a str,
