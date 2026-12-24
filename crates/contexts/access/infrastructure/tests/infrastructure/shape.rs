@@ -8,9 +8,9 @@ use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::{PostgresStore, migrate};
-use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue};
+use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue};
 
-use crate::fresh::{DatabaseRole, Fresh, ROLES};
+use crate::empty::{DatabaseRole, Empty, ROLES};
 
 /// Access's history of migrations, as its crate names it, for a run that a test makes by hand.
 const HISTORY: &str = "access_migrations";
@@ -48,36 +48,36 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 
 /// Access's migrations leave its two database roles passing no row rule by.
 ///
-/// Scenario: on a fresh database of access's shape, the catalogue is read for access's two database roles.
+/// Scenario: on an empty database of access's shape, the catalogue is read for access's two database roles.
 ///
 /// Expected behavior:
 /// - the catalogue finds no flaw.
 #[tokio::test]
 async fn the_database_roles_pass_no_row_rule_by() {
-    let fresh = Fresh::create().await;
+    let empty = Empty::create().await;
 
-    let flaws = catalogue(fresh.database(), &[ROLES.callers, ROLES.platform]).await;
-    fresh.remove().await;
+    let flaws = catalogue(empty.database(), &[ROLES.callers, ROLES.platform]).await;
+    empty.remove().await;
 
     assert_eq!(flaws, Ok(vec![]));
 }
 
 /// Access's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no column, and nothing to any other role or to every role.
 ///
-/// Scenario: on a fresh database of access's shape, every grant on a table of its schema, or on a column, to anyone but the table's owner is read from the catalogue.
+/// Scenario: on an empty database of access's shape, every grant on a table of its schema, or on a column, to anyone but the table's owner is read from the catalogue.
 ///
 /// Expected behavior:
 /// - the grants are the list that names, for each, the store's call that needs it.
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
-    let fresh = Fresh::create().await;
-    let mut reading = fresh.database().begin().await.unwrap();
+    let empty = Empty::create().await;
+    let mut reading = empty.database().begin().await.unwrap();
     let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
         .fetch_all(reading.connection())
         .await
         .unwrap();
     drop(reading);
-    fresh.remove().await;
+    empty.remove().await;
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
         .map(|&(role, table, privilege)| (role.to_owned(), table.to_owned(), privilege.to_owned()))
@@ -88,24 +88,24 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
 
 /// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
 ///
-/// Scenario: on a fresh database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
 ///
 /// Expected behavior:
 /// - each of the platform's calls is `Corrupt`, with the code of a right not held, `42501`;
 /// - each read of the history is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
-    let fresh = Fresh::create_as(DatabaseRole::Platform).await;
-    let store = fresh.store();
+    let empty = Empty::create_as(DatabaseRole::Platform).await;
+    let store = empty.store();
     let read = store.token(&token(1).hash()).await.err();
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let asked = store
         .live(unit, slice::from_ref(&email("grace@example.com")))
         .await
         .err();
     let mut histories = Vec::new();
     for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
-        let mut reading = fresh.as_role(role).begin().await.unwrap();
+        let mut reading = empty.as_role(role).begin().await.unwrap();
         let history = sqlx::query("SELECT FROM access_migrations")
             .execute(reading.connection())
             .await
@@ -117,7 +117,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
             other => Some(format!("{other:?}")),
         });
     }
-    fresh.remove().await;
+    empty.remove().await;
 
     let refused = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([read, asked], [refused.clone(), refused]);
@@ -149,7 +149,8 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     .await;
     let tables = test.tables().await.unwrap();
     migrate(test.database(), ROLES).await.unwrap();
-    let found = PostgresStore::new(test.as_role(ROLES.callers).unwrap())
+    let callers = test.as_role(ROLES.callers).unwrap();
+    let found = PostgresStore::new(Bound::new(callers, TestDatabase::key()))
         .token(&token(1).hash())
         .await;
     test.remove().await.unwrap();
@@ -172,18 +173,18 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
 /// - no row holds the token's text, nor its 43 characters.
 #[tokio::test]
 async fn the_store_keeps_no_token_but_its_hash() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
+    let empty = Empty::create().await;
+    let store = empty.store();
     let owner = email("grace@example.com");
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
     let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
         .await
         .unwrap();
-    fresh.finish(unit).await;
-    let mut reading = fresh.database().begin().await.unwrap();
+    empty.finish(unit).await;
+    let mut reading = empty.database().begin().await.unwrap();
     let rows: Vec<String> = sqlx::query_scalar(
         "SELECT row_to_json(tokens)::text FROM tokens
         UNION ALL SELECT row_to_json(actors)::text FROM actors",
@@ -192,7 +193,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     .await
     .unwrap();
     reading.finish().await.unwrap();
-    fresh.remove().await;
+    empty.remove().await;
     let written = token(1).written().to_owned();
     let characters = written.trim_start_matches("fo_laptop_");
     let hash = hexadecimal(token(1).hash().bytes());
@@ -210,28 +211,28 @@ fn hexadecimal(bytes: &[u8]) -> String {
     })
 }
 
-/// An actor kept as the release before this one keeps it, by its id and address alone and naming no kind, is a person, so that that release still keeps an actor on a database that this one migrated.
+/// An actor kept as a release before this one keeps it, by its id and address alone, naming no kind and no organisation, is a person of `local`, the one organisation that every release before this one served.
 ///
-/// Scenario: on a database of this release's tables, an actor is inserted by its id and its address, as the release before inserts one.
+/// Scenario: on a database of this release's tables, an actor is inserted by its id and its address, as the releases before the platform's actor inserted one.
 ///
 /// Expected behavior:
-/// - the insert keeps it, of the kind `person`.
+/// - the insert keeps it, of the kind `person`, in the organisation `local`.
 #[tokio::test]
 async fn an_actor_kept_with_no_kind_is_a_person() {
-    let fresh = Fresh::create().await;
-    let mut writing = fresh.database().begin().await.unwrap();
-    let kind: String = sqlx::query_scalar(
+    let empty = Empty::create().await;
+    let mut writing = empty.database().begin().await.unwrap();
+    let kept: (String, String) = sqlx::query_as(
         "INSERT INTO actors (id, email)
         VALUES ('00000000-0000-0000-0000-000000000001', 'grace@example.com')
-        RETURNING kind",
+        RETURNING kind, org::text",
     )
     .fetch_one(writing.connection())
     .await
     .unwrap();
     writing.finish().await.unwrap();
-    fresh.remove().await;
+    empty.remove().await;
 
-    assert_eq!(kind, "person");
+    assert_eq!(kept, ("person".to_owned(), "local".to_owned()));
 }
 
 /// A token's row takes a type's word alone, in the column that keeps its first name, `kind`.
@@ -242,8 +243,8 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
 /// - the insert is refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_tokens_row_takes_a_types_word_alone() {
-    let fresh = Fresh::create().await;
-    let mut writing = fresh.database().begin().await.unwrap();
+    let empty = Empty::create().await;
+    let mut writing = empty.database().begin().await.unwrap();
     sqlx::query(
         "INSERT INTO actors (id, kind, email)
         VALUES ('00000000-0000-0000-0000-000000000001', 'person', 'grace@example.com')",
@@ -259,7 +260,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     .await
     .unwrap_err();
     drop(writing);
-    fresh.remove().await;
+    empty.remove().await;
 
     let refused = refused.as_database_error().unwrap();
     assert_eq!(
@@ -277,32 +278,32 @@ async fn a_tokens_row_takes_a_types_word_alone() {
 /// - Ada's token is `Corrupt`, naming the key of the tokens' hashes, with access's sentence.
 #[tokio::test]
 async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
+    let empty = Empty::create().await;
+    let store = empty.store();
     let grace = email("grace@example.com");
     let ada = email("ada@example.com");
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let (unit, _) = store.live(unit, slice::from_ref(&grace)).await.unwrap();
     let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
         .await
         .unwrap();
-    fresh.finish(unit).await;
+    empty.finish(unit).await;
 
-    let unit = fresh.begin(at(1, 0)).await;
+    let unit = empty.begin(at(1, 0)).await;
     let id = store
         .actor(unit, &email("alan@example.com"), actor(1))
         .await
         .err();
-    let unit = fresh.begin(at(2, 0)).await;
+    let unit = empty.begin(at(2, 0)).await;
     let (unit, _) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
     let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
     let again = store
         .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
         .await
         .err();
-    fresh.remove().await;
+    empty.remove().await;
 
     let said = "Another row already holds that id or that token, which its caller gave again.";
     assert_eq!(
@@ -327,9 +328,9 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
 /// - the read is `Lost`.
 #[tokio::test]
 async fn a_database_dropped_since_the_store_opened_is_lost() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh.remove().await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    empty.remove().await;
 
     let read = store.token(&token(1).hash()).await.err();
 

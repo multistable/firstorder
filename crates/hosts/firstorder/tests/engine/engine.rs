@@ -96,9 +96,9 @@ impl Both {
         FlowStore::new(self.empty.bound())
     }
 
-    /// Returns access's store.
+    /// Returns access's store, of the organisation that the board's units are bound to.
     fn access(&self) -> AccessStore {
-        AccessStore::new(self.empty.database().clone())
+        AccessStore::new(self.empty.bound())
     }
 
     /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.

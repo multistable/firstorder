@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{TestDatabase, Timeouts};
+use pg::{Bound, Key, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
 use crate::policy::folder;
@@ -44,6 +44,11 @@ pub(crate) async fn fresh() -> TestDatabase {
     })
     .await
     .unwrap()
+}
+
+/// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, `local`: what a test builds access's store, and the board's units that it hands that store, from.
+pub(crate) fn local(test: &TestDatabase) -> Bound {
+    Bound::new(test.database().clone(), Key::read("local").unwrap())
 }
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.

@@ -2,6 +2,7 @@
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
 mod actors;
+mod apart;
 mod given;
 mod organisations;
 mod platform;
@@ -10,6 +11,12 @@ mod tokens;
 
 pub use actors::{
     an_address_keeps_the_first_id_given_for_it, the_actors_asked_are_those_that_a_unit_kept,
+};
+pub use apart::{
+    a_unit_of_another_organisation_or_of_none_is_misused,
+    an_organisations_actors_and_tokens_are_not_found_under_another,
+    each_organisation_keeps_a_platform_of_its_own,
+    one_organisations_tokens_lock_keeps_no_other_waiting,
 };
 pub use given::{actor, at, email, token};
 pub use organisations::{
