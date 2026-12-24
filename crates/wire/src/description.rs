@@ -36,8 +36,8 @@ impl Description {
         Self {
             name: "firstorder",
             version,
-            rows: &Row::ALL,
-            contexts: &Context::ALL,
+            rows: Row::ALL,
+            contexts: Context::ALL,
             layers: Layer::ALL,
         }
     }
