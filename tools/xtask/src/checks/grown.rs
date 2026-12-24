@@ -200,7 +200,7 @@ fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
     let standing = was.value == is.value && was.file == is.file;
     let ((was, was_file), (is, is_file)) = match (followed(was, sides.was), followed(is, sides.is))
     {
-        // A place that the check cannot follow is refused by the change that brings it or alters it, and by none that leaves it as it was.
+        // A newer place that the check cannot follow is refused, unless the older side holds the same place, equal, and could not follow it either.
         (Err(Unfollowed::Beside(_)), Err(Unfollowed::Beside(_))) if standing => return,
         (
             Ok(_) | Err(Unfollowed::Nothing(_) | Unfollowed::Beside(_)),

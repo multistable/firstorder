@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A place of a published shape that the check cannot follow: refused by the change that brings it or alters it, through any number of references, and by none that leaves it as it was.
+//! A place of a published shape that the check cannot follow, through any number of references: a newer one is refused, unless the older side holds the same place, equal, and could not follow it either.
 
 use super::{KIND, branch};
 
