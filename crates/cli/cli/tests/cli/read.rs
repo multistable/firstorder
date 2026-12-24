@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Refusal, Time};
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {

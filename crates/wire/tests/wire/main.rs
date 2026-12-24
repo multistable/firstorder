@@ -29,6 +29,8 @@ mod objects {
 #[cfg(test)]
 mod open;
 #[cfg(test)]
+mod plans;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod policy_check;

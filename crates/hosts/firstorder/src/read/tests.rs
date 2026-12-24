@@ -12,6 +12,10 @@ use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 
 use super::OnGitHub;
 
+/// The one check of an answer against its committed schema, which the built program's tests make: one file, which both reach.
+#[path = "../../tests/shared/schema.rs"]
+mod schema;
+
 /// The pull that the stand-in holds: the first of its repository, open.
 const HELD: &str = "/repos/multistable/firstorder/pulls/1";
 
@@ -197,8 +201,6 @@ fn a_token_that_no_header_can_carry_is_refused_before_the_forge_is_asked() {
 fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
     use std::os::unix::ffi::OsStringExt;
 
-    let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../../contracts/dev-read.json")).unwrap();
     let stand_in = StandIn::start();
     let server = crate::serve::Server {
         forge: OnGitHub {
@@ -226,9 +228,10 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         json!({"pulls": ["multistable/firstorder#1"]})
     );
     assert!(
-        jsonschema::validator_for(&schema)
-            .unwrap()
-            .is_valid(&answer),
+        schema::admitted(
+            include_str!("../../../../../contracts/dev-read.json"),
+            &answer
+        ),
         "{answer}"
     );
     assert_eq!(stand_in.asked(), Vec::<String>::new());

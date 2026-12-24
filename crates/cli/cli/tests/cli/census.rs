@@ -4,7 +4,7 @@
 use firstorder_cli::{COMMANDS, run};
 use serde_json::Value;
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
