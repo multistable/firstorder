@@ -66,10 +66,10 @@ pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refu
     wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            refusing(EXPECT)(Refusal::new(
-                wire::Code::Usage,
+            Refused::usage(
                 &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-            ))
+                EXPECT,
+            )
         })
 }
 
