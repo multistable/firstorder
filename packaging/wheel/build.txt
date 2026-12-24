@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # hatchling and everything it needs, at the versions and hashes that build
-# the wheel, installed by the job `build` of `.github/workflows/dev-build.yml`
-# with `uv pip install --require-hashes --only-binary :all:` before it packs.
+# the wheel, installed by the jobs `build` and `build-linux` of
+# `.github/workflows/build.yml` with `uv pip install --require-hashes
+# --only-binary :all:` before they pack.
 # Written by `uv pip compile --generate-hashes --universal --python-version
 # 3.11` from `hatchling`. Each release was at least two weeks old when it was
 # taken: the newest, hatchling's, is of 28 October 2026.

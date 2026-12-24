@@ -191,7 +191,9 @@ SPDX-License-Identifier = "Apache-2.0"
 # eb1d956e0904efbd6d0225760ed756fecdb49b23.
 [[annotations]]
 path = [
+    ".github/workflows/build.yml",
     ".github/workflows/dev-build.yml",
+    ".github/workflows/image.yml",
     "packaging/image/**",
     "packaging/notices/**",
     "packaging/package.py",
