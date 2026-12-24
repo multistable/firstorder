@@ -6,8 +6,8 @@ use std::ffi::OsString;
 use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
 use landing_application::Landing;
 use landing_infrastructure::{GitHub, Unbuilt};
+use wire::Code;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::{Code, Refusal};
 
 use crate::machine::runtime;
 
@@ -29,7 +29,7 @@ impl OnGitHub<'_> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
             Some(token) => Some(token.into_string().map_err(|_| {
-                unasked(
+                Refused::new(
                     Code::Usage,
                     &format!("`{FORGE_TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
                     &format!("Set `{FORGE_TOKEN_VARIABLE}` to a token that the forge gave, or unset it to ask by no account."),
@@ -37,12 +37,12 @@ impl OnGitHub<'_> {
             })?),
         };
         GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
-            Unbuilt::Token => unasked(
+            Unbuilt::Token => Refused::new(
                 Code::Usage,
                 &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
                 &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
             ),
-            Unbuilt::Client(_) => unasked(
+            Unbuilt::Client(_) => Refused::new(
                 Code::Bug,
                 &format!("{unbuilt}."),
                 "Give the machine the roots of trust that its system keeps, and run it again.",
@@ -61,14 +61,6 @@ impl DevRead for OnGitHub<'_> {
             Ok(landing.ask(pulls).await)
         })
     }
-}
-
-/// Returns why the forge was not asked.
-fn unasked(code: Code, message: &str, fix: &str) -> Box<Refused> {
-    Box::new(Refused {
-        refusal: Refusal::new(code, message),
-        fix: fix.to_owned(),
-    })
 }
 
 #[cfg(test)]
