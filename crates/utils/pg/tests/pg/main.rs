@@ -3,16 +3,22 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
 
 #[cfg(test)]
 mod address;
+#[cfg(test)]
+mod bound;
 #[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod fits;
 #[cfg(test)]
+mod key;
+#[cfg(test)]
 mod migrate;
+#[cfg(test)]
+mod roles;
 #[cfg(test)]
 mod test_database;
 #[cfg(test)]
@@ -34,12 +40,10 @@ async fn marks(database: &Database) -> Result<Vec<i32>, Failure> {
         .map_err(|error| Failure::of(&error))
 }
 
-/// Runs `statements` in one transaction of `database`, and keeps it.
-async fn kept(database: &Database, statements: &'static str) -> Result<(), Failure> {
-    let mut transaction = database.begin().await?;
-    sqlx::raw_sql(statements)
-        .execute(transaction.connection())
+/// Returns the server's session that `transaction` runs on.
+async fn session(transaction: &mut Transaction) -> Result<i32, Failure> {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(transaction.connection())
         .await
-        .map_err(|error| Failure::of(&error))?;
-    transaction.finish().await
+        .map_err(|error| Failure::of(&error))
 }

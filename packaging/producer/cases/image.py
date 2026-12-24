@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tarfile
 import tempfile
 import time
@@ -23,6 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 from producer.binaries import stand_in_binary
+from producer.cases.merges import commit
 from producer.cases.outcomes import Cases, refusal
 from producer.cases.planted import laid_out, other, recorded, stand_in_notices
 from producer.files import write_bytes, write_zip
@@ -34,11 +36,13 @@ from producer.image import (
     USER,
     Build,
     build_context,
+    committed,
     held,
     image,
     linux,
     packed,
 )
+from producer.merges import alone, git
 from producer.notices import Notices
 from producer.release import EPOCH_SECONDS, LICENCE_FILES, NOTICES, PROGRAM, Release, licence_files
 
@@ -334,3 +338,25 @@ def packed_entries(release: Release, root: Path) -> list[tarfile.TarInfo]:
     archive, _ = packed(folder / "layout", holds)
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
         return tar.getmembers()
+
+
+def label_case() -> Cases:
+    """The image is labelled with the commit of its own checkout, though the
+    environment names another repository, as a hook's `GIT_DIR` does."""
+    with tempfile.TemporaryDirectory() as folder:
+        ours, theirs = Path(folder) / "ours", Path(folder) / "theirs"
+        heads = []
+        for root, text in ((ours, "ours\n"), (theirs, "theirs\n")):
+            root.mkdir()
+            subprocess.run(["git", "init", "--quiet", "-b", "main", str(root)], check=True, env=alone())
+            commit(root, {"README.md": text}, "a page")
+            heads.append(git(root, "rev-parse", "HEAD").strip())
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(theirs / ".git")}):
+            label, _ = committed(ours)
+    return [
+        (
+            "the image is labelled with its checkout's commit, though a hook's `GIT_DIR` names "
+            "another repository",
+            heads[0] != heads[1] and label == heads[0],
+        )
+    ]
