@@ -103,9 +103,12 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
         answer["result"]["disagreeing"][0],
         json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel:manual", "channel:night"], "over": ["group", "accept"]})
     );
-    assert_eq!(known, Over::ALL.map(Over::name));
+    assert_eq!(
+        known,
+        Over::ALL.iter().map(|over| over.name()).collect::<Vec<_>>()
+    );
     assert_eq!(known, ["group", "route", "type", "accept", "runner"]);
-    for over in Over::ALL {
+    for &over in Over::ALL {
         let (written, expected) = written_over(over);
         assert_eq!(written, expected);
         assert!(

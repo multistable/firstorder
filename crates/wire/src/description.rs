@@ -38,7 +38,7 @@ impl Description {
             version,
             rows: &Row::ALL,
             contexts: &Context::ALL,
-            layers: &Layer::ALL,
+            layers: Layer::ALL,
         }
     }
 }
