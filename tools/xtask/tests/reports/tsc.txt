@@ -1,0 +1,4 @@
+typescript/firstorder/src/a b, (c).ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+typescript/firstorder/src/contracts/describe.ts(36,24): error TS2339: Property 'version' does not exist on type 'Description'.
+typescript/firstorder/tests/describe.test.ts(20,5): error TS2353: Object literal may only specify known properties, and 'version' does not exist in type 'Description'.
+tsconfig.base.json(9,5): error TS5023: Unknown compiler option 'stricter'.
