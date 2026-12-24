@@ -35,7 +35,7 @@ pub enum Role {
 
 impl Role {
     /// Every role, in the order of the board's columns, as the command line offers them to choose from.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: &[Self] = &[
         Self::Intake,
         Self::WaitingForYes,
         Self::WaitingToStart,

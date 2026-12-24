@@ -11,12 +11,12 @@ The **self-test** is a job that a pool's runner starts when it registers. It tri
 | **The sandbox's boundary** | the hosted service's: a micro virtual machine for every session, which admission requires | the team's cluster. firstorder's chart is hardened by default, and the pool's self-test says what it found | as with your own pool | the operating system's sandbox, where the machine has one, and a clone of its own for each turn |
 | **The way out, and credentials** | the hosted service's: one egress for each organisation | the same egress, in the team's cluster. Its keys never reach the hosted service at rest | the same | none yet: the developer's own network |
 | **Who can read code and transcripts at rest** | the hosted service can, and [the threat model](threat-model.md#hosted-what-the-service-reaches) says so | the hosted service holds no checkout and no transcript. It reads code through firstorder's app at the forge, and the record of work can quote code, as [the threat model](threat-model.md#your-own-pool-what-a-hosted-control-plane-reaches) says | nobody but the team | the developer |
-| **Between organisations** | the hosted service's to prove: a test over every endpoint with another organisation's token, a pool for each organisation, and keys by organisation | one organisation for each pool. The control plane is shared, and the hosted service's to prove: a test over every endpoint with another organisation's token, and keys by organisation | the team's own | none: one person |
-| **What firstorder owes** | isolation between organisations, a line in an organisation's log for any access by the service's operator, and limits on abuse | secure defaults, the pool's self-test, patches and advisories | the same, and a kit to verify a release offline | to say plainly what it protects |
+| **Between organisations** | the hosted service's to prove: a test over every endpoint with another organisation's token, a pool for each organisation, and keys by organisation | one organisation for each pool. The control plane, the program that holds the record of work, is shared, and the hosted service's to prove: a test over every endpoint with another organisation's token, and keys by organisation | the team's own | none: one person |
+| **What firstorder owes** | isolation between organisations, a line in an organisation's log for any access by the service's operator, whoever runs its deployment, and limits on abuse | secure defaults, the pool's self-test, patches and advisories | the same, and a kit to verify a release offline | to say plainly what it protects |
 
 ## What the team secures
 
-In every shape but Hosted, the team runs the data plane, and so secures what it runs:
+In every shape but Hosted, the team runs the data plane, where its sessions do the work, and so secures what it runs:
 
 - **its cluster and its cloud account:** the nodes, their patches, who may reach the cluster's API, and the network that the pool's chart asks for;
 - **its access:** who may read the lake, who holds the pool's keys, and the roles that it grants a session's identity in its own systems;
@@ -26,6 +26,6 @@ In every shape but Hosted, the team runs the data plane, and so secures what it 
 
 firstorder ships the code that it runs: it patches what it ships, publishes an advisory for each vulnerability ([`SECURITY.md`](../../SECURITY.md)), and says, through the pool's self-test and its reading of a repository's settings, what it finds weaker than the defaults. It warns, and refuses nothing for a risk that is the team's own. What is firstorder's to refuse stays refused: a job that admission does not admit, a host off the list, a push to another branch.
 
-Self-hosted, the team is also its own cell's operator, and secures the control plane: the database, the key service that holds the forge app's key, and the front's exposure to the internet.
+Self-hosted, the team is also the operator of its own cell, its one deployment of the control plane with its database, and secures the control plane: the database, the key service that holds the forge app's key, and the front's exposure to the internet.
 
 On one machine, the developer secures the machine. A turn there runs as the developer, and the design narrows what it can reach without making it safe to run an agent's branch outside its sandbox.
