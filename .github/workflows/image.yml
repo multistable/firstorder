@@ -2,7 +2,7 @@
 # The container image of each merge to `main`. `build.yml` builds it from the
 # Linux wheels' programs of the commit, the same bytes twice on a runner of each
 # Linux platform. It is then pushed to the repository's own package on GitHub's
-# container registry, by its digest, under the merge's number, and attested
+# container registry, by its digest, under the merge's version, and attested
 # there with this workflow's identity. A chart or a cluster pins the image by its
 # digest, which the run's summary gives. Whoever checks an image names this
 # workflow, `refs/heads/main` and the commit: `packaging/README.md` says how.
@@ -11,10 +11,11 @@
 # builds the image and pushes nothing, so a change to the build is tried before
 # it merges.
 #
-# The jobs that build hold nothing (`build.yml`), and neither does `number`,
-# which reads the merge's number from the whole history. `publish` builds
+# The jobs that build hold nothing (`build.yml`), and neither does `version`,
+# which reads the merge's version from the whole history. `publish` builds
 # nothing, checks out nothing and runs no code of the repository's: it holds the
-# image's files to their sums, pushes them byte for byte, refuses unless the
+# image's files to their sums, refuses a merge's version that the registry holds
+# already as another image, pushes the files byte for byte, refuses unless the
 # registry holds the index of those bytes, and attests that digest.
 name: image
 
@@ -40,36 +41,37 @@ jobs:
     with:
       platforms: linux
 
-  # The merge's number: the workspace's version, which names the pre-release
-  # cut last, and the commits since the version moved (`package.py
-  # merge-version`). It orders the image after that pre-release and before the
-  # next.
-  number:
-    name: the merge's number
+  # The merge's version: the workspace's version and the commits since the
+  # first commit that set it (`package.py merge-version`). It orders the image
+  # after the version that it counts from, and before the version that the line
+  # moves to next.
+  version:
+    name: the merge's version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {} # none: it runs the repository's code, and reads the public repository as anyone can
     outputs:
-      number: ${{ steps.number.outputs.number }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: number
-        name: Read the merge's number from the history
+      - id: version
+        name: Read the merge's version from the history
         run: |
-          number=$(python3 -I packaging/package.py merge-version)
-          echo "number=$number" >> "$GITHUB_OUTPUT"
-          echo "The image of $GITHUB_SHA is $number."
+          version=$(python3 -I packaging/package.py merge-version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "The image of $GITHUB_SHA is $version."
 
-  # The push, of the bytes that `build.yml` handed on, under the merge's number
-  # alone, refused unless the registry holds that index; then the attestation of
-  # the image's provenance, pushed beside it.
+  # The push, of the bytes that `build.yml` handed on, under the merge's version
+  # alone. A merge's version names one image: a tag that the registry holds as
+  # another image is never moved. The push is refused unless the registry holds
+  # the index of these bytes; then the image's provenance is attested beside it.
   publish:
     name: push and attest the image
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [build, number]
+    needs: [build, version]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -85,17 +87,17 @@ jobs:
       # attestation both read: `actions/attest` takes its credential from that
       # file alone.
       - id: push
-        name: Hold the image to its sums, push it byte for byte under the merge's number, and refuse unless the registry holds its index
+        name: Hold the image to its sums, push it byte for byte under the merge's version, and refuse unless the registry holds its index
         env:
           TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
-          NUMBER: ${{ needs.number.outputs.number }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           refuse() {
             echo "::error::$1"
             exit 1
           }
-          printf '%s\n' "$NUMBER" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || refuse "The merge's number \`$NUMBER\` is not a pre-release's version and a count, as 0.1.0-alpha.1.17, and the image is pushed under no other."
+          printf '%s\n' "$VERSION" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || refuse "The merge's version \`$VERSION\` is not an alpha's, a beta's or a release candidate's version and a count, as 0.1.0-alpha.1.17, and the image is pushed under no other."
           (cd image && sha256sum --check --strict SHA256SUMS)
           diff <(cd image && ls -1 | grep -vx SHA256SUMS | LC_ALL=C sort) <(sed 's/^[0-9a-f]*  //' image/SHA256SUMS | LC_ALL=C sort)
           archive=(image/*-image.oci.tar)
@@ -105,14 +107,20 @@ jobs:
           digest="sha256:$(sha256sum "${index[0]}" | cut -d' ' -f1)"
           auth="$HOME/.docker/config.json"
           printf '%s' "$TOKEN" | skopeo login --authfile "$auth" ghcr.io --username "$ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests --authfile "$auth" "oci-archive:${archive[0]}" "docker://$name:$NUMBER"
+          if skopeo inspect --raw --authfile "$auth" "docker://$name:$VERSION" > held.json 2> held.err; then
+            [ "sha256:$(sha256sum held.json | cut -d' ' -f1)" = "$digest" ] || refuse "The registry holds $name:$VERSION already, as the image sha256:$(sha256sum held.json | cut -d' ' -f1), and this run's image is $digest. A merge's version names one image, so the tag is not moved, and nothing is pushed."
+          elif ! grep -Eqi 'manifest unknown|name unknown' held.err; then
+            cat held.err >&2
+            refuse "The registry did not say whether it holds $name:$VERSION, and nothing is pushed under a tag that may name another image."
+          fi
+          skopeo copy --all --preserve-digests --authfile "$auth" "oci-archive:${archive[0]}" "docker://$name:$VERSION"
           skopeo inspect --raw --authfile "$auth" "docker://$name@$digest" > pushed.json
           cmp pushed.json "${index[0]}" || refuse "The registry does not hold the index of these bytes at $name@$digest."
           {
             echo "name=$name"
             echo "digest=$digest"
           } >> "$GITHUB_OUTPUT"
-          echo "The image \`$name:$NUMBER\` is \`$name@$digest\`: pin that digest." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The image \`$name:$VERSION\` is \`$name@$digest\`: pin that digest." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Attest the image's provenance with this workflow's identity
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

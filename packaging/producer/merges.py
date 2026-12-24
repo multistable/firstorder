@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The number of the build of one merge to `main`, which orders it among the releases.
+"""The merge's version: the version of the build of one merge to `main`, which
+orders it among the versions that the registries take.
 
-It is the workspace's version, which names the pre-release cut last, then a dot
-and the count of commits on the first-parent line since the commit that last
-moved that version: `0.1.0-alpha.1.17`. The version is moved by the commit that
-a pre-release is cut from, so the count starts there, at 0. By SemVer's order a
-build of a merge stands after the pre-release that it follows and before the
-next, `0.1.0-alpha.1 < 0.1.0-alpha.1.17 < 0.1.0-alpha.2`, and after every build
-before it. git gives every fact; nothing is stored.
+It is the workspace's version, an alpha, a beta or a release candidate
+(`X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`), then a dot and the count of commits on
+the first-parent line since the first commit that moved the workspace's version
+to that value: `0.1.0-alpha.1.17`. A version goes to PyPI from the commit that
+moves it, so by SemVer's order a merge's version stands after the version that
+it counts from, after every merge's version before it, and before the version
+that the line moves to next: `0.1.0-alpha.1 < 0.1.0-alpha.1.17 < 0.1.0-alpha.2`.
+Where a move of the version is reverted, the count goes on from that first
+commit, so no merge's version is given twice; such a merge's version stands
+before the version that was reverted. git gives every fact; nothing is stored.
 """
 
 import os
 import subprocess
-import sys
 import tomllib
 from pathlib import Path
-from typing import NoReturn
 
-from producer.release import VERSION
-
-
-def refuse(why: str) -> NoReturn:
-    """Ends the run, and says why."""
-    sys.exit(f"package.py: {why}.")
+from producer.release import VERSION, refuse
 
 
 def alone() -> dict[str, str]:
@@ -54,25 +51,29 @@ def version_at(root: Path, commit: str) -> str | None:
 
 
 def merge_version(root: Path) -> str:
-    """The number of the build of the commit that the checkout at `root`
-    stands at. Refused on a shallow history, which cannot count, and where the
-    workspace's version is no pre-release: a stable version has no form that
-    orders a build after it."""
+    """The merge's version of the commit that the checkout at `root` stands
+    at. Refused on a shallow history, which cannot count, and where the
+    workspace's version is no alpha, beta or release candidate: a stable
+    version has no form that orders a merge's version after it."""
     if git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
         refuse(
-            "the checkout's history is shallow, and a merge's number counts the commits since "
+            "the checkout's history is shallow, and a merge's version counts the commits since "
             "the version moved: fetch the whole history (`fetch-depth: 0`)"
         )
     head = version_at(root, "HEAD")
     found = VERSION.fullmatch(head or "")
     if found is None or found.group(4) is None:
         refuse(
-            f"the workspace's version `{head}` is no pre-release, and a merge's number is a "
-            "pre-release's version and the commits since it"
+            f"the workspace's version `{head}` is no alpha, beta or release candidate, and a "
+            "merge's version is one of those and the commits since it"
         )
+    first = None
     for commit in git(root, "log", "--first-parent", "--format=%H", "--", "Cargo.toml").split():
         parents = git(root, "rev-list", "--parents", "-n", "1", commit).split()[1:]
-        if (version_at(root, parents[0]) if parents else None) != head:
-            since = git(root, "rev-list", "--count", "--first-parent", f"{commit}..HEAD").strip()
-            return f"{head}.{since}"
-    refuse(f"no commit of the history sets the workspace's version `{head}`")
+        moved = (version_at(root, parents[0]) if parents else None) != version_at(root, commit)
+        if moved and version_at(root, commit) == head:
+            first = commit
+    if first is None:
+        refuse(f"no commit of the history sets the workspace's version `{head}`")
+    since = git(root, "rev-list", "--count", "--first-parent", f"{first}..HEAD").strip()
+    return f"{head}.{since}"

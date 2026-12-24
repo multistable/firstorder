@@ -48,10 +48,11 @@ Run with `uv run --no-project packaging/package.py <command>`:
   architecture that an OCI platform names.
 - `program --wheel W --out P` writes the program that the wheel W carries to
   P, byte for byte, where a person or a workflow can run it.
-- `merge-version` prints the number of the build of the checkout's commit:
-  the workspace's version, which must be a pre-release, a dot, and the count
-  of commits on the first-parent line since the commit that last moved the
-  version (`producer/merges.py`). It needs the whole history.
+- `merge-version` prints the merge's version of the checkout's commit: the
+  workspace's version, which must be an alpha, a beta or a release candidate,
+  a dot, and the count of commits on the first-parent line since the first
+  commit that set that version (`producer/merges.py`). It needs the whole
+  history.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix [--others]` prints, as JSON, the platforms as the matrix of a

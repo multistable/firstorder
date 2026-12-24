@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The cases of a merge's number, each in a repository made for it."""
+"""The cases of a merge's version, each in a repository made for it."""
 
 import re
 import subprocess
@@ -39,8 +39,9 @@ def precedes(lower: str, higher: str) -> bool:
 
 
 def merge_cases() -> Cases:
-    """A merge's number counts the commits since the version moved, whatever
-    else changes the manifest, and orders between the pre-releases; it is
+    """A merge's version counts the commits since the version moved, whatever
+    else changes the manifest, orders between the versions that the line moves
+    through, and is never given twice, a revert of a move among them; it is
     refused on a stable version and on a shallow history."""
     results: Cases = []
     with tempfile.TemporaryDirectory() as folder:
@@ -49,23 +50,23 @@ def merge_cases() -> Cases:
         subprocess.run(["git", "init", "--quiet", "-b", "main", str(root)], check=True, env=alone())
         commit(root, {"Cargo.toml": manifest("0.1.0-alpha.0")}, "start")
         commit(root, {"README.md": "a\n"}, "a page")
-        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1")}, "cut the next pre-release")
+        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1")}, "move the version to the next alpha")
         at_cut = merge_version(root)
         commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1", "[workspace.dependencies]\nserde = { version = \"1\" }\n")}, "a dependency")
         commit(root, {"README.md": "b\n"}, "another page")
         later = merge_version(root)
-        results.append(("a merge's number is 0 at the commit that moves the version", at_cut == "0.1.0-alpha.1.0"))
+        results.append(("a merge's version counts 0 at the commit that moves the version", at_cut == "0.1.0-alpha.1.0"))
         results.append(
             (
-                "a merge's number counts every commit since the version moved, one that changes "
+                "a merge's version counts every commit since the version moved, one that changes "
                 "the manifest's other lines among them",
                 later == "0.1.0-alpha.1.2",
             )
         )
         results.append(
             (
-                "a merge's number stands after the pre-release that it follows, after the "
-                "merges before it, and before the next pre-release",
+                "a merge's version stands after the version that it counts from, after the "
+                "merges' versions before it, and before the version that the line moves to next",
                 precedes("0.1.0-alpha.1", at_cut)
                 and precedes(at_cut, later)
                 and precedes(later, "0.1.0-alpha.2")
@@ -80,8 +81,28 @@ def merge_cases() -> Cases:
             env=alone(),
         )
         said = refusal(lambda: merge_version(shallow))
-        results.append(("a merge's number is refused on a shallow history", "the checkout's history is shallow" in said))
+        results.append(("a merge's version is refused on a shallow history", "the checkout's history is shallow" in said))
+        given = [at_cut, "0.1.0-alpha.1.1", later]
+        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.2")}, "move the version")
+        given.append(merge_version(root))
+        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1", "[workspace.dependencies]\nserde = { version = \"1\" }\n")}, "revert the move")
+        given.append(merge_version(root))
+        commit(root, {"README.md": "c\n"}, "a page after the revert")
+        given.append(merge_version(root))
+        results.append(
+            (
+                "a merge's version after a reverted move of the version goes on counting from "
+                "the first commit that set it, and repeats none given before",
+                given[3:] == ["0.1.0-alpha.2.0", "0.1.0-alpha.1.4", "0.1.0-alpha.1.5"]
+                and len(set(given)) == len(given),
+            )
+        )
         commit(root, {"Cargo.toml": manifest("0.1.0")}, "a stable release")
         said = refusal(lambda: merge_version(root))
-        results.append(("a merge's number is refused where the version is no pre-release", "`0.1.0` is no pre-release" in said))
+        results.append(
+            (
+                "a merge's version is refused where the version is no alpha, beta or release candidate",
+                "`0.1.0` is no alpha, beta or release candidate" in said,
+            )
+        )
     return results
