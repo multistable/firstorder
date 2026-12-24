@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The caller, the door that an entry writes of it, the credentials that a laptop calls with, and an organisation's id.
+//! The caller, the door that an entry writes of it, the credentials that a laptop calls with, an organisation's id, and the permissions.
 
-use firstorder_wire::access::{Caller, Connector, Kind, OrganisationId, Role, Surface, Turn};
+use firstorder_wire::access::{
+    Caller, Connector, Kind, OrganisationId, Permission, Role, Surface, Turn,
+};
 use firstorder_wire::board::{ActorId, CardId, Via};
 use firstorder_wire::{Code, Credentials};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::contracts::{ORGANISATION_ID, schema};
+use crate::contracts::{ORGANISATION_ID, PERMISSIONS, admits, schema};
 
 /// Returns the actor whose id is `last` in its final group.
 fn actor(last: &str) -> ActorId {
@@ -200,4 +202,105 @@ fn an_organisations_id_is_refused_alike_by_its_type_and_its_contract() {
         assert_eq!(both(text), (false, false), "{text:?}");
     }
     assert!(!published.is_valid(&json!(12)));
+}
+
+/// Returns `permission` as the published list names it.
+fn named(permission: Permission) -> String {
+    serde_json::to_value(permission)
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Each permission is named once, as a noun, a dot and a verb, and the published list knows each of them, in the list's order, and no other.
+///
+/// Scenario: every permission of the list is named, and the committed contract's known values are read.
+///
+/// Expected behavior:
+/// - there are 73 names, no two alike;
+/// - each is lower-case letters or `_`, a dot, then lower-case letters or `_`, each side begun by a letter;
+/// - the contract's known values are those names, in the list's order, so that the list holds every case of the type.
+#[test]
+fn each_permission_is_a_noun_and_a_verb_named_once_and_published() {
+    let names: Vec<String> = Permission::ALL.iter().copied().map(named).collect();
+    let part = |text: &str| {
+        text.chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase())
+            && text
+                .chars()
+                .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+    };
+
+    let mut once = names.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), 73);
+    assert_eq!(names.len(), 73);
+    for name in &names {
+        let (noun, verb) = name.split_once('.').unwrap();
+        assert!(part(noun) && part(verb), "{name}");
+    }
+    let contract = schema(PERMISSIONS);
+    let known: Vec<&String> = contract["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    assert_eq!(known, names.iter().collect::<Vec<_>>());
+}
+
+/// The published list says of each permission what the type says: whether it is personal, of the configuration, and given by a relation.
+///
+/// Scenario: the committed contract's answers for each permission are read, and those of four permissions written out: one of each sort the list holds but a plain one, and a plain one.
+///
+/// Expected behavior:
+/// - the contract gives each of the 73 permissions the type's three answers, and nothing else;
+/// - `card.read` is given by a relation alone of the three; `card.signoff` is personal and given by a relation; `card.accept` is personal alone; `grant.give` is of the configuration alone; `card.edit` is none of them.
+#[test]
+fn the_published_list_says_what_each_permission_is() {
+    let contract = schema(PERMISSIONS);
+    let answers = contract["x-permissions"].as_object().unwrap();
+    let three = |personal: bool, configuration: bool, by_relation: bool| json!({ "personal": personal, "configuration": configuration, "by_relation": by_relation });
+
+    assert_eq!(answers.len(), 73);
+    for permission in Permission::ALL {
+        assert_eq!(
+            answers[&named(*permission)],
+            three(
+                permission.personal(),
+                permission.configuration(),
+                permission.by_relation()
+            ),
+            "{permission:?}"
+        );
+    }
+    assert_eq!(answers["card.read"], three(false, false, true));
+    assert_eq!(answers["card.signoff"], three(true, false, true));
+    assert_eq!(answers["card.accept"], three(true, false, false));
+    assert_eq!(answers["grant.give"], three(false, true, false));
+    assert_eq!(answers["card.edit"], three(false, false, false));
+}
+
+/// A permission is read back as it was written, a name that the program does not know is refused as a permission, and the published list takes it, so that a reader keeps a permission that a newer program names.
+///
+/// Scenario: each permission is written and read back; then `card.fly` is read as a permission and held to the committed contract.
+///
+/// Expected behavior:
+/// - each permission reads back as itself;
+/// - `card.fly` is no permission to the program, and the contract admits it.
+#[test]
+fn a_permission_reads_back_and_the_list_takes_a_newer_one() {
+    for permission in Permission::ALL {
+        let written = serde_json::to_value(permission).unwrap();
+
+        assert_eq!(
+            serde_json::from_value::<Permission>(written).unwrap(),
+            *permission
+        );
+    }
+    let newer = Value::from("card.fly");
+    assert!(serde_json::from_value::<Permission>(newer.clone()).is_err());
+    assert!(admits(&schema(PERMISSIONS), &newer));
 }
