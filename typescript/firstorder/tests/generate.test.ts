@@ -169,8 +169,8 @@ test("every definition of every contract is a type of the client", async () => {
       const missing = names.filter((name) => !exported.includes(name));
       const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
       // The root's type is the one that may be no definition.
-      const stated = [...names, rooted];
-      const others = exported.filter((name) => !stated.includes(name));
+      const stated = new Set([...names, rooted]);
+      const others = exported.filter((name) => !stated.has(name));
       return { schema, missing, twice, others };
     }),
   );
