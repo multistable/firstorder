@@ -1,8 +1,8 @@
 # Who secures what
 
-Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and it runs in none of these ways today: this document states what the design commits each side to, and nothing in it is a control that a build has. [`threat-model.md`](threat-model.md) says what each way of running is, and what a build does today.
+Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and none of these shapes runs today: this document states what the design commits each side to, and nothing in it is a control that a build has. [`threat-model.md`](threat-model.md) says what each shape is, and what a build does today.
 
-## By way of running
+## By shape
 
 The **self-test** is a job that a pool's runner starts when it registers. It tries the cloud's metadata address, the cluster's API, a host off the pool's list and a direct lookup of a name, and reads which runtime it ran under. The result is part of the pool's status: what the pool found of itself.
 
@@ -16,7 +16,7 @@ The **self-test** is a job that a pool's runner starts when it registers. It tri
 
 ## What the team secures
 
-In every way of running but Hosted, the team runs the data plane, where its sessions do the work, and so secures what it runs:
+In every shape but Hosted, the team runs the data plane, where its sessions do the work, and so secures what it runs:
 
 - **its cluster and its cloud account:** the nodes, their patches, who may reach the cluster's API, and the network that the pool's chart asks for;
 - **its access:** who may read the lake, who holds the pool's keys, and the roles that it grants a session's identity in its own systems;

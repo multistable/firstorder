@@ -49,14 +49,14 @@ Between a sandbox and its egress. Between a pool and the control plane. Between 
 6. **A repository is input, never configuration.** What agents are told and what they load comes from the reviewed default branch, never from the working tree.
 7. **No secret of one deployment in another, and none shipped as a default.** Within a cell, the forge app's key and the keys that a pool obeys live in a key service, each used by one small part, and none by what the internet reaches.
 8. **Every act has an actor, and the record can be checked** by the organisation whose record it is, a cell operator's access to it included.
-9. **Secure by default in every way of running firstorder.** A weaker mode says so where the team looks, and in the record where a turn ran weaker.
-10. **firstorder is attacked in the open:** by a permanent suite of hostile turns, and by this document, which says what each way of running firstorder does not protect.
+9. **Secure by default in every shape.** A weaker mode says so where the team looks, and in the record where a turn ran weaker.
+10. **firstorder is attacked in the open:** by a permanent suite of hostile turns, and by this document, which says what each shape does not protect.
 
-## The ways of running firstorder
+## The shapes
 
-A **way of running** firstorder is who runs each plane. There are three, and a fourth on one machine:
+A **shape** is who runs each plane. There are three, and a fourth on one machine:
 
-| Way of running | The control plane | Sessions run in | The lake is in |
+| Shape | The control plane | Sessions run in | The lake is in |
 |---|---|---|---|
 | **Your own pool** | a hosted service's | the team's own cloud account | the team's own cloud account |
 | **Hosted** | a hosted service's | the hosted service's pool for the organisation | the hosted service's account, in a bucket of the organisation's own |
@@ -88,7 +88,7 @@ The front holds no key of the forge's app, and it cannot write what the engine w
 - put false arrivals in the inbox, where what reaches the control plane from outside is kept: a delivery that the forge never sent, or the end of a turn that no pod sent. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such an arrival can cost a turn begun, or one lost;
 - read the narrowed forge token of each live turn, which passes through it on its way to the pool.
 
-What binds it, in every way of running firstorder, is a repository's own rules at the forge.
+What binds it, in every shape, is a repository's own rules at the forge.
 
 ### Hosted: what the service reaches
 
@@ -102,17 +102,17 @@ The hosted service runs the pool too, so it runs the sessions.
 | **The team's private systems** | what each session secret that the team gave a kind of session opens, since the service runs that kind's sessions; and any role that the team grants a session's identity | every session secret of the organisation, and what each opens; and whatever those grants allow |
 | **Which image a turn runs, which hosts it may reach, where it writes** | the service's: it sets them for the organisation's pool | any image, any host and any place to write, for every session of the organisation |
 
-What the Hosted way of running promises is isolation between organisations. Each organisation has a pool of its own: a namespace, and in it the pool's runner, an egress, a lake's writer and a gateway, each with that organisation's secrets alone, on nodes that no other organisation's pod shares. Every session runs in a micro virtual machine, which admission requires, so that two organisations never share a kernel. Each organisation's lake has a bucket and a key of its own. A test sends a request to every endpoint with another organisation's token. A team that will not accept the table above takes its own pool, or hosts everything.
+What the Hosted shape promises is isolation between organisations. Each organisation has a pool of its own: a namespace, and in it the pool's runner, an egress, a lake's writer and a gateway, each with that organisation's secrets alone, on nodes that no other organisation's pod shares. Every session runs in a micro virtual machine, which admission requires, so that two organisations never share a kernel. Each organisation's lake has a bucket and a key of its own. A test sends a request to every endpoint with another organisation's token. A team that will not accept the table above takes its own pool, or hosts everything.
 
 ### Self-hosted
 
-The team runs both planes, from the public release, and no hosted service holds its code, transcripts or credentials at rest. The forge that holds its repositories, and the vendor of each model that its sessions call, read what reaches them, as [what no way of running protects](#what-no-way-of-running-protects) says. Within its own cell the tables above still hold, with the team as the service: a front that was taken over can do what the list above says, and the forge's own rules bind the app.
+The team runs both planes, from the public release, and no hosted service holds its code, transcripts or credentials at rest. The forge that holds its repositories, and the vendor of each model that its sessions call, read what reaches them, as [what no shape protects](#what-no-shape-protects) says. Within its own cell the tables above still hold, with the team as the service: a front that was taken over can do what the list above says, and the forge's own rules bind the app.
 
 ### One machine
 
 One machine runs both planes for one developer, and its turns run as that person: a cluster's isolation does not hold there. In the design, each turn works in a clone of its own, never a worktree, which would share the developer's git hooks; its environment is scrubbed, but for the model credential that the pool read as it started; and the operating system's sandbox holds the agent where the machine has one, with no read of credential stores or of firstorder's own configuration, and no write outside the clone and a scratch folder. Where no sandbox can start, the turn runs and says so, in the record and on its card. There is no egress: the way out is the developer's own network. The machine's pool token lets whoever holds it claim that pool's turns and their forge tokens, so it expires, and is revoked like any token.
 
-## What no way of running protects
+## What no shape protects
 
 - **A front that was taken over** can do what [the list above](#what-a-front-that-was-taken-over-can-still-do) says. A repository's own rules at the forge are what bind it.
 - **A malicious change inside ordinary source** can pass every rule on paths, and a reviewing session reads what the build wrote. Landing a change with no person is a team's own risk.
