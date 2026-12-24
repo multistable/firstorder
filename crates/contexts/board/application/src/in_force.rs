@@ -83,7 +83,7 @@ fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer
         .collect()
 }
 
-/// Returns the declared tags of `policy`, each with the effects that the board judges, its people by their actors.
+/// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.
 fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagName, Declared> {
     policy
         .tags
@@ -93,7 +93,7 @@ fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagN
         .collect()
 }
 
-/// Returns the effects of `tag` that the board judges, its people by their actors: a person without one is left out, and a route whose lead has none is no route.
+/// Returns the effects of `tag` that the board judges, and its hold as written, its people by their actors: a person without one is left out, and a route whose lead has none is no route.
 fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
     let actor = |name: &policy::ActorName| -> Option<ActorId> {
         let email: policy::Email = name.as_str().parse().ok()?;
@@ -126,6 +126,7 @@ fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
             }
             policy::Acceptance::Nobody => Acceptance::Nobody,
         }),
+        hold: tag.hold,
         runner: tag.runner.clone(),
         requires: tag
             .require
@@ -144,3 +145,6 @@ fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
             .collect(),
     }
 }
+
+#[cfg(test)]
+mod tests;
