@@ -11,7 +11,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The firstorder Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/NOTICE", "**/package.json", "**/pnpm-lock.yaml", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json", "crates/contexts/*/infrastructure/.sqlx/*.json"]
+path = ["**/*.md", "**/NOTICE", "**/package.json", "**/pnpm-lock.yaml", "**/uv.lock", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json", "crates/contexts/*/infrastructure/.sqlx/*.json"]
 SPDX-FileCopyrightText = "The firstorder Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -63,6 +63,13 @@ path = [
     "typescript/firstorder/tests/**",
     "typescript/firstorder/tsconfig.json",
 ]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The same commit of kinegraph: the settings of Python, and the version that its tools run on.
+[[annotations]]
+path = ["python/.python-version", "python/pyproject.toml"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
 SPDX-License-Identifier = "Apache-2.0"
