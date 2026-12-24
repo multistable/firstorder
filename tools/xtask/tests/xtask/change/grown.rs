@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A published shape compared through its references: each read as what it names, in its own file or in another contract, and what stands beside it.
+
+use super::{KIND, SCHEMA, branch};
+
+/// A reference is read as what it names, in its own file or in another contract of the folder, so that a reference to an equal schema is no change.
+///
+/// Scenario: each change starts from a schema whose `Kind` is written inline. `Kind` becomes a reference to a `Kind` of another contract, the same, and then without the value `b`; then a reference to a contract that is not there, and one to a definition of its own file that is not there.
+///
+/// Expected behavior:
+/// - the reference to the same schema is no finding;
+/// - the one without `b` is refused as the same narrowing written inline is, word for word;
+/// - each reference that names nothing is one finding, which names the reference.
+#[test]
+fn a_reference_is_compared_as_what_it_names() {
+    let path = "contracts/a.json";
+    let inline = KIND;
+    let kinds = |kind: &str| format!("{{ \"$defs\": {{ {kind} }} }}\n");
+    let referred =
+        |to: &str| SCHEMA.replace(inline, &format!("\"Kind\": {{ \"$ref\": \"{to}\" }}"));
+    let narrowed = inline.replace(", \"b\": \"Two.\"", "");
+    let said = |schema: &str, kind: &str| {
+        let tree = branch("referred", &[(path, SCHEMA)]);
+        tree.write(path, schema);
+        tree.write("contracts/kinds.json", &kinds(kind));
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+
+    let same = said(&referred("kinds.json#/$defs/Kind"), inline);
+    let fewer = said(&referred("kinds.json#/$defs/Kind"), &narrowed);
+    let written = said(&SCHEMA.replace(inline, &narrowed), inline);
+    let nowhere = said(&referred("gone.json"), inline);
+    let unnamed = said(&referred("#/$defs/Gone"), inline);
+
+    assert_eq!(same, (Some(0), String::new()));
+    assert_eq!(fewer.0, Some(1));
+    assert_eq!(fewer, written);
+    assert!(
+        fewer.1.contains("`Kind` no longer knows the value `b`"),
+        "{}",
+        fewer.1
+    );
+    for (reference, (exit, out)) in [("gone.json", nowhere), ("#/$defs/Gone", unnamed)] {
+        let opening = "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `Kind` refers to ";
+        assert_eq!(exit, Some(1), "{out}");
+        let named = format!("`{reference}`, which names no schema");
+        let one = out.starts_with(opening) && out.lines().count() == 1;
+        assert!(one && out.contains(&named), "{out}");
+    }
+}
+
+/// What stands beside a reference that both sides make alike is compared, though what the reference names is compared where it stands.
+///
+/// Scenario: each schema is changed in one way, beside a reference that it keeps: a root that is a reference beside its definitions, as `serve-sayings.json`'s is, loses a known value of a definition; a schema that refers to itself loses one in place; a known value beside a reference is taken away; a type beside one is widened; a `required` beside one is taken away; and two places make the same pair of references, the second narrowed beside it.
+///
+/// Expected behavior:
+/// - each change is one finding, which says what was taken.
+#[test]
+fn a_loss_beside_a_reference_kept_alike_is_found() {
+    let cases = [
+        (
+            "kept-root",
+            r##"{ "$ref": "#/$defs/Saying", "$defs": { "Saying": { "type": "object", "properties": { "said": { "type": "string", "x-known-values": { "a": "One.", "b": "Two." } } }, "required": ["said"] } } }"##,
+            ", \"b\": \"Two.\"",
+            "",
+            "`said` no longer knows the value `b`",
+        ),
+        (
+            "kept-self",
+            r##"{ "$ref": "#/$defs/Node", "$defs": { "Node": { "type": "object", "properties": { "v": { "type": "string", "x-known-values": { "a": "One.", "b": "Two." } }, "next": { "$ref": "#/$defs/Node" } } } } }"##,
+            ", \"b\": \"Two.\"",
+            "",
+            "`v` no longer knows the value `b`",
+        ),
+        (
+            "kept-beside",
+            r##"{ "type": "object", "properties": { "k": { "$ref": "#/$defs/K", "x-known-values": { "a": "One.", "b": "Two." } } }, "$defs": { "K": { "type": "string" } } }"##,
+            ", \"b\": \"Two.\"",
+            "",
+            "`k` no longer knows the value `b`",
+        ),
+        (
+            "kept-type",
+            r##"{ "type": "object", "properties": { "k": { "$ref": "#/$defs/K", "type": "string" } }, "$defs": { "K": { "minLength": 1 } } }"##,
+            "\"type\": \"string\" }",
+            "\"type\": [\"string\", \"null\"] }",
+            "`k` said `type` of `\"string\"`",
+        ),
+        (
+            "kept-required",
+            r##"{ "type": "object", "properties": { "o": { "$ref": "#/$defs/O", "required": ["x"] } }, "$defs": { "O": { "type": "object" } } }"##,
+            ", \"required\": [\"x\"]",
+            "",
+            "`o` no longer says `required`",
+        ),
+        (
+            "kept-pair",
+            r##"{ "type": "object", "properties": { "a": { "$ref": "#/$defs/Old" }, "b": { "$ref": "#/$defs/Old", "maxLength": 50 } }, "$defs": { "Old": { "type": "string" }, "New": { "type": "string" } } }"##,
+            "/Old\" }, \"b\": { \"$ref\": \"#/$defs/Old\", \"maxLength\": 50",
+            "/New\" }, \"b\": { \"$ref\": \"#/$defs/New\", \"maxLength\": 5",
+            "`b` said `maxLength` of `50`, and says `5`",
+        ),
+    ];
+    for (name, schema, was, is, found) in cases {
+        let tree = branch(name, &[("contracts/a.json", schema)]);
+        tree.write("contracts/a.json", &schema.replace(was, is));
+
+        let said = tree.xtask("schemas");
+
+        assert!(schema.contains(was), "{name}");
+        assert_eq!(
+            (said.exit, said.out.lines().count()),
+            (Some(1), 1),
+            "{name}: {}",
+            said.out
+        );
+        assert!(said.out.contains(found), "{name}: {}", said.out);
+    }
+}
+
+/// The contract of `serve`'s sayings, whose root is a reference beside its definitions, is compared whole.
+///
+/// Scenario: the committed contract loses the known value `standing_by`, and its case `listening` loses the field `address`, which it required.
+///
+/// Expected behavior:
+/// - three findings: the value, the field, and that a saying may now lack it.
+#[test]
+fn the_sayings_contract_is_compared_beneath_its_root_reference() {
+    let path = "contracts/serve-sayings.json";
+    let committed = include_str!("../../../../../contracts/serve-sayings.json");
+    let tree = branch("sayings", &[(path, committed)]);
+    let mut narrowed: serde_json::Value = serde_json::from_str(committed).unwrap();
+    let said = &mut narrowed["$defs"]["Saying"]["properties"]["said"]["x-known-values"];
+    said.as_object_mut().unwrap().remove("standing_by");
+    let listening = &mut narrowed["$defs"]["Saying.listening"];
+    listening["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("address");
+    listening["required"] = serde_json::json!([]);
+    tree.write(path, &format!("{narrowed:#}\n"));
+
+    let said = tree.xtask("schemas");
+
+    assert_eq!(
+        (said.exit, said.out.lines().count()),
+        (Some(1), 3),
+        "{}",
+        said.out
+    );
+    for found in [
+        "no longer knows the value `standing_by`",
+        "`address` is gone",
+        "may now lack \"address\"",
+    ] {
+        assert!(said.out.contains(found), "{found}: {}", said.out);
+    }
+}
+
+/// A schema that refers to itself is compared once, under a new name as under its own.
+///
+/// Scenario: a root that refers to `A`, whose `next` refers to `A` again, comes to refer to `B`, the same as `A` but for a known value taken away, whose `next` refers to `B`.
+///
+/// Expected behavior:
+/// - one finding, which names the value, and the comparison ends.
+#[test]
+fn a_schema_that_refers_to_itself_is_compared_once() {
+    let node = |name: &str, values: &str| {
+        format!(
+            r##""{name}": {{ "type": "object", "properties": {{ "v": {{ "type": "string", "x-known-values": {{ {values} }} }}, "next": {{ "$ref": "#/$defs/{name}" }} }} }}"##
+        )
+    };
+    let both = r#""a": "One.", "b": "Two.""#;
+    let was = format!(
+        r##"{{ "$ref": "#/$defs/A", "$defs": {{ {} }} }}"##,
+        node("A", both)
+    );
+    let is = format!(
+        r##"{{ "$ref": "#/$defs/B", "$defs": {{ {}, {} }} }}"##,
+        node("A", both),
+        node("B", r#""a": "One.""#)
+    );
+    let tree = branch("renamed-self", &[("contracts/a.json", &was)]);
+    tree.write("contracts/a.json", &is);
+
+    let said = tree.xtask("schemas");
+
+    assert_eq!(
+        (said.exit, said.out.lines().count()),
+        (Some(1), 1),
+        "{}",
+        said.out
+    );
+    assert!(
+        said.out.contains("`v` no longer knows the value `b`"),
+        "{}",
+        said.out
+    );
+}
+
+/// A keyword beside a reference to another contract, whose own references name no file, is not compared, since following the reference would read them in the other file.
+///
+/// Scenario: `Kind` becomes a reference to the same `Kind` of another contract with an `anyOf` beside it, whose reference names no file; then whose reference names its file.
+///
+/// Expected behavior:
+/// - the first is one finding, which says that the check cannot compare the shape, names the place and the keyword, and says to write the keyword where its references are read in their own file;
+/// - the second is none.
+#[test]
+fn a_reference_that_would_be_read_in_another_file_is_not_compared() {
+    let path = "contracts/a.json";
+    let inline = KIND;
+    let said = |inner: &str| {
+        let tree = branch("beside", &[(path, SCHEMA)]);
+        let kind = format!(
+            "\"Kind\": {{ \"$ref\": \"kinds.json#/$defs/Kind\", \"anyOf\": [{{ \"$ref\": \"{inner}\" }}] }}"
+        );
+        tree.write(path, &SCHEMA.replace(inline, &kind));
+        tree.write(
+            "contracts/kinds.json",
+            &format!("{{ \"$defs\": {{ {inline} }} }}\n"),
+        );
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+
+    let (exit, out) = said("#/$defs/Kind");
+
+    let opening = "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `Kind` holds beside its reference `kinds.json#/$defs/Kind` a `anyOf` whose own references name no file";
+    assert_eq!(exit, Some(1), "{out}");
+    let one = out.starts_with(opening) && out.lines().count() == 1;
+    let fix = "Write the keyword inside the schema that the reference names";
+    assert!(one && out.contains(fix), "{out}");
+    assert_eq!(said("kinds.json#/$defs/Kind"), (Some(0), String::new()));
+}

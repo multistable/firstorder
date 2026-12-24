@@ -156,15 +156,21 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(findings)
 }
 
-/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one in the same file, whose schema is compared where it stands; one of the newer side that names nothing is a loss, and one of the older side is read as it is written.
+/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one in the same file, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and one of the older side is read as it is written.
 fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
     if let (Some(old), Some(new)) = (reference(was), reference(is)) {
-        // The same reference in the same file names what is compared where it stands.
-        if old == new && was.file == is.file {
-            return;
-        }
+        let same = old == new && was.file == is.file;
         let pair = (format!("{}#{old}", was.file), format!("{}#{new}", is.file));
-        if !sides.met.insert(pair) {
+        // What the same reference names, or a pair already compared, is compared where it stands; what stands beside the reference is compared here.
+        if same || !sides.met.insert(pair) {
+            if let (Value::Object(old), Value::Object(new)) = (was.value, is.value) {
+                let beside = |near: &Map<String, Value>| -> Map<String, Value> {
+                    let kept = near.iter().filter(|(key, _)| key.as_str() != "$ref");
+                    kept.map(|(key, said)| (key.clone(), said.clone()))
+                        .collect()
+                };
+                keywords(&beside(old), &beside(new), (was.file, is.file), at, sides);
+            }
             return;
         }
     }
