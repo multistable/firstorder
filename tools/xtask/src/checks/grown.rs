@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
+use crate::registry;
 
 /// The folder of the published schemas.
 const SCHEMAS: &str = "contracts/";
@@ -44,14 +45,11 @@ const DEEPER: [&str; 7] = [
     "properties",
 ];
 
-/// What to do instead.
-const FIX: &str = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does.";
-
 /// What to do where the check cannot compare a shape.
 const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
 
 /// The trailer by which a change says that it means to alter a file's shape.
-const TRAILER: &str = "Shape-Change";
+pub(crate) const TRAILER: &str = "Shape-Change";
 
 /// How many references in a row are followed before the chain is taken for a loop.
 const HOPS: usize = 32;
@@ -88,6 +86,8 @@ const NOTES: [&str; 5] = ["$comment", "$schema", "description", "examples", "tit
 /// Returns a finding for each way in which a schema no longer says what it did.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let change = Change::of(root)?;
+    // What to do instead, in the rule's own words.
+    let fix = registry::fix("OUT-003")?;
     let read = |text: Option<String>| serde_json::from_str::<Value>(&text?).ok();
     let (mut was, mut is) = (Folder::new(), Folder::new());
     for path in change.held(SCHEMAS)? {
@@ -137,25 +137,30 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             }
             (None, None) => {}
         }
-        findings.extend(reported(&path, sides.broken, &change)?);
+        findings.extend(reported(&path, sides.broken, &change, &fix)?);
     }
     Ok(findings)
 }
 
-/// Returns the findings of OUT-003 that `broken` holds for the contract at `path`, or none where a commit of `change` says that it means them.
-fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>, Failure> {
+/// Returns the findings of OUT-003 that `broken` holds for the contract at `path`, a loss with the rule's `fix`, or none where a commit of `change` says that it means them.
+fn reported(
+    path: &str,
+    broken: Broken,
+    change: &Change,
+    fix: &str,
+) -> Result<Vec<Finding>, Failure> {
     let meant =
         !(broken.reads.is_empty() && broken.writes.is_empty() && broken.uncompared.is_empty())
             && change.says(TRAILER, path)?;
     if meant {
         return Ok(Vec::new());
     }
-    let finding = |message: String, fix: &str| Finding {
+    let finding = |message: String, to_do: &str| Finding {
         path: path.to_owned(),
         line: 1,
         rule: "OUT-003".to_owned(),
         message,
-        fix: fix.to_owned(),
+        fix: to_do.to_owned(),
     };
     let reads = broken
         .reads
@@ -172,7 +177,7 @@ fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>,
     });
     Ok(reads
         .chain(writes)
-        .map(|message| finding(message, FIX))
+        .map(|message| finding(message, fix))
         .chain(uncompared)
         .collect())
 }
