@@ -66,7 +66,7 @@ pub(crate) async fn head<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<
     }
 }
 
-/// Whether a failed read says that the key holds no object: the library's `NotFound`, or a folder's answer that a segment of the key is a file and no folder, as `log/a` is where `log/a/b` is read.
+/// Whether a failed read or delete says that the key holds no object: the library's `NotFound`, or a folder's answer that a segment of the key is a file and no folder, as `log/a` is where `log/a/b` is read.
 fn absent(error: &object_store::Error) -> bool {
     if let object_store::Error::NotFound { .. } = error {
         return true;
@@ -109,13 +109,14 @@ pub(crate) async fn delete<S: ObjectStore>(store: &S, key: &Key) -> Result<(), F
         .map_err(|error| Failure::of(&error))
 }
 
-/// Leaves `key` holding no object, where the library's `NotFound` is no failure, and answers otherwise as the library does, for a store that reads its refusals in a way of its own.
+/// Leaves `key` holding no object, where an answer that it held none, read as a get reads it, is no failure, and answers otherwise as the library does, for a store that reads its refusals in a way of its own.
 pub(crate) async fn remove<S: ObjectStore>(
     store: &S,
     key: &Key,
 ) -> Result<(), object_store::Error> {
     match store.delete(&key.location()).await {
-        Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
+        Ok(()) => Ok(()),
+        Err(error) if absent(&error) => Ok(()),
         Err(error) => Err(error),
     }
 }

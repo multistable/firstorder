@@ -283,6 +283,29 @@ async fn a_put_under_a_key_that_holds_an_object_fails_in_either_mode() {
     assert_eq!(store.get(&under).await.unwrap(), None);
 }
 
+/// Under a key that holds an object, a head and a delete answer as for a key that holds none, as a get does.
+///
+/// Scenario: a store in an empty test folder creates `d`, then heads `d/x` and deletes it.
+///
+/// Expected behavior:
+/// - the head answers `None`, and the delete is no failure;
+/// - `d` still holds its bytes.
+#[tokio::test]
+async fn a_head_and_a_delete_under_a_key_that_holds_an_object_answer_as_for_no_object() {
+    let made = TestFolder::new().unwrap();
+    let store = made.store().unwrap();
+    let (object, under) = (Key::read("d").unwrap(), Key::read("d/x").unwrap());
+    let first = store
+        .put(&object, b"d".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(first, Put::Written);
+
+    assert_eq!(store.head(&under).await.unwrap(), None);
+    store.delete(&under).await.unwrap();
+    assert_eq!(store.get(&object).await.unwrap(), Some(b"d".to_vec()));
+}
+
 /// A store is made only on a folder that exists.
 ///
 /// Scenario: a store is asked for at a path inside an empty test folder, where nothing is.
@@ -293,4 +316,86 @@ async fn a_put_under_a_key_that_holds_an_object_fails_in_either_mode() {
 fn a_store_on_a_folder_that_does_not_exist_is_a_failure() {
     let made = TestFolder::new().unwrap();
     assert!(Folder::at(&made.path().join("absent")).is_err());
+}
+
+/// A store is made only on a folder, and never on a file.
+///
+/// Scenario: an empty test folder is given a file `plain`, and a store is asked for at that file.
+///
+/// Expected behavior:
+/// - it is a failure, and no store.
+#[test]
+fn a_store_on_a_file_is_a_failure() {
+    let made = TestFolder::new().unwrap();
+    let plain = made.file("plain", b"x").unwrap();
+    assert!(Folder::at(&plain).is_err());
+}
+
+/// A get and a head at a key whose name in the folder is a link fail, and never read what the link leads to.
+///
+/// Scenario: a second test folder holds a file `f`; a link `s` in the store's folder leads to it; the store gets and heads `s`.
+///
+/// Expected behavior:
+/// - the get and the head are each a failure.
+#[tokio::test]
+async fn a_get_and_a_head_at_a_key_whose_name_is_a_link_fail() {
+    let (made, outside) = (TestFolder::new().unwrap(), TestFolder::new().unwrap());
+    made.link("s", &outside.file("f", b"outside").unwrap())
+        .unwrap();
+    let (store, link) = (made.store().unwrap(), Key::read("s").unwrap());
+
+    assert!(store.get(&link).await.is_err());
+    assert!(store.head(&link).await.is_err());
+}
+
+/// A put at a key whose name in the folder is a link fails in either mode, and writes nothing where the link leads.
+///
+/// Scenario: a second test folder holds a file `f`; a link `s` in the store's folder leads to it; the store creates `s`, then overwrites it.
+///
+/// Expected behavior:
+/// - the create and the overwrite are each a failure;
+/// - `f` in the second folder still holds its bytes.
+#[tokio::test]
+async fn a_put_at_a_key_whose_name_is_a_link_fails_in_either_mode() {
+    let (made, outside) = (TestFolder::new().unwrap(), TestFolder::new().unwrap());
+    made.link("s", &outside.file("f", b"outside").unwrap())
+        .unwrap();
+    let (store, link) = (made.store().unwrap(), Key::read("s").unwrap());
+
+    assert!(
+        store
+            .put(&link, b"in".to_vec(), Mode::Create)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .put(&link, b"in".to_vec(), Mode::Overwrite)
+            .await
+            .is_err()
+    );
+    let target = outside.store().unwrap();
+    let kept = target.get(&Key::read("f").unwrap()).await.unwrap();
+    assert_eq!(kept, Some(b"outside".to_vec()));
+}
+
+/// A listing leaves out a key whose name in the folder is a link, and answers the keys that hold objects.
+///
+/// Scenario: a second test folder holds a file `f`; a link `s` in the store's folder leads to it; the store creates `t`, then lists every key.
+///
+/// Expected behavior:
+/// - the listing answers `t` alone.
+#[tokio::test]
+async fn a_listing_leaves_out_a_key_whose_name_is_a_link() {
+    let (made, outside) = (TestFolder::new().unwrap(), TestFolder::new().unwrap());
+    made.link("s", &outside.file("f", b"outside").unwrap())
+        .unwrap();
+    let (store, object) = (made.store().unwrap(), Key::read("t").unwrap());
+    let written = store
+        .put(&object, b"t".to_vec(), Mode::Create)
+        .await
+        .unwrap();
+    assert_eq!(written, Put::Written);
+
+    assert_eq!(store.list("").await.unwrap(), vec![object]);
 }

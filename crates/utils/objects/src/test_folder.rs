@@ -34,6 +34,26 @@ impl TestFolder {
         &self.root
     }
 
+    /// Writes `bytes` to a file at `name` inside the folder, as another program would, with no store's call, and returns its path.
+    ///
+    /// # Errors
+    ///
+    /// The machine's error where the file cannot be written.
+    pub fn file(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+        let path = self.root.join(name);
+        std::fs::write(&path, bytes)?;
+        Ok(path)
+    }
+
+    /// Puts a symbolic link at `name` inside the folder, which leads to `target`, as another program would.
+    ///
+    /// # Errors
+    ///
+    /// The machine's error where the link cannot be made.
+    pub fn link(&self, name: &str, target: &Path) -> io::Result<()> {
+        std::os::unix::fs::symlink(target, self.root.join(name))
+    }
+
     /// Returns a store of the objects in the folder.
     ///
     /// # Errors
