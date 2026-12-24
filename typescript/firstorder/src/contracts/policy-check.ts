@@ -178,15 +178,15 @@ export interface Refused {
 export type Refusal = refusal.Refusal;
 
 /**
- * A problem of a policy: one thing wrong with it, as the file, what of the file it is said of, and what is wrong.
+ * One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, and what is wrong.
  */
 export interface Problem {
   /**
-   * The file, by its name: a policy file, or a name beside them that is none.
+   * The file that the problem is in, by its name: a policy file, or a name beside them that is none. Absent where what was judged is no file.
    */
-  file: string;
+  file?: string;
   /**
-   * Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: The file as a whole: it is missing, it is none of the policy's, or it cannot be read as a file of text. `text`: A line and a column of the file's text, where its reading as TOML of its shape stopped. `value`: A value that a check refuses.
+   * Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: What was judged, as a whole: a file that is missing, that is none of the policy's, or that cannot be read as a file of text. `text`: A line and a column of the text that was judged, where its reading stopped. `value`: A value that a check refuses.
    */
   location: string;
   /**
@@ -196,11 +196,11 @@ export interface Problem {
 }
 
 /**
- * The `details` of a refusal whose code is `bad_policy`.
+ * The `details` of a refusal that says every problem at once, as `bad_policy` does.
  */
 export interface Problems {
   /**
-   * The policy's problems, at least one, in the order in which they were found: the reading's in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them.
+   * The problems, at least one, in the order that the refusal's judge gives them.
    *
    * @minItems 1
    */
@@ -222,7 +222,7 @@ export interface ProblemText {
 
 export interface ProblemValue {
   /**
-   * The value's JSON pointer from the top of the file, as RFC 6901 writes one: `/board/1/prefix` is the prefix of the file's second board.
+   * The value's JSON pointer from the top of what was judged, as RFC 6901 writes one: `/board/1/prefix` is the prefix of a policy file's second board.
    */
   pointer: string;
 }
