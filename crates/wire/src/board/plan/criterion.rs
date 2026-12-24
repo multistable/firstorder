@@ -13,7 +13,7 @@ use crate::Grows;
 #[serde(deny_unknown_fields)]
 pub struct Criterion {
     /// Its number, by which the plan's pieces and milestones name it.
-    pub id: NonZeroU32,
+    pub number: NonZeroU32,
     /// What will be true, in a sentence.
     pub says: String,
     /// How it will be known.
