@@ -11,7 +11,7 @@ The row `utils`: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`
 ## Map
 
 <!-- begin generated map -->
-- [`objects/`](objects/AGENTS.md): A store of objects, each by its key, which decides nothing and knows no part of the program.
+- [`objects/`](objects/AGENTS.md): A store of objects, each by its key, which decides nothing and knows no part of the program: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory.
 - [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps and their one time, how long a connection waits, the failures that a caller tells apart, the run of a context's migrations under a history of its own and the reading of whether a history fits them, and an empty database for each test, which the migrations' role owns and a role that the test names reaches.
 <!-- end generated map -->
 - [`pg/src/address.rs`](pg/src/address.rs): `Address`, a database's address, read once. [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock, bound to no key. [`pg/src/bound.rs`](pg/src/bound.rs): `Bound`, a database bound to one key. [`pg/src/key.rs`](pg/src/key.rs): `Key`, and `NoKey`, why a text is none. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, how long a role's connections wait for a lock and let a transaction sit idle.
