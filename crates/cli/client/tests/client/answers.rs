@@ -53,7 +53,7 @@ fn sample<T: Sample>() -> T {
 /// Returns the codes that the published language knows, as its contract lists them.
 fn codes() -> Vec<Code> {
     let contract: Value =
-        serde_json::from_str(include_str!("../../../../../contracts/card-view.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../contracts/refusal.json")).unwrap();
     let names = contract["$defs"]["Code"]["examples"].as_array().unwrap();
     assert_ne!(names.len(), 0);
     names

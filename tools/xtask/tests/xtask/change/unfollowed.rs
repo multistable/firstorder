@@ -25,6 +25,7 @@ fn a_place_that_cannot_be_followed_after_a_reference_is_refused() {
     let permissions = include_str!("../../../../../contracts/permissions.json");
     let receipt = include_str!("../../../../../contracts/receipt.json");
     let organisation = include_str!("../../../../../contracts/organisation-id.json");
+    let refusal = include_str!("../../../../../contracts/refusal.json");
     let mut aliased: serde_json::Value = serde_json::from_str(receipt).unwrap();
     aliased["$defs"]["Committed"] = serde_json::json!({ "$ref": "#/$defs/Alias", "properties": { "card": { "$ref": "#/$defs/CardId" } } });
     aliased["$defs"]["Alias"] = serde_json::json!({ "$ref": "organisation-id.json" });
@@ -74,6 +75,7 @@ fn a_place_that_cannot_be_followed_after_a_reference_is_refused() {
             ("contracts/kinds.json", kinds.as_str()),
             ("contracts/b.json", second),
             ("contracts/organisation-id.json", organisation),
+            ("contracts/refusal.json", refusal),
         ];
         let tree = branch(name, &files);
         tree.write(path, &changed);

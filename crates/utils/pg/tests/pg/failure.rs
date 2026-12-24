@@ -249,7 +249,7 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
 ///
 /// Expected behavior:
 /// - busy and lost are themselves, and a database that is not there is lost;
-/// - a step out of order is misused;
+/// - a step out of order, and a transaction bound again, are misused, each with its own sentence;
 /// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said;
 /// - the history is corrupt, naming the migration 2 of `tests_migrations`, which failed partway.
 #[test]
@@ -263,6 +263,7 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
         Failure::Lost,
         reported("3D000"),
         Failure::OutOfOrder,
+        Failure::BoundAgain,
         Failure::Unique {
             constraint: Some("tokens_pkey".to_owned()),
         },
@@ -282,6 +283,7 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
             Reading::Lost,
             Reading::Lost,
             Reading::Misused("A step of the unit came before the last one that it took."),
+            Reading::Misused("A unit bound to a key was bound again."),
             Reading::Corrupt(
                 "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
                     .to_owned()
