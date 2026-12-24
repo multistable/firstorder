@@ -76,14 +76,14 @@ fn a_commit_is_forty_lowercase_hexadecimal_digits() {
 }
 
 /// The texts that are a commit: forty lowercase hexadecimal digits.
-const COMMITS: [&str; 3] = [
+const COMMITS: &[&str] = &[
     "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
     "0000000000000000000000000000000000000000",
     "ffffffffffffffffffffffffffffffffffffffff",
 ];
 
 /// The texts that are no commit: thirty-nine digits, forty-one, a capital, a letter past `f`, the empty text, a space before the digits or after them, a line feed after them, and a digit of another script among them.
-const NO_COMMITS: [&str; 9] = [
+const NO_COMMITS: &[&str] = &[
     "4b825dc642cb6eb9a060e54bf8d69288fbee490",
     "4b825dc642cb6eb9a060e54bf8d69288fbee49040",
     "4B825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -106,11 +106,11 @@ const NO_COMMITS: [&str; 9] = [
 fn the_published_schema_of_a_commit_admits_the_commits_that_are_read() {
     let published = definition(&schema(EVENTS), "Commit");
 
-    for text in COMMITS {
+    for &text in COMMITS {
         assert!(text.parse::<Commit>().is_ok(), "{text}");
         assert!(admits(&published, &json!(text)), "{text}");
     }
-    for text in NO_COMMITS {
+    for &text in NO_COMMITS {
         assert!(text.parse::<Commit>().is_err(), "{text:?}");
         assert!(!admits(&published, &json!(text)), "{text:?}");
     }

@@ -280,10 +280,10 @@ fn a_prefix_is_capitals_alone() {
 }
 
 /// The keys that a card's key is read from: a prefix of one capital and of several, the greatest number of a card, and a number of several digits.
-const KEYS: [&str; 4] = ["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
+const KEYS: &[&str] = &["FO-12", "A-1", "FO-4294967295", "ABC-1000"];
 
 /// The texts that are no card's key: small letters, no dash, no prefix, no number, a number of 0, a zero before a number, a sign, two dashes, a space, a digit in the prefix, more after the number, white space before the key, and a space or a line feed after it.
-const NO_KEYS: [&str; 14] = [
+const NO_KEYS: &[&str] = &[
     "fo-12", "FO12", "-12", "FO-", "FO-0", "FO-012", "FO-+12", "FO--12", "FO- 12", "F1-12",
     "FO-12a", " FO-12", "FO-12 ", "FO-12\n",
 ];
@@ -298,14 +298,14 @@ const NO_KEYS: [&str; 14] = [
 /// - the key past the greatest number is refused.
 #[test]
 fn a_cards_key_is_its_boards_prefix_and_its_number_from_one() {
-    for text in KEYS {
+    for &text in KEYS {
         let key: CardKey = text.parse().unwrap();
         assert_eq!(key.to_string(), text);
         assert_eq!(key.as_str(), text);
         assert_eq!(serde_json::to_value(&key).unwrap(), json!(text));
         assert_eq!(serde_json::from_value::<CardKey>(json!(text)).unwrap(), key);
     }
-    for text in NO_KEYS {
+    for &text in NO_KEYS {
         let refusal = text.parse::<CardKey>().unwrap_err();
         assert_eq!(refusal.code(), Code::BadRef, "{text}");
         assert_eq!(
@@ -376,10 +376,10 @@ fn two_keys_are_equal_where_they_are_written_the_same() {
 fn the_schema_of_a_cards_key_admits_the_keys_that_are_read() {
     let schema: Value = schemars::schema_for!(CardKey).into();
 
-    for text in KEYS {
+    for &text in KEYS {
         assert!(admits(&schema, &json!(text)), "{text}");
     }
-    for text in NO_KEYS {
+    for &text in NO_KEYS {
         assert!(!admits(&schema, &json!(text)), "{text}");
     }
     assert!(!admits(&schema, &json!(12)));
