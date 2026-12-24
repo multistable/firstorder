@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The five calls, through any store of the object-store library: what each store of objects does, written once, so that the stores differ only in the library's store that they hold.
+
+use futures_util::TryStreamExt;
+use object_store::path::Path;
+use object_store::{GetOptions, ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload};
+
+use crate::{Failure, Key, Mode, Put, Size};
+
+/// Writes `bytes` under `key`, as `mode` says. A create that the library refuses since the key holds an object is [`Put::Present`].
+pub(crate) async fn put<S: ObjectStore>(
+    store: &S,
+    key: &Key,
+    bytes: Vec<u8>,
+    mode: Mode,
+) -> Result<Put, Failure> {
+    let mode = match mode {
+        Mode::Overwrite => PutMode::Overwrite,
+        Mode::Create => PutMode::Create,
+    };
+    let options = PutOptions {
+        mode,
+        ..PutOptions::default()
+    };
+    match store
+        .put_opts(&key.location(), PutPayload::from(bytes), options)
+        .await
+    {
+        Ok(_) => Ok(Put::Written),
+        Err(object_store::Error::AlreadyExists { .. }) => Ok(Put::Present),
+        Err(error) => Err(Failure::of(&error)),
+    }
+}
+
+/// Returns the object that `key` holds, or `None`.
+pub(crate) async fn get<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<Vec<u8>>, Failure> {
+    let read = async {
+        let found = store
+            .get_opts(&key.location(), GetOptions::default())
+            .await?;
+        found.bytes().await
+    };
+    match read.await {
+        Ok(bytes) => Ok(Some(Vec::from(bytes))),
+        Err(object_store::Error::NotFound { .. }) => Ok(None),
+        Err(error) => Err(Failure::of(&error)),
+    }
+}
+
+/// Returns the size of the object that `key` holds, or `None`.
+pub(crate) async fn head<S: ObjectStore>(store: &S, key: &Key) -> Result<Option<Size>, Failure> {
+    match store.head(&key.location()).await {
+        Ok(meta) => Ok(Some(Size::of(meta.size))),
+        Err(object_store::Error::NotFound { .. }) => Ok(None),
+        Err(error) => Err(Failure::of(&error)),
+    }
+}
+
+/// Returns every key that begins with `prefix`, sorted. The library lists by whole segments and promises no order, so this lists under the deepest whole segment of the prefix, keeps the keys that begin with all of it, and sorts them. What the store holds under a name that is no key, as a file that another program left in a folder, is left out.
+pub(crate) async fn list<S: ObjectStore>(store: &S, prefix: &str) -> Result<Vec<Key>, Failure> {
+    let segment = prefix.rsplit_once('/').map(|(whole, _)| whole);
+    let under = segment.and_then(|whole| Path::parse(whole).ok());
+    let found: Vec<_> = store
+        .list(under.as_ref())
+        .try_collect()
+        .await
+        .map_err(|error| Failure::of(&error))?;
+    let mut keys: Vec<Key> = found
+        .iter()
+        .filter_map(|meta| Key::read(meta.location.as_ref()).ok())
+        .filter(|key| key.as_str().starts_with(prefix))
+        .collect();
+    keys.sort_unstable();
+    Ok(keys)
+}
+
+/// Leaves `key` holding no object. A key that held none is no failure.
+pub(crate) async fn delete<S: ObjectStore>(store: &S, key: &Key) -> Result<(), Failure> {
+    match store.delete(&key.location()).await {
+        Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
+        Err(error) => Err(Failure::of(&error)),
+    }
+}

@@ -19,6 +19,5 @@ The runner lets a history hold later migrations than the program's: it leaves th
 
 ## Consequences
 
-- A schema that a program cannot read is not told apart yet: the first migration that drops something brings the refusal for it, with its test.
 - That each migration leaves the schema readable by the release before it is held by review.
 - Held by `a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed_one_is_unfit`, in [`crates/utils/pg/tests/pg/migrate.rs`](../../crates/utils/pg/tests/pg/migrate.rs).
