@@ -44,7 +44,7 @@ Owns:
 - **rule**: a named decision of the program that a recorded case asks, as `diffs.patch_ids`: the trait `Rules`, which the host fills from its table of rules, answers a case by the rule that the case names, and a name that the table does not hold is refused. The tools' **rule** is another sense, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
 - **judgement (of a policy)**: what a context refuses in a policy that read, said as its problems: the trait `Judgements`, which the host fills from the contexts, the board's and then landing's, as it fills `Rules`.
 - **program (as the commands are handed it)**: the one value, `Program`, that the host makes once and that `run` answers every command with: its version, and a part for each command that needs one. Program alone means `firstorder` itself.
-- **refused (by a part)**: what a part of the host answers when it cannot do what a command asks, `Keys` among them: `Refused`, a refusal and its fix. The client's **stop (of a call)** is its sense.
+- **refused (by a part)**: what a part of the host answers when it cannot do what a command asks, as a reader of a command's words does: `Refused`, a refusal and its fix. The client's **stop (of a call)** is its sense.
 - **census**: a test that reads every entry of one list, and holds each to what every entry owes. The census of commands reads `COMMANDS`, and holds each command to what every command owes its callers.
 - **flag**: a word that opens with `--`, which a form takes once, anywhere after the command's words, with the next word as its value or alone: `Flag`.
 - **choice (declared)**: the closed set that a word by place or a flag's value is held to, given by the type that owns the set, so that the two cannot disagree: `Choice`.

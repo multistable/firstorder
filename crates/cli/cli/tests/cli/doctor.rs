@@ -6,8 +6,8 @@ use std::ffi::OsString;
 
 use firstorder_cli::{COMMANDS, DoctorReplay, Effect, Program, Reading, Refused, run};
 use serde_json::{Value, json};
+use wire::Code;
 use wire::board::{CardId, Replayed};
-use wire::{Code, Refusal};
 
 use firstorder_cli::testing::{Addresses, program};
 
@@ -37,10 +37,11 @@ impl DoctorReplay for Finds {
         self.asked.borrow_mut().push(database.to_owned());
         match &self.drifted {
             Some(drifted) => Ok((Replayed::new(3, 12, 1).unwrap(), drifted.clone())),
-            None => Err(Box::new(Refused {
-                refusal: Refusal::new(Code::Away, "The database cannot be reached."),
-                fix: "Start the database.".to_owned(),
-            })),
+            None => Err(Refused::new(
+                Code::Away,
+                "The database cannot be reached.",
+                "Start the database.",
+            )),
         }
     }
 }

@@ -14,6 +14,8 @@ mod policy;
 #[cfg(test)]
 mod read;
 #[cfg(test)]
+mod refused;
+#[cfg(test)]
 mod serve;
 #[cfg(test)]
 mod words;

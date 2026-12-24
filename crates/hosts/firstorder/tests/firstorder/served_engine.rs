@@ -190,9 +190,16 @@ async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
 
 /// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.
 async fn due_long_ago(test: &TestDatabase, card: CardId) {
-    access_infrastructure::migrate(test.database())
-        .await
-        .unwrap();
+    let role = test.database().role();
+    access_infrastructure::migrate(
+        test.database(),
+        access_infrastructure::DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        },
+    )
+    .await
+    .unwrap();
     board_infrastructure::migrate(test.database())
         .await
         .unwrap();

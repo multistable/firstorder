@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
-use wire::{Code, NextAction, Param, Refusal};
+use wire::{NextAction, Param};
 
 use crate::refused::Refused;
 
@@ -22,7 +22,7 @@ pub enum Reading {
     Unread {
         /// Why, in the reader's sentence.
         why: String,
-        /// What to do about it, where the reader knows better than `serve`'s fix for an address that does not read, as where TLS is asked for.
+        /// What to do about it, where the reader knows better than this module's fix for an address that does not read, as where TLS is asked for.
         fix: Option<String>,
     },
 }
@@ -58,12 +58,7 @@ pub(crate) fn again(line: &str, says: &str, given: Option<&str>) -> NextAction {
 
 /// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as each command that opens a database gives it, once the program's reader, which `reader` holds, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.
 pub(crate) fn database(given: Option<&str>, reader: &dyn Database) -> Result<String, Box<Refused>> {
-    let usage = |message: &str, fix: &str| {
-        Box::new(Refused {
-            refusal: Refusal::new(Code::Usage, message),
-            fix: fix.to_owned(),
-        })
-    };
+    let usage = Refused::usage;
     let named = format!(
         "Name the database in `{DATABASE_VARIABLE}`, as `postgresql://<user>:<password>@<host>:<port>/<database>`, or give `--database` its address with no password, which `PGPASSWORD` or a `.pgpass` file then gives."
     );

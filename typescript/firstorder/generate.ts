@@ -9,18 +9,24 @@
 // - with `--check` it changes nothing, prints `stale <path>` with the command that mends it for each, and exits 1.
 //
 // A reference into another contract, `<file>.json` or `<file>.json#/$defs/<Name>`, is written as an
-// import of that contract's type from its module, so the client holds each type once, as the
+// import of that contract's type from its module, so the package holds each type once, as the
 // contracts do. A definition that is such a reference alone is passed on by its own name, and
 // another that is the same reference is declared as the first; an import whose name the module
-// holds already, by a definition, its root or a title within it, goes by its module's namespace,
-// as `refusal.Refusal`, so a contract's name must make one, and no two contracts that a module
+// holds already, by a definition or its root, goes by its module's namespace, as
+// `refusal.Refusal`, so a contract's name must make one, and no two contracts that a module
 // imports from may make the same. Two contracts that refer to one another import from one
 // another, which TypeScript resolves, since an import of types is erased; two definitions that
-// are each a reference to the other alone name no type, and fail.
+// are each a reference to the other alone name no type, and fail. A title stands at a contract's
+// root alone: the compiler names a definition's type by it, in place of its key, and another
+// part's, which it then declares nowhere, so such a contract fails, and says to remove it. So
+// does a reference within a contract to any part but its root or a definition, which the compiler
+// reads where the reference stands.
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { compile, type JSONSchema } from "json-schema-to-typescript";
+
+import { contained, isSchema, untitled } from "./parts.ts";
 
 const COMMAND = "pnpm --dir typescript/firstorder run generate";
 
@@ -63,11 +69,6 @@ export function named(key: string): string {
   return key.replaceAll(/(?:^|[^A-Za-z0-9]+)([A-Za-z0-9])/gu, (_whole, first: string) =>
     first.toUpperCase(),
   );
-}
-
-/** Returns whether a value read from a schema is an object of it, and no list. */
-function isSchema(value: unknown): value is JSONSchema {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -158,19 +159,6 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   } else if (Array.isArray(node) || isSchema(node)) {
     for (const value of Object.values(node)) {
       elsewhere(value, found);
-    }
-  }
-  return found;
-}
-
-/** Returns the name of each type that a schema's title names, at its root or within it, which the compiler names a part by. */
-function titles(node: unknown, found: Set<string> = new Set()): Set<string> {
-  if (isSchema(node) && typeof node.title === "string") {
-    found.add(named(node.title));
-  }
-  if (Array.isArray(node) || isSchema(node)) {
-    for (const value of Object.values(node)) {
-      titles(value, found);
     }
   }
   return found;
@@ -273,7 +261,7 @@ interface Borrowed {
   same: [string, string][];
 }
 
-/** Returns what a schema takes from other contracts. A name of its own, by a definition, its root or a title within it, makes an import of that name go by its module's namespace. */
+/** Returns what a schema takes from other contracts. A name of its own, by a definition or its root, makes an import of that name go by its module's namespace. */
 async function borrowed(place: Place, schema: string, read: JSONSchema): Promise<Borrowed> {
   const all: unknown = read["$defs"];
   const entries = Object.entries(isSchema(all) ? all : {});
@@ -291,7 +279,7 @@ async function borrowed(place: Place, schema: string, read: JSONSchema): Promise
   apart(schema, found);
   const wanted = found.map((one) => aliases.get(one.reference)?.[0] ?? one.name);
   const lists = [...aliases.values()];
-  const taken = new Set([...own, rooted(read, schema), ...lists.flat(), ...titles(read)]);
+  const taken = new Set([...own, rooted(read, schema), ...lists.flat()]);
   const imports = found.map((one, at) => {
     const alias = aliases.get(one.reference)?.[0];
     const shared = wanted.filter((name) => name === one.name).length > 1;
@@ -323,9 +311,8 @@ function headed({ imports, passed, same }: Borrowed): string[] {
   }
   const head = lines.length > 0 ? [lines.join("\n")] : [];
   const on = passed.length > 0 ? [`export type { ${passed.toSorted().join(", ")} };`] : [];
-  const also = same
-    .map(([other, first]) => `export type ${other} = ${first};`)
-    .toSorted((one, other) => one.localeCompare(other));
+  // By code unit, as every list here is sorted, so that no machine's locale orders them otherwise.
+  const also = same.map(([other, first]) => `export type ${other} = ${first};`).toSorted();
   return [...head, ...on, ...(also.length > 0 ? [also.join("\n")] : [])];
 }
 
@@ -363,6 +350,8 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   if (!isSchema(raw)) {
     throw new TypeError(`\`${schema}\` is no schema`);
   }
+  untitled(schema, raw);
+  contained(schema, raw);
   const taken = await borrowed(place, schema, raw);
   const { imports } = taken;
   const read = imported(raw, new Map(imports.map(({ reference, local }) => [reference, local])));
