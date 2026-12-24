@@ -7,9 +7,13 @@ use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use client::{Filed, Stop};
+use cli::Refused;
+use client::Filed;
+use wire::Credentials;
 use wire::board::CommandKey;
-use wire::{Code, Credentials, Refusal};
+
+use crate::machine::random;
+use crate::refusals::bug;
 
 /// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set. A relative `XDG_CONFIG_HOME` is read as unset, as the specification of the base folders says.
 pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
@@ -60,25 +64,16 @@ pub(crate) fn filed(path: Option<&Path>) -> Filed {
 pub(crate) struct Fresh;
 
 impl cli::Keys for Fresh {
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>> {
-        let mut bytes = [0_u8; 16];
-        let made = getrandom::fill(&mut bytes).map_err(|error| {
-            format!("The system gave no random bytes for a command's key: {error}.")
-        });
-        let made = made.and_then(|()| {
-            let text: String = bytes
-                .iter()
-                .flat_map(|byte| [byte >> 4, byte & 0x0f])
-                .filter_map(|half| char::from_digit(u32::from(half), 16))
-                .collect();
-            text.parse::<CommandKey>()
-                .map_err(|refusal| refusal.to_string())
-        });
-        made.map_err(|message| {
-            Box::new(Stop {
-                refusal: Box::new(Refusal::new(Code::Bug, &message)),
-                fix: Some("Run the line again.".to_owned()),
-            })
+    fn fresh(&self) -> Result<CommandKey, Box<Refused>> {
+        let text: String = random::<16>()?
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|half| char::from_digit(u32::from(half), 16))
+            .collect();
+        text.parse::<CommandKey>().map_err(|refusal| {
+            bug(&format!(
+                "A key drawn at random did not read as a key: {refusal}"
+            ))
         })
     }
 }

@@ -11,12 +11,10 @@ use std::io::{ErrorKind, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
-
-use serde_json::Value;
+use std::process::Output;
 
 use self::http::Canned;
-use crate::running::Running;
+use crate::running::{Running, line, program};
 
 /// The token that these tests hand the program, which no byte of what it prints may hold.
 const TOKEN: &str = "fo_laptop_c4rdsecretxxxx";
@@ -42,19 +40,8 @@ fn run_with(
     token: Option<&str>,
     more: &[(&str, &str)],
 ) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(words)
-        .envs(more.iter().copied())
-        .env("HOME", home)
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("FIRSTORDER_URL")
-        .env_remove("FIRSTORDER_TOKEN")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut command = program(words);
+    command.envs(more.iter().copied()).env("HOME", home);
     if let Some(url) = url {
         command.env("FIRSTORDER_URL", url);
     }
@@ -62,11 +49,6 @@ fn run_with(
         command.env("FIRSTORDER_TOKEN", token);
     }
     Running::spawn(&mut command).output()
-}
-
-/// Returns the line that `output` printed, read as JSON.
-fn printed(output: &Output) -> Value {
-    serde_json::from_slice(&output.stdout).unwrap()
 }
 
 /// No byte of the token is printed, on the output or on standard error, whatever the call meets: not in the command's arguments, its refusal, its details or its fix.
@@ -119,7 +101,7 @@ fn no_byte_of_the_token_is_printed() {
         assert!(!shown.contains(TOKEN), "{words:?} {url}: {shown}");
         assert!(!shown.contains("c4rdsecret"), "{words:?} {url}: {shown}");
         assert_eq!(
-            printed(&output)["error"]["code"],
+            line(&output).unwrap()["error"]["code"],
             code,
             "{words:?} {url}: {shown}"
         );
@@ -162,7 +144,7 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     write("http://127.0.0.1:1");
     let output = run(&["card", "show", "ABC-1"], &home, Some(&address), None);
 
-    assert_eq!(printed(&output)["error"]["code"], "not_signed_in");
+    assert_eq!(line(&output).unwrap()["error"]["code"], "not_signed_in");
     let called = unasked.accept().map(|_| ()).map_err(|error| error.kind());
     assert_eq!(called, Err(ErrorKind::WouldBlock));
 

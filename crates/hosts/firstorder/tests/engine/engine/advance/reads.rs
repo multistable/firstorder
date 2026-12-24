@@ -4,7 +4,7 @@
 mod steps;
 
 use board_ports::Line;
-use flow_application::{Advanced, EngineParts, LeaseNumber, Reading, advance, look};
+use flow_application::{EngineParts, Reading, look};
 use flow_processes::beat;
 use landing_application::testing::{Scripted, found, pull};
 use landing_application::{Landing, Read};
@@ -30,27 +30,6 @@ impl Both {
     async fn reading(&self, seconds: u32, card: CardId, forge: &Scripted) -> Read {
         let looked = look(&self.board(seconds), card).await.unwrap();
         Landing::new(forge.clone()).read(&looked.links).await
-    }
-
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, with `reading`, and returns what the advance answered.
-    async fn advance_reading(
-        &self,
-        seconds: u32,
-        lease: LeaseNumber,
-        card: CardId,
-        reading: &Reading,
-    ) -> Advanced {
-        advance(
-            &self.board(seconds),
-            &self.flow(),
-            &self.access(),
-            platform(),
-            lease,
-            card,
-            reading,
-        )
-        .await
-        .unwrap()
     }
 
     /// Returns the lines (of the log) of `card`, each as its event, in order.
@@ -142,8 +121,8 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
     ]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    both.advance_reading(10, lease, made, &read).await;
-    both.advance_reading(11, lease, made, &read).await;
+    both.advance(10, lease, made, &read).await.unwrap();
+    both.advance(11, lease, made, &read).await.unwrap();
     let lines = both.pull_lines(made).await;
 
     assert_eq!(
@@ -181,7 +160,7 @@ async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card
     let read = Reading::Read(both.reading(7, made, &forge).await);
     both.written(8, &[unlinked(made, 1), linked(made, 3)]).await;
 
-    both.advance_reading(10, lease, made, &read).await;
+    both.advance(10, lease, made, &read).await.unwrap();
     let lines = both.pull_lines(made).await;
 
     assert_eq!(lines, [(link(2), PullState::Open)]);
@@ -216,7 +195,7 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
     let looked = look(&both.board(8), made).await.unwrap();
     both.written(9, &[unlinked(made, 2)]).await;
     let read = Reading::Read(Landing::new(Scripted::default()).read(&[]).await);
-    both.advance_reading(10, lease, made, &read).await;
+    both.advance(10, lease, made, &read).await.unwrap();
 
     let links: Vec<LinkId> = looked.links.iter().map(|added| added.link).collect();
     assert_eq!(links, [link(2)]);
@@ -244,9 +223,9 @@ async fn a_card_not_read_is_due_when_it_may_be_read() {
     let until = Reading::Unread {
         until: Some(at(70)),
     };
-    both.advance_reading(10, lease, resting, &until).await;
+    both.advance(10, lease, resting, &until).await.unwrap();
     let now = Reading::Unread { until: None };
-    both.advance_reading(10, lease, spent, &now).await;
+    both.advance(10, lease, spent, &now).await.unwrap();
 
     assert_eq!(both.pull_lines(resting).await, []);
     assert_eq!(both.pull_lines(spent).await, []);
@@ -276,9 +255,9 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     ]);
 
     let first = Reading::Read(both.reading(9, away, &forge).await);
-    both.advance_reading(10, lease, away, &first).await;
+    both.advance(10, lease, away, &first).await.unwrap();
     let second = Reading::Read(both.reading(9, limited, &forge).await);
-    both.advance_reading(10, lease, limited, &second).await;
+    both.advance(10, lease, limited, &second).await.unwrap();
 
     assert_eq!(both.due(909).await, []);
     assert_eq!(both.due(910).await, [away]);

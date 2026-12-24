@@ -2,10 +2,58 @@
 //! A program that a test started: killed and reaped on whatever path the test takes, and waited for within a bound, so that no test leaves one running.
 
 use std::io::{BufRead as _, BufReader, Read};
-use std::process::{Child, ChildStdin, Command, Output};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, and the proxies that the client is built to take none of.
+pub(crate) const READ: [&str; 8] = [
+    cli::DATABASE_VARIABLE,
+    cli::FORGE_TOKEN_VARIABLE,
+    client::URL_VARIABLE,
+    client::TOKEN_VARIABLE,
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "NO_PROXY",
+    "no_proxy",
+];
+
+/// Returns the built program with `words`, reading none of [`READ`] from the caller, its input closed and its output and its errors kept. Every test of the built program makes it here.
+pub(crate) fn program(words: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
+    command
+        .args(words)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for variable in READ {
+        command.env_remove(variable);
+    }
+    command
+}
+
+/// Returns the JSON that `output` holds, or none where it is not one line, or where standard error holds anything.
+pub(crate) fn line(output: &Output) -> Option<Value> {
+    let text = std::str::from_utf8(&output.stdout).ok()?;
+    let one = text.strip_suffix('\n')?;
+    if one.contains('\n') || !output.stderr.is_empty() {
+        return None;
+    }
+    serde_json::from_str(one).ok()
+}
+
+/// Runs `command` to its end, and returns the status that it exits with and the one line that it printed, with nothing on standard error.
+pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
+    let output = Running::spawn(command).output();
+    (
+        output.status.code(),
+        line(&output)
+            .unwrap_or_else(|| panic!("one line, and nothing on standard error: {output:?}")),
+    )
+}
 
 /// How long a test waits at most for the program that it started, from the start of each wait: for it to end, to say a line, to connect, or to take a request and answer it, which `asked` in `serve.rs` waits for together. It measures that the program answers at all, and not how fast. A program that hangs fails its test at that wait, within `WAIT`, by the helper's words, and the test then kills it; `WAIT` is half the runner's limit for these tests (`.config/nextest.toml`), so the runner does not end the test first.
 pub(crate) const WAIT: Duration = Duration::from_secs(15);

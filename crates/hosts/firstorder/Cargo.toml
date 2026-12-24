@@ -62,8 +62,8 @@ board-ports = { workspace = true, features = ["suite"] }
 # The engine's tests read cards' pulls through landing, over its stand-in for the forge,
 # which landing's use cases give under `testing`.
 landing-application = { workspace = true, features = ["testing"] }
-# The engine's tests run its use cases on an empty database of the board's shape, which
-# the board's store gives under `testing`, holding the flow's store too.
+# The engine's tests run its use cases on an empty database, which the board's store gives
+# under `testing`, and bring it to access's shape, the board's and the flow's, as `serve` does.
 board-infrastructure = { workspace = true, features = ["testing"] }
 # The tests hold each answer to its committed schema. It fetches nothing, since
 # every feature is off.

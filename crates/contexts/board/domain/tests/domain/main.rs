@@ -18,6 +18,8 @@ mod folds;
 #[cfg(test)]
 mod moves;
 #[cfg(test)]
+mod plans;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod replay;

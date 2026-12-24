@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use crate::finding::{Failure, Finding};
+use crate::registry;
 
 /// What git lists.
 pub(crate) struct Listed {
@@ -45,7 +46,7 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> 
                 line: 1,
                 rule: "STRUCT-007".to_owned(),
                 message: "The file's name is no UTF-8 text, so no check reads the file.".to_owned(),
-                fix: "Give the file another name.".to_owned(),
+                fix: registry::fix("STRUCT-007")?,
             }),
         }
     }

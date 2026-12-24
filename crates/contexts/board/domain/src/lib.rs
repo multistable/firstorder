@@ -9,6 +9,7 @@ mod decide;
 mod evolve;
 mod given;
 mod moves;
+mod plan;
 pub mod policy;
 mod round_robin;
 mod tags;
@@ -26,5 +27,6 @@ pub use moves::{
     PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
     judge_person_move, judge_platform_move, platform_moves,
 };
+pub use plan::{Place, PlanGiven, circles, judge_hand_in};
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};
