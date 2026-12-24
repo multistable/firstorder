@@ -23,6 +23,7 @@ mod words;
 use std::io::{self, Write};
 use std::path::Path;
 
+use super::within;
 use crate::finding::{Failure, Finding, Form};
 use crate::{hook, members, tool};
 
@@ -90,7 +91,6 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
     }
     let judging =
         hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it on `main`"))?;
-    let within = |file: &str, path: &str| file == path || file.starts_with(&format!("{path}/"));
     // A moved file owes both its places.
     let names = files.iter().flat_map(|file| {
         ["filename", "previous_filename"]
