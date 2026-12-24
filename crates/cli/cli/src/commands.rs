@@ -126,7 +126,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
     effect: Effect::Reads,
     given: "and one folder",
     form: Form {
-        places: Places::These(&[Place::any("folder")]),
+        places: Places::These(&[Place::path("folder")]),
         flags: &[],
     },
     takes: |words| policy::folder(words).is_some(),

@@ -17,7 +17,7 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Places, Unread, closest, reading};
+use crate::words::{Unread, closest, reading};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
@@ -241,11 +241,10 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
                     format!("Give `{words}` no flag but {} or {last}", others.join(", "))
                 }
             };
-            match command.form.places {
-                Places::These([]) => format!("{only}."),
-                Places::These([_, ..]) | Places::OneOrMore(_) => {
-                    format!("{only}; give a path that opens with `--` as `./--…`.")
-                }
+            if command.form.places.take_a_path() {
+                format!("{only}; give a path that opens with `--` as `./--…`.")
+            } else {
+                format!("{only}.")
             }
         }
         Unread::Joined { flag, alone: false } => {

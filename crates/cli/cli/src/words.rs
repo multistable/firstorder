@@ -24,6 +24,8 @@ pub(crate) struct Choice {
 pub(crate) enum Values {
     /// Any text, which the command's leaf reads.
     Any,
+    /// A path, any text that names a file or a folder, which the command's leaf reads. One that opens with `--` is given as `./--…`, since the reader takes it for a flag.
+    Path,
     /// One value of a declared choice.
     OneOf(Choice),
 }
@@ -46,6 +48,14 @@ impl Place {
         }
     }
 
+    /// Returns the word by place that names `what`, a path.
+    pub(crate) const fn path(what: &'static str) -> Self {
+        Self {
+            what,
+            values: Values::Path,
+        }
+    }
+
     /// Returns the word by place that names `what`, one value of `choice`.
     pub(crate) const fn one_of(what: &'static str, choice: Choice) -> Self {
         Self {
@@ -62,6 +72,20 @@ pub(crate) enum Places {
     These(&'static [Place]),
     /// One or more of this one.
     OneOrMore(Place),
+}
+
+impl Places {
+    /// Whether a word by place is a path, which a refusal then says how to give where it opens with `--`.
+    pub(crate) fn take_a_path(&self) -> bool {
+        let path = |place: &Place| match place.values {
+            Values::Path => true,
+            Values::Any | Values::OneOf(_) => false,
+        };
+        match self {
+            Self::These(places) => places.iter().any(path),
+            Self::OneOrMore(place) => path(place),
+        }
+    }
 }
 
 /// What a flag takes.
@@ -245,7 +269,10 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
                 if let Some(flag) = form.flags.iter().find(|flag| flag.name == name) {
                     return Err(Unread::Joined {
                         flag: flag.name,
-                        alone: matches!(flag.takes, Takes::Nothing),
+                        alone: match flag.takes {
+                            Takes::Nothing => true,
+                            Takes::Value(_) => false,
+                        },
                     });
                 }
                 let flags = form.flags.iter().map(|flag| (flag.name, name));
@@ -300,7 +327,7 @@ pub(crate) fn read<'a>(form: &Form, words: &'a [OsString]) -> Option<Given<'a>> 
 /// A value outside its choice, with each value of the choice.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any => Ok(()),
+        Values::Any | Values::Path => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {

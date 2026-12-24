@@ -216,13 +216,13 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
     assert_eq!(server.calls.get(), 0);
 }
 
-/// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`.
+/// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`, which only a command that takes a path says.
 ///
 /// Scenario: `policy check --odd` and `card show ABC-1 --brief` are answered by a program whose server counts its calls; then `policy check ./--odd` is asked whether the program takes it.
 ///
 /// Expected behavior:
 /// - `policy check --odd` is refused `usage`, exit 2, as taking no flag `--odd`, none close; its fix says that it takes no flag but its words and one folder, and how to give a path that opens with `--`;
-/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and the same clause;
+/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and nothing of a path, since it takes none;
 /// - `policy check ./--odd` is taken; the server is never called.
 #[test]
 fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
@@ -247,7 +247,7 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     assert_eq!((odd, exit), (refused, 2));
     assert_eq!(
         brief["fix"],
-        "Give `card show` no flag: it takes nothing but its words and one card; give a path that opens with `--` as `./--…`."
+        "Give `card show` no flag: it takes nothing but its words and one card."
     );
     assert!(takes(&words("policy check ./--odd")));
     assert_eq!(server.calls.get(), 0);

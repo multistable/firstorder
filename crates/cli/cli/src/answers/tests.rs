@@ -240,7 +240,7 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
             "retryable": false,
             "details": {"flag": "--flga", "closest": ["--flag"]},
         },
-        "fix": "Give `dev planted` no flag but `--flag`; give a path that opens with `--` as `./--…`.",
+        "fix": "Give `dev planted` no flag but `--flag`.",
         "next_actions": describe,
     });
     assert_eq!(misspelt, (refused, 2));
