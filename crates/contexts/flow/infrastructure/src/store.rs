@@ -5,7 +5,7 @@ use std::num::NonZeroU16;
 
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::{Failure, Store};
-use pg::{Database, Transaction};
+use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{CardId, Seq};
 
@@ -13,14 +13,20 @@ use crate::{fleet, runs};
 
 /// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database that the board's store begins and finishes.
 pub struct PostgresStore {
-    /// The database, whose connections the reads outside a unit take.
-    database: Database,
+    /// The database, bound to one key, whose connections the reads outside a unit take.
+    database: Bound,
 }
 
 impl PostgresStore {
-    /// Returns the store on `database`.
+    /// Returns the store on `database`, bound to one key, so that each of its reads outside a unit sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Database) -> firstorder_flow_infrastructure::PostgresStore {
+    ///     firstorder_flow_infrastructure::PostgresStore::new(database)
+    /// }
+    /// ```
     #[must_use]
-    pub const fn new(database: Database) -> Self {
+    pub const fn new(database: Bound) -> Self {
         Self { database }
     }
 }

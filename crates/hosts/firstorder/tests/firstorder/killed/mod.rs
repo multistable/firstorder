@@ -269,7 +269,7 @@ fn serve_killed_while_it_writes_loses_nothing() {
         } = served(&test, &policy, "killed", First::Token, &[]);
         (test, policy, token.unwrap(), running, listen)
     });
-    let store = PostgresStore::new(test.database().clone());
+    let store = PostgresStore::new(test.bound());
     let (told, heard) = mpsc::channel();
     let orders: Vec<Sender<Option<Server>>> = (0..WRITERS)
         .map(|n| {
