@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use pg::{Database, Transaction};
 use wire::Time;
 
-use crate::fresh::Fresh;
+use crate::empty::Empty;
 
 /// A lease claimed later has a greater number than every lease claimed before it, through whichever of the database's sessions it is claimed.
 ///
@@ -20,21 +20,21 @@ use crate::fresh::Fresh;
 /// - each claim gives a lease, and each number is greater than the one before.
 #[tokio::test]
 async fn a_lease_claimed_later_on_another_session_has_a_greater_number() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    let alone = fresh.alone().await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    let alone = empty.alone().await;
 
     let mut unit = on(&alone, at(0, 0)).await;
     let first_session = session(&mut unit).await;
     let first = claimed(&store, unit).await;
-    let mut unit = fresh.begin(at(50, 0)).await;
+    let mut unit = empty.begin(at(50, 0)).await;
     let second_session = session(&mut unit).await;
     let second = claimed(&store, unit).await;
     let mut unit = on(&alone, at(100, 0)).await;
     let third_session = session(&mut unit).await;
     let third = claimed(&store, unit).await;
     drop(alone);
-    fresh.remove().await;
+    empty.remove().await;
 
     assert_ne!(first_session, second_session);
     assert_eq!(third_session, first_session);
