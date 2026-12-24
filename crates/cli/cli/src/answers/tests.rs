@@ -21,7 +21,7 @@ use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::refused::Refused;
 use crate::serve::{Serve, Serving};
-use crate::words::{Flag, Form, Place, Places, read};
+use crate::words::{Flag, Form, Place, Places, Takes, read};
 
 /// A part of the program that no planted command asks.
 struct Nothing;
@@ -414,4 +414,42 @@ fn a_line_whose_reader_went_away_is_no_failure() {
 
     assert!(out);
     assert!(unwritten.is_none());
+}
+
+/// A flag that stands alone and is given a value after `=` is refused with the fix that gives it alone, and never with one that asks for a value.
+///
+/// Scenario: `dev alone`, a command of the test's own whose one flag, `--yes`, stands alone, is given `--yes=sure`.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, with `--yes` alone under `details`;
+/// - its fix gives `--yes` alone, with no value, and the line printed never holds `sure`.
+#[test]
+fn a_flag_that_stands_alone_given_a_value_is_refused_with_the_fix_that_gives_it_alone() {
+    const ALONE: Command = Command {
+        words: "dev alone",
+        says: "Answer nothing.",
+        effect: Effect::Reads,
+        given: "and at most `--yes`",
+        form: Form {
+            places: Places::These(&[]),
+            flags: &[Flag {
+                name: "--yes",
+                takes: Takes::Nothing,
+            }],
+        },
+        takes: |words| read(&ALONE.form, words).is_some(),
+        run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder dev alone", (), Vec::new())),
+    };
+
+    let (said, exit) = answer(&[ALONE], "dev alone --yes=sure");
+
+    assert_eq!(
+        (exit, &said["error"]["details"]),
+        (2, &json!({"flag": "--yes"}))
+    );
+    assert_eq!(
+        said["fix"],
+        "Give `dev alone` `--yes` alone, with no value."
+    );
+    assert!(!said.to_string().contains("sure"), "{said}");
 }

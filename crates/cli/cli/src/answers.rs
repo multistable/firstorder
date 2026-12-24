@@ -248,8 +248,11 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
                 }
             }
         }
-        Unread::Joined(flag) => {
+        Unread::Joined { flag, alone: false } => {
             format!("Give `{words}` `{flag}` and then its value, as the next word.")
+        }
+        Unread::Joined { flag, alone: true } => {
+            format!("Give `{words}` `{flag}` alone, with no value.")
         }
         Unread::Twice(flag) => format!("Give `{words}` `{flag}` once."),
         Unread::NoValue(flag) => format!("Give `{words}` a value after `{flag}`."),
