@@ -83,11 +83,11 @@ pub fn check(
     })
 }
 
-/// Returns whether `giver` may give a grant of `role` at `place`, the organisation or one of its boards: they must hold `grant.give` there, and every permission that the role holds, so that no grant gives more than its giver holds at that place. The permit is the one for `grant.give`.
+/// Returns whether `giver` may give a grant of `role` at `place`, the organisation or one of its boards: they must be permitted `grant.give` there, and their grants must give there every permission that the role holds, so that no grant gives more than its giver holds at that place. What the giver's credential may itself do bounds the `grant.give` alone: an extension that holds `admin` gives a role whose permissions include personal acts, which it may not take itself. The permit is the one for `grant.give`.
 ///
 /// # Errors
 ///
-/// Returns `Place` where the role is not given at `place`, since the organisation's roles are given at the organisation alone and nothing is given at a card or a pool; else `grant.give`'s refusal; else one that names the first permission of the role that the giver lacks there, as `Exceeds`.
+/// Returns `Place` where the role is not given at `place`, since the organisation's roles are given at the organisation alone and nothing is given at a card or a pool; else `grant.give`'s refusal; else one that names the first permission of the role that the giver's grants do not give there, as `Exceeds`, asking those who could grant it.
 pub fn give(giver: &CallerGrants, role: DefaultRole, place: &Resource) -> Result<Permit, Denied> {
     let given_there = match &place.target {
         Target::Organisation => true,
@@ -103,10 +103,11 @@ pub fn give(giver: &CallerGrants, role: DefaultRole, place: &Resource) -> Result
         });
     }
     let permit = check(giver, Permission::GrantGive, place)?;
+    let actor = *giver.caller.actor();
     let lacked = role
         .permissions()
         .into_iter()
-        .find(|permission| check(giver, *permission, place).is_err());
+        .find(|permission| given(actor, &giver.grants, *permission, place).is_none());
     lacked.map_or(Ok(permit), |permission| {
         Err(Denied {
             step: Step::Given,

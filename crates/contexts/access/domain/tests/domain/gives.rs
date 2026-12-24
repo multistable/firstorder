@@ -2,10 +2,10 @@
 //! The judgement of a grant's giving against the laws of `docs/spec/access.md`: no grant gives more than its giver holds at its place.
 
 use firstorder_access_domain::DefaultRole;
-use firstorder_access_domain::check::{At, Missing, Step, Target, give};
-use wire::access::Permission;
+use firstorder_access_domain::check::{Allowed, At, CallerGrants, Missing, Step, Target, give};
+use wire::access::{Caller, Permission};
 
-use crate::checks::{asking, at_board, closed, grant, in_acme, person};
+use crate::checks::{actor, asking, at_board, closed, grant, in_acme, person};
 
 /// A board's maintainer gives every role of a board there, and no role of the organisation, nor anything at another board or at the organisation.
 ///
@@ -71,4 +71,32 @@ fn a_grant_gives_no_more_than_its_giver_holds_there() {
         )
     );
     assert!(give(&admin, DefaultRole::Admin, &organisation).is_ok());
+}
+
+/// A giver's holding is what their grants give at the place, not what their credential may itself do: an extension that holds `admin` gives a role whose permissions include personal acts.
+///
+/// Scenario: an extension that declares every permission and holds `admin` at the organisation gives `engineer`, `maintainer` and `admin` at the closed board `main` or at the organisation, where each may be given.
+///
+/// Expected behavior:
+/// - each is given, permitted by the `admin` grant, though each role holds acts that are personal and an extension takes none of them itself.
+#[test]
+fn an_extension_that_holds_admin_gives_what_admin_holds() {
+    let admin = grant(DefaultRole::Admin, At::Organisation);
+    let extension = CallerGrants {
+        declared: Permission::ALL.iter().copied().collect(),
+        ..asking(Caller::Extension { actor: actor(2) }, vec![admin.clone()])
+    };
+
+    for (role, place) in [
+        (DefaultRole::Engineer, Target::Board(closed("main"))),
+        (DefaultRole::Maintainer, Target::Board(closed("main"))),
+        (DefaultRole::Admin, Target::Organisation),
+    ] {
+        let permit = give(&extension, role, &in_acme(place));
+        assert_eq!(
+            permit.unwrap().allowed(),
+            &Allowed::Grant(admin.clone()),
+            "{role:?}"
+        );
+    }
 }
