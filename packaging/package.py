@@ -126,7 +126,7 @@ from producer.merges import merge_version
 from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
 from producer.pypi import upload_plan
-from producer.release import ROOT, Release
+from producer.release import ROOT, Release, refuse
 from producer.wheels import check_wheels, places, wheel
 from producer.zips import read_zip
 
@@ -217,7 +217,7 @@ def main() -> None:
         script = places(release)[0]
         if script not in files:
             said = "; ".join(why) or "it holds no such entry"
-            sys.exit(f"package.py: `{args.wheel}` holds no program at `{script}`: {said}.")
+            refuse(f"`{args.wheel}` holds no program at `{script}`: {said}")
         write_bytes(args.out, files[script], 0o755)
     elif args.command == "merge-version":
         print(merge_version(ROOT))

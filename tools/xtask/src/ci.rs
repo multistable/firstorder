@@ -2,6 +2,7 @@
 //! `cargo xtask ci`: what `.github/workflows/ci.yml` asks of the tool, so that each of its decisions is code with tests, and none is written in the workflow.
 //!
 //! - `ci plan` says what a run owes: the jobs, and the members whose checks `verify` runs ([`plan`]). On a pull request the workflow asks the planner of the base too, from the base's own tree, and gives its answer here: the run owes what either owes. That bounds a change only where it touches none of the tool, the workflow, and what builds and runs the tool; such a change plans and judges itself, and review alone holds it.
+//! - `ci image` prints the reference by which the pins name an image, read by the tool's own reader of them, so that the workflow reads that file in no other way.
 //! - `ci rules` holds the rules that GitHub applies to `main`, as its API gives them, to `.github/rules.toml` ([`rules`]).
 //! - `ci verdict` reads the run's own list of jobs, as GitHub's API gives it, and answers for the job `ci-ok`, the one check that the repository requires ([`verdict`]).
 
@@ -14,7 +15,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::finding::{Failure, Finding, Form};
-use crate::members;
+use crate::{members, pins};
 
 /// The workflow whose jobs these commands serve, from the root.
 pub(crate) const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -29,6 +30,11 @@ pub(crate) enum Ci {
         between: Option<(String, String)>,
         /// The file that holds what the base's planner answered, on a pull request.
         base: Option<String>,
+    },
+    /// Print the reference by which the pins name an image.
+    Image {
+        /// The image's name in the pins.
+        name: String,
     },
     /// Hold the rules of `main` to the file that names them.
     Rules {
@@ -72,6 +78,14 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
                 None => owed,
             };
             Ok((owed.print(), 0))
+        }
+        Ci::Image { name } => {
+            let images = pins::images(root)?;
+            let Some(image) = images.into_iter().find(|image| image.name == *name) else {
+                let what = format!("`{}` pins no image `{name}`", pins::FILE);
+                return Err(Failure::new("xtask", &what, "pin it there by its digest"));
+            };
+            Ok((format!("reference={}\n", image.reference), 0))
         }
         Ci::Rules { live } => {
             let fails =

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, Reading};
 
-use crate::{fresh, kept, marks};
+use crate::{fresh, marks};
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
 async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
@@ -30,12 +30,9 @@ async fn a_row_that_another_transaction_holds_is_busy_once_the_wait_ends() {
         .await
         .unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let mut holding = database.begin().await.unwrap();
     sqlx::query("SELECT n FROM marks FOR UPDATE")
@@ -97,9 +94,7 @@ async fn a_transaction_whose_session_the_server_ended_is_lost_and_keeps_nothing(
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
     let database = test.database();
-    kept(database, "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE marks (n integer)").await.unwrap();
 
     let mut ended = database.begin().await.unwrap();
     let session: i32 =
@@ -164,12 +159,9 @@ async fn a_row_whose_unique_key_is_kept_fails_as_unique() {
         .await
         .unwrap();
     let database = test.database();
-    kept(
-        database,
-        "CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE marks (n integer UNIQUE); INSERT INTO marks VALUES (1)")
+        .await
+        .unwrap();
 
     let failure = failure_of(database, "INSERT INTO marks VALUES (1)").await;
     test.remove().await.unwrap();
