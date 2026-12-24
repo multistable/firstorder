@@ -7,7 +7,7 @@ use std::fmt::{self, Display, Formatter};
 /// The bytes of each of r and s in the fixed form: the size of a number below the order of P-256.
 const HALF: usize = 32;
 
-/// A signature of a digest by a key of P-256, as the key service gave it, ECDSA's in DER, and in its fixed form: r, then s, each as 32 bytes, the larger first, as a token signed with ES256 carries it.
+/// A key's signature of a digest, as the key service gave it, ECDSA's in DER, and in its fixed form: r, then s, each as 32 bytes, the larger first, as a token signed with ES256 carries it where the key is of P-256. Its bytes do not name the key's curve, and a key of secp256k1 makes one of the same form: the key's public key tells them apart ([`Keys::public_key`](crate::Keys::public_key)).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
     /// The signature as the service gave it.

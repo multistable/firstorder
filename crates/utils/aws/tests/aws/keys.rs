@@ -6,8 +6,9 @@ use firstorder_aws::{Chain, Digest, Failure};
 use serde_json::{Value, json};
 
 use crate::given::{
-    RFC_6979_X, RFC_6979_Y, SAMPLE_DIGEST, SAMPLE_R, SAMPLE_S, answer, base64, bytes,
-    keys_answered_by, made_up_credentials, made_up_key, rfc_6979_public_key, sample_in_der,
+    RFC_6979_X, RFC_6979_Y, SAMPLE_DIGEST, SAMPLE_R, SAMPLE_S, SECP256K1_R, SECP256K1_S,
+    SECP256K1_X, SECP256K1_Y, answer, base64, bytes, keys_answered_by, made_up_credentials,
+    made_up_key, rfc_6979_public_key, sample_in_der,
 };
 
 /// Returns the one request that `replay` was sent: its method, its address, its target, its authorization and its body as JSON.
@@ -104,6 +105,52 @@ async fn a_keys_public_key_is_read_in_one_call() {
     assert_eq!(body, json!({ "KeyId": "alias/made-up-key" }));
     assert_eq!(public_key.x().as_slice(), bytes(RFC_6979_X));
     assert_eq!(public_key.y().as_slice(), bytes(RFC_6979_Y));
+}
+
+/// A key of secp256k1 signs a digest as a key of P-256 does, since the service's answer does not name the key's curve, and only its public key is refused.
+///
+/// Scenario: the key service, answered in its place as it answers for a key of secp256k1, which also signs with ECDSA over SHA-256: to a signature, with a made-up key's signature of the SHA-256 of `sample` in DER; to a public key, with that key's point in the form that the service gives a public key. A digest is signed with the key, then its public key asked for.
+///
+/// Expected behavior:
+/// - the signature is answered, turned to its r, then its s;
+/// - the public key fails as an answer that cannot be read.
+#[tokio::test]
+async fn a_key_of_another_curve_signs_and_only_its_public_key_is_refused() {
+    let signature = bytes(&format!("3045022100{SECP256K1_R}0220{SECP256K1_S}"));
+    let public_key = bytes(&format!(
+        "3056301006072a8648ce3d020106052b8104000a03420004{SECP256K1_X}{SECP256K1_Y}"
+    ));
+    let replay = StaticReplayClient::new(vec![
+        answer(
+            200,
+            &json!({
+                "Signature": base64(&signature),
+                "SigningAlgorithm": "ECDSA_SHA_256",
+            })
+            .to_string(),
+        ),
+        answer(
+            200,
+            &json!({
+                "KeySpec": "ECC_SECG_P256K1",
+                "KeyUsage": "SIGN_VERIFY",
+                "PublicKey": base64(&public_key),
+                "SigningAlgorithms": ["ECDSA_SHA_256"],
+            })
+            .to_string(),
+        ),
+    ]);
+    let keys = keys_answered_by(&replay, &Chain::given(&made_up_credentials()));
+    let digest = Digest::new(bytes(SAMPLE_DIGEST).try_into().unwrap());
+    let signed = keys.sign(&made_up_key(), &digest).await.unwrap();
+    assert_eq!(
+        signed.fixed().as_slice(),
+        bytes(&format!("{SECP256K1_R}{SECP256K1_S}"))
+    );
+    assert_eq!(
+        keys.public_key(&made_up_key()).await.err(),
+        Some(Failure::Unreadable)
+    );
 }
 
 /// A call that fails is not made again, so that a failed signature is never paid for twice.

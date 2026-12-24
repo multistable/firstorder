@@ -116,7 +116,7 @@ async fn a_service_that_gives_no_answer_is_unavailable() {
     );
 }
 
-/// An answer that holds no signature of P-256 in DER, or no public key of P-256, cannot be read.
+/// An answer that holds no signature of ECDSA in DER, or no public key of P-256, cannot be read.
 ///
 /// Scenario: made-up answers of status 200, in the service's place: to a signature, one that holds none, and one whose signature is bytes that are no DER; to a public key, one that holds none, and one whose key is of the curve secp256k1.
 ///

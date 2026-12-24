@@ -83,6 +83,20 @@ pub(crate) fn sample_in_der() -> Vec<u8> {
     bytes(&format!("3046022100{SAMPLE_R}022100{SAMPLE_S}"))
 }
 
+/// The point of a made-up key of the curve secp256k1, its x and its y: the key whose secret is the SHA-256 of `a made-up key of secp256k1`, taken below the curve's order.
+pub(crate) const SECP256K1_X: &str =
+    "b3ef032882b12c201070144868b367dfa575f00a6d07bec0826d11c703773470";
+/// The point's y.
+pub(crate) const SECP256K1_Y: &str =
+    "b75fb0d32da04b38ce89e89ee35fa9884acd4a2b93f72907820d452b193cb322";
+
+/// The signature with ECDSA of the SHA-256 of `sample` by that made-up key of secp256k1, its k chosen as RFC 6979 chooses one, its r and its s: the first with its first bit set and the second without.
+pub(crate) const SECP256K1_R: &str =
+    "a0b3e731bf6caa315bf3c8335b826984b7acaea909d729b98d040e7ce4ff67f7";
+/// Its s.
+pub(crate) const SECP256K1_S: &str =
+    "11f9b667097f80d7d8e6ba0dfa355d620cd7b747c3ac45318af7b8913b3804f6";
+
 /// Returns the public key of RFC 6979's key in the form that the key service gives it, an X.509 `SubjectPublicKeyInfo` in DER as RFC 5480 writes one for P-256: its algorithm and curve, then the point, uncompressed.
 pub(crate) fn rfc_6979_public_key() -> Vec<u8> {
     bytes(&format!(

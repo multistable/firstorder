@@ -19,7 +19,7 @@ pub enum Failure {
     Unusable,
     /// The service could not be reached, did not answer in time, or answered that it could not answer now: whether to ask again, and when, is the caller's.
     Unavailable,
-    /// The service answered what the crate cannot read: a failure that it does not know, or a signature or a public key that is not of P-256.
+    /// The service answered what the crate cannot read: a failure that it does not know, a signature that is not ECDSA's in DER of two numbers below 2²⁵⁶, or a public key that is not of P-256.
     Unreadable,
 }
 
@@ -98,7 +98,7 @@ impl Display for Failure {
                 "The key service could not be reached, did not answer in time, or could not answer now."
             }
             Self::Unreadable => {
-                "The key service answered what cannot be read: a failure that is not known, or a signature or a public key that is not of P-256."
+                "The key service answered what cannot be read: a failure that is not known, a signature that is not ECDSA's in DER of two numbers below 2²⁵⁶, or a public key that is not of P-256."
             }
         })
     }
