@@ -193,12 +193,14 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            Vec::new(),
         ]
     );
     assert_eq!(
         contracts.iter().map(past_exact).collect::<Vec<_>>(),
         [
             Vec::<String>::new(),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
