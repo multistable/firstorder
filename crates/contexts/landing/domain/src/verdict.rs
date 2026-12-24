@@ -44,7 +44,7 @@ pub enum SignOff {
     NotGiven,
 }
 
-/// A protected touch of an open pull of a change, which the pull's repository's own file does not lift.
+/// What an open pull of a change owes a sign-off for: a protected touch that one of its files shows, which the pull's repository's own file does not lift; or, as [`Touched::Unlisted`], its files not read or listed only in part, which no file lifts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Protected {
     /// The pull.
@@ -225,7 +225,7 @@ pub fn verdict(
     }
 }
 
-/// Returns the sign-off that `change` owes, none where it was given or where it owes none: each protected touch of each of its open pulls, in their order and in the order of their touches, that the pull's repository's own file does not lift.
+/// Returns the sign-off that `change` owes, none where it was given or where it owes none: each protected touch that a file of each of its open pulls shows, in their order and in the order of their touches, that the pull's repository's own file does not lift; and each of those pulls whose files were not read, or were listed only in part, whatever its repository's file lifts, since a lift names a touch that a file shows.
 fn sign_off(change: &Change) -> Option<Kept> {
     match change.sign_off {
         SignOff::Given => return None,
@@ -239,9 +239,11 @@ fn sign_off(change: &Change) -> Option<Kept> {
             let lifted = change.lifts.get(&open.pull.repository);
             touches(open.files.as_ref())
                 .into_iter()
-                .filter(move |touched| {
-                    let touch = touched.touch();
-                    touch.protected() && !lifted.is_some_and(|lifts| lifts.contains(&touch))
+                .filter(move |touched| match touched {
+                    Touched::File { touch, path: _ } => {
+                        touch.protected() && !lifted.is_some_and(|lifts| lifts.contains(touch))
+                    }
+                    Touched::Unlisted => true,
                 })
                 .map(|touched| Protected {
                     pull: open.pull.clone(),

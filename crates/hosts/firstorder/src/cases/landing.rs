@@ -209,13 +209,13 @@ fn keeps(kept: &Kept) -> Value {
     }
 }
 
-/// Writes a protected touch that owes a sign-off: its pull, the touch by its name on landing's page, and the path of the file that shows it, none where it is of the pull's whole list.
+/// Writes what owes a sign-off: a protected touch, with its pull, the touch by its name on landing's page, and the path of the file that shows it; or a pull whose files were not read or were listed only in part, as `"files": "unlisted"`, which no file lifts, apart from the touch `unshown`.
 fn protected(owed: &Protected) -> Value {
     match &owed.touched {
         Touched::File { touch, path } => {
             json!({"pull": owed.pull, "touch": named(*touch), "path": path})
         }
-        Touched::Unlisted => json!({"pull": owed.pull, "touch": named(Touch::Unshown)}),
+        Touched::Unlisted => json!({"pull": owed.pull, "files": "unlisted"}),
     }
 }
 

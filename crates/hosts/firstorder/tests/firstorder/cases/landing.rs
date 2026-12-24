@@ -255,7 +255,7 @@ fn open_cases() -> [(Value, Value); 4] {
                 "kept": [
                     {"status": "waiting", "name": "design", "acts": "nobody", "pull": pull},
                     {"merges": "person", "pull": pull, "acts": "person"},
-                    {"sign_off": [{"pull": pull, "touch": "unshown"}]},
+                    {"sign_off": [{"pull": pull, "files": "unlisted"}]},
                     {"check": "signoff"},
                 ],
                 "unrequired": [],
