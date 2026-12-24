@@ -7,7 +7,7 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P14D"
 
 [manifest.dependency-groups]
-dev = [{ name = "ruff", specifier = ">=0.17.6" }]
+dev = [{ name = "ruff", specifier = "==0.17.6" }]
 
 [[package]]
 name = "ruff"
