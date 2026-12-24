@@ -122,11 +122,12 @@ The table of news, of law 9, for a line (of the log) that a person wrote, by the
 | rides, and begins no turn of itself | `card.edited` with no new body, `card.assigned`, `card.taken`, `tag.added` and `tag.removed` |
 | no news | every other kind |
 
-The table of an attempt, of law 21. Each row is where an attempt is, and each column what the program learns of it: a pool's claim; that it started, heard to run; a stop; the lapse of its claim; a return by its runner (of a pool), which says what took it; and a call of its pool that names every attempt that the pool holds and not this one, where no call listed it before, and where one did. A cell gives what the attempt is after it, and – where it stays as it was. A leaving attempt that goes is lapsed: whatever asked it to go, the loss of a stopping turn's attempt ends the turn, as law 19 says.
+The table of an attempt, of law 21. Each row is where an attempt is, and each column what the program learns of it: a pool's claim; that it started, heard to run; a stop; the lapse of its claim; a return by its runner (of a pool), which says what took it; and a call of its pool that names every attempt that the pool holds and not this one, where no call listed it before, and where one did. A cell gives what the attempt is after it, and – where it stays as it was. A leaving attempt is in the row of its turn's phase. While its turn goes on, it was asked to go since its claim lapsed, and once a call no longer names it, it is lost, lapsed. While its turn is stopping, it was asked to go by the stop, and once a call no longer names it, it went as it was asked: its turn ends, stopped, and nothing was lost.
 
 | | claimed | started | stopped | lapsed | returned | not named, never listed | not named, once listed |
 |---|---|---|---|---|---|---|---|
 | offered | claimed | started | withdrawn (of an offer) | – | – | – | – |
 | claimed | – | started | leaving | leaving | gone, as returned | handed out again | gone, vanished |
 | started | – | – | leaving | leaving | gone, as returned | handed out again | gone, vanished |
-| leaving | – | – | – | – | gone, as returned | gone, lapsed | gone, lapsed |
+| leaving, its turn going | – | – | – | – | gone, as returned | gone, lapsed | gone, lapsed |
+| leaving, its turn stopping | – | – | – | – | gone, as returned | stopped | stopped |

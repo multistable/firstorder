@@ -6,6 +6,7 @@
 use wire::flow::Loss;
 
 use crate::claim::Listing;
+use crate::turn::Phase;
 
 /// Where a turn's attempt is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub enum Afterwards {
     Withdrawn,
     /// The attempt is known to be gone, taken as this says.
     Gone(Loss),
+    /// It went as a stop asked it to: its turn ends, stopped, and nothing was lost.
+    Stopped,
 }
 
 impl Attempt {
@@ -79,16 +82,19 @@ impl Attempt {
         }
     }
 
-    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, lapsed, whether or not a call listed it. An attempt still offered is no pool's to list.
+    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says, while its turn is in `phase`. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, whether or not a call listed it: while its turn goes on, it was asked since its claim lapsed, and is lost, lapsed; while its turn is stopping, the stop asked it, and its turn ends, stopped. An attempt still offered is no pool's to list.
     #[must_use]
-    pub const fn not_named(self, listing: Listing) -> Afterwards {
+    pub const fn not_named(self, listing: Listing, phase: Phase) -> Afterwards {
         match self {
             Self::Offered => Afterwards::Is(self),
             Self::Claimed | Self::Started => match listing {
                 Listing::Unlisted => Afterwards::HandedAgain,
                 Listing::Listed => Afterwards::Gone(Loss::Vanished),
             },
-            Self::Leaving => Afterwards::Gone(Loss::Lapsed),
+            Self::Leaving => match phase {
+                Phase::Going => Afterwards::Gone(Loss::Lapsed),
+                Phase::Stopping => Afterwards::Stopped,
+            },
         }
     }
 }

@@ -13,36 +13,37 @@ use wire::log::Event;
 
 use crate::fixtures::{ended, folded, lost, started, stopping};
 
-/// Where an attempt is, in the order of the table's rows.
-const ROWS: [Attempt; 4] = [
-    Attempt::Offered,
-    Attempt::Claimed,
-    Attempt::Started,
-    Attempt::Leaving,
+/// Where an attempt is, with its turn's phase, in the order of the table's rows.
+const ROWS: [(Attempt, Phase); 5] = [
+    (Attempt::Offered, Phase::Going),
+    (Attempt::Claimed, Phase::Going),
+    (Attempt::Started, Phase::Going),
+    (Attempt::Leaving, Phase::Going),
+    (Attempt::Leaving, Phase::Stopping),
 ];
 
-/// Returns what each of the table's seven columns makes of `attempt`, in its order: a claim; that it started; a stop; a lapse; a return, crashed; a call that does not name it, where none listed it; and one where a call listed it.
-fn columns(attempt: Attempt) -> [Afterwards; 7] {
+/// Returns what each of the table's seven columns makes of `attempt`, while its turn is in `phase`, in its order: a claim; that it started; a stop; a lapse; a return, crashed; a call that does not name it, where none listed it; and one where a call listed it.
+fn columns((attempt, phase): (Attempt, Phase)) -> [Afterwards; 7] {
     [
         attempt.claimed(),
         attempt.started(),
         attempt.stopped(),
         attempt.lapsed(),
         attempt.returned(Loss::Crashed),
-        attempt.not_named(Listing::Unlisted),
-        attempt.not_named(Listing::Listed),
+        attempt.not_named(Listing::Unlisted, phase),
+        attempt.not_named(Listing::Listed, phase),
     ]
 }
 
 /// Each place of an attempt meets each thing that the program learns of it as the table of an attempt says.
 ///
-/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, is given in turn a claim, that it started, a stop, the lapse of its claim, a return by its runner (of a pool) as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
+/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, the last both while its turn goes on and while it is stopping, is given in turn a claim, that it started, a stop, the lapse of its claim, a return by its runner (of a pool) as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
 ///
 /// Expected behavior:
 /// - an attempt still offered is claimed, started or withdrawn (of an offer), and nothing else changes it;
 /// - a claimed attempt is started, asked to leave by a stop or a lapse, gone as returned, handed out again where never listed, and gone, vanished, where listed;
 /// - a started attempt is moved as a claimed one is, but stays started when it is heard to run again;
-/// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed.
+/// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed, while its turn goes on, and ends its turn, stopped, while it is stopping.
 #[test]
 fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
     let is = Afterwards::Is;
@@ -82,6 +83,15 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
             Afterwards::Gone(Loss::Crashed),
             Afterwards::Gone(Loss::Lapsed),
             Afterwards::Gone(Loss::Lapsed),
+        ],
+        [
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            Afterwards::Gone(Loss::Crashed),
+            Afterwards::Stopped,
+            Afterwards::Stopped,
         ],
     ];
 
@@ -175,7 +185,7 @@ impl Model {
         match afterwards {
             Afterwards::Is(attempt) => self.is = Some((attempt, listing)),
             Afterwards::HandedAgain => self.handed.push(self.a),
-            Afterwards::Withdrawn => self.end(),
+            Afterwards::Withdrawn | Afterwards::Stopped => self.end(),
             Afterwards::Gone(how) => match judge_loss(&self.running(), how) {
                 AfterLoss::GoesOn => {
                     self.log.push(lost(1, self.a, how));
@@ -237,7 +247,8 @@ impl Model {
             if self.jobs.contains(&self.a) {
                 self.is = Some((attempt, Listing::Listed));
             } else {
-                self.take(attempt.not_named(listing));
+                let phase = self.running().phase;
+                self.take(attempt.not_named(listing, phase));
             }
         }
         let mut leaving = None;
