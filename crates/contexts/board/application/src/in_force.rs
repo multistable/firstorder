@@ -68,6 +68,20 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
     })
 }
 
+/// Returns `unit`, and whether the policy that `judging` is of is still in force in it: the last that the unit reads kept. A caller that acts in the unit acts by `judging` only where it is, so that every line that it writes carries the number of the policy that judged it, and a policy kept after `judging` was read judges the next.
+///
+/// # Errors
+///
+/// The store's failure.
+pub async fn still_in_force<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    judging: &Judging,
+) -> Result<(S::Unit, bool), Failure> {
+    let (unit, kept) = store.policy(unit).await?;
+    Ok((unit, kept.is_some_and(|kept| kept.number == judging.policy)))
+}
+
 /// Returns access's failure as the board's store words the same case: busy, lost, misused and corrupt, each with its own sentence. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
 #[must_use]
 pub fn access_failed(failure: access_application::Failure) -> Failure {
