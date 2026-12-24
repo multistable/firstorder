@@ -5,7 +5,7 @@ use firstorder_board_api::{Endpoint, fix};
 use wire::{Code, Open};
 
 /// Every code that this program knows.
-const CODES: [Code; 58] = [
+const CODES: [Code; 64] = [
     Code::NoCard,
     Code::NoComment,
     Code::NoAsk,
@@ -60,6 +60,12 @@ const CODES: [Code; 58] = [
     Code::PieceNeedsUnknown,
     Code::PieceCycle,
     Code::MilestoneFollowsUnknown,
+    Code::SignerUnknown,
+    Code::PieceIdReused,
+    Code::TypeUnknown,
+    Code::DecisionUnknown,
+    Code::BudgetOverCeiling,
+    Code::PieceAlreadyCut,
     Code::Busy,
     Code::Away,
     Code::Bug,
@@ -67,7 +73,7 @@ const CODES: [Code; 58] = [
 ];
 
 /// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
-const UNMET: [Code; 33] = [
+const UNMET: [Code; 39] = [
     Code::Taken,
     Code::NoBrief,
     Code::PersonSignoff,
@@ -100,6 +106,12 @@ const UNMET: [Code; 33] = [
     Code::PieceNeedsUnknown,
     Code::PieceCycle,
     Code::MilestoneFollowsUnknown,
+    Code::SignerUnknown,
+    Code::PieceIdReused,
+    Code::TypeUnknown,
+    Code::DecisionUnknown,
+    Code::BudgetOverCeiling,
+    Code::PieceAlreadyCut,
     Code::Usage,
 ];
 

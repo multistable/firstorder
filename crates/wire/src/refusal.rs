@@ -125,6 +125,18 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
+    /// A milestone's signer is no person of the organisation, or is the project's owner where the project has none.
+    SignerUnknown,
+    /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
+    PieceIdReused,
+    /// A piece's type is none of those that its board takes.
+    TypeUnknown,
+    /// A decision of the plan names, or reverses, an ask that its project's card does not hold.
+    DecisionUnknown,
+    /// The plan's budget is above the ceiling that the policy sets.
+    BudgetOverCeiling,
+    /// The plan changes a piece that is already cut, whose card's brief speaks for it now.
+    PieceAlreadyCut,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
@@ -164,7 +176,9 @@ impl Code {
             | Self::Stale
             | Self::KeyReused
             | Self::NewerCard
-            | Self::AddressTaken => Class::Conflict,
+            | Self::AddressTaken
+            | Self::PieceIdReused
+            | Self::PieceAlreadyCut => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
@@ -192,7 +206,11 @@ impl Code {
             | Self::PieceWithoutProof
             | Self::PieceNeedsUnknown
             | Self::PieceCycle
-            | Self::MilestoneFollowsUnknown => Class::Invalid,
+            | Self::MilestoneFollowsUnknown
+            | Self::SignerUnknown
+            | Self::TypeUnknown
+            | Self::DecisionUnknown
+            | Self::BudgetOverCeiling => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,

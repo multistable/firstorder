@@ -5,21 +5,20 @@ use std::collections::BTreeSet;
 
 use wire::access::Caller;
 use wire::board::{
-    CardAccepted, CardCreated, CardSplit, Create, Holder, Priority, Role, Split, TagAdded, TagName,
+    CardAccepted, CardCreated, CardSplit, Create, Holder, Priority, Role, Split, TagAdded,
 };
 use wire::log::Event;
-use wire::policy::Over;
 use wire::{Code, Open};
 
 use super::Written;
-use super::marks::may_set;
+use super::marks::{may_set, new_tags};
 use super::moving::gate_of;
 use super::who::{Refused, Who, actor, live, may, refuse, words};
 use crate::card::Card;
-use crate::given::{Acceptance, Declared, Given};
+use crate::given::{Acceptance, Given};
 use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
-use crate::tags::{disagreement, in_effect};
+use crate::tags::in_effect;
 
 /// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
@@ -121,42 +120,17 @@ fn creator_accepts(tags: &[TagAdded], caller: &Caller, given: &Given) -> bool {
         })
 }
 
-/// Returns the tags that a create adds, each judged as a `tag` would be beside those named before it, with the day's cap of each route.
+/// Returns the tags that a create adds, each judged as [`new_tags`] judges a new card's, by whether `caller` may set it, and then by the day's cap of its route.
 fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded>, Refused> {
-    let mut seen = BTreeSet::new();
-    let mut named: Vec<(&TagName, &Declared)> = Vec::new();
+    let judged = new_tags(&command.tags, &given.tags, |name, declared| {
+        may_set(name, declared, caller)
+    });
     let mut added = Vec::new();
-    for name in &command.tags {
-        if !seen.insert(name.clone()) {
-            return Err(refuse(
-                Code::Duplicate,
-                &format!("The tag `{name}` is named twice."),
-            ));
+    for (name, fault) in command.tags.iter().zip(judged) {
+        if let Some(refused) = fault {
+            return Err(refused);
         }
         let declared = given.tags.get(name);
-        may_set(name, declared, caller)?;
-        if let Some(declared) = declared {
-            let disagreeing = named.iter().find_map(|(other, earlier)| {
-                disagreement(declared, earlier)
-                    .first()
-                    .map(|first| (other, *first))
-            });
-            if let Some((other, first)) = disagreeing {
-                return Err(refuse(
-                    Code::TagConflict,
-                    &match (first, declared.group.as_ref()) {
-                        (Over::Group, Some(group)) => format!(
-                            "The tags `{other}` and `{name}` are both of the group `{group}`, and a card carries one at most."
-                        ),
-                        (key, _) => format!(
-                            "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
-                            key.name()
-                        ),
-                    },
-                ));
-            }
-            named.push((name, declared));
-        }
         let cap = declared
             .and_then(|declared| declared.route.as_ref())
             .and_then(|route| route.cap_per_day);
