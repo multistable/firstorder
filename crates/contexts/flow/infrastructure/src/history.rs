@@ -18,7 +18,7 @@ pub async fn migrate(database: &Database) -> Result<(), Failure> {
     pg::migrate(database, HISTORY, sqlx::migrate!())
         .await
         .map_err(|unmigrated| match unmigrated {
-            Unmigrated::Failed(failure) => read(&failure),
+            Unmigrated::Failed(failure) => read(failure),
             Unmigrated::Unfit(words) => Failure::Corrupt(format!(
                 "The flow's history of migrations does not fit its migrations: {words}."
             )),

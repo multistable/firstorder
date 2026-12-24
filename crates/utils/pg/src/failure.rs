@@ -105,6 +105,37 @@ impl Failure {
     }
 }
 
+/// A failure of Postgres as a store reads it, read once here for every store: each store's own failure has these four cases, and a store that tells a race on a unique key apart reads that key before it reads the rest so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// A lock or a connection was not given in time: [`Failure::Busy`].
+    Busy,
+    /// The connection went, or the database was dropped since the store opened it: [`Failure::Lost`], and a database that is not there, as [`Failure::since_opened`] reads it.
+    Lost,
+    /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
+    Misused(&'static str),
+    /// Every other failure, with a sentence that gives its case and its code, and never the words that Postgres said: a row of a unique key already kept, which only a store whose rows break its own bounds meets; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
+    Corrupt(String),
+}
+
+impl From<Failure> for Reading {
+    fn from(failure: Failure) -> Self {
+        let failure = failure.since_opened();
+        let said = failure.to_string();
+        match failure {
+            Failure::Busy => Self::Busy,
+            Failure::Lost => Self::Lost,
+            Failure::OutOfOrder => {
+                Self::Misused("A step of the unit came before the last one that it took.")
+            }
+            Failure::Unique { constraint: _ } => Self::Corrupt(format!(
+                "{said} The store's rows break a bound of its own shape."
+            )),
+            Failure::Reported { code: _, words: _ } => Self::Corrupt(said),
+        }
+    }
+}
+
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
