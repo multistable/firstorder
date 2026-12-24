@@ -7,17 +7,6 @@ use pg::Address;
 use serde_json::Value;
 use wire::Code;
 
-/// The refusal `usage` of a database's address that the program's reader does not read, as `unread` says why: the address that the command was given is what is wrong.
-pub(crate) fn unaddressed(unread: pg::Unread) -> Box<Refused> {
-    Refused::usage(
-        &format!("The database's address does not read. {unread}"),
-        &format!(
-            "Name the database in `{}` as `postgresql://<user>:<password>@<host>:<port>/<database>`.",
-            cli::DATABASE_VARIABLE
-        ),
-    )
-}
-
 /// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
 pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) -> Box<Refused> {
     let database = ("database", Value::from(address.to_string()));

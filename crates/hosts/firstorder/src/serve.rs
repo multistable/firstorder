@@ -28,7 +28,7 @@ use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{unaddressed, unflowed, unkept, unopened, unstored};
+use crate::refusals::{unflowed, unkept, unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
@@ -104,7 +104,7 @@ where
         listen,
         first_token,
     } = serving;
-    let address = Address::read(&database).map_err(unaddressed)?;
+    let address = crate::database::address(&database)?;
     let socket = TcpListener::bind(listen)
         .await
         .map_err(|error| unbound(&error, listen))?;

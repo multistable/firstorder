@@ -9,7 +9,7 @@ use serde_json::Value;
 use wire::board::{CardId, Replayed};
 
 use crate::machine::runtime;
-use crate::refusals::{unaddressed, unopened, unstored};
+use crate::refusals::{unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "doctor --replay";
@@ -31,12 +31,12 @@ impl DoctorReplay for Doctor {
 ///
 /// # Errors
 ///
-/// `usage` where the address does not read, or where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
+/// `bug` where the address, which the command line read, does not read again; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
 pub(crate) async fn replayed(
     database: &str,
     timeouts: Timeouts,
 ) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-    let address = Address::read(database).map_err(unaddressed)?;
+    let address = crate::database::address(database)?;
     let database = Database::open(&address, timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;

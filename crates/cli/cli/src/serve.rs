@@ -22,7 +22,7 @@ pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
 /// What `serve` is asked to serve, as one value.
 pub struct Serving {
-    /// The text of the database's address, from `--database` or from `FIRSTORDER_DATABASE`, which no line writes.
+    /// The text of the database's address, from `--database` or from `FIRSTORDER_DATABASE`, which the program's reader read as an address, and which no line writes.
     pub database: String,
     /// The policy to serve under: the text of each of its files, under the file's name, as `policy check` passes them.
     pub policy: BTreeMap<String, String>,
