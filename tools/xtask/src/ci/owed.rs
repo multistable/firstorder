@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a change reaches, and so what it owes beside the checks that run no test, which every change owes. A pull request's plan reads this answer ([`super::plan`]).
 //!
-//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
+//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything, and so does a change that reaches a crate whose folder the door holds. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
 //!
 //! What this does not see is found by `main`'s whole run, one merge later: a file that a crate reads while it runs, and a path that a crate names in any other way than by a literal.
 
@@ -153,6 +153,11 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
         }
     }
     let reached = dependants(&touched, given.crates);
+    // A crate that the door holds, reached by the lock or by what it includes, owes everything, as a change to its own files does.
+    let held = |folder: &String| given.held.iter().any(|held| within(folder, held));
+    if reached.iter().any(held) {
+        return Owed::Everything;
+    }
     let crates: Vec<&Crate> = given
         .crates
         .iter()

@@ -66,10 +66,15 @@ fn members() -> Result<Vec<(String, Member)>, toml::de::Error> {
 
 /// Returns what `changed` owes, where `a` includes `contracts/x.json` and the change to the lock moves what `lone` imports.
 fn owing(changed: &[&str]) -> Result<Owed, toml::de::Error> {
+    owing_where(changed, &["crates/lone"])
+}
+
+/// Returns what `changed` owes, where `a` includes `contracts/x.json` and the change to the lock moves what the crates of the folders `locked` import.
+fn owing_where(changed: &[&str], locked: &[&str]) -> Result<Owed, toml::de::Error> {
     let (crates, members) = (crates(), members()?);
     let held: Vec<String> = HELD.map(str::to_owned).into();
     let included = [("contracts/x.json".to_owned(), "crates/a".to_owned())];
-    let locked = BTreeSet::from(["crates/lone".to_owned()]);
+    let locked: BTreeSet<String> = locked.iter().map(|folder| (*folder).to_owned()).collect();
     let given = Given {
         held: &held,
         members: &members,
@@ -212,6 +217,23 @@ fn a_held_path_owes_everything() {
         &[],
     ] {
         assert_eq!(owing(changed).unwrap(), Owed::Everything, "{changed:?}");
+    }
+}
+
+/// A change that reaches a crate whose folder the door holds owes everything, as a change to its files does, since no member's tests run that crate's.
+///
+/// Scenario: a change to `Cargo.lock` that moves what the tool imports, which no file of the tool changes; then one that moves what the tool and `lone` import.
+///
+/// Expected behavior:
+/// - each owes everything.
+#[test]
+fn a_held_crate_reached_by_the_lock_owes_everything() {
+    for locked in [&["tools/xtask"][..], &["crates/lone", "tools/xtask"]] {
+        assert_eq!(
+            owing_where(&["Cargo.lock"], locked).unwrap(),
+            Owed::Everything,
+            "{locked:?}"
+        );
     }
 }
 
@@ -375,15 +397,18 @@ proptest! {
         }
     }
 
-    /// Whatever else a change holds, `crates`, whose folder holds every crate of the workspace but the tool, which the door holds, is owed exactly where a crate is, so that the crates' tests owed are run, and none is run for a change that owes none.
+    /// Whatever else a change holds, and whatever its lock moves, `crates`, whose folder holds every crate of the workspace but the tool, which the door holds, is owed exactly where a crate is, so that the crates' tests owed are run, and none is run for a change that owes none.
     ///
-    /// Scenario: any set of the paths that holds at least one.
+    /// Scenario: any set of the paths that holds at least one, with a change to the lock that moves what `lone` imports, what the tool imports, both, or neither.
     ///
     /// Expected behavior:
     /// - what is owed is everything, or names `crates` where it names a crate, and only there.
     #[test]
-    fn the_member_of_the_crates_is_owed_exactly_where_a_crate_is(changed in prop::sample::subsequence(paths(), 1..=PATHS.len())) {
-        let owed = owing(&changed).map_err(|error| TestCaseError::fail(error.to_string()))?;
+    fn the_member_of_the_crates_is_owed_exactly_where_a_crate_is(
+        changed in prop::sample::subsequence(paths(), 1..=PATHS.len()),
+        locked in prop::sample::subsequence(vec!["crates/lone", "tools/xtask"], 0..=2),
+    ) {
+        let owed = owing_where(&changed, &locked).map_err(|error| TestCaseError::fail(error.to_string()))?;
         if let Owed::Some { members, crates } = owed {
             prop_assert_eq!(members.contains("crates"), !crates.is_empty(), "{:?}", changed);
         }
