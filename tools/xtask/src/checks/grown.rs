@@ -76,7 +76,7 @@ struct Sides<'a> {
     was: &'a Folder,
     /// The folder that the change holds.
     is: &'a Folder,
-    /// The pairs of references already compared, so that a shape that refers to itself is compared once.
+    /// The pairs of references already compared, each with the keywords beside it but for definitions and notes, so that a shape that refers to itself is compared once.
     met: BTreeSet<(String, String)>,
     /// What it has found.
     broken: Broken,
@@ -177,12 +177,26 @@ fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>,
         .collect())
 }
 
-/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and a place of the newer side that it cannot follow is refused, unless the older side held the same place, equal, and could not follow it either; one of the older side that names nothing, or that it cannot follow, is read as it is written.
+/// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair, with the same keywords beside each reference but for definitions and notes, was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and a place of the newer side that it cannot follow is refused, unless the older side held the same place, equal, and could not follow it either; one of the older side that names nothing, or that it cannot follow, is read as it is written.
 fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
     if let (Some(old), Some(new)) = (reference(was), reference(is)) {
         let own = was.file == sides.file && is.file == sides.file && old.starts_with('#');
         let same = old == new && own;
-        let pair = (format!("{}#{old}", was.file), format!("{}#{new}", is.file));
+        // A pair holds each reference with the keywords beside it that say what the place admits, so that one whose keywords differ from those of a pair already compared is compared in full; definitions and notes admit nothing.
+        let shaping = |place: Place<'_>| {
+            let near = place.value.as_object().into_iter().flatten();
+            let kept = near.filter(|(key, _)| {
+                !["$ref", "$defs"].contains(&key.as_str()) && !NOTES.contains(&key.as_str())
+            });
+            Value::Object(
+                kept.map(|(key, said)| (key.clone(), said.clone()))
+                    .collect(),
+            )
+        };
+        let pair = (
+            format!("{}#{old} {}", was.file, shaping(was)),
+            format!("{}#{new} {}", is.file, shaping(is)),
+        );
         // What the same reference names, or a pair already compared, is compared where it stands; what stands beside the reference is compared here.
         if same || !sides.met.insert(pair) {
             if let (Value::Object(old), Value::Object(new)) = (was.value, is.value) {

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A place of a published shape that the check cannot follow, through any number of references: a newer one is refused, unless the older side holds the same place, equal, and could not follow it either.
 
-use super::{KIND, branch};
+use super::{KIND, UNCOMPARED, branch};
 
 /// A field that is an object with `x` and `y`, `x` required, beside a definition that a reference may name.
 const OBJECT: &str = r#"{ "type": "object", "properties": { "k": { "type": "object", "properties": { "x": { "type": "string" }, "y": { "type": "string" } }, "required": ["x"] } }, "$defs": { "X": { "type": "string" } } }
 "#;
-
-/// What the check says to do where it cannot compare a shape.
-const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
 
 /// A place that becomes one that the check cannot follow only after a reference is refused, wherever the reference leads.
 ///

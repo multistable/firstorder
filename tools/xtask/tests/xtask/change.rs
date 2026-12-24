@@ -7,7 +7,11 @@ use std::path::Path;
 use crate::tree::Tree;
 
 mod grown;
+mod repeated;
 mod unfollowed;
+
+/// What the check of the published shapes says to do where it cannot compare one.
+const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
 
 /// A file with two tests, as rustfmt lays them out.
 const TESTS: &str = "#[test]
