@@ -71,7 +71,7 @@ pub async fn catalogue(database: &Database, roles: &[&str]) -> Result<Vec<Flaw>,
             });
         }
         for (name, itself, superuser, bypasses, owns) in standing {
-            let found = own(&name, superuser, bypasses, owns);
+            let found = own(&name, (superuser, bypasses), owns);
             if itself {
                 flaws.extend(found);
             } else {
@@ -86,8 +86,9 @@ pub async fn catalogue(database: &Database, roles: &[&str]) -> Result<Vec<Flaw>,
     Ok(flaws)
 }
 
-/// Returns the flaws of the role `role` by its own standing alone: a superuser where `superuser`, one that bypasses where `bypasses`, and the owner of each table of `owns`.
-fn own(role: &str, superuser: bool, bypasses: bool, owns: Vec<String>) -> Vec<Flaw> {
+/// Returns the flaws of the role `role` by its own standing alone: a superuser where the first of `rights` holds, one that bypasses where the second does, and the owner of each table of `owns`.
+fn own(role: &str, rights: (bool, bool), owns: Vec<String>) -> Vec<Flaw> {
+    let (superuser, bypasses) = rights;
     let mut flaws = Vec::new();
     if superuser {
         flaws.push(Flaw::Superuser {
