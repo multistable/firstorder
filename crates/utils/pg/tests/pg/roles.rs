@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::Database;
+use firstorder_pg::{Database, Failure, TestDatabase};
 
 use crate::fresh;
 
@@ -114,4 +114,44 @@ async fn seen(database: &Database) -> Seen {
     .fetch_one(reading.connection())
     .await
     .unwrap()
+}
+
+/// Makers of one named role on several test databases at once take turns, and each is handed the role.
+///
+/// Scenario: three test databases are made; the role `firstorder_test_bound` is asked of each, four times over, all twelve at once.
+///
+/// Expected behavior:
+/// - every ask is handed the role, and none fails as the row of a role changed under it.
+#[tokio::test]
+async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
+    let tests = [
+        fresh(Duration::from_secs(5), Duration::from_secs(10))
+            .await
+            .unwrap(),
+        fresh(Duration::from_secs(5), Duration::from_secs(10))
+            .await
+            .unwrap(),
+        fresh(Duration::from_secs(5), Duration::from_secs(10))
+            .await
+            .unwrap(),
+    ];
+
+    let [first, second, third] = &tests;
+    let (first, second, third) = tokio::join!(four(first), four(second), four(third));
+    for test in tests {
+        test.remove().await.unwrap();
+    }
+
+    assert_eq!(
+        [first, second, third].concat(),
+        vec![Ok(()); 12],
+        "Each ask is handed the role."
+    );
+}
+
+/// Asks `test` for the role [`BOUND`] four times at once, and returns whether each was handed it.
+async fn four(test: &TestDatabase) -> [Result<(), Failure>; 4] {
+    let ask = || async { test.as_role(BOUND).await.map(drop) };
+    let (a, b, c, d) = tokio::join!(ask(), ask(), ask(), ask());
+    [a, b, c, d]
 }

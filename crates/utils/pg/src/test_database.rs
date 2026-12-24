@@ -21,7 +21,7 @@ const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 /// What every test database's name opens with, so that one that a failed test left is known by it.
 const PREFIX: &str = "firstorder_test_";
 
-/// The lock that a maker of a test database, or of a role in one, holds on the tests' server while it makes the tests' roles where they are not, and sets their password: two makers that changed one role's row at once would fail the second.
+/// The lock that a maker of a test database, or of a role in one, holds on the tests' server while it makes the tests' roles where they are not, and sets their password and their settings: two makers that changed one role's row at once would fail the second. Each takes it on the server's maintenance database, in the one transaction of its statements, since an advisory lock is its database's own.
 const ROLES_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtext('firstorder_test_roles'))";
 
 /// The migrations' role, which every test database of the server shares, and which owns each test database and every table in it.
@@ -165,12 +165,17 @@ impl TestDatabase {
                 self.name
             ));
         }
-        let mut transaction = self.superuser.begin().await?;
-        sqlx::raw_sql(AssertSqlSafe(statements.join(";\n")))
-            .execute(transaction.connection())
+        // On the maintenance database, where every maker takes the lock: an advisory lock is
+        // its database's own, so makers on two test databases would not take turns.
+        let failed = |error: sqlx::Error| Failure::of(&error);
+        let mut maintenance = PgConnection::connect_with(&self.server)
             .await
-            .map_err(|error| Failure::of(&error))?;
-        transaction.finish().await?;
+            .map_err(failed)?;
+        sqlx::raw_sql(AssertSqlSafe(statements.join(";\n")))
+            .execute(&mut maintenance)
+            .await
+            .map_err(failed)?;
+        maintenance.close().await.map_err(failed)?;
         let address = self.server.clone().username(role).database(&self.name);
         Ok(Database::lazy(match word {
             Some(word) => address.password(&word),
