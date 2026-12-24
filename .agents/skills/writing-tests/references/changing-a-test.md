@@ -72,6 +72,6 @@ Held by KNOWN-001: `the_known_findings_only_shrink`, in the same file of tests. 
 
 ## A generated file
 
-A test that compares a committed file with its source fails after the source changes. The file is never edited by hand to pass it: run `cargo xtask gen`, read what it wrote, and commit it. Where the change takes something away from a published shape, `cargo xtask verify` refuses it as OUT-003, and that refusal is the answer: keep what was published, and add beside it. [`types.md`](../../coding-style/references/types.md) of `coding-style` says how a published set grows.
+A test that compares a committed file with its source fails after the source changes. The file is never edited by hand to pass it: run `cargo xtask gen`, and `pnpm --dir typescript/firstorder run generate` where a schema changed, read what they wrote, and commit it. Where the change takes something away from a published shape, `cargo xtask verify` refuses it as OUT-003, and that refusal is the answer: keep what was published, and add beside it. [`types.md`](../../coding-style/references/types.md) of `coding-style` says how a published set grows.
 
 Held by the check `gen`, for a stale file, and by OUT-003, for a shape that lost something.
