@@ -1,57 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's pulls read in one asking, what each link's pull owes the card's log, and an asking that the forge failed, over a stand-in forge.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
+use firstorder_landing_application::testing::{Holding, found, pull};
 use firstorder_landing_application::{Failed, Landing};
-use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
-use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 
-/// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order.
-struct StandIn {
-    /// What it answers of each pull.
-    holds: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
-    /// The pulls of each asking, in order.
-    asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
-}
-
-impl Forge for StandIn {
-    fn read(
-        &self,
-        pulls: &[PullRef],
-    ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
-        self.asked.lock().unwrap().push(pulls.to_vec());
-        let answers = pulls
-            .iter()
-            .map(|pull| {
-                self.holds
-                    .get(pull)
-                    .cloned()
-                    .unwrap_or(Err(ForgeFailure::Missing))
-            })
-            .collect();
-        std::future::ready(answers)
-    }
-}
-
-/// Returns landing over a stand-in that holds `holds`, and the stand-in's askings.
-fn over(
-    holds: Vec<(PullRef, Result<PullFound, ForgeFailure>)>,
-) -> (Landing, Arc<Mutex<Vec<Vec<PullRef>>>>) {
-    let asked = Arc::default();
-    let forge = StandIn {
-        holds: holds.into_iter().collect(),
-        asked: Arc::clone(&asked),
-    };
-    (Landing::new(forge), asked)
-}
-
-/// Returns the pull `multistable/firstorder#n`.
-fn pull(n: u32) -> PullRef {
-    format!("multistable/firstorder#{n}").parse().unwrap()
+/// Returns landing over the stand-in holding `holds`, and the stand-in, which keeps its askings.
+fn over(holds: Vec<(PullRef, Result<PullFound, ForgeFailure>)>) -> (Landing, Holding) {
+    let forge = Holding::new(holds);
+    (Landing::new(forge.clone()), forge)
 }
 
 /// Returns the link numbered `n`'s id.
@@ -68,20 +27,6 @@ fn link(n: u32, address: &str) -> LinkAdded {
     }
 }
 
-/// Returns the pull numbered `n` as found in `state`.
-fn found(n: u32, state: PullState) -> PullFound {
-    PullFound {
-        pull: pull(n),
-        state,
-        draft: false,
-        latest: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap(),
-        branch: "reminder".parse().unwrap(),
-        fork: false,
-        author: Account::Person("ada".parse().unwrap()),
-        text: "Card: FO-12".to_owned(),
-    }
-}
-
 /// A card's pulls are read in one asking, each pull once, in the order first named, and each link owes the state of the pull that it names.
 ///
 /// Scenario: a card's links, each of the kind `pull`, in this order: to pull 2; to another card; to an address that is no pull; to pull 1; again to pull 2; and to a target of a form that this program does not know, whose locator is written as pull 3. The stand-in holds pull 1 open, pull 2 merged and pull 3 open.
@@ -95,7 +40,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     let merged = PullState::Merged {
         commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
     };
-    let (landing, asked) = over(vec![
+    let (landing, forge) = over(vec![
         (pull(1), Ok(found(1, PullState::Open))),
         (pull(2), Ok(found(2, merged.clone()))),
         (pull(3), Ok(found(3, PullState::Open))),
@@ -127,7 +72,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
 
     let read = landing.read(&links).await;
 
-    assert_eq!(*asked.lock().unwrap(), [vec![pull(2), pull(1)]]);
+    assert_eq!(forge.asked(), [vec![pull(2), pull(1)]]);
     let owed: Vec<Option<PullState>> = (1..=6).map(|n| read.owed(&id(n), None)).collect();
     assert_eq!(
         owed,
@@ -151,7 +96,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
 /// - the link of the kind `pull` owes pull 1 open; the two links of the kind `related` owe nothing.
 #[tokio::test]
 async fn a_link_of_another_kind_names_no_pull_of_the_card() {
-    let (landing, asked) = over(vec![
+    let (landing, forge) = over(vec![
         (pull(1), Ok(found(1, PullState::Open))),
         (pull(2), Ok(found(2, PullState::Open))),
     ]);
@@ -167,7 +112,7 @@ async fn a_link_of_another_kind_names_no_pull_of_the_card() {
 
     let read = landing.read(&links).await;
 
-    assert_eq!(*asked.lock().unwrap(), [vec![pull(1)]]);
+    assert_eq!(forge.asked(), [vec![pull(1)]]);
     let owed: Vec<Option<PullState>> = (1..=3).map(|n| read.owed(&id(n), None)).collect();
     assert_eq!(owed, [Some(PullState::Open), None, None]);
 }
@@ -183,14 +128,14 @@ async fn a_link_of_another_kind_names_no_pull_of_the_card() {
 /// - the asking reached each link, and no failure (of the forge) ended it.
 #[tokio::test]
 async fn a_pull_not_found_leaves_the_others_found() {
-    let (landing, asked) = over(vec![(pull(3), Ok(found(3, PullState::Closed)))]);
+    let (landing, forge) = over(vec![(pull(3), Ok(found(3, PullState::Closed)))]);
     let links = (1..=3)
         .map(|n| link(n, &pull(n).to_string()))
         .collect::<Vec<_>>();
 
     let read = landing.read(&links).await;
 
-    assert_eq!(*asked.lock().unwrap(), [vec![pull(1), pull(2), pull(3)]]);
+    assert_eq!(forge.asked(), [vec![pull(1), pull(2), pull(3)]]);
     for n in [1, 2] {
         assert_eq!(read.owed(&id(n), None), None);
         assert_eq!(read.owed(&id(n), Some(&PullState::Open)), None);

@@ -11,7 +11,7 @@ use wire::log::Event;
 
 use super::super::super::{Both, line};
 use super::super::{Held, left_investigation};
-use super::{Holding, found, link, linked};
+use super::{found, holding, link, linked};
 
 /// Returns a person's taking of `card` from the program.
 fn taken(card: CardId) -> Line {
@@ -40,7 +40,7 @@ async fn a_pull_found_open_moves_the_held_card_into_working_in_the_same_advance(
         panic!("one card")
     };
     both.written(6, &[taken(made), linked(made, 1)]).await;
-    let forge = Holding::of(vec![(1, Ok(found(1, PullState::Open)))]);
+    let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
     let advanced = both.advance_reading(10, lease, made, &held, &read).await;
@@ -93,7 +93,7 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
     });
     both.written(6, &[linked(made, 1), line(made, dropped)])
         .await;
-    let forge = Holding::of(vec![(1, Ok(found(1, PullState::Open)))]);
+    let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
     let advanced = both.advance_reading(10, lease, made, &held, &read).await;
@@ -121,7 +121,7 @@ async fn a_step_left_undone_keeps_the_readings_lines_and_is_due_for_its_read() {
         panic!("one card")
     };
     both.written(6, &[linked(made, 1)]).await;
-    let forge = Holding::of(vec![(1, Ok(found(1, PullState::Open)))]);
+    let forge = holding(vec![(1, Ok(found(1, PullState::Open)))]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
     let advanced = both.advance_reading(10, lease, made, &held, &read).await;

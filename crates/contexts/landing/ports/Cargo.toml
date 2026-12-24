@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-ports"
-description = "Landing's ports: the forge, as a port that an adapter of each forge meets."
+description = "Landing's ports: the forge, as a port that an adapter of each forge meets, the failure that ends an asking, and the suite that every forge is held to."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# The suite that every forge is held to. Only tests turn it on: a forge's, and those of
+# the stand-in's.
+suite = []
 
 [dependencies]
 wire.workspace = true

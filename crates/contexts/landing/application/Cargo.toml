@@ -12,12 +12,21 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The one stand-in for the forge, for the tests of landing and of the parts above it.
+testing = []
+
 [dependencies]
 landing-domain.workspace = true
 landing-ports.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
+# The use cases themselves, with the feature `testing` for their own tests, under their
+# own name: cargo links a crate's dependency on itself by that name alone. The tests
+# build landing over the stand-in, and hold it to the forge's suite.
+firstorder-landing-application = { path = ".", features = ["testing"] }
+landing-ports = { workspace = true, features = ["suite"] }
 # The tests run the use cases, which are async, to their end.
 tokio.workspace = true
 # The tests make a target of a form that this program does not know, and a time, in JSON.
