@@ -17,10 +17,11 @@ use cli::Refused;
 use pg::{Address, TestDatabase, Timeouts};
 use wire::access::Role;
 use wire::policy::{self, People};
-use wire::{Code, Credentials, Open, Sample};
+use wire::{Code, Credentials, Sample};
 
 use self::lossy::{Ends, Lossy};
 use super::given;
+use crate::refused::parts;
 use crate::serve::migrated;
 
 /// What a test found once the first token was asked for.
@@ -85,16 +86,6 @@ fn people() -> People {
     People::samples().remove(0)
 }
 
-/// Returns the refusal of `answer`, its code, its message and its fix.
-fn refused(answer: Result<(), Box<Refused>>) -> (Open<Code>, String, String) {
-    let refused = answer.err().unwrap();
-    (
-        refused.refusal.code(),
-        refused.refusal.to_string(),
-        refused.fix,
-    )
-}
-
 /// A token whose unit was kept and whose answer was lost stays in its file, which signs its owner in, and the refusal says so and what to do.
 ///
 /// Scenario: the first token is asked for on an empty database, where the board's store keeps the unit and then answers that the connection went.
@@ -106,7 +97,7 @@ fn refused(answer: Result<(), Box<Refused>>) -> (Open<Code>, String, String) {
 async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
     let asked = asked(&people(), Ends::KeptThenLost).await;
 
-    let (code, message, fix) = refused(asked.answer);
+    let (code, message, fix, _) = parts(&asked.answer.err().unwrap());
     assert_eq!(code, Code::Away);
     assert!(
         message.contains("not known whether it was kept"),
@@ -142,7 +133,7 @@ async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
 async fn a_token_dropped_whose_answer_was_lost_stays_in_its_file() {
     let asked = asked(&people(), Ends::DroppedThenLost).await;
 
-    let (code, message, _) = refused(asked.answer);
+    let (code, message, _, _) = parts(&asked.answer.err().unwrap());
     assert_eq!(code, Code::Away);
     assert!(
         message.contains("not known whether it was kept"),
@@ -164,7 +155,7 @@ async fn a_token_dropped_whose_answer_was_lost_stays_in_its_file() {
 async fn a_token_that_the_store_refused_to_keep_leaves_no_file() {
     let asked = asked(&people(), Ends::Refused).await;
 
-    let (code, message, _) = refused(asked.answer);
+    let (code, message, _, _) = parts(&asked.answer.err().unwrap());
     assert_eq!(code, Code::Bug);
     assert!(message.contains("The first token's keeping"), "{message}");
     assert!(asked.file.is_none());
@@ -188,7 +179,7 @@ async fn a_policy_that_names_no_owner_leaves_no_file() {
     }
     let asked = asked(&people, Ends::KeptThenLost).await;
 
-    let (code, message, _) = refused(asked.answer);
+    let (code, message, _, _) = parts(&asked.answer.err().unwrap());
     assert_eq!(code, Code::Usage);
     assert!(message.contains("names no owner"), "{message}");
     assert!(asked.file.is_none());

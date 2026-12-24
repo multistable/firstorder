@@ -10,7 +10,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 ## Before the first step
 
 1. **A change travels on a branch of its own.** `git branch --show-current` names it. On `main`, move the work to a branch first, with `git switch -c <name>`; where it names none, the head is on no branch: stop, and say so.
-2. **Know whose account you push as.** The project's agents open and land their changes under the maintainer's account, as [`GOVERNANCE.md`](../../../GOVERNANCE.md) says, and `land` lands what an owner or a member of the repository opened, or Dependabot, and nothing else. Under any other account, follow the steps as far as the pull request, land nothing, and report that it waits for the maintainer: step 5 of [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#how-a-change-is-made).
+2. **Know whose account you push as.** The open-source project's agents open and land their changes under the maintainer's account, as [`GOVERNANCE.md`](../../../GOVERNANCE.md) says, and `land` lands what an owner or a member of the repository opened, or Dependabot, and nothing else. Under any other account, follow the steps as far as the pull request, land nothing, and report that it waits for the maintainer: step 5 of [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#how-a-change-is-made).
 
 ## The steps
 
