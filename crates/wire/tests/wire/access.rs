@@ -253,21 +253,21 @@ fn each_permission_is_a_noun_and_a_verb_named_once_and_published() {
 
 /// The published list says of each permission what the type says: whether it is personal, of the configuration, and given by a relation.
 ///
-/// Scenario: the committed contract's answers for each permission are read, and those of four permissions written out: one of each sort the list holds but a plain one, and a plain one.
+/// Scenario: what the committed contract publishes of each permission is read, and those of four permissions written out: one of each sort the list holds but a plain one, and a plain one.
 ///
 /// Expected behavior:
-/// - the contract gives each of the 73 permissions the type's three answers, and nothing else;
+/// - the contract says of each of the 73 permissions whether it is personal, of the configuration and given by a relation, as the type does, and nothing else;
 /// - `card.read` is given by a relation alone of the three; `card.signoff` is personal and given by a relation; `card.accept` is personal alone; `grant.give` is of the configuration alone; `card.edit` is none of them.
 #[test]
 fn the_published_list_says_what_each_permission_is() {
     let contract = schema(PERMISSIONS);
-    let answers = contract["x-permissions"].as_object().unwrap();
+    let published = contract["x-permissions"].as_object().unwrap();
     let three = |personal: bool, configuration: bool, by_relation: bool| json!({ "personal": personal, "configuration": configuration, "by_relation": by_relation });
 
-    assert_eq!(answers.len(), 73);
+    assert_eq!(published.len(), 73);
     for permission in Permission::ALL {
         assert_eq!(
-            answers[&named(*permission)],
+            published[&named(*permission)],
             three(
                 permission.personal(),
                 permission.configuration(),
@@ -276,11 +276,11 @@ fn the_published_list_says_what_each_permission_is() {
             "{permission:?}"
         );
     }
-    assert_eq!(answers["card.read"], three(false, false, true));
-    assert_eq!(answers["card.signoff"], three(true, false, true));
-    assert_eq!(answers["card.accept"], three(true, false, false));
-    assert_eq!(answers["grant.give"], three(false, true, false));
-    assert_eq!(answers["card.edit"], three(false, false, false));
+    assert_eq!(published["card.read"], three(false, false, true));
+    assert_eq!(published["card.signoff"], three(true, false, true));
+    assert_eq!(published["card.accept"], three(true, false, false));
+    assert_eq!(published["grant.give"], three(false, true, false));
+    assert_eq!(published["card.edit"], three(false, false, false));
 }
 
 /// A permission is read back as it was written, a name that the program does not know is refused as a permission, and the published list takes it, so that a reader keeps a permission that a newer program names.

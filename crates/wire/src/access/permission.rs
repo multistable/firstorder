@@ -24,7 +24,7 @@ pub enum Permission {
     /// Edit a card's title, type or priority.
     #[serde(rename = "card.edit")]
     CardEdit,
-    /// Move a card from one column to another; a move that means another act also asks that act's permission.
+    /// Move a card from one column to another. A move that means another act asks that act's permission in place of this one: into dropped by the card's reporter or its owner, `card.withdraw`, and by anyone else, `card.decline`; one that accepts, `card.accept`; one that closes, `card.close`.
     #[serde(rename = "card.move")]
     CardMove,
     /// Take a card from the program, and hand it back.
@@ -33,7 +33,7 @@ pub enum Permission {
     /// Name a card's engineer or its owner.
     #[serde(rename = "card.assign")]
     CardAssign,
-    /// Add or remove a tag that no policy guards.
+    /// Add or remove a plain tag.
     #[serde(rename = "card.tag")]
     CardTag,
     /// Close a card, done or dropped with its reason.
@@ -45,7 +45,7 @@ pub enum Permission {
     /// Be named a card's owner.
     #[serde(rename = "card.own")]
     CardOwn,
-    /// Answer a question put on a card; an answer that settles another sort of ask also asks that act's permission.
+    /// Answer a question put on a card. An answer that settles another sort of ask asks that act's permission in place of this one.
     #[serde(rename = "card.answer")]
     CardAnswer,
     /// Split a card into pieces, each a card of its own.
@@ -90,7 +90,7 @@ pub enum Permission {
     /// Blank a text everywhere it was copied.
     #[serde(rename = "card.redact")]
     CardRedact,
-    /// Add or remove a tag that the policy guards.
+    /// Add or remove a tag that the policy declares.
     #[serde(rename = "card.tag_guarded")]
     CardTagGuarded,
     /// Give a trial's verdict.
@@ -340,7 +340,7 @@ impl Permission {
         }
     }
 
-    /// Returns which of the five sorts it is, which its three answers above read.
+    /// Returns which of the five sorts it is, which `personal`, `configuration` and `by_relation` read.
     const fn sort(self) -> Sort {
         match self {
             Self::CardRead | Self::CardComment | Self::CardAnswer => Sort::ByRelation,

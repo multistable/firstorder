@@ -29,6 +29,7 @@ const GUEST: &[Permission] = &[
     Permission::CardCreate,
     Permission::CardComment,
     Permission::CardAnswer,
+    Permission::CardAttach,
 ];
 
 /// What a reporter holds.

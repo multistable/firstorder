@@ -10,6 +10,8 @@ mod people;
 #[cfg(test)]
 mod permissions;
 #[cfg(test)]
+mod properties;
+#[cfg(test)]
 mod roles;
 #[cfg(test)]
 mod tokens;

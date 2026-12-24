@@ -1,75 +1,75 @@
 # SPDX-License-Identifier: Apache-2.0
-# Every permission, in the published list's order, with the default roles that hold it and the relations that give it on their card. Each line is the permission, the roles' ids, and the relations, each list in its type's order and joined by commas, or `-` for none.
-card.read admin,member,maintainer,engineer,reporter,viewer owner,reporter
-card.create admin,maintainer,engineer,reporter,guest -
-card.comment admin,maintainer,engineer,reporter,guest owner,reporter
-card.edit admin,maintainer,engineer -
-card.move admin,maintainer,engineer -
-card.take admin,maintainer,engineer -
-card.assign admin,maintainer,engineer -
-card.tag admin,maintainer,engineer -
-card.close admin,maintainer,engineer -
-card.reopen admin,maintainer,engineer -
-card.own admin,maintainer,engineer,reporter -
-card.answer admin,maintainer,engineer,reporter,guest owner,reporter,addressee
-card.split admin,maintainer,engineer -
-card.note admin,maintainer,engineer -
-card.link admin,maintainer,engineer -
-card.attach admin,maintainer,engineer,reporter -
-card.ask admin,maintainer,engineer -
-card.check admin,maintainer,engineer -
-card.restart admin,maintainer,engineer -
-card.accept admin,maintainer,engineer -
-card.decline admin,maintainer,engineer -
-card.waive admin,maintainer,engineer -
-card.raise admin,maintainer,engineer -
-card.stop admin,maintainer,engineer -
-card.pause admin,maintainer,engineer -
-card.redact admin,maintainer,engineer -
-card.tag_guarded admin,maintainer,engineer -
-card.verdict admin,maintainer,engineer owner
-card.quarantine admin,maintainer,engineer -
-card.clear admin,maintainer,engineer -
-card.pass admin,maintainer,engineer -
-card.signoff admin addressee
-card.withdraw admin owner,reporter
-plan.brief admin,maintainer,engineer -
-plan.accept admin,maintainer,engineer -
-plan.sign admin addressee
-private.read admin,maintainer,engineer -
-transcript.read admin,maintainer,engineer -
-lake.read admin,member,maintainer,engineer,viewer -
-lake.read_fenced admin,maintainer,engineer -
-lake.manage admin -
-board.read admin,member,maintainer,engineer,reporter,viewer -
-board.manage admin,maintainer -
-channel.manage admin,maintainer -
-channel.pause admin,maintainer -
-webhook.manage admin,maintainer -
-grant.give admin,maintainer -
-grant.revoke admin,maintainer -
-policy.read admin,member,maintainer,engineer,viewer -
-policy.write admin -
-repository.read admin -
-repository.manage admin -
-pool.read admin -
-pool.manage admin -
-installation.read admin -
-installation.manage admin -
-extension.read admin -
-extension.manage admin -
-automation.read admin -
-automation.manage admin -
-credential.read admin -
-credential.manage admin -
-secret.read admin -
-secret.manage admin -
-member.read admin -
-member.manage admin -
-token.read admin -
-token.manage admin -
-settings.read admin -
-settings.manage admin -
-org.pause admin -
-org.merges admin -
-audit.read admin -
+# Every permission, in the published list's order, with the default roles that hold it, the relations that give it on their card, and which of `personal`, `configuration` and `by_relation` it is. Each line is the permission, the roles' ids, the relations, and those of the three that it is, each list in its order and joined by commas, or `-` for none.
+card.read admin,member,maintainer,engineer,reporter,viewer owner,reporter by_relation
+card.create admin,maintainer,engineer,reporter,guest - -
+card.comment admin,maintainer,engineer,reporter,guest owner,reporter by_relation
+card.edit admin,maintainer,engineer - -
+card.move admin,maintainer,engineer - -
+card.take admin,maintainer,engineer - -
+card.assign admin,maintainer,engineer - -
+card.tag admin,maintainer,engineer - -
+card.close admin,maintainer,engineer - -
+card.reopen admin,maintainer,engineer - -
+card.own admin,maintainer,engineer,reporter - -
+card.answer admin,maintainer,engineer,reporter,guest owner,reporter,addressee by_relation
+card.split admin,maintainer,engineer - -
+card.note admin,maintainer,engineer - -
+card.link admin,maintainer,engineer - -
+card.attach admin,maintainer,engineer,reporter,guest - -
+card.ask admin,maintainer,engineer - -
+card.check admin,maintainer,engineer - -
+card.restart admin,maintainer,engineer - -
+card.accept admin,maintainer,engineer - personal
+card.decline admin,maintainer,engineer - personal
+card.waive admin,maintainer,engineer - personal
+card.raise admin,maintainer,engineer - personal
+card.stop admin,maintainer,engineer - personal
+card.pause admin,maintainer,engineer - personal
+card.redact admin,maintainer,engineer - personal
+card.tag_guarded admin,maintainer,engineer - personal
+card.verdict admin,maintainer,engineer owner personal,by_relation
+card.quarantine admin,maintainer,engineer - personal
+card.clear admin,maintainer,engineer - personal
+card.pass admin,maintainer,engineer - personal
+card.signoff admin addressee personal,by_relation
+card.withdraw admin owner,reporter personal,by_relation
+plan.brief admin,maintainer,engineer - -
+plan.accept admin,maintainer,engineer - personal
+plan.sign admin engineer,addressee personal,by_relation
+private.read admin,maintainer,engineer - -
+transcript.read admin,maintainer,engineer - -
+lake.read admin,member,maintainer,engineer,viewer - -
+lake.read_fenced admin,maintainer,engineer - -
+lake.manage admin - configuration
+board.read admin,member,maintainer,engineer,reporter,viewer - -
+board.manage admin,maintainer - configuration
+channel.manage admin,maintainer - configuration
+channel.pause admin,maintainer - configuration
+webhook.manage admin,maintainer - configuration
+grant.give admin,maintainer - configuration
+grant.revoke admin,maintainer - configuration
+policy.read admin,member,maintainer,engineer,viewer - -
+policy.write admin - configuration
+repository.read admin - -
+repository.manage admin - configuration
+pool.read admin - -
+pool.manage admin - configuration
+installation.read admin - -
+installation.manage admin - configuration
+extension.read admin - -
+extension.manage admin - configuration
+automation.read admin - -
+automation.manage admin - configuration
+credential.read admin - -
+credential.manage admin - configuration
+secret.read admin - -
+secret.manage admin - configuration
+member.read admin - -
+member.manage admin - configuration
+token.read admin - -
+token.manage admin - configuration
+settings.read admin - -
+settings.manage admin - configuration
+org.pause admin - personal
+org.merges admin - personal
+audit.read admin - -
