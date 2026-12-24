@@ -16,9 +16,9 @@ A function that judges and writes in one breath can be tested only by catching w
 
 What this buys:
 
-- **An answer is tested as a value,** with no process started: the example in the documentation of `run` hands it a buffer.
+- **An answer is tested as a value,** with no process started: the command line's tests hand `run` a buffer.
 - **The status is worked out once,** from the answer. A refusal's code gives it, and the writer chooses nothing.
-- **The program's own tests are few,** and hold the process alone: [`crates/hosts/firstorder/tests/firstorder/main.rs`](../../crates/hosts/firstorder/tests/firstorder/main.rs).
+- **The program's own tests run the built program,** for what only a process shows, beside the use cases over two contexts' stores: [`kinds-and-places.md`](../skills/writing-tests/references/kinds-and-places.md#a-hosts-tests-run-the-built-program) says what each holds.
 
 ## In the tool: a check finds, and one place prints
 
