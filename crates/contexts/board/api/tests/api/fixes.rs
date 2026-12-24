@@ -5,7 +5,7 @@ use firstorder_board_api::{Endpoint, fix};
 use wire::{Code, Open};
 
 /// Every code that this program knows.
-const CODES: [Code; 52] = [
+const CODES: [Code; 61] = [
     Code::NoCard,
     Code::NoComment,
     Code::NoAsk,
@@ -51,6 +51,15 @@ const CODES: [Code; 52] = [
     Code::UnknownRule,
     Code::BadPolicy,
     Code::Drifted,
+    Code::PlanShape,
+    Code::PlanWithoutAim,
+    Code::PlanWithoutProof,
+    Code::PlanWithoutBehind,
+    Code::CriterionUnknown,
+    Code::PieceWithoutProof,
+    Code::PieceNeedsUnknown,
+    Code::PieceCycle,
+    Code::MilestoneFollowsUnknown,
     Code::AlreadyExists,
     Code::ManagedElsewhere,
     Code::Invalid,
@@ -60,8 +69,8 @@ const CODES: [Code; 52] = [
     Code::Usage,
 ];
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
-const UNMET: [Code; 27] = [
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+const UNMET: [Code; 36] = [
     Code::Taken,
     Code::NoBrief,
     Code::PersonSignoff,
@@ -85,6 +94,15 @@ const UNMET: [Code; 27] = [
     Code::UnknownRule,
     Code::BadPolicy,
     Code::Drifted,
+    Code::PlanShape,
+    Code::PlanWithoutAim,
+    Code::PlanWithoutProof,
+    Code::PlanWithoutBehind,
+    Code::CriterionUnknown,
+    Code::PieceWithoutProof,
+    Code::PieceNeedsUnknown,
+    Code::PieceCycle,
+    Code::MilestoneFollowsUnknown,
     Code::AlreadyExists,
     Code::ManagedElsewhere,
     Code::Invalid,

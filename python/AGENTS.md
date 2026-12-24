@@ -5,7 +5,7 @@ The Python tools, and the packages to come.
 ## Rules
 
 - **One file sets the rules of the Python under `python/`,** [`python/pyproject.toml`](pyproject.toml). A package's own manifest, once there is one, says what the package is, and sets no rule. Held by review.
-- **Each tool is locked by the hashes of its files, and no release younger than 14 days is taken,** since a bad one is most often withdrawn in its first days. Held by `--locked` in each check, which refuses a lock that the settings do not match, and by `exclude-newer` in `python/pyproject.toml`.
+- **Each tool is locked by the hashes of its files, and no release younger than 14 days is taken,** since a bad one is most often withdrawn in its first days. Held by the check `install`, which takes the lock as it is, and by `exclude-newer` in `python/pyproject.toml`.
 - **A tool is locked once a check runs it,** and not before. Held by review.
 - **ruff lays out every Python file under `python/`,** as it does by itself, with the length of a line that the other languages here have. Held by the check `layout`.
 - **Change this file in the change that adds a package, a tool, or a rule that is Python's alone.**
