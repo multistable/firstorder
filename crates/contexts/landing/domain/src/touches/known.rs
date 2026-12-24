@@ -44,11 +44,15 @@ impl PathPattern {
                 !folders.is_empty() && folders.split('/').any(|part| part == folder)
             }
             Self::Ends(end) => name.len() > end.len() && name.ends_with(end),
-            Self::Kind(kind) => name.rsplit_once('.').is_some_and(|(stem, letters)| {
-                !stem.is_empty() && letters.eq_ignore_ascii_case(kind)
-            }),
+            Self::Kind(letters) => kind(name).is_some_and(|its| its.eq_ignore_ascii_case(letters)),
         }
     }
+}
+
+/// Returns the kind of the file whose name is `name`: the letters after the last full stop of it, with at least one character before that stop; none where it has none.
+pub(crate) fn kind(name: &str) -> Option<&str> {
+    name.rsplit_once('.')
+        .and_then(|(stem, letters)| (!stem.is_empty()).then_some(letters))
 }
 
 /// A known path: a touch, and the pattern of the paths that show it.

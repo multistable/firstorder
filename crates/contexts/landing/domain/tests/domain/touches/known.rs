@@ -75,6 +75,7 @@ fn each_known_path_knows_the_paths_that_its_pattern_says_and_no_other() {
                 | Touch::Agent
                 | Touch::Guides
                 | Touch::Binary
+                | Touch::Hidden
                 | Touch::Unshown => "modified",
             };
             let said = Touched::File {
@@ -95,13 +96,13 @@ fn each_known_path_knows_the_paths_that_its_pattern_says_and_no_other() {
     }
 }
 
-/// Each touch that a path shows has its known paths, the touch of what the forge did not show has none, and no known path is written twice.
+/// Each touch that a path shows has its known paths, the touches of hidden text and of what the forge did not show have none, and no known path is written twice.
 ///
 /// Scenario: the known paths are counted by touch, and compared with each other.
 ///
 /// Expected behavior:
 /// - dependencies, the build, CI, what an agent loads, the guides, the tests and a binary file each have at least one known path;
-/// - what the forge did not show has none, since no path shows it;
+/// - hidden text and what the forge did not show have none, since no path's pattern shows them;
 /// - no two known paths are the same.
 #[test]
 fn each_touch_of_a_path_has_its_known_paths() {
@@ -123,6 +124,7 @@ fn each_touch_of_a_path_has_its_known_paths() {
     ] {
         assert!(known_paths(touch) > 0, "{touch:?}");
     }
+    assert_eq!(known_paths(Touch::Hidden), 0);
     assert_eq!(known_paths(Touch::Unshown), 0);
     for (index, known_path) in KNOWN_PATHS.iter().enumerate() {
         assert!(

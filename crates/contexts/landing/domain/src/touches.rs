@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an open pull touches, as law 14 of landing's page states: what the paths of its files show, as the table of known paths sorts them, a test that it removes, and a file whose text the forge did not show.
+//! What an open pull touches, as laws 14 and 15 of landing's page state: what the paths of its files show, as the known paths sort them; a test that it removes or skips, as its paths and its patch show; hidden text; and a file whose text the forge did not show.
 
+mod hidden;
 mod known;
+mod lines;
 
 use std::collections::BTreeSet;
 
 use wire::Open;
 use wire::landing::{Edit, FilePath, PullFile, PullFiles};
 
+pub use hidden::{HIDDEN, hides};
 pub use known::{KNOWN_PATHS, KnownPath, PathPattern};
+pub use lines::{Does, TEST_LINES, TestLine};
+
+use lines::patched;
 
 /// A touch: one thing of a closed set that a change's files show that it reaches, in the order in which a file's touches are said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -23,10 +29,12 @@ pub enum Touch {
     Agent,
     /// What an agent is told to read.
     Guides,
-    /// A test that it removes.
+    /// A test that it removes or skips.
     Tests,
     /// A binary file.
     Binary,
+    /// Text that a reader does not see, as [`HIDDEN`] holds it.
+    Hidden,
     /// A file whose text the forge did not show.
     Unshown,
 }
@@ -58,7 +66,7 @@ impl Touched {
 
 /// Returns what an open pull whose files are `files` touches, none where they were not read: each file's touches, in the order of [`Touch`], in the order of the files; then [`Touched::Unlisted`], once, where the files were not read or the forge listed only part of them.
 ///
-/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN_PATHS`] sorts them. A test file touches [`Touch::Tests`] only where the pull removes it, or renames it to a path that holds no test. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
+/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN_PATHS`] sorts them. A test file touches [`Touch::Tests`] where the pull removes it, or renames it to a path that holds no test, and any file does where its part of the patch adds a line that skips a test, or removes more lines that declare one than it adds, as [`TEST_LINES`] reads them for its kind. A file touches [`Touch::Hidden`] where either of its paths, or a line that its part of the patch adds, holds a character of [`HIDDEN`], but for a byte-order mark that opens the file's first line. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
 #[must_use]
 pub fn touches(files: Option<&PullFiles>) -> Vec<Touched> {
     let Some(files) = files else {
@@ -88,6 +96,10 @@ fn shown(file: &PullFile) -> BTreeSet<Touch> {
                 .map(|known| known.touch)
         })
         .collect();
+    let text = file.patch.as_deref().map_or_else(Default::default, patched);
+    let name = file.path.as_str().rsplit('/').next().unwrap_or_default();
+    let kind = known::kind(name).unwrap_or_default();
+    let hidden = paths().any(|path| hides(path.as_str())) || text.hides();
     let removed_test = match &file.edit {
         Open::Known(Edit::Removed) => test(&file.path),
         Open::Known(Edit::Renamed) => file.was.as_ref().is_some_and(test) && !test(&file.path),
@@ -100,8 +112,11 @@ fn shown(file: &PullFile) -> BTreeSet<Touch> {
         }
         Open::Unknown(_) => true,
     };
-    if removed_test {
+    if removed_test || text.skips(kind) || text.loses(kind) {
         found.insert(Touch::Tests);
+    }
+    if hidden {
+        found.insert(Touch::Hidden);
     }
     if unshown {
         found.insert(Touch::Unshown);
