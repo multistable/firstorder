@@ -25,7 +25,7 @@ A core context is what the program is for. A generic one answers a question that
 
 1. The four contexts of the work stand in one order, from the top down: flow, landing, board, access.
 2. A context may use the contexts below it, and never one above it.
-3. A context reaches a lower one through that one's application layer alone, and the two speak in the types of the published language. No context reads another's tables or adapters, and it reaches another's ports only where that context's application hands one up from its root.
+3. A context reaches a lower one through that one's application layer alone, and the two speak in the types of the published language. No context reads another's tables or adapters, and it reaches another's ports only where that context's application hands one up from its root, or where the context between them hands that one on from its own.
 4. access stands at the bottom, because every other context of the work asks it and none builds a model of its own on it.
 5. board stands above access, because neither needs the other's rules, and whatever takes a command for the board first asks who is calling.
 6. lake stands above the four, apart: it reaches none of them, and none of them reaches it. What it keeps of the work it reads as any client does, in the published language.
