@@ -22,14 +22,15 @@ async fn a_create_of_a_key_that_holds_an_object_changes_nothing_and_says_so() {
 
 /// Of two creates of one key at once, exactly one writes, and a get reads its bytes.
 ///
-/// Scenario: the suite's clause of that name, on a store in an empty test folder.
+/// Scenario: the suite's clause of that name, on a store in an empty test folder, in the suite's rounds.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn of_two_creates_of_one_key_at_once_one_writes() {
     let made = TestFolder::new().unwrap();
-    suite::of_two_creates_of_one_key_at_once_one_writes(&made.store().unwrap()).await;
+    suite::of_two_creates_of_one_key_at_once_one_writes(&made.store().unwrap(), suite::ROUNDS)
+        .await;
 }
 
 /// An overwrite replaces the object that the key holds, and writes one where it holds none.
