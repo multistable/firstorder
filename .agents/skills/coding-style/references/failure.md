@@ -46,7 +46,7 @@ So the exit status and whether to retry are each one fact, kept in one place: th
 
 A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type.
 
-Exemplar: `answer`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
+Exemplar: `unnamed` and `misread`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
 Held by the types of `crates/wire`, and by the tests `a_refusal_holds_its_error_and_its_fix` and `another_line_is_refused_with_what_to_run`.
 

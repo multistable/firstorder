@@ -74,12 +74,12 @@ impl Stores for Fresh {
     type Store = PostgresStore;
 
     fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.database().clone())
+        PostgresStore::new(self.test.bound())
     }
 
     async fn begin(&self, at: Time) -> Transaction {
         let micros = Timestamp::from(at).as_microsecond();
-        self.test.database().fixed(micros).begin().await.unwrap()
+        self.test.bound().fixed(micros).begin().await.unwrap()
     }
 
     async fn finish(&self, unit: Transaction) {

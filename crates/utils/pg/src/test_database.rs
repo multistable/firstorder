@@ -13,7 +13,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Database, Failure, Timeouts, Transaction, migrations};
+use crate::{Bound, Database, Failure, Key, Timeouts, Transaction, migrations};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -150,6 +150,18 @@ impl TestDatabase {
     #[must_use]
     pub const fn database(&self) -> &Database {
         &self.owner
+    }
+
+    /// Returns the database as the migrations' role takes it, bound to [`TestDatabase::key`]: the handle that a test hands a store that is built from a bound database.
+    #[must_use]
+    pub fn bound(&self) -> Bound {
+        Bound::new(self.owner.clone(), Self::key())
+    }
+
+    /// Returns the key that a test's bound database is bound to, `test`, the same for every test, so that a process of the tests that opens another's database, by [`TestDatabase::open`], binds it as its maker did.
+    #[must_use]
+    pub fn key() -> Key {
+        Key::of_tests()
     }
 
     /// Returns the database as the role `role` takes it, one that the test database was made with, which [`TestDatabase`] says; none for a role that it was not made with, since a role that came after it could come after a test's grant. Each call connects again, a connection at its first use.
