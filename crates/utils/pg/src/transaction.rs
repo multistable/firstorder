@@ -3,9 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use sqlx::{PgConnection, Postgres};
+use sqlx::{AssertSqlSafe, PgConnection, Postgres};
 
-use crate::{Failure, Key};
+use crate::{Bound, Failure, Key};
 
 /// How much of what other transactions keep while it runs a transaction sees, as [`Transaction::isolate`] sets it. A level enters with its first caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub struct Transaction {
     steps: BTreeSet<(u16, Vec<u8>)>,
     /// Its one time, in microseconds since the Unix epoch, once it has been read.
     time: Option<i64>,
-    /// The key (of a database) that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did.
+    /// The key (of a database) that it is bound to: by its first statement, where a [`Bound`](crate::Bound) database began it, or by [`Transaction::bind_to`]; none until then.
     key: Option<Key>,
 }
 
@@ -46,15 +46,35 @@ impl Transaction {
         }
     }
 
-    /// Returns the transaction, whose first statement set `key`.
-    pub(crate) fn bound(self, key: Key) -> Self {
-        Self {
+    /// Binds it, once, to `key` from its next statement on, for itself alone, as a [`Bound`](crate::Bound) database's transaction is bound from its first: it sets the key as the setting [`Bound::SETTING`](crate::Bound::SETTING), so that, for a role that a row rule binds, it reaches the rows of that key alone from then on, and its [`Transaction::key`] is the key. Once it ends, kept or not, its connection holds no key.
+    ///
+    /// A transaction of a database bound to none is bound so at one call site alone: the one that writes the row by which a key is first known, and then, bound to that key, the first rows that carry it. It is asked of a transaction bound to none, which its caller reads first by [`Transaction::key`]: bound again, a transaction would reach the rows of the later key alone, so a second binding, to any key, is refused.
+    ///
+    /// # Errors
+    ///
+    /// - [`Failure::BoundAgain`] where it is bound already, by its first statement or by an earlier call: the server is asked nothing, and the transaction, dropped, keeps nothing.
+    /// - The [`Failure`] of the statement that sets the key; the transaction is then over.
+    pub async fn bind_to(mut self, key: Key) -> Result<Self, Failure> {
+        if self.key.is_some() {
+            return Err(Failure::BoundAgain);
+        }
+        // `SET` takes no parameter, so the key is spliced: a `Key` holds a lower-case
+        // letter, then lower-case letters, digits and hyphens, and nothing else.
+        sqlx::raw_sql(AssertSqlSafe(format!(
+            "SET LOCAL {} = '{}'",
+            Bound::SETTING,
+            key.as_str()
+        )))
+        .execute(self.connection())
+        .await
+        .map_err(|error| Failure::of(&error))?;
+        Ok(Self {
             key: Some(key),
             ..self
-        }
+        })
     }
 
-    /// Returns the key (of a database) that its first statement set, where a [`Bound`](crate::Bound) database began it; none where a database bound to none did, so that a store that writes in a transaction that its caller began can tell whose rows it reaches.
+    /// Returns the key (of a database) that it is bound to: by its first statement, where a [`Bound`](crate::Bound) database began it, or by [`Transaction::bind_to`]; none until then, so that a store that writes in a transaction that its caller began can tell whose rows it reaches.
     #[must_use]
     pub const fn key(&self) -> Option<&Key> {
         self.key.as_ref()

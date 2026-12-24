@@ -17,6 +17,10 @@ use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
 
+mod shared;
+
+use shared::{REFUSAL, refusal, shared};
+
 /// A file that is written from a type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
@@ -102,6 +106,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/plan.json",
             text: written(plan()),
+        },
+        Generated {
+            path: REFUSAL,
+            text: format!("{:#}\n", Value::Object(refusal())),
         },
     ]
 }
@@ -421,8 +429,9 @@ fn width(format: &str) -> Option<(Value, Value)> {
     Some(bounds)
 }
 
-/// Returns the text of a file that holds `schema`.
-fn written(schema: Map<String, Value>) -> String {
+/// Returns the text of a file that holds `schema`, its refusal written as a reference to [`REFUSAL`], as [`shared`] says.
+fn written(mut schema: Map<String, Value>) -> String {
+    shared(&mut schema);
     format!("{:#}\n", Value::Object(schema))
 }
 

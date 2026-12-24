@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO organisations (id, made)\n            VALUES ($1::text, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')\n            ON CONFLICT (id) DO NOTHING\n            RETURNING true AS \"new!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "new!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d29bd37d0f0439c6af8d7913722b356a2096d2a488e58574e04f9a6f68b17a51"
+}
