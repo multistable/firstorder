@@ -23,7 +23,6 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
-use wire::policy::Policy;
 use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
@@ -101,6 +100,7 @@ where
     let Serving {
         database,
         policy: files,
+        people,
         listen,
         first_token,
     } = serving;
@@ -116,18 +116,15 @@ where
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
     migrated(&database, &address).await?;
     let store = PostgresStore::new(database.clone());
+    let access = access_infrastructure::PostgresStore::new(database.clone());
     let policy = board_application::keep_policy_files(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
     if let Some(file) = first_token {
-        let people = Policy::read(&files)
-            .map_err(|_| Refused::bug("The policy taken, which was judged, does not read."))?
-            .people;
-        let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(&database, &address, landing).await?;
-    let access = access_infrastructure::PostgresStore::new(database.clone());
+    let engine =
+        engine::engine(store.clone(), access.clone(), &database, &address, landing).await?;
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))

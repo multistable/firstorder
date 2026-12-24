@@ -15,7 +15,8 @@ use crate::failures::{of, read};
 /// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key.
 const TOKENS: u16 = 700;
 
-/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes.
+/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes. A clone is the same store: it takes its connections from the same database.
+#[derive(Clone)]
 pub struct PostgresStore {
     /// The database, whose connections the reads outside a unit take, and whose clock says whether a token has ended.
     database: Database,

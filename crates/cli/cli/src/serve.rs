@@ -9,6 +9,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
+use wire::policy::People;
 use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
@@ -26,6 +27,8 @@ pub struct Serving {
     pub database: String,
     /// The policy to serve under: the text of each of its files, under the file's name, as `policy check` passes them.
     pub policy: BTreeMap<String, String>,
+    /// The people of that policy, as it was read and judged before anything connects: whom the first token is for.
+    pub people: People,
     /// The address to listen on.
     pub listen: SocketAddr,
     /// The new file that the first token goes to, from `--first-token`, where it is given: the server writes the token there, readable by the user that it belongs to alone, where no owner of the policy holds a live one.
@@ -114,8 +117,8 @@ pub(crate) fn answer(
                 .with_args(args);
         }
     };
-    let policy = match policy::held(judgements, given.policy) {
-        Ok(policy) => policy,
+    let (policy, read) = match policy::held(judgements, given.policy) {
+        Ok(held) => held,
         Err(refused) => {
             let check = format!("firstorder {} {}", POLICY_CHECK.words, quoted(given.policy));
             let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
@@ -125,6 +128,7 @@ pub(crate) fn answer(
     let serving = Serving {
         database,
         policy,
+        people: read.people,
         listen,
         first_token: given.first_token.map(PathBuf::from),
     };

@@ -22,7 +22,7 @@ pub enum Reading {
     Unread {
         /// Why, in the reader's sentence.
         why: String,
-        /// What to do about it, where the reader knows better than `serve`'s fix for an address that does not read, as where TLS is asked for.
+        /// What to do about it, where the reader knows better than this module's fix for an address that does not read, as where TLS is asked for.
         fix: Option<String>,
     },
 }

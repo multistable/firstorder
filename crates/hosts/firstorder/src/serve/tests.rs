@@ -67,9 +67,11 @@ const LOOPBACK: &str = "127.0.0.1:0";
 
 /// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
 fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
+    let files = policy::policy();
     Serving {
         database: address(test),
-        policy: policy::policy(),
+        people: wire::policy::Policy::read(&files).unwrap().people,
+        policy: files,
         listen,
         first_token: None,
     }
@@ -105,12 +107,12 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
     answer.split(' ').nth(1)?.parse().ok()
 }
 
-/// Returns the refusal of `unserved`, its code, its message and its fix.
-fn refused(unserved: &Refused) -> (Open<Code>, String, &str) {
+/// Returns the code, the message and the fix of `refused`.
+fn parts(refused: &Refused) -> (Open<Code>, String, &str) {
     (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        &unserved.fix,
+        refused.refusal.code(),
+        refused.refusal.to_string(),
+        &refused.fix,
     )
 }
 
@@ -129,9 +131,9 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
         words: "the driver's own words".to_owned(),
     };
 
-    let unserved = unopened(&failure, &address, "serve");
+    let refused = unopened(&failure, &address, "serve");
 
-    let (code, message, fix) = refused(&unserved);
+    let (code, message, fix) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with("The driver failed, and Postgres gave no code."),
@@ -240,12 +242,12 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     test.remove().await.unwrap();
 
     assert_eq!(said, []);
-    let unserved = ended.err().unwrap();
-    let (code, message, fix) = refused(&unserved);
+    let refused = ended.err().unwrap();
+    let (code, message, fix) = parts(&refused);
     assert_eq!(code, Code::Busy, "{message}");
     assert!(message.contains("another program holds"), "{message}");
     assert!(fix.contains("Run `serve` again"), "{fix}");
-    let details = serde_json::to_value(&unserved.refusal).unwrap()["details"].clone();
+    let details = serde_json::to_value(&refused.refusal).unwrap()["details"].clone();
     let database = details["database"].as_str().unwrap();
     assert!(database.ends_with(&format!("/{name}")), "{details}");
 }

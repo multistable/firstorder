@@ -18,18 +18,18 @@ pub(super) type Engine = EngineParts<
     access_infrastructure::PostgresStore,
 >;
 
-/// Returns the engine's value on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
+/// Returns the engine's value of the stores `board` and `access`, and of the flow's on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
 ///
 /// # Errors
 ///
 /// `busy` where a lock or a connection was not given in time, `away` where the database is not reached, and `bug` where randomness is not given, or a store fails otherwise.
 pub(super) async fn engine(
+    board: PostgresStore,
+    access: access_infrastructure::PostgresStore,
     database: &Database,
     address: &Address,
     landing: Landing,
 ) -> Result<Engine, Box<Refused>> {
-    let board = PostgresStore::new(database.clone());
-    let access = access_infrastructure::PostgresStore::new(database.clone());
     let actor = platform(&board, &access, address).await?;
     Ok(EngineParts {
         board,
