@@ -41,7 +41,7 @@ pub mod landing {
         StatusName,
     };
     pub use read::{
-        Account, Dismissal, Edit, OpenPull, PullFile, PullFiles, PullRead, Review, Rights,
+        Account, Dismissal, FileEdit, OpenPull, PullFile, PullFiles, PullRead, Review, Rights,
         StatusRun, StatusState, Thread, Was,
     };
 }
