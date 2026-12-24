@@ -18,6 +18,7 @@ use serde_json::Value;
 use crate::checks::tree::{self, Listed};
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
+use crate::registry;
 use crate::tool::{self, Scratch};
 
 /// The scanner.
@@ -170,6 +171,7 @@ fn judged(
         .map_err(uncopied)
         .and_then(|()| scan(root, &own, originals));
     drop(scratch);
+    let fix = registry::fix("SECRET-001")?;
     let mut seen = [false; FORMS.len()];
     // What stands in a file and in its copy is one secret.
     let mut secrets = BTreeMap::new();
@@ -191,7 +193,7 @@ fn judged(
                 continue;
             }
         };
-        let found = finding(&one, path, above);
+        let found = finding(&one, path, above, &fix);
         secrets.insert((found.path.clone(), found.line, found.rule.clone()), found);
     }
     if let Some(((form, _), _)) = FORMS.iter().zip(seen).find(|(_, seen)| !seen) {
@@ -259,8 +261,8 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<Vec<Value>, Failure>
     })
 }
 
-/// Returns the finding of a secret in the file at `path`, whose text is not said. So many lines stand `above` the file in what was scanned.
-fn finding(one: &Value, path: &str, above: u32) -> Finding {
+/// Returns the finding of a secret in the file at `path`, whose text is not said, with the rule's `fix`. So many lines stand `above` the file in what was scanned.
+fn finding(one: &Value, path: &str, above: u32, fix: &str) -> Finding {
     let text = |key: &str| one[key].as_str().unwrap_or_default();
     let line = one["StartLine"]
         .as_u64()
@@ -271,6 +273,6 @@ fn finding(one: &Value, path: &str, above: u32) -> Finding {
         line: line.saturating_sub(above).max(1),
         rule: format!("{SCANNER}/{}", text("RuleID")),
         message: sentence(text("Description")),
-        fix: "Revoke the secret first, since it may have been read, and then take it out of every commit of the branch.".to_owned(),
+        fix: fix.to_owned(),
     }
 }

@@ -41,7 +41,7 @@ publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolcha
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
 report = "files"
-fix = "Run `cargo fmt --all`."
+fix = "Do as `cargo xtask explain rustfmt` says."
 
 [member.crates.check.clippy]
 run = "cargo clippy --locked --workspace --all-targets --message-format json --keep-going -- --deny warnings"
@@ -113,7 +113,7 @@ run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --
 kind = "test"
 limit = 600
 report = "cargo"
-fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `cargo nextest run --workspace` shows the whole report."
+fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` shows the whole report."
 
 # Nextest runs no example of the documentation.
 [member.crates.check.examples]
@@ -150,7 +150,7 @@ fix = "Run `pnpm --dir typescript/firstorder install`, and commit the lock that 
 [member.typescript.check.layout]
 run = "typescript/firstorder/node_modules/.bin/prettier --list-different typescript tsconfig.base.json .oxlintrc.jsonc .prettierrc.yaml"
 report = "files"
-fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
+fix = "Do as `cargo xtask explain layout` says."
 
 # What the generator writes is judged by `gen`, as `.prettierignore` and `.oxlintrc.jsonc`
 # leave it out.
@@ -181,7 +181,7 @@ run = "pnpm --dir typescript/firstorder run test --reporter=default --reporter=g
 kind = "test"
 limit = 300
 report = "github"
-fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `pnpm --dir typescript/firstorder run test` shows the whole report."
+fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder run test` shows the whole report."
 
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."

@@ -32,19 +32,12 @@ fn a_reference_is_compared_as_what_it_names() {
     let written = said(&SCHEMA.replace(inline, &narrowed), inline);
     let nowhere = said(&referred("gone.json"), inline);
     let unnamed = said(&referred("#/$defs/Gone"), inline);
-    let explained = branch("explained", &[]).xtask("explain OUT-003").out;
+    let explained = branch("explained", &[]);
 
     assert_eq!(same, (Some(0), String::new()));
     assert_eq!(fewer.0, Some(1));
     assert_eq!(fewer, written);
-    let fix = |out: &str| {
-        out.lines()
-            .next()?
-            .split_once(" — fix: ")
-            .map(|(_, fix)| fix.to_owned())
-    };
-    assert_eq!(fix(&fewer.1), fix(&explained), "{}", fewer.1);
-    assert!(fix(&explained).is_some(), "{explained}");
+    explained.says_explained(&fewer.1, "[OUT-003]", "OUT-003");
     assert!(
         fewer.1.contains("`Kind` no longer knows the value `b`"),
         "{}",

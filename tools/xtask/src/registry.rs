@@ -58,15 +58,20 @@ pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
         .collect()
 }
 
-/// Returns the fix that the rule `id` gives, which a check of ours says with each of its findings, or the failure of a list that does not read or holds no such rule.
-pub(crate) fn fix(id: &str) -> Result<String, Failure> {
+/// Returns the rule `id`, or the failure of a list that does not read or holds no such rule.
+pub(crate) fn entry(id: &str) -> Result<Entry, Failure> {
     let rules = rules().map_err(|error| {
         let what = format!("`tools/xtask/rules.toml` does not read: {error}");
         Failure::new("xtask", &what, "correct it")
     })?;
     let entry = rules.into_iter().find(|(named, _)| named == id);
-    entry.map(|(_, entry)| entry.fix).ok_or_else(|| {
+    entry.map(|(_, entry)| entry).ok_or_else(|| {
         let what = format!("`tools/xtask/rules.toml` holds no rule `{id}`");
         Failure::new("xtask", &what, "give it one")
     })
+}
+
+/// Returns the fix that the rule `id` gives, which a check of ours says with each of its findings, or the failure of a list that does not read or holds no such rule.
+pub(crate) fn fix(id: &str) -> Result<String, Failure> {
+    entry(id).map(|entry| entry.fix)
 }
