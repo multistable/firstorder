@@ -17,3 +17,5 @@ mod read;
 mod serve;
 #[cfg(test)]
 mod stand_ins;
+#[cfg(test)]
+mod words;

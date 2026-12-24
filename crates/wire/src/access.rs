@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; and the id of an organisation, by which every address and token names its own.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; and the permissions, each one thing that may be done.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -12,6 +12,10 @@ use serde::{Deserialize, Serialize};
 use crate::board::{ActorId, CardId, Via};
 use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
+
+mod permission;
+
+pub use permission::Permission;
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(
