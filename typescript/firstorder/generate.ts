@@ -176,7 +176,11 @@ const NAMED = new Set("$defs definitions patternProperties properties".split(" "
 /** Returns each part that a keyword's value holds, by its place, a pointer below `at`. */
 function held(key: string, value: unknown, at: string): [string, unknown][] {
   if (NAMED.has(key) && isSchema(value)) {
-    return Object.entries(value).map(([name, part]) => [`${at}/${name}`, part]);
+    // A name is escaped as a JSON pointer's is: `~` as `~0`, and then `/` as `~1`.
+    return Object.entries(value).map(([name, part]) => [
+      `${at}/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+      part,
+    ]);
   }
   if (LIST.has(key) && Array.isArray(value)) {
     return value.map((part: unknown, index): [string, unknown] => [`${at}/${index}`, part]);
