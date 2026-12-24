@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "location", rename_all = "snake_case")]
 pub enum Location {
-    /// What was judged, as a whole: a file that is missing, that is none of the policy's, or that cannot be read as a file of text.
+    /// What was judged, as a whole: a file that is missing, that is none of the policy's, or that cannot be read as a file of text; or a write's body that is no JSON object.
     Whole,
     /// A line and a column of the text that was judged, where its reading stopped.
     Text {
@@ -21,7 +21,7 @@ pub enum Location {
     },
     /// A value that a check refuses.
     Value {
-        /// The value's JSON pointer from the top of what was judged, as RFC 6901 writes one: `/board/1/prefix` is the prefix of a policy file's second board.
+        /// The value's JSON pointer from the top of what was judged, as RFC 6901 writes one: `/board/1/prefix` is the prefix of a policy file's second board, and `/spec/prefix` that of a write's spec.
         pointer: String,
     },
 }
