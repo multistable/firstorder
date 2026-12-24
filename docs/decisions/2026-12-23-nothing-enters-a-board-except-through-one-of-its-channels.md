@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-- **Who creates a card today.** A person, from a page, the command line or a connector; an extension; a turn; a laptop's session; and the program itself: the command table and the word **accept** of the board's page, [`docs/spec/board.md`](../spec/board.md). Two connectors are known to the caller, in [`crates/wire/src/access.rs`](../../crates/wire/src/access.rs), and the map holds a row for them, in [`crates/map.toml`](../../crates/map.toml).
+- **Who creates a card today.** A person, from a page, the command line or a connector; an extension; a turn; a laptop's session; and the program itself: the command table and the word **accept** of the board's page, [`docs/spec/board.md`](../spec/board.md). Two connectors are known to the caller, in [`crates/wire/src/access.rs`](../../crates/wire/src/access.rs), and the map holds a row for providers, `desks`, in [`crates/map.toml`](../../crates/map.toml).
 - **What a tag does with what comes in.** A tag's **route** sends the cards that it brings to its lead, and its **cap** says how many it may bring to a board a day: the board's page. A route is about a tag's cards, whichever way they came in.
 - **Nothing says where a request came from,** how much may come from one place, or who owns what comes from there. A team cannot count which of its ways in brings work worth doing, nor which brings failure demand: work caused by something that was not done right.
 - **Work comes from more than people.** A routine that looks at an error tracker each morning, or a program that creates a card for what it finds, makes demand as a person does.
