@@ -17,7 +17,8 @@ use crate::lines::{Readable, fold, number, of_card, readable, time};
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, links, log, policies, reads};
 
-/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
+/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database. A clone is the same store: it takes its connections from the same database.
+#[derive(Clone)]
 pub struct PostgresStore {
     /// The database, whose connections the units take, and whose clock gives each unit its time.
     database: Database,

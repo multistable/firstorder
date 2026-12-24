@@ -87,11 +87,11 @@ fn people() -> People {
 
 /// Returns the refusal of `answer`, its code, its message and its fix.
 fn refused(answer: Result<(), Box<Refused>>) -> (Open<Code>, String, String) {
-    let unserved = answer.err().unwrap();
+    let refused = answer.err().unwrap();
     (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        unserved.fix,
+        refused.refusal.code(),
+        refused.refusal.to_string(),
+        refused.fix,
     )
 }
 

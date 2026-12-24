@@ -133,7 +133,7 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
-    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
+    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
     Invalid,
