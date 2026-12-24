@@ -82,8 +82,9 @@ function titled(node: JSONSchema, at = "#"): string[] {
 export function untitled(schema: string, raw: JSONSchema): void {
   const [title] = titled(raw);
   if (title !== undefined) {
-    // A definition of the root is declared by its title; any other part, nowhere.
-    const what = /^#\/(?:\$defs|definitions)\/[^/]+$/u.test(title)
+    // An entry of the root's `$defs`, which the generator declares, is declared by its title; any
+    // other part, as an entry of `definitions`, nowhere.
+    const what = /^#\/\$defs\/[^/]+$/u.test(title)
       ? "the definition's type, in place of its key"
       : "the part's type, where it reads the part, and declares it nowhere";
     throw new Error(

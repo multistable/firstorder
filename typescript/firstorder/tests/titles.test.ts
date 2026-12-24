@@ -16,10 +16,10 @@ const REMOVE =
 /**
  * A title below a contract's root is refused, since the compiler names a definition's type by it, in place of its key, and another part's, which it declares nowhere; a title at the root, a field named `title` and a value that holds one are no such part.
  *
- * Scenario: one contract's field `s` is a part titled `Seen` beside its field `t`, the sighting's root, which is also `Seen`; one titles a definition; one titles a part deep within a definition; one gives a field a title beside its reference to a definition; one extends a part titled `Seen` beside a field that is the sighting's root, and one extends a list whose second part is titled; one titles a field whose key holds `/`, and one a definition whose key holds `~`; and one has a titled root, a field named `title`, and a default and a constant that hold a title.
+ * Scenario: one contract's field `s` is a part titled `Seen` beside its field `t`, the sighting's root, which is also `Seen`; one titles a definition; one titles a part deep within a definition; one gives a field a title beside its reference to a definition; one extends a part titled `Seen` beside a field that is the sighting's root, and one extends a list whose second part is titled; one titles a field whose key holds `/`, and one a definition whose key holds `~`; one titles an entry of `definitions`, which the generator does not declare, as it does an entry of `$defs`; and one has a titled root, a field named `title`, and a default and a constant that hold a title.
  *
  * Expected behavior:
- * - each but the last is refused, by the contract and the place of the titled part, a pointer whose keys are escaped as a JSON pointer's are (`~` as `~0`, `/` as `~1`), with what the compiler names by it, a definition's type or a part's, and the fix, which removes the title;
+ * - each but the last is refused, by the contract and the place of the titled part, a pointer whose keys are escaped as a JSON pointer's are (`~` as `~0`, `/` as `~1`), with what the compiler names by it, a definition's type for an entry of `$defs` or a part's for any other, and the fix, which removes the title;
  * - the last is written.
  */
 test("a title below a contract's root is refused", async () => {
@@ -47,6 +47,12 @@ test("a title below a contract's root is refused", async () => {
     },
     "i.json": { properties: { "a/b": part } },
     "j.json": { $defs: { "a~b": part } },
+    "k.json": {
+      title: "U",
+      type: "object",
+      properties: { d: { $ref: "#/definitions/D" } },
+      definitions: { D: part },
+    },
   });
 
   const refused = [
@@ -58,6 +64,7 @@ test("a title below a contract's root is refused", async () => {
     ["h.json", "#/extends/1", PART],
     ["i.json", "#/properties/a~1b", PART],
     ["j.json", "#/$defs/a~0b", DEFINITION],
+    ["k.json", "#/definitions/D", PART],
   ].map(([file = "", at = "", what = ""]) =>
     expect(written(`contracts/${file}`, place)).rejects.toThrow(
       `\`contracts/${file}\` gives \`${at}\` a title, by which the compiler names ${what}: ${REMOVE}`,
