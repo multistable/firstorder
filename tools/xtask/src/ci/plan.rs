@@ -140,8 +140,8 @@ pub(crate) fn owed(
     }
 }
 
-/// Returns what the change between `base` and `head` owes.
-fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
+/// Returns the files that the change between `base` and `head` changes, from where it leaves its base. A file that moves is two files: the place it left and the place it went to.
+pub(super) fn files(root: &Path, base: &str, head: &str) -> Result<Vec<String>, Failure> {
     let fails = |why: String| {
         Failure::new(
             "git",
@@ -149,7 +149,6 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
             "fetch every commit of the change and of its base",
         )
     };
-    // A file that moves is two files: the place it left and the place it went to.
     let words = [
         "diff",
         "--name-only",
@@ -158,8 +157,14 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
         &format!("{base}...{head}"),
     ];
     let listed = tool::git(root, &words).map_err(fails)?;
-    let listed = String::from_utf8_lossy(&listed).into_owned();
-    let files: Vec<&str> = listed.split('\0').filter(|file| !file.is_empty()).collect();
+    let listed = String::from_utf8_lossy(&listed);
+    let files = listed.split('\0').filter(|file| !file.is_empty());
+    Ok(files.map(str::to_owned).collect())
+}
+
+/// Returns what the change between `base` and `head` owes.
+fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
+    let files = files(root, base, head)?;
     let all = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
     let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;

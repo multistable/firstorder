@@ -50,7 +50,7 @@ pub(crate) struct Member {
     holds: String,
     /// The folders of it that other members may read.
     #[serde(default)]
-    publishes: Vec<String>,
+    pub(crate) publishes: Vec<String>,
     /// The members that it reads.
     #[serde(default)]
     pub(crate) reads: Vec<String>,

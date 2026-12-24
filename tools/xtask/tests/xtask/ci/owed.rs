@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The tests of `cargo xtask ci owed`: what a change owes, read from a workspace's manifests and its crates' literal includes.
+
+use crate::tree::Tree;
+
+/// Two members: `crates` publishes the contracts, and `packaging` reads it.
+const MEMBERS: &str = r#"
+[member.crates]
+holds = "The code."
+publishes = ["contracts"]
+[member.crates.check.a]
+run = "true"
+report = "files"
+fix = "a"
+[member.packaging]
+holds = "The packages."
+reads = ["crates"]
+[member.packaging.check.a]
+run = "true"
+report = "files"
+fix = "a"
+"#;
+
+/// Returns a repository with one commit: a workspace of three crates, where `b` imports `a` and `lone` imports nothing, whose tests include a contract.
+fn repository(name: &str) -> Tree {
+    let tree = Tree::new(name, MEMBERS);
+    tree.run("git init --quiet --initial-branch main");
+    tree.write(".gitignore", "/target\n");
+    tree.write("tools/xtask/door.toml", "held = [\"tools/xtask\"]\n");
+    tree.write(
+        "Cargo.toml",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/a\", \"crates/b\", \"crates/lone\"]\n",
+    );
+    let manifest = |name: &str, imports: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{imports}")
+    };
+    tree.write("crates/a/Cargo.toml", &manifest("a", ""));
+    tree.write(
+        "crates/b/Cargo.toml",
+        &manifest("b", "[dependencies]\na = { path = \"../a\" }\n"),
+    );
+    tree.write("crates/lone/Cargo.toml", &manifest("lone", ""));
+    for name in ["a", "b", "lone"] {
+        tree.write(&format!("crates/{name}/src/lib.rs"), "//! A crate.\n");
+    }
+    tree.write(
+        "crates/a/tests/a.rs",
+        "const X: &str = include_str!(\"../../../contracts/x.json\");\n",
+    );
+    tree.write("contracts/x.json", "{}\n");
+    tree.write("README.md", "a\n");
+    commit(&tree);
+    tree
+}
+
+/// Commits all that is there, and returns the commit.
+fn commit(tree: &Tree) -> String {
+    tree.run("git add --all");
+    let said = tree.run("git commit --quiet --allow-empty --message all");
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    tree.run("git rev-parse HEAD").out.trim().to_owned()
+}
+
+/// Returns what `ci owed` prints of a change to `file`.
+fn owed(name: &str, file: &str) -> String {
+    let tree = repository(name);
+    let from = tree.run("git rev-parse HEAD").out.trim().to_owned();
+    tree.write(file, "b\n");
+    let to = commit(&tree);
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    said.out
+}
+
+/// A change owes the crates that it reaches, read from the workspace's manifests and from what a crate includes.
+///
+/// Scenario: a change to a file of `a`, which `b` imports; one to the contract that `a`'s tests include, which `crates` publishes; one to a file at the root that no member, crate or include holds; one to the tool, which the door holds.
+///
+/// Expected behavior:
+/// - `a`'s file owes `crates` with `a` and `b`, and not `lone`;
+/// - the contract owes `packaging`, which reads what `crates` publishes, with `a` and `b`;
+/// - the root's file owes nothing beside the lints;
+/// - the tool owes everything.
+#[test]
+fn a_change_owes_the_crates_that_it_reaches() {
+    assert_eq!(
+        owed("owed-crate", "crates/a/src/lib.rs"),
+        "whole=no\nmembers=crates\ncrates=a b\n"
+    );
+    assert_eq!(
+        owed("owed-contract", "contracts/x.json"),
+        "whole=no\nmembers=packaging\ncrates=a b\n"
+    );
+    assert_eq!(
+        owed("owed-root", "README.md"),
+        "whole=no\nmembers=\ncrates=\n"
+    );
+    assert_eq!(
+        owed("owed-held", "tools/xtask/a.rs"),
+        "whole=yes\nmembers=\ncrates=\n"
+    );
+}
+
+/// `ci owed` reads a change only between two commits that it is given by their ids.
+///
+/// Scenario: `ci owed` with no `--between`.
+///
+/// Expected behavior:
+/// - it is refused, and says what it needs.
+#[test]
+fn owed_needs_its_two_commits() {
+    let tree = Tree::new("owed-unasked", MEMBERS);
+    let said = tree.xtask("ci owed");
+
+    assert_eq!(said.exit, Some(2));
+    assert!(said.err.contains("`ci owed` needs `--between`"), "{}", said.err);
+}

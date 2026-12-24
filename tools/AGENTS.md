@@ -45,6 +45,7 @@ cargo xtask  # lists every command of the tool
 cargo xtask explain  # lists the rules; with an id, says what one holds, why, and what to do
 cargo xtask doctor  # says what the checkout lacks, and changes nothing
 cargo xtask land <number> --check  # says whether a pull request would land, and what it still owes; merges nothing
+cargo xtask ci owed --between <base> <head>  # says what a change owes beside the lints: the members, and the crates that it reaches
 cargo xtask remainder <read> <head>  # prints the remainder of the head beside the commit <read>, as REVIEW.md says
 cargo test --package xtask  # the tool's own tests
 ```
