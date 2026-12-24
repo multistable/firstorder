@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
 
-use std::cell::RefCell;
-
-use client::{Call, Filed, Response, Stop, Transport, found};
+use client::testing::Answering;
+use client::{Filed, Response, Stop, found};
 use firstorder_cli::{Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
@@ -11,41 +10,16 @@ use wire::{Code, Envelope, Sample};
 
 use firstorder_cli::testing::{self, program};
 
-/// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
-struct Recording {
-    /// What it answers, in order.
-    answers: RefCell<Vec<Result<Vec<u8>, Box<Stop>>>>,
-    /// Each call, as JSON.
-    calls: RefCell<Vec<Value>>,
-}
-
-impl Transport for Recording {
-    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
-        let written = match *call {
-            Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
-            Call::Send {
-                card,
-                command,
-                key,
-                expect,
-            } => {
-                json!({"card": card, "command": command, "key": key.as_str(), "expect": expect})
-            }
-            Call::Read { card } => json!({"read": card}),
-        };
-        self.calls.borrow_mut().push(written);
-        let unread = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
-        let body = self.answers.borrow_mut().remove(0)?;
-        Ok(Response { body, unread })
-    }
-}
-
-/// Returns the server that answers `answers`, in their order.
-fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Recording {
-    Recording {
-        answers: RefCell::new(answers),
-        calls: RefCell::new(Vec::new()),
-    }
+/// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
+fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
+    let unread = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
+    let answers = answers.into_iter().map(|answer| {
+        answer.map(|body| Response {
+            body,
+            unread: unread.clone(),
+        })
+    });
+    Answering::new(answers.collect())
 }
 
 /// Returns what the transport says of a call that nothing answered: `away`, with its fix.
@@ -68,7 +42,7 @@ fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
 }
 
 /// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
-fn answered(line: &str, server: &Recording) -> (u8, Value) {
+fn answered(line: &str, server: &Answering) -> (u8, Value) {
     let program = Program {
         transport: server,
         ..program()
@@ -94,7 +68,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
     let (exit, said) = answered("card create --title Flaky", &server);
 
     let created = json!({"create": {"id": card, "title": "Flaky", "tags": []}, "key": "k1"});
-    assert_eq!(*server.calls.borrow(), [created]);
+    assert_eq!(server.calls(), [created]);
     assert_eq!(exit, 0);
     assert_eq!(said["ok"], true);
     assert_eq!(said["command"], "firstorder card create");
@@ -143,7 +117,7 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
         answered(line, &server);
     }
 
-    let calls = server.calls.borrow();
+    let calls = server.calls();
     let creates: Vec<&Value> = calls
         .iter()
         .filter(|call| call.get("create").is_some())
@@ -217,7 +191,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             assert_eq!(next, ["firstorder describe"], "{line}");
         }
     }
-    assert!(server.calls.borrow().is_empty());
+    assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
 /// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
@@ -293,9 +267,9 @@ fn move_and_link_send_the_revision_that_they_expect() {
         &server,
     );
 
-    let calls = server.calls.borrow();
+    let calls = server.calls();
     assert_eq!(calls.len(), 2);
-    for call in calls.iter() {
+    for call in &calls {
         assert_eq!(call["expect"], 3, "{call}");
     }
     assert_eq!(moved.0, 7);

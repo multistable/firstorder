@@ -743,6 +743,7 @@ dependencies = [
 name = "firstorder-client"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-client",
  "firstorder-wire",
  "serde",
  "serde_json",

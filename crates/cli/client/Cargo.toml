@@ -12,6 +12,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The server that stands in for the real one, written once, for this crate's tests and the
+# command line's.
+testing = []
+
 [dependencies]
 # An answer read into the type that the call asks for.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
@@ -22,3 +27,8 @@ sha2 = { version = "0.11.3", default-features = false }
 # followed, no proxy taken from the environment, and no second try.
 ureq = { version = "3.5.0", default-features = false }
 wire.workspace = true
+
+[dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-client = { path = ".", features = ["testing"] }
