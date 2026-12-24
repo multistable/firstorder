@@ -4,7 +4,7 @@
 use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
 use landing_ports::Forge;
-use landing_ports::suite::{self, Forges, Holds};
+use landing_ports::suite::{self, Forges, Scripts};
 use wire::Time;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wiremock::{MockServer, ResponseTemplate};
@@ -34,23 +34,23 @@ struct OnGitHub;
 impl Forges for OnGitHub {
     type Forge = Served;
 
-    async fn holding(&self, script: &[(PullRef, Holds)]) -> Served {
+    async fn scripted(&self, script: &[(PullRef, Scripts)]) -> Served {
         let empty = serde_json::json!({"message": "planted"});
         let answers = script
             .iter()
             .map(|(pull, holds)| {
                 let given: ResponseTemplate = match holds {
-                    Holds::Found => answer(200, &open_body()),
-                    Holds::Fails(ForgeFailure::Missing) => answer(404, &empty),
-                    Holds::Fails(ForgeFailure::Refused) => answer(401, &empty),
-                    Holds::Fails(ForgeFailure::Limited { until }) => answer(403, &empty)
+                    Scripts::Found => answer(200, &open_body()),
+                    Scripts::Fails(ForgeFailure::Missing) => answer(404, &empty),
+                    Scripts::Fails(ForgeFailure::Refused) => answer(401, &empty),
+                    Scripts::Fails(ForgeFailure::Limited { until }) => answer(403, &empty)
                         .insert_header("x-ratelimit-remaining", "0")
                         .insert_header(
                             "x-ratelimit-reset",
                             Timestamp::from(*until).as_second().to_string(),
                         ),
-                    Holds::Fails(ForgeFailure::Unreachable) => answer(503, &empty),
-                    Holds::Fails(ForgeFailure::Unreadable) => answer(422, &empty),
+                    Scripts::Fails(ForgeFailure::Unreachable) => answer(503, &empty),
+                    Scripts::Fails(ForgeFailure::Unreadable) => answer(422, &empty),
                 };
                 (
                     format!("/repos/{}/pulls/{}", pull.repository, pull.number),
