@@ -13,7 +13,7 @@ pub(super) fn fetched() -> [(&'static str, String); 3] {
     ]
 }
 
-/// Returns what tells uv to take the tools that the checkout's own runs of them put in its cache, and the Python that it installed, and to ask no index.
+/// Returns what tells uv to take the tools that the checkout's install put in its cache, and the Python that it installed, and to ask no index.
 pub(super) fn cached() -> [(&'static str, String); 3] {
     let place = |what: &str| asked("uv", &[what, "dir"]);
     [
@@ -26,8 +26,12 @@ pub(super) fn cached() -> [(&'static str, String); 3] {
 /// Returns what the checkout's pinned `program` prints, asked with `words` in the checkout's root.
 fn asked(program: &str, words: &[&str]) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let said = std::process::Command::new(root.join("target/tools/bin").join(program))
+    let bin = root.join("target/tools/bin");
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    // It runs on the pinned tools, as the checkout's install did, and not on the caller's: pnpm on the pinned Node.
+    let said = std::process::Command::new(bin.join(program))
         .args(words)
+        .env("PATH", &path)
         .current_dir(&root)
         .output()
         .unwrap();
