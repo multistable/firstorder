@@ -63,12 +63,12 @@ fn an_archive_gives_its_program_alone() {
     }
 }
 
-/// An archive that does not hold the row's program is refused for that, and the row is what to correct.
+/// An archive that does not hold the row's program is refused in its unpacker's words, and the row's program is the first thing to see to.
 ///
 /// Scenario: a tarball and a zip hold the program, and the row names another, which neither holds; each is pinned and installed in turn.
 ///
 /// Expected behavior:
-/// - each install exits 2, says that the archive holds no such program for its unpacker, and asks for the table to be corrected;
+/// - each install exits 2, says that its unpacker failed taking that program out, and asks to see that the archive holds it as the table names it;
 /// - nothing is installed.
 #[test]
 fn an_archive_that_lacks_the_row_s_program_is_refused() {
@@ -95,12 +95,38 @@ fn an_archive_that_lacks_the_row_s_program_is_refused() {
         let said = tree.xtask("doctor --install");
 
         assert_eq!((said.exit, said.out), (Some(2), String::new()), "{archive}");
-        let why = format!(
-            "tool `pinned` failed: Its archive holds no `absent` that `{unpacker}` can take out. — fix: Correct `tools/xtask/tools.toml`."
-        );
-        assert!(said.err.contains(&why), "{archive}: {}", said.err);
+        let why = format!("tool `pinned` failed: `{unpacker}` ended with exit status: ");
+        let taking = "taking `absent` out of its archive: ";
+        let fix = "fix: See that its archive holds `absent`, as `tools/xtask/tools.toml` names it, and mend what";
+        for words in [why.as_str(), taking, fix] {
+            assert!(said.err.contains(words), "{archive}: {}", said.err);
+        }
         assert_eq!(installed(&tree), Vec::<String>::new(), "{archive}");
     }
+}
+
+/// An unpacker that fails for a reason of its own is refused in its own words, and the archive is not said to lack the program.
+///
+/// Scenario: the archive holds the row's program, and the `tar` first on `PATH` says that the disk is full and fails.
+///
+/// Expected behavior:
+/// - the install exits 2, and its refusal carries the unpacker's last line of error;
+/// - it does not say that the archive holds no such program;
+/// - nothing is installed.
+#[test]
+fn an_unpacker_that_fails_is_refused_in_its_own_words() {
+    let tree = pinned("pinned-unpacker");
+    let full = "#!/bin/sh\necho 'tar: write error: No space left on device' >&2\nexit 1\n";
+    tree.write("tar", full);
+    tree.run("chmod +x tar");
+
+    let said = tree.xtask("doctor --install");
+
+    assert_eq!((said.exit, said.out), (Some(2), String::new()));
+    let why = "taking `pinned` out of its archive: tar: write error: No space left on device";
+    assert!(said.err.contains(why), "{}", said.err);
+    assert!(!said.err.contains("holds no"), "{}", said.err);
+    assert_eq!(installed(&tree), Vec::<String>::new());
 }
 
 /// An entry in the program's place that is a link is no program: what it points at is not taken, and the install fails.

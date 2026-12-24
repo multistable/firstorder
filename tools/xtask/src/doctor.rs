@@ -327,6 +327,26 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     let out = made
         .and_then(|()| File::create(&placed))
         .map_err(unwritten)?;
+    let unpacker = unpack(tool, archive, out)?;
+    // An unpacker that ran and gave nothing (as `tar` gives of a link) was asked for what the
+    // archive, the pinned one, does not hold.
+    let gave = fs::metadata(&placed).map_err(unwritten)?.len();
+    let what = if gave == 0 {
+        format!("its archive holds no `{program}` that `{unpacker}` can take out")
+    } else if sum(&placed)? != *program_sha256 {
+        format!("the `{program}` of its archive is not the one that `program_sha256` pins")
+    } else {
+        let runs = fs::Permissions::from_mode(0o755);
+        return fs::set_permissions(&placed, runs).map_err(unwritten);
+    };
+    Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
+}
+
+/// Writes the program of a tool's archive to `out`, and returns the name of the unpacker that read it: `unzip` for an address that ends in `.zip`, and `tar` for any other.
+fn unpack(tool: &Tool, archive: &Path, out: File) -> Result<&'static str, Failure> {
+    let Tool {
+        name, url, program, ..
+    } = tool;
     let zipped = Path::new(url)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
@@ -345,24 +365,23 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     taken.arg(program).stdout(out);
     let started = taken.output().map_err(|error| {
         let what = format!("`{unpacker}` did not start: {error}");
-        Failure::new(
-            name,
-            &what,
-            &format!("install `{unpacker}`, and {INSTALL} again"),
-        )
+        let fix = format!("install `{unpacker}`, and {INSTALL} again");
+        Failure::new(name, &what, &fix)
     })?;
-    // The archive is the pinned one, so an unpacker that fails, or that gives nothing (as `tar`
-    // gives of a link), was asked for what the archive does not hold.
-    let gave = fs::metadata(&placed).map_err(unwritten)?.len();
-    let what = if !started.status.success() || gave == 0 {
-        format!("its archive holds no `{program}` that `{unpacker}` can take out")
-    } else if sum(&placed)? != *program_sha256 {
-        format!("the `{program}` of its archive is not the one that `program_sha256` pins")
-    } else {
-        let runs = fs::Permissions::from_mode(0o755);
-        return fs::set_permissions(&placed, runs).map_err(unwritten);
-    };
-    Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
+    if started.status.success() {
+        return Ok(unpacker);
+    }
+    // It says why in its own words, which may be of the row or of the machine.
+    let why = String::from_utf8_lossy(&started.stderr);
+    let last = why.lines().last().unwrap_or_default();
+    let what = format!(
+        "`{unpacker}` ended with {}, taking `{program}` out of its archive: {last}",
+        started.status
+    );
+    let fix = format!(
+        "see that its archive holds `{program}`, as `{FILE}` names it, and mend what `{unpacker}` says; then {INSTALL} again"
+    );
+    Err(Failure::new(name, &what, &fix))
 }
 
 /// Runs a command for the tool `name`, and returns what it printed, or its failure with the last line of its standard error.
