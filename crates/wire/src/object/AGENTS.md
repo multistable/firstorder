@@ -1,0 +1,13 @@
+The configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
+
+The module `object/` of the crate `wire/`, whose [hub](../../AGENTS.md) its rules join.
+
+## Language
+
+Owns:
+
+- **object**: a thing that is configured, of one shape in any **collection**, which its address names: an `id`, a slug its maker chooses; an opaque `etag`, which a write sends back; a `generation`, which a write to the `spec` raises; `managed_by`; the `spec`, what a client wrote; the **defaults (of an object)**, each value in force that the spec leaves out, with its source; and the **status (of an object)**, the server's alone: the generation it `observed` and its conditions. A **write** of one may hold what a read answered, and **expects (of a write)** it absent or at an etag, as a command (to the board) does a revision; a **problem (of a write)** is one thing that it refuses, at its path.
+- **manager**: who manages an object, from a set that may grow, with its own id: absent while managed by hand; only it writes the object or hands it over.
+- **condition**: what an object waits on or fails at: its `type` and its `reason`, a word each; whether it `holds`, true, false or unknown; its `message`; `since` when.
+
+Never says: lane; ledger.
