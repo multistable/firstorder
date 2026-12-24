@@ -18,16 +18,16 @@ async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock() {
     fresh.remove().await;
 }
 
-/// A token is live, by a unit's time, until its kind has lasted from when it was made, and only for its own actor's address.
+/// A token is live, by a unit's time, until its type has lasted from when it was made, and only for its own actor's address.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of access's shape, with the store run as the callers' database role, which runs it in production.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_token_is_live_until_its_kind_has_lasted_by_the_units_time() {
+async fn a_token_is_live_until_its_type_has_lasted_by_the_units_time() {
     let fresh = Fresh::create_as(DatabaseRole::Callers).await;
-    suite::a_token_is_live_until_its_kind_has_lasted_by_the_units_time(&fresh).await;
+    suite::a_token_is_live_until_its_type_has_lasted_by_the_units_time(&fresh).await;
     fresh.remove().await;
 }
 
