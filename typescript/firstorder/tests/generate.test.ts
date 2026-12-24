@@ -22,6 +22,15 @@ async function definitions(schema: string): Promise<string[]> {
   return Object.keys(all ?? {}).map((key) => named(key));
 }
 
+/** Returns the name of the type of a schema's root: that of its title, or of its file. */
+async function titled(schema: string): Promise<string> {
+  const read: unknown = JSON.parse(await readFile(new URL(schema, ROOT), "utf8"));
+  const title = typeof read === "object" && read !== null && "title" in read ? read.title : "";
+  return named(
+    typeof title === "string" && title !== "" ? title : schema.replaceAll(/^.*\/|\.json$/gu, ""),
+  );
+}
+
 /** Returns each name that a module exports, as often as it exports it: those that it declares, and those that it passes on from another module. */
 async function exports(path: string): Promise<string[]> {
   const text = await readFile(new URL(path, ROOT), "utf8");
@@ -152,11 +161,16 @@ test("each schema has a module of its own", async () => {
 test("every definition of every contract is a type of the client", async () => {
   const counted = await Promise.all(
     (await files()).map(async ({ path, schema }) => {
-      const [names, exported] = await Promise.all([definitions(schema), exports(path)]);
+      const [names, rooted, exported] = await Promise.all([
+        definitions(schema),
+        titled(schema),
+        exports(path),
+      ]);
       const missing = names.filter((name) => !exported.includes(name));
       const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
       // The root's type is the one that may be no definition.
-      const others = exported.filter((name) => !names.includes(name)).slice(1);
+      const stated = [...names, rooted];
+      const others = exported.filter((name) => !stated.includes(name));
       return { schema, missing, twice, others };
     }),
   );
