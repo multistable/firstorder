@@ -2,22 +2,12 @@
 //! A fresh database of access's shape, and what the suite asks of a store's tests.
 
 use std::future::Future;
-use std::time::Duration;
 
 use access_ports::suite::Stores;
 use firstorder_access_infrastructure::{PostgresStore, migrate};
 use jiff::Timestamp;
-use pg::{Database, TestDatabase, Timeouts, Transaction};
+use pg::{Database, TestDatabase, Transaction};
 use wire::Time;
-
-/// How long a unit waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
-const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(1),
-    idle: Duration::from_secs(10),
-};
-
-/// How often [`Fresh::waiting`] asks whether a unit waits, at most, a pause of 5 ms between two asks.
-const ASKS: u32 = 400;
 
 /// An empty database of its own on the tests' server, brought to access's shape.
 pub(crate) struct Fresh {
@@ -29,7 +19,7 @@ impl Fresh {
     /// Makes the database, and runs access's migrations on it.
     pub(crate) async fn create() -> Self {
         let fresh = Self {
-            test: TestDatabase::create(TIMEOUTS).await.unwrap(),
+            test: TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap(),
         };
         migrate(fresh.test.database()).await.unwrap();
         fresh
@@ -66,25 +56,12 @@ impl Stores for Fresh {
         tokio::join!(first, second)
     }
 
-    /// Asks Postgres, from a transaction of its own each time, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
+    /// Asks Postgres, as the test database's waiter does, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
     async fn waiting(&self) {
-        for _ in 0..ASKS {
-            let mut probe = self.test.database().begin().await.unwrap();
-            let waits: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock')",
-            )
-            .fetch_one(probe.connection())
-            .await
-            .unwrap();
-            if waits {
-                return;
-            }
-            sqlx::query("SELECT pg_sleep(0.005)")
-                .execute(probe.connection())
-                .await
-                .unwrap();
-        }
-        panic!("No unit of the store came to wait for a lock within {ASKS} asks.");
+        let waiter = self.test.waiter().await.unwrap();
+        assert!(
+            waiter.is_some(),
+            "No unit of the store came to wait for a lock within the waiter's asks."
+        );
     }
 }
