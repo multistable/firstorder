@@ -69,14 +69,14 @@ impl Store for PostgresStore {
     async fn actor(
         &self,
         mut unit: Transaction,
-        email: &Email,
+        address: &Email,
         id: ActorId,
     ) -> Result<(Transaction, ActorId), Failure> {
         sqlx::query!(
             "INSERT INTO actors (id, kind, email) VALUES ($1, 'person', $2)
             ON CONFLICT (email) DO NOTHING",
             id.as_uuid(),
-            email.as_str()
+            address.as_str()
         )
         .execute(unit.connection())
         .await
@@ -85,7 +85,7 @@ impl Store for PostgresStore {
         // address reads it once the other is kept.
         let kept = sqlx::query!(
             "SELECT id, kind, email FROM actors WHERE email = $1",
-            email.as_str()
+            address.as_str()
         )
         .fetch_optional(unit.connection())
         .await
@@ -93,14 +93,14 @@ impl Store for PostgresStore {
         .ok_or_else(|| {
             Failure::Corrupt(format!(
                 "The store keeps no actor of `{}`, which it was just given.",
-                email.as_str()
+                address.as_str()
             ))
         })?;
         match row(kept.id, &kept.kind, kept.email.as_deref())? {
             Row::Person { id, address: _ } => Ok((unit, id)),
             Row::Platform(id) => Err(Failure::Corrupt(format!(
                 "The actor of `{}` is the platform, {id}, which has no address.",
-                email.as_str()
+                address.as_str()
             ))),
         }
     }
@@ -148,6 +148,20 @@ impl Store for PostgresStore {
             return Err(Failure::Misused(
                 "`keep_token` came in a unit that has not locked the tokens by `live`.",
             ));
+        }
+        // The token's actor is read first, so that the platform's, which holds no token, is
+        // refused; an actor that the store does not keep is left to the reference to refuse.
+        let platform = sqlx::query_scalar!(
+            r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE id = $1"#,
+            actor.as_uuid()
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if platform == Some(true) {
+            return Err(Failure::Corrupt(format!(
+                "A token was to be kept for the platform's actor, {actor}, which holds none."
+            )));
         }
         let made = unit.time().await.map_err(read)?;
         sqlx::query!(
@@ -197,11 +211,11 @@ impl Store for PostgresStore {
         })
     }
 
-    async fn actors(&self, emails: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
+    async fn actors(&self, addresses: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
         let mut reading = self.database.begin().await.map_err(read)?;
-        let asked: Vec<String> = emails
+        let asked: Vec<String> = addresses
             .iter()
-            .map(|email| email.as_str().to_owned())
+            .map(|address| address.as_str().to_owned())
             .collect();
         let rows = sqlx::query!(
             "SELECT id, kind, email FROM actors WHERE email = ANY($1)",
@@ -221,12 +235,12 @@ impl Store for PostgresStore {
                     )));
                 }
             };
-            let Some(email) = emails.iter().find(|email| email.as_str() == address) else {
+            let Some(asked) = addresses.iter().find(|asked| asked.as_str() == address) else {
                 return Err(Failure::Corrupt(format!(
                     "The store answered the address `{address}`, which it was not asked."
                 )));
             };
-            kept.insert(email.clone(), id);
+            kept.insert(asked.clone(), id);
         }
         Ok(kept)
     }
@@ -245,20 +259,21 @@ enum Row {
     Platform(ActorId),
 }
 
-/// Returns the actor's row of `id`, of the kind whose word is `kind`, with the address `email`.
+/// Returns the actor's row of `id`, which `person_or_platform` says is a person or the platform, with the address `address`.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where `kind` is no kind's word, or a person has no address or the platform has one, which the table's checks keep out.
-fn row(id: Uuid, kind: &str, email: Option<&str>) -> Result<Row, Failure> {
-    match (kind, email) {
+/// [`Failure::Corrupt`] where `person_or_platform` says neither, a person has no address or the platform has one, which the table's checks keep out.
+fn row(id: Uuid, person_or_platform: &str, address: Option<&str>) -> Result<Row, Failure> {
+    let id = ActorId::from_uuid(id);
+    match (person_or_platform, address) {
         ("person", Some(address)) => Ok(Row::Person {
-            id: ActorId::from_uuid(id),
+            id,
             address: address.to_owned(),
         }),
-        ("platform", None) => Ok(Row::Platform(ActorId::from_uuid(id))),
-        (kind, email) => Err(Failure::Corrupt(format!(
-            "The actor {id} is of the kind `{kind}` with the address {email:?}: a person has an address and the platform none."
+        ("platform", None) => Ok(Row::Platform(id)),
+        (said, address) => Err(Failure::Corrupt(format!(
+            "The actor {id} reads as `{said}` with the address {address:?}: a person has an address and the platform none."
         ))),
     }
 }
