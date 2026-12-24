@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: the API served on a database, under a policy, until a signal stops it.
 //!
-//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Database`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -13,8 +13,7 @@ use wire::{Envelope, NextAction, Saying, Served};
 
 use crate::answers::misread;
 use crate::commands::{POLICY_CHECK, SERVE};
-use crate::database::{self, Database, database};
-use crate::describe::describe;
+use crate::database::{self, Addresses, database};
 use crate::policy::{self, Judgements, MEND};
 use crate::refused::Refused;
 use crate::shell::quoted;
@@ -65,14 +64,13 @@ struct Words<'a> {
 
 /// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects.
 pub(crate) fn answer(
-    named: &dyn Database,
+    named: &dyn Addresses,
     serve: &dyn Serve,
     judgements: &dyn Judgements,
     given: &Given<'_>,
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
     let command = SERVE.line();
-    let describe = vec![describe()];
     let Some(policy) = given.value("--policy") else {
         return misread(&SERVE, &Unread::Missing("--policy"));
     };
@@ -98,10 +96,7 @@ pub(crate) fn answer(
     });
     let (listen, database) = match read {
         Ok(read) => read,
-        Err(refused) => {
-            return Envelope::refused(&command, refused.refusal, &refused.fix, describe)
-                .with_args(args);
-        }
+        Err(refused) => return refused.envelope(&SERVE, args, None),
     };
     let (policy, read) = match policy::held(judgements, given.policy) {
         Ok(held) => held,
@@ -120,14 +115,7 @@ pub(crate) fn answer(
     };
     match serve.serve(serving, saying) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
-        Err(refused) => {
-            let next = if refused.refusal.retryable() {
-                [vec![again(&given)], describe].concat()
-            } else {
-                describe
-            };
-            Envelope::refused(&command, refused.refusal, &refused.fix, next).with_args(args)
-        }
+        Err(refused) => refused.envelope(&SERVE, args, Some(again(&given))),
     }
 }
 

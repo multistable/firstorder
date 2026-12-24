@@ -12,7 +12,7 @@ use wire::{Code, Envelope, Refusal, Saying};
 use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command};
-use crate::database::Database;
+use crate::database::Addresses;
 use crate::describe::describe;
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
@@ -33,7 +33,7 @@ pub struct Program<'a> {
     /// What judges the policy that `policy check` and `serve` read.
     pub judgements: &'a dyn Judgements,
     /// What names and reads the database that `serve` and `doctor --replay` open.
-    pub database: &'a dyn Database,
+    pub database: &'a dyn Addresses,
     /// What serves.
     pub serve: &'a dyn Serve,
     /// What `dev read` asks for the pulls that it names.

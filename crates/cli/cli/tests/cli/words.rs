@@ -5,10 +5,10 @@ use std::cell::Cell;
 use std::ffi::OsString;
 
 use client::{Call, Response, Stop, Transport};
-use firstorder_cli::{COMMANDS, Program, run, takes};
+use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program};
 
 /// Each built command, by its words, with lines that it takes, as its tests and the guides give them: a flag before its place among them.
 const LINES: &[(&str, &[&str])] = &[
@@ -71,13 +71,9 @@ struct Counting {
 impl Transport for Counting {
     fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
         self.calls.set(self.calls.get() + 1);
-        Err(Box::new(Stop {
-            refusal: Box::new(wire::Refusal::new(
-                wire::Code::Bug,
-                "No test of the reader of words calls a server.",
-            )),
-            fix: None,
-        }))
+        Err(Box::new(Stop::bug(
+            "No test of the reader of words calls a server.",
+        )))
     }
 }
 
@@ -88,13 +84,12 @@ fn words(line: &str) -> Vec<OsString> {
 
 /// Answers the words of `line`, which follow the program's name, as the program would with `transport`: the line read as JSON, and the status to exit with.
 fn answered(line: &str, transport: &Counting) -> (Value, u8) {
-    let mut output = Vec::new();
     let program = Program {
         transport,
         ..program()
     };
-    let exit = run(&program, &words(line), std::io::empty(), &mut output).unwrap();
-    (serde_json::from_slice(&output).unwrap(), exit)
+    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
+    (serde_json::from_str(&text).unwrap(), exit)
 }
 
 /// Returns `describe`, as the one command that a usage refusal offers to run next.
