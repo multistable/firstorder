@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet,
-    CheckState, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
-    Role, TagAdded, Via,
+    Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority, Role,
+    TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -75,9 +75,6 @@ pub struct CardView {
     /// Its latest brief. Absent until one is handed in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefView>,
-    /// The state of the check `signoff` on the card's change. Absent until one is said.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub change_signoff: Option<Open<CheckState>>,
 }
 
 /// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
@@ -232,7 +229,6 @@ impl Sample for CardView {
             asks: Vec::new(),
             checks: Vec::new(),
             brief: None,
-            change_signoff: None,
         };
         let closed = Self {
             r#type: Some(CardType::named("feature")),
@@ -261,7 +257,6 @@ impl Sample for CardView {
                 revision: NonZeroU32::MIN,
                 at: Time::sample(),
             }),
-            change_signoff: Some(CheckState::Passed.into()),
             ..open.clone()
         };
         vec![closed, open]

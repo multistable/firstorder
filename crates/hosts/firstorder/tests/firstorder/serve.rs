@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the one organisation that it makes as it starts in `organisation`.
 
+mod organisation;
 mod token;
 
 use std::io::{Read, Write};
@@ -20,6 +21,7 @@ use serde_json::{Value, json};
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
+use crate::unreached::NOWHERE;
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -31,11 +33,7 @@ const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json"
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
 /// The variable that names the database to serve on.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
-
-/// An address of a database whose socket's folder does not exist, which no server answers at once.
-pub(crate) const NOWHERE: &str =
-    "postgres:///firstorder?host=/firstorder-no-such-folder&user=nobody";
+pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {
@@ -207,7 +205,7 @@ pub(crate) fn halted(
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
     let policy = folder("served", "OPS", "grace@example.com");
-    let store = PostgresStore::new(test.database().clone());
+    let store = PostgresStore::new(test.bound());
 
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));

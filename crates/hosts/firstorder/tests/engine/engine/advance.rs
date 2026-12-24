@@ -15,10 +15,11 @@ use wire::board::{
     ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, Role, Via, Why,
 };
 use wire::flow::{
-    AttemptNumber, Ending, Occasion, SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted,
-    UsdMicros,
+    AttemptClaimed, AttemptNumber, Ending, Occasion, RunnerId, SessionNumber, Spend, TurnEnded,
+    TurnNumber, TurnStarted, UsdMicros,
 };
 use wire::log::Event;
+use wire::object::Id;
 use wire::{Open, Sample, Time};
 
 use super::{Both, at, card, line};
@@ -153,7 +154,8 @@ fn waits_until(advanced: &Advanced) -> Option<Time> {
         | Advanced::Left { step: _, why: _ }
         | Advanced::Newer { kind: _, v: _ }
         | Advanced::Unjudged
-        | Advanced::Superseded => None,
+        | Advanced::Superseded
+        | Advanced::Overtaken => None,
     }
 }
 
@@ -246,6 +248,69 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     both.remove().await;
 }
 
+/// A card whose turn a pool claimed is due at the turn's limit, and there the end of the turn is left, as a step that the program cannot take yet.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the program's investigation of it starts at 6 s, and a pool claims its first attempt at 7 s; the engine advances the card a second before the turn's limit, four hours after the claim, and then at it.
+///
+/// Expected behavior:
+/// - before its limit the card waits until it, and is due then, and not a second before;
+/// - at its limit the advance leaves the end of turn 1 at its first attempt, since no runner (of a pool) runs, and the card keeps its three lines and is due at no time.
+#[tokio::test]
+async fn a_turn_is_due_at_its_limit_and_its_end_there_is_left() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    let one = NonZeroU32::MIN;
+    let started = engine_line(
+        made,
+        Event::TurnStarted(TurnStarted {
+            turn: TurnNumber::new(one),
+            session: SessionNumber::new(one),
+            kind: Open::Known(Kind::Investigate),
+            occasion: Open::Known(Occasion::First),
+        }),
+    );
+    both.written(6, &[started]).await;
+    let claimed = engine_line(
+        made,
+        Event::AttemptClaimed(AttemptClaimed {
+            turn: TurnNumber::new(one),
+            attempt: AttemptNumber::new(one),
+            pool: Id::try_from("default".to_owned()).unwrap(),
+            runner: "runner-1".parse::<RunnerId>().unwrap(),
+        }),
+    );
+    both.written(7, &[claimed]).await;
+
+    let before = both.advance(14_406, lease, made, &UNREAD).await.unwrap();
+    let due = (both.due(14_406).await, both.due(14_407).await);
+    let ended = both.advance(14_407, lease, made, &UNREAD).await.unwrap();
+    let after = both.read(made).await;
+
+    assert_eq!(
+        before,
+        Advanced::Waits {
+            until: Some(at(14_407))
+        }
+    );
+    assert_eq!(due, (vec![], vec![made]));
+    assert_eq!(
+        ended,
+        Advanced::Left {
+            step: Step::End {
+                turn: TurnNumber::new(one),
+                attempt: AttemptNumber::new(one),
+            },
+            why: Unable::NoPoolRunner,
+        }
+    );
+    assert_eq!(after.revision.get(), 3);
+    assert_eq!(both.due(100_000).await, []);
+    both.remove().await;
+}
+
 /// A wait for a time keeps that time as the card's due time.
 ///
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the program's investigation of it starts and ends done at 6 s; a person comments on it at 20 s; the engine advances it at 21 s.
@@ -282,7 +347,7 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
 ///
 /// Expected behavior:
 /// - the first advance moves the card into waiting to start, for `accepted`;
-/// - the second waits for a line (of the log), since no slot is free and no turn is owed: it sends no move again, and the card stays in waiting to start, with its three lines.
+/// - the second leaves the beginning of the card's build, its first turn in session 1, since no runner (of a pool) runs: it sends no move again, and the card stays in waiting to start, with its three lines.
 #[tokio::test]
 async fn advancing_twice_leaves_what_once_leaves() {
     let mut both = Both::create().await;
@@ -303,7 +368,7 @@ async fn advancing_twice_leaves_what_once_leaves() {
             why: Why::Accepted
         }
     );
-    assert_eq!(second, Advanced::Waits { until: None });
+    assert_eq!(second, left_first(Kind::Build));
     assert_eq!(after.role, Open::Known(Role::WaitingToStart));
     assert_eq!(after.revision.get(), 3);
     both.remove().await;

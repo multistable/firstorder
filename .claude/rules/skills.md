@@ -13,6 +13,6 @@ A skill is read only when it is asked for, and a rule recalled from memory is a 
   - [`shipping`](../../.agents/skills/shipping/SKILL.md), when a change is done;
   - [`triaging-review`](../../.agents/skills/triaging-review/SKILL.md), when a change is to be read.
 - **A change that adds or moves code loads the first three.**
-- **Where a skill rests on a pattern, its index links it.** The three patterns are in [`.agents/patterns/`](../../.agents/patterns/decide-apart-from-apply.md).
+- **Where a skill rests on a pattern, its index links it.** The patterns are in [`.agents/patterns/`](../../.agents/patterns/decide-apart-from-apply.md).
 
 This rule card points: each skill's own description says when it applies, and holds where the two differ.

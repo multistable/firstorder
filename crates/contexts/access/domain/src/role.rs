@@ -20,7 +20,7 @@ pub enum DefaultRole {
     Reporter,
     /// A board's viewer: reads.
     Viewer,
-    /// A guest of a board, admitted at a desk: creates cards, comments, attaches files and answers, on their own cards alone.
+    /// A guest of a board, admitted by a connector: creates cards, comments, attaches files and answers, on their own cards alone.
     Guest,
 }
 

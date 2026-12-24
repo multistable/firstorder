@@ -4,7 +4,7 @@
 use std::io;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Reading};
+use firstorder_pg::{Database, Failure, Misfit, Reading, Unfit, Unmigrated};
 
 use crate::{fresh, marks};
 
@@ -243,32 +243,38 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
     );
 }
 
-/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said.
+/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said, and a history that does not fit as corrupt, naming its migration and its history.
 ///
-/// Scenario: each case of a failure, and a database that is not there, are read as a store reads them.
+/// Scenario: each case of a failure, a database that is not there, and a history whose migration 2 failed partway, are read as a store reads them.
 ///
 /// Expected behavior:
 /// - busy and lost are themselves, and a database that is not there is lost;
-/// - a step out of order is misused;
-/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said.
+/// - a step out of order, and a transaction bound again, are misused, each with its own sentence;
+/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said;
+/// - the history is corrupt, naming the migration 2 of `tests_migrations`, which failed partway.
 #[test]
 fn a_store_reads_each_failure_as_one_of_its_four_cases() {
     let reported = |code: &str| Failure::Reported {
         code: Some(code.to_owned()),
         words: "a value that a statement was given".to_owned(),
     };
-
     let read = [
         Failure::Busy,
         Failure::Lost,
         reported("3D000"),
         Failure::OutOfOrder,
+        Failure::BoundAgain,
         Failure::Unique {
             constraint: Some("tokens_pkey".to_owned()),
         },
         reported("42P01"),
     ]
     .map(Reading::from);
+    let unfit = Reading::from(Unmigrated::Unfit(Unfit {
+        history: "tests_migrations",
+        version: 2,
+        misfit: Misfit::Partway,
+    }));
 
     assert_eq!(
         read,
@@ -277,10 +283,60 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
             Reading::Lost,
             Reading::Lost,
             Reading::Misused("A step of the unit came before the last one that it took."),
+            Reading::Misused("A unit bound to a key was bound again."),
             Reading::Corrupt(
                 "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
                     .to_owned()
             ),
+            Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
+        ]
+    );
+    assert_eq!(
+        unfit,
+        Reading::Corrupt(
+            "A history of migrations does not fit them: migration 2 of the history `tests_migrations` failed partway."
+                .to_owned()
+        )
+    );
+}
+
+/// A store whose callers can meet a unique key says what one means there in its own sentence, and every other failure reads as the common reading reads it.
+///
+/// Scenario: a unique key, one with no name, a database that is not there and a reported code are read with a store's own sentence for a unique key.
+///
+/// Expected behavior:
+/// - each unique key is corrupt, with its case and the store's sentence in place of the common one;
+/// - the database that is not there is lost, and the code corrupt, as the common reading reads them.
+#[test]
+fn a_store_says_its_own_sentence_for_a_unique_key() {
+    let own = "Another row holds that id.";
+    let read = [
+        Failure::Unique {
+            constraint: Some("actors_pkey".to_owned()),
+        },
+        Failure::Unique { constraint: None },
+        Failure::Reported {
+            code: Some("3D000".to_owned()),
+            words: "a database that is not there".to_owned(),
+        },
+        Failure::Reported {
+            code: Some("42P01".to_owned()),
+            words: "a table that is not there".to_owned(),
+        },
+    ]
+    .map(|failure| Reading::of(failure, own));
+
+    assert_eq!(
+        read,
+        [
+            Reading::Corrupt(
+                "A row of the unique key `actors_pkey` is already kept. Another row holds that id."
+                    .to_owned()
+            ),
+            Reading::Corrupt(
+                "A row of a unique key is already kept. Another row holds that id.".to_owned()
+            ),
+            Reading::Lost,
             Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]
     );

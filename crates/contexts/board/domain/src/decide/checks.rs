@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
-use wire::access::Caller;
-use wire::board::{Check, CheckName, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
+use wire::access::{Caller, Role as PersonRole};
+use wire::board::{
+    Check, CheckName, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive,
+};
 use wire::log::Event;
 use wire::{Code, Open};
 
@@ -14,7 +16,7 @@ use crate::given::{Author, Given};
 use crate::tags::in_effect;
 
 /// The three checks that board knows by name, continuous integration, a sign-off and an approval: no agent sets them, and no one waives them or says that they are not needed.
-pub const NEVER_WAIVED: [&str; 3] = ["ci", "signoff", "approval"];
+pub const NEVER_WAIVED: [&str; 3] = ["ci", SIGNOFF, "approval"];
 
 /// Every stage, in the order in which a card meets them.
 const STAGES: [Stage; 5] = [
@@ -85,7 +87,7 @@ pub(super) fn check(
 ///
 /// # Errors
 ///
-/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `bad_request` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
+/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `not_yours` where any caller but the card's engineer or an owner would set `signoff`; `bad_request` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
 fn may_say(
     card: &Card,
     name: &CheckName,
@@ -117,6 +119,12 @@ fn may_say(
             ),
         ));
     }
+    if name.as_str() == SIGNOFF && !signs_off(card, caller) {
+        return Err(refuse(
+            Code::NotYours,
+            "Only the card's engineer, or an owner, sets `signoff`, in any state: a change's sign-off is theirs, and no other engineer's.",
+        ));
+    }
     if state == CheckState::Waived && saying == Saying::Set {
         return Err(refuse(
             Code::BadRequest,
@@ -139,6 +147,26 @@ fn may_say(
         ));
     }
     Ok(())
+}
+
+/// Returns whether `caller`, whom the command table lets set a check, may set the check [`SIGNOFF`] of `card`: the card's engineer, or an owner, from a page, the command line or a connector.
+fn signs_off(card: &Card, caller: &Caller) -> bool {
+    match caller {
+        Caller::Person {
+            actor,
+            role,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor,
+            role,
+        } => *role == PersonRole::Owner || card.engineer == Some(*actor),
+        Caller::Laptop { actor: _, role: _ }
+        | Caller::Turn(_)
+        | Caller::Extension { actor: _ }
+        | Caller::Platform { actor: _ } => false,
+    }
 }
 
 /// Decides a waiver: by an engineer, whose citation, where they send one, must stand on the card and is not recorded; or by a build that cites an engineer's words, which the waiver records.

@@ -9,10 +9,12 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
+use wire::policy::People;
 use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
 
-use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
+use crate::commands::{POLICY_CHECK, SERVE};
 use crate::database::{self, Database, database};
+use crate::describe::describe;
 use crate::policy::{self, Judgements, MEND};
 use crate::refused::Refused;
 use crate::shell::quoted;
@@ -22,10 +24,12 @@ pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
 /// What `serve` is asked to serve, as one value.
 pub struct Serving {
-    /// The text of the database's address, from `--database` or from `FIRSTORDER_DATABASE`, which no line writes.
+    /// The text of the database's address, from `--database` or from `FIRSTORDER_DATABASE`, which the program's reader read as an address, and which no line writes.
     pub database: String,
     /// The policy to serve under: the text of each of its files, under the file's name, as `policy check` passes them.
     pub policy: BTreeMap<String, String>,
+    /// The people of that policy, as it was read and judged before anything connects: whom the first token is for.
+    pub people: People,
     /// The address to listen on.
     pub listen: SocketAddr,
     /// The new file that the first token goes to, from `--first-token`, where it is given: the server writes the token there, readable by the user that it belongs to alone, where no owner of the policy holds a live one.
@@ -77,11 +81,8 @@ pub(crate) fn answer(
     words: &[OsString],
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
-    let command = format!("firstorder {}", SERVE.words);
-    let describe = vec![NextAction::literal(
-        &format!("firstorder {}", DESCRIBE.words),
-        DESCRIBE.says,
-    )];
+    let command = SERVE.line();
+    let describe = vec![describe()];
     let Some(given) = self::words(words) else {
         return Envelope::refused(
             &command,
@@ -114,10 +115,10 @@ pub(crate) fn answer(
                 .with_args(args);
         }
     };
-    let policy = match policy::held(judgements, given.policy) {
-        Ok(policy) => policy,
+    let (policy, read) = match policy::held(judgements, given.policy) {
+        Ok(held) => held,
         Err(refused) => {
-            let check = format!("firstorder {} {}", POLICY_CHECK.words, quoted(given.policy));
+            let check = format!("{} {}", POLICY_CHECK.line(), quoted(given.policy));
             let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
             return Envelope::refused(&command, *refused, MEND, next).with_args(args);
         }
@@ -125,6 +126,7 @@ pub(crate) fn answer(
     let serving = Serving {
         database,
         policy,
+        people: read.people,
         listen,
         first_token: given.first_token.map(PathBuf::from),
     };
@@ -143,11 +145,7 @@ pub(crate) fn answer(
 
 /// Returns `serve` as `given` ran it, `--first-token` among it, to be run again, its database as [`database::again`] gives it.
 fn again(given: &Words<'_>) -> NextAction {
-    let mut line = format!(
-        "firstorder {} --policy {}",
-        SERVE.words,
-        quoted(given.policy)
-    );
+    let mut line = format!("{} --policy {}", SERVE.line(), quoted(given.policy));
     if let Some(listen) = given.listen {
         line = format!("{line} --listen {}", quoted(listen));
     }
@@ -160,12 +158,9 @@ fn again(given: &Words<'_>) -> NextAction {
 /// Returns the address to listen on that `--listen` gives, or [`LISTEN`] where it gives none.
 fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Refused>> {
     given.unwrap_or(LISTEN).parse().map_err(|_| {
-        Box::new(Refused {
-            refusal: Refusal::new(
-                Code::Usage,
-                "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
-            ),
-            fix: "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.".to_owned(),
-        })
+        Refused::usage(
+            "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
+            "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.",
+        )
     })
 }

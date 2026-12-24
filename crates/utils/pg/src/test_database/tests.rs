@@ -67,7 +67,7 @@ async fn a_failure_says_neither_the_address_nor_the_password() {
         idle: Duration::from_secs(1),
     };
 
-    let failure = TestDatabase::create_on(server.password("not-the-password"), timeouts)
+    let failure = TestDatabase::create_on(server.password("not-the-password"), timeouts, &[])
         .await
         .err()
         .unwrap();
@@ -102,7 +102,7 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
         idle: Duration::from_secs(1),
     };
 
-    let failure = TestDatabase::create_named(server, name.clone(), timeouts)
+    let failure = TestDatabase::create_named(server, name.clone(), timeouts, &[])
         .await
         .err()
         .unwrap();
@@ -126,7 +126,11 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
         NotMade::Unset
         | NotMade::Unreadable
         | NotMade::Failed(
-            Failure::Busy | Failure::Lost | Failure::OutOfOrder | Failure::Unique { constraint: _ },
+            Failure::Busy
+            | Failure::Lost
+            | Failure::OutOfOrder
+            | Failure::BoundAgain
+            | Failure::Unique { constraint: _ },
         ) => None,
     };
     assert_eq!(code.as_deref(), Some("22023"));

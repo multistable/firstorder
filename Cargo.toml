@@ -28,6 +28,9 @@ members = [
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
+    "crates/mechanisms/sessions",
+    "crates/mechanisms/webhooks",
+    "crates/utils/aws",
     "crates/utils/objects",
     "crates/utils/pg",
     "crates/wire",
@@ -85,6 +88,12 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 # context's history of migrations; and `uuid`, the type of an id's column. No TLS
 # until its first user.
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+# The object-store library, which only the crates that its line of `deny.toml` lists may
+# name: `fs`, a folder of the machine's; a store in memory needs no feature. Left out: the
+# clouds' stores (`aws`, `azure`, `gcp`) and `http`, with the client, TLS and bases that
+# they bring, until a store of theirs has its first user; and `integration`, the library's
+# own suite, since a store of objects is held to clauses of its own.
+object_store = { version = "0.14.2", default-features = false, features = ["fs"] }
 # Tests only: a property holds of every value that a strategy draws.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The runtime that the server and a test of a database run on, and a test's attribute.

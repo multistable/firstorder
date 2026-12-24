@@ -51,6 +51,9 @@ pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json"
 /// The schema of a plan, as the repository holds it.
 pub(crate) const PLAN: &str = include_str!("../../../../contracts/plan.json");
 
+/// The contract of a refusal, which every other contract that holds one refers to, as the repository holds it.
+pub(crate) const REFUSAL: &str = include_str!("../../../../contracts/refusal.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
@@ -67,11 +70,22 @@ pub(crate) fn definition(root: &Value, name: &str) -> Value {
 
 /// Returns whether `schema` admits `value`, each format checked as well.
 pub(crate) fn admits(schema: &Value, value: &Value) -> bool {
+    validator(schema).is_valid(value)
+}
+
+/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`] where `schema` refers to it.
+pub(crate) fn validator(schema: &Value) -> jsonschema::Validator {
+    let shared = jsonschema::Resource::from_contents(self::schema(REFUSAL));
+    let registry = jsonschema::Registry::new()
+        .add("json-schema:///refusal.json", shared)
+        .unwrap()
+        .prepare()
+        .unwrap();
     jsonschema::options()
         .should_validate_formats(true)
+        .with_registry(&registry)
         .build(schema)
         .unwrap()
-        .is_valid(value)
 }
 
 /// Returns the object `value` with only the fields that the object schema `of` requires.

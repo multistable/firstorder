@@ -25,7 +25,7 @@ A core context is what the program is for. A generic one answers a question that
 
 1. The four contexts of the work stand in one order, from the top down: flow, landing, board, access.
 2. A context may use the contexts below it, and never one above it.
-3. A context reaches a lower one through that one's application layer alone, and the two speak in the types of the published language. No context reads another's tables or adapters, and it reaches another's ports only where that context's application hands one up from its root.
+3. A context reaches a lower one through that one's application layer alone, or through that of a context between them, and the two speak in the types of the published language. No context reads another's tables or adapters, and it reaches another's ports only where that context's application hands one up from its root, or where a context between them hands that one on from its own.
 4. access stands at the bottom, because every other context of the work asks it and none builds a model of its own on it.
 5. board stands above access, because neither needs the other's rules, and whatever takes a command for the board first asks who is calling.
 6. lake stands above the four, apart: it reaches none of them, and none of them reaches it. What it keeps of the work it reads as any client does, in the published language.
@@ -50,9 +50,10 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | mark | the context landing, on [`landing.md`](landing.md) | **mark**, said where another might say hold |
 | session | the context flow, on [`flow.md`](flow.md) | **session** |
 | sign-in | the context access, on [`access.md`](access.md) | **sign-in**, said where another might say session |
-| kind | the context access, on [`access.md`](access.md) | **kind (of session)** and **kind (of a token)** |
+| kind | the context access, on [`access.md`](access.md) | **kind (of session)** |
 | kind | the context board, on [`board.md`](board.md) | **kind (of an entry, an ask or a link)** |
 | type | the context board, on [`board.md`](board.md) | **type (of a card)**, said where another might say kind |
+| type | the context access, on [`access.md`](access.md) | **type (of a token)** |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | **rule** |
 | rule | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **rule** |
 | driver | the context flow, on [`flow.md`](flow.md) | **driver (of the engine)** |
@@ -65,10 +66,10 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | reporter | the context board, on [`board.md`](board.md) | **reporter (of a card)** |
 | reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | **reason (of a refusal)** |
 | reason | the context board, on [`board.md`](board.md) | **reason (in words)** |
-| line | the context flow, on [`flow.md`](flow.md) | **line** |
+| queue | the context flow, on [`flow.md`](flow.md) | **queue (of offers)** |
 | line | the context board, on [`board.md`](board.md) | **line (of the log)** |
 
-Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
+Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the offers that wait for a slot are flow's queue. **ledger** is not said for the record of what happened, which is the log, and board's.
 
 ## 5. What this page does not state
 
@@ -81,5 +82,5 @@ Two words are said by no context. **lane** reads as a group of cards to one read
 | Statement | Held by |
 |---|---|
 | The five contexts of section 2, each with its sentence, and their order, 3.1 and 3.6 | `crates/map.toml`, which lists them; the test `the_answer_and_the_map_agree` holds the program's own list to the map. That this page says what the map says is held by review |
-| 3.2, and of 3.3 that only an application layer reaches another context, and reaches that one's application layer alone; of 3.6, that the lake reaches no context and none reaches it | MAP-001 |
+| 3.2, and of 3.3 that only an application layer reaches another context, and reaches that one's application layer alone, or that of a context between them; of 3.6, that the lake reaches no context and none reaches it | MAP-001 |
 | Every other statement | review |

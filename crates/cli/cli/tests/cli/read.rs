@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use firstorder_cli::{COMMANDS, DevRead, FORGE_TOKEN_VARIABLE, Program, Refused, run};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
-use wire::{Code, Refusal, Time};
+use wire::{Code, Time};
 
 use firstorder_cli::testing::program;
 
@@ -26,12 +26,9 @@ impl DevRead for Answering {
         self.asked
             .borrow_mut()
             .push(pulls.iter().map(ToString::to_string).collect());
-        self.answers.clone().map_err(|(code, message)| {
-            Box::new(Refused {
-                refusal: Refusal::new(code, message),
-                fix: "Mend the forge.".to_owned(),
-            })
-        })
+        self.answers
+            .clone()
+            .map_err(|(code, message)| Refused::new(code, message, "Mend the forge."))
     }
 }
 

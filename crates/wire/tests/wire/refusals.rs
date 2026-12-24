@@ -6,10 +6,10 @@ mod drifted;
 #[cfg(test)]
 mod receipts;
 
-use firstorder_wire::{Class, Code, Open, Refusal};
+use firstorder_wire::{Class, Code, Open, Refusal, generated};
 use serde_json::{Value, json};
 
-use crate::contracts::{DESCRIBE, schema};
+use crate::contracts::{REFUSAL, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
 const CODES: &[(Code, &str, &str)] = &[
@@ -71,6 +71,12 @@ const CODES: &[(Code, &str, &str)] = &[
         "milestone_follows_unknown",
         "invalid",
     ),
+    (Code::SignerUnknown, "signer_unknown", "invalid"),
+    (Code::PieceIdReused, "piece_id_reused", "conflict"),
+    (Code::TypeUnknown, "type_unknown", "invalid"),
+    (Code::DecisionUnknown, "decision_unknown", "invalid"),
+    (Code::BudgetOverCeiling, "budget_over_ceiling", "invalid"),
+    (Code::PieceAlreadyCut, "piece_already_cut", "conflict"),
     (Code::AlreadyExists, "already_exists", "conflict"),
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
     (Code::Invalid, "invalid", "invalid"),
@@ -94,14 +100,14 @@ const CLASSES: &[(Class, &str, u8, u16, bool)] = &[
 
 /// Each code is written as the brief writes it, a refusal of it says the class that the brief gives it, and the schema knows each code and no other.
 ///
-/// Scenario: a refusal of each code of the brief's table is written; the codes that the schema of `describe` knows are read.
+/// Scenario: a refusal of each code of the brief's table is written; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
 /// - each refusal is written with its code and its class;
 /// - the schema knows the table's codes, and no other.
 #[test]
 fn each_code_says_the_class_that_the_brief_gives_it() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -123,14 +129,14 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
 
 /// The program's list of codes names each code that the schema knows, once, and no other.
 ///
-/// Scenario: each code of `Code::ALL` is written; the codes that the schema of `describe` knows are read.
+/// Scenario: each code of `Code::ALL` is written; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
 /// - no code is listed twice;
 /// - the list holds the schema's codes, and no other.
 #[test]
 fn the_list_of_codes_names_each_known_code_once() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -158,7 +164,7 @@ fn the_list_of_codes_names_each_known_code_once() {
 
 /// Each class gives the exit status, the HTTP status and the answer to whether to retry that the brief gives it, and so does each code of it.
 ///
-/// Scenario: each class of the brief's table is asked for its exit, its HTTP status and whether to retry; each code is asked the same; the classes that the schema of `describe` lists are read.
+/// Scenario: each class of the brief's table is asked for its exit, its HTTP status and whether to retry; each code is asked the same; the classes that the contract of a refusal lists are read.
 ///
 /// Expected behavior:
 /// - each class answers as the table says, and is written as it says;
@@ -166,7 +172,7 @@ fn the_list_of_codes_names_each_known_code_once() {
 /// - the schema knows the table's classes, in its order.
 #[test]
 fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let listed: Vec<&str> = root["$defs"]["Class"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -200,16 +206,16 @@ fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
 
 /// A refusal leaves its class out of what it requires, so that an older program's refusal is still one.
 ///
-/// Scenario: the schema of `describe` is read for what a refusal requires.
+/// Scenario: the contract of a refusal is read for what a refusal requires.
 ///
 /// Expected behavior:
 /// - it requires its code, its message and whether to retry, and not its class.
 #[test]
 fn a_refusal_does_not_require_its_class() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
 
     assert_eq!(
-        root["$defs"]["Refusal"]["required"],
+        root["required"],
         Value::from(vec!["code", "message", "retryable"])
     );
 }
@@ -312,5 +318,57 @@ fn a_refusal_of_a_newer_code_reads_and_is_written_back_as_it_came() {
             .map(|refusal| serde_json::to_value(refusal).unwrap())
             .collect::<Vec<_>>(),
         written
+    );
+}
+
+/// Each contract that holds a refusal refers to the contract of a refusal for the refusal, its code and its class, and holds none of the three itself, so that a code is written in one contract.
+///
+/// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
+///
+/// Expected behavior:
+/// - the nine contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - no other contract holds any of the three.
+#[test]
+fn each_contract_refers_to_the_one_refusal() {
+    let shared = [
+        ("Refusal", json!({"$ref": "refusal.json"})),
+        ("Code", json!({"$ref": "refusal.json#/$defs/Code"})),
+        ("Class", json!({"$ref": "refusal.json#/$defs/Class"})),
+    ];
+    let mut holding = Vec::new();
+
+    for file in generated() {
+        let root = schema(&file.text);
+        let held: Vec<Value> = shared
+            .iter()
+            .filter_map(|(name, _)| root["$defs"].get(*name).cloned())
+            .map(|mut definition| {
+                if let Some(definition) = definition.as_object_mut() {
+                    definition.retain(|key, _| key != "if" && key != "then");
+                }
+                definition
+            })
+            .collect();
+        if held.is_empty() || file.path == "contracts/refusal.json" {
+            continue;
+        }
+
+        let referred: Vec<Value> = shared.iter().map(|(_, to)| to.clone()).collect();
+        assert_eq!(held, referred, "{}", file.path);
+        holding.push(file.path);
+    }
+    assert_eq!(
+        holding,
+        [
+            "contracts/describe.json",
+            "contracts/dev-cases.json",
+            "contracts/dev-read.json",
+            "contracts/policy-check.json",
+            "contracts/receipt.json",
+            "contracts/serve.json",
+            "contracts/card-view.json",
+            "contracts/committed.json",
+            "contracts/doctor-replay.json",
+        ]
     );
 }

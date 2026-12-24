@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create and the search on its card's board as its kind declares, and the words of a person that it cites. Each kind's table is board's table of commands, as `docs/spec/board.md` states it, handed in as data.
+//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. Each kind's table is board's table of commands, as `docs/spec/board.md` states it, handed in as data.
 
 use firstorder_access_domain::check::{
     Allowed, CallerGrants, Card, Cited, Missing, Resource, Step, Target, check,
@@ -54,6 +54,20 @@ fn turn(kind: Kind, declared: &[Permission]) -> CallerGrants {
         declared: declared.iter().copied().collect(),
         board: Some("main".parse().unwrap()),
         ..asking(caller, Vec::new())
+    }
+}
+
+/// Returns a turn of `kind` as [`turn`] makes it, whose attempt has ended.
+fn ended(kind: Kind, declared: &[Permission]) -> CallerGrants {
+    let caller = Caller::Turn(Turn {
+        actor: actor(5),
+        kind,
+        card: CardId::of_bytes([1; 16]),
+        live: false,
+    });
+    CallerGrants {
+        caller,
+        ..turn(kind, declared)
     }
 }
 
@@ -171,6 +185,54 @@ fn a_turn_is_still_refused_another_cards_command() {
     assert_eq!(
         refused(&check(&build, Permission::CardNote, &another_card("ops"))),
         Some((Step::Organisation, Missing::Resource))
+    );
+}
+
+/// A turn whose attempt has ended is refused at its ceiling, whatever it asks or cites, but its command to another card of its board, which is refused first, as not its own.
+///
+/// Scenario: an investigation's turn on card 1 of `main` whose attempt has ended, declaring what board's table of commands lets it send, asks `card.note` on card 1, `card.create` and `board.read` on `main`, and `card.accept` on card 1 citing a person who holds an engineer's grant at `main`; then `card.note` on card 2 of `main`.
+///
+/// Expected behavior:
+/// - each of the first four is refused at Ceiling, its live attempt missing, asking no one, though the same turn while live is permitted each;
+/// - the note on card 2 of `main` is refused at Organisation as `OwnCard`, as law 1 of board's page refuses a turn's command to another card before any other reason.
+#[test]
+fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
+    let own = card(open("main"), Vec::new());
+    let engineer = Some(Cited {
+        actor: actor(2),
+        grants: vec![at_board(DefaultRole::Engineer, "main")],
+    });
+    let asks = [
+        (Permission::CardNote, own.clone(), None),
+        (Permission::CardCreate, the_board("main"), None),
+        (Permission::BoardRead, the_board("main"), None),
+        (Permission::CardAccept, own, engineer),
+    ];
+
+    for (permission, on, cited) in asks {
+        let live = CallerGrants {
+            cited: cited.clone(),
+            ..turn(Kind::Investigate, INVESTIGATION)
+        };
+        let gone = CallerGrants {
+            cited,
+            ..ended(Kind::Investigate, INVESTIGATION)
+        };
+        assert!(check(&live, permission, &on).is_ok(), "{permission:?}");
+        let denied = check(&gone, permission, &on).unwrap_err();
+        assert_eq!(
+            (denied.step, denied.missing, denied.ask),
+            (Step::Ceiling, Missing::LiveAttempt, Vec::new()),
+            "{permission:?}"
+        );
+    }
+    assert_eq!(
+        refused(&check(
+            &ended(Kind::Investigate, INVESTIGATION),
+            Permission::CardNote,
+            &another_card("main")
+        )),
+        Some((Step::Organisation, Missing::OwnCard))
     );
 }
 

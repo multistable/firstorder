@@ -13,7 +13,7 @@ pub(super) fn fetched() -> [(&'static str, String); 3] {
     ]
 }
 
-/// Returns what tells uv to take the tools that the checkout's own runs of them put in its cache, and the Python that it installed, and to ask no index.
+/// Returns what tells uv to take the tools that the checkout's install put in its cache, and the Python that it installed, and to ask no index.
 pub(super) fn cached() -> [(&'static str, String); 3] {
     let place = |what: &str| asked("uv", &[what, "dir"]);
     [

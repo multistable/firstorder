@@ -63,7 +63,7 @@ pub enum Code {
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
-    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. Or the object is not at the etag that a write sent: it changed, or is gone, since the caller read it. Read it again, and write what is still wanted under its etag.
+    /// The card is not at the revision that the command expected: a line was written on it since the caller read it. Read the card again, and send what is still wanted under a new key. Or the object is not at the etag that a write sent: it changed, or is gone, since the caller read it. Read it again, and write what is still wanted under its etag. Or a plan was not written against its project's newest revision: read that revision, and hand the plan in again written against it.
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
@@ -133,7 +133,19 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
-    /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
+    /// A milestone's signer is no person of the organisation, or is the project's owner where the project has none.
+    SignerUnknown,
+    /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
+    PieceIdReused,
+    /// A piece's type is none of those that its board takes.
+    TypeUnknown,
+    /// A decision of the plan names, or reverses, an ask that its project's card does not hold.
+    DecisionUnknown,
+    /// The plan's budget is above the ceiling that the policy sets.
+    BudgetOverCeiling,
+    /// The plan changes a piece that is already cut, whose card's brief speaks for it now.
+    PieceAlreadyCut,
+    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
     Invalid,
@@ -204,6 +216,12 @@ impl Code {
         Self::PieceNeedsUnknown,
         Self::PieceCycle,
         Self::MilestoneFollowsUnknown,
+        Self::SignerUnknown,
+        Self::PieceIdReused,
+        Self::TypeUnknown,
+        Self::DecisionUnknown,
+        Self::BudgetOverCeiling,
+        Self::PieceAlreadyCut,
         Self::Busy,
         Self::Invalid,
         Self::Away,
@@ -240,6 +258,8 @@ impl Code {
             | Self::KeyReused
             | Self::NewerCard
             | Self::AddressTaken
+            | Self::PieceIdReused
+            | Self::PieceAlreadyCut
             | Self::AlreadyExists => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
@@ -270,6 +290,10 @@ impl Code {
             | Self::PieceNeedsUnknown
             | Self::PieceCycle
             | Self::MilestoneFollowsUnknown
+            | Self::SignerUnknown
+            | Self::TypeUnknown
+            | Self::DecisionUnknown
+            | Self::BudgetOverCeiling
             | Self::Invalid => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,

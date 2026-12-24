@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, and its units, which the board's store would begin and finish.
+//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, its units, which the board's store would begin and finish, an organisation marked removed, and the members that it keeps.
 
 use pg::{Failure as Postgres, NotMade, TestDatabase, Transaction};
+use uuid::Uuid;
+use wire::access::OrganisationId;
+use wire::board::ActorId;
 
-use crate::{PostgresStore, migrate};
+use crate::{DatabaseRoles, PostgresStore, migrate};
 
 /// An empty database of its own on the tests' server, brought to access's shape.
 pub struct Empty {
@@ -21,7 +24,7 @@ pub enum Unmade {
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, and runs access's migrations on it.
+    /// Makes an empty database on the tests' server, and runs access's migrations on it, which name the migrations' role, whom its store runs as, for both of access's database roles.
     ///
     /// # Errors
     ///
@@ -30,7 +33,14 @@ impl Empty {
         let test = TestDatabase::create(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(test.database()).await.map_err(Unmade::Shape)?;
+        let role = test.database().role();
+        let roles = DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        };
+        migrate(test.database(), roles)
+            .await
+            .map_err(Unmade::Shape)?;
         Ok(Self { test })
     }
 
@@ -65,6 +75,42 @@ impl Empty {
     /// The server's failure, where the unit was not kept.
     pub async fn finish(&self, unit: Transaction) -> Result<(), Postgres> {
         unit.finish().await
+    }
+
+    /// Marks the organisation `id` removed, at the server's clock, as no call of the store does yet, and answers whether the store kept one of `id` to mark.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it was not marked.
+    pub async fn removed(&self, id: &OrganisationId) -> Result<bool, Postgres> {
+        let mut writing = self.test.database().begin().await?;
+        let marked =
+            sqlx::query("UPDATE organisations SET removed = clock_timestamp() WHERE id = $1::text")
+                .bind(id.as_str())
+                .execute(writing.connection())
+                .await
+                .map_err(|error| Postgres::of(&error))?;
+        writing.finish().await?;
+        Ok(marked.rows_affected() == 1)
+    }
+
+    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' role reads them, which no row rule binds: no call of the store reads them yet.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where they were not read.
+    pub async fn members(&self) -> Result<Vec<(String, ActorId)>, Postgres> {
+        let mut reading = self.test.database().begin().await?;
+        let rows: Vec<(String, Uuid)> =
+            sqlx::query_as("SELECT org::text, actor FROM members ORDER BY org, actor")
+                .fetch_all(reading.connection())
+                .await
+                .map_err(|error| Postgres::of(&error))?;
+        reading.finish().await?;
+        Ok(rows
+            .into_iter()
+            .map(|(org, actor)| (org, ActorId::from_uuid(actor)))
+            .collect())
     }
 
     /// Drops the database from the server.

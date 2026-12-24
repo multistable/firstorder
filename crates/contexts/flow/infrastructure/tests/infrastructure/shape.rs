@@ -5,7 +5,7 @@ use firstorder_flow_infrastructure::migrate;
 use flow_ports::suite::{Stores, at, card, lease};
 use flow_ports::{Failure, Store};
 
-use crate::fresh::Fresh;
+use crate::empty::Empty;
 
 /// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
@@ -17,24 +17,24 @@ use crate::fresh::Fresh;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
-    let fresh = Fresh::create().await;
+    let empty = Empty::create().await;
 
-    let again = migrate(fresh.database()).await;
-    let versions = history(&fresh).await;
-    fresh
+    let again = migrate(empty.database()).await;
+    let versions = history(&empty).await;
+    empty
         .kept(
             "CREATE TABLE later (one boolean);
             INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
             VALUES (2, 'later', true, '\\x02', 1)",
         )
         .await;
-    let beside = migrate(fresh.database()).await;
-    let with_later = history(&fresh).await;
-    fresh
+    let beside = migrate(empty.database()).await;
+    let with_later = history(&empty).await;
+    empty
         .kept("UPDATE flow_migrations SET checksum = '\\x00' WHERE version = 1")
         .await;
-    let changed = migrate(fresh.database()).await;
-    fresh.remove().await;
+    let changed = migrate(empty.database()).await;
+    empty.remove().await;
 
     assert_eq!(again, Ok(()));
     assert_eq!(versions, [1]);
@@ -43,7 +43,7 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
-            "The flow's history of migrations does not fit its migrations: migration 1 was previously applied but has been modified.".to_owned()
+            "A history of migrations does not fit them: migration 1 of the history `flow_migrations` ran and has since changed.".to_owned()
         ))
     );
 }
@@ -57,17 +57,17 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
 /// - the database keeps no history of the flow's migrations.
 #[tokio::test]
 async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
-    let fresh = Fresh::unshaped().await;
-    fresh.kept("CREATE TABLE fleet (one boolean)").await;
+    let empty = Empty::unshaped().await;
+    empty.kept("CREATE TABLE fleet (one boolean)").await;
 
-    let failed = migrate(fresh.database()).await;
-    let mut reading = fresh.database().begin().await.unwrap();
+    let failed = migrate(empty.database()).await;
+    let mut reading = empty.database().begin().await.unwrap();
     let kept: Option<String> = sqlx::query_scalar("SELECT to_regclass('flow_migrations')::text")
         .fetch_one(reading.connection())
         .await
         .unwrap();
     drop(reading);
-    fresh.remove().await;
+    empty.remove().await;
 
     assert_eq!(
         failed,
@@ -86,23 +86,19 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// - the history holds the first migration once.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
-    let fresh = Fresh::unshaped().await;
-    let mut holding = fresh.database().begin().await.unwrap();
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('flow_migrations'))")
-        .execute(holding.connection())
-        .await
-        .unwrap();
+    let empty = Empty::unshaped().await;
+    let holding = empty.hold_migrations().await;
 
     let (first, second, ended) = tokio::join!(
-        migrate(fresh.database()),
-        migrate(fresh.database()),
+        migrate(empty.database()),
+        migrate(empty.database()),
         async {
-            fresh.waiting().await;
+            empty.waiting().await;
             holding.finish().await
         },
     );
-    let versions = history(&fresh).await;
-    fresh.remove().await;
+    let versions = history(&empty).await;
+    empty.remove().await;
 
     assert_eq!(ended, Ok(()));
     assert_eq!((first, second), (Ok(()), Ok(())));
@@ -119,15 +115,11 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 /// - the second run ends well, and the history holds the first migration.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
-    let fresh = Fresh::unshaped().await;
-    fresh.kept("CREATE TABLE fleet (one boolean)").await;
+    let empty = Empty::unshaped().await;
+    empty.kept("CREATE TABLE fleet (one boolean)").await;
 
-    let failed = migrate(fresh.database()).await;
-    let mut reading = fresh.database().begin().await.unwrap();
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('flow_migrations'))")
-        .execute(reading.connection())
-        .await
-        .unwrap();
+    let failed = migrate(empty.database()).await;
+    let mut reading = empty.hold_migrations().await;
     let held: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
@@ -136,10 +128,10 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .await
     .unwrap();
     drop(reading);
-    fresh.kept("DROP TABLE fleet").await;
-    let again = migrate(fresh.database()).await;
-    let versions = history(&fresh).await;
-    fresh.remove().await;
+    empty.kept("DROP TABLE fleet").await;
+    let again = migrate(empty.database()).await;
+    let versions = history(&empty).await;
+    empty.remove().await;
 
     assert_eq!(
         failed,
@@ -158,17 +150,17 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
 /// - each of the three is `Corrupt`, saying that the fleet's row is missing.
 #[tokio::test]
 async fn the_fleets_row_missing_is_corrupt() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh.kept("DELETE FROM fleet").await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    empty.kept("DELETE FROM fleet").await;
 
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let claim = store.claim(unit).await.err();
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let renew = store.renew(unit, lease(1)).await.err();
-    let unit = fresh.begin(at(0, 0)).await;
+    let unit = empty.begin(at(0, 0)).await;
     let fence = store.fence(unit, lease(1)).await.err();
-    fresh.remove().await;
+    empty.remove().await;
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
     assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
@@ -184,29 +176,29 @@ async fn the_fleets_row_missing_is_corrupt() {
 /// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    let unit = fresh.begin(at(0, 0)).await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    let unit = empty.begin(at(0, 0)).await;
     let (unit, claimed) = store.claim(unit).await.unwrap();
     let number = claimed.unwrap().number;
-    fresh.finish(unit).await;
-    fresh.kept("UPDATE fleet SET followed = -1").await;
-    fresh
+    empty.finish(unit).await;
+    empty.kept("UPDATE fleet SET followed = -1").await;
+    empty
         .kept("INSERT INTO runs (card, due_at) VALUES ('00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
         .await;
 
-    let unit = fresh.begin(at(1, 0)).await;
+    let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
     let place = store.place(unit).await.err();
-    let unit = fresh.begin(at(1, 0)).await;
+    let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
     let due = store.due_at(unit, card(1)).await.err();
-    fresh
+    empty
         .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
         .await;
-    let unit = fresh.begin(at(100, 0)).await;
+    let unit = empty.begin(at(100, 0)).await;
     let claim = store.claim(unit).await.err();
-    fresh.remove().await;
+    empty.remove().await;
 
     assert_eq!(
         place,
@@ -236,14 +228,14 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 /// - the claim is `Lost`.
 #[tokio::test]
 async fn a_unit_whose_connection_went_is_lost() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    let mut unit = fresh.begin(at(0, 0)).await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    let mut unit = empty.begin(at(0, 0)).await;
     let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(unit.connection())
         .await
         .unwrap();
-    let mut ending = fresh.database().begin().await.unwrap();
+    let mut ending = empty.database().begin().await.unwrap();
     let ended: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
         .bind(pid)
         .fetch_one(ending.connection())
@@ -252,15 +244,15 @@ async fn a_unit_whose_connection_went_is_lost() {
     ending.finish().await.unwrap();
 
     let lost = store.claim(unit).await.err();
-    fresh.remove().await;
+    empty.remove().await;
 
     assert!(ended);
     assert_eq!(lost, Some(Failure::Lost));
 }
 
-/// Returns the versions of the flow's migrations that `fresh`'s history holds, in order.
-async fn history(fresh: &Fresh) -> Vec<i64> {
-    let mut reading = fresh.database().begin().await.unwrap();
+/// Returns the versions of the flow's migrations that `empty`'s history holds, in order.
+async fn history(empty: &Empty) -> Vec<i64> {
+    let mut reading = empty.database().begin().await.unwrap();
     sqlx::query_scalar("SELECT version FROM flow_migrations ORDER BY version")
         .fetch_all(reading.connection())
         .await

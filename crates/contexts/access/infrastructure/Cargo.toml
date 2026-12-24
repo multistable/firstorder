@@ -12,6 +12,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# The keys of the settings that access's migrations are told, as `migrate` tells
+# them: the names of the callers' database role and of the platform's. The check of
+# the queries' descriptions reads them here, and tells each the role that it runs as.
+[package.metadata.migrations]
+told = ["callers", "platform"]
+
 [features]
 # An empty database of access's shape, and its units, for the tests of access's
 # application. Only tests turn it on.

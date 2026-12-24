@@ -4,7 +4,9 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Failure, Fit, TestDatabase, Timeouts, Unmigrated, fits, migrate};
+use firstorder_pg::{
+    Failure, Fit, Misfit, TestDatabase, Timeouts, Unfit, Unmigrated, fits, migrate,
+};
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
@@ -62,7 +64,7 @@ async fn a_database_that_keeps_no_history_is_behind_every_migration_and_nothing_
 async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     let test = empty().await;
     let database = test.database();
-    migrate(database, HISTORY, migrations()).await.unwrap();
+    migrate(database, HISTORY, migrations(), &[]).await.unwrap();
 
     let ran = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
@@ -94,7 +96,7 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
 async fn a_history_that_lacks_a_migration_is_behind_it() {
     let test = empty().await;
     let database = test.database();
-    migrate(database, HISTORY, migrations()).await.unwrap();
+    migrate(database, HISTORY, migrations(), &[]).await.unwrap();
     test.kept("DELETE FROM tests_migrations WHERE version = 2")
         .await
         .unwrap();
@@ -105,20 +107,20 @@ async fn a_history_that_lacks_a_migration_is_behind_it() {
     assert_eq!(fit, Ok(Fit::Behind { versions: vec![2] }));
 }
 
-/// A history whose migration has changed since it ran, or failed partway, does not fit, in the driver's words, as a run of the migrations finds it.
+/// A history whose migration has changed since it ran, or failed partway, does not fit, and says which migration of which history, as a run of the migrations finds it.
 ///
 /// Scenario: the tests' migrations run on two empty databases. On the first, the checksum that the history keeps of the migration 1 is changed by hand; on the second, the history's row of the migration 2 is marked as failed. Whether each history fits the migrations is read, and the migrations are run on the first again.
 ///
 /// Expected behavior:
 /// - the first is `Unfit`, saying that the migration 1 has changed since it ran, as the run says;
-/// - the second is `Unfit`, saying that the migration 2 is applied partway.
+/// - the second is `Unfit`, saying that the migration 2 failed partway.
 #[tokio::test]
 async fn a_history_whose_migration_changed_or_failed_partway_is_unfit() {
     let (changed, failed) = (empty().await, empty().await);
-    migrate(changed.database(), HISTORY, migrations())
+    migrate(changed.database(), HISTORY, migrations(), &[])
         .await
         .unwrap();
-    migrate(failed.database(), HISTORY, migrations())
+    migrate(failed.database(), HISTORY, migrations(), &[])
         .await
         .unwrap();
     changed
@@ -131,20 +133,25 @@ async fn a_history_whose_migration_changed_or_failed_partway_is_unfit() {
         .unwrap();
 
     let changed_fit = fits(changed.database(), HISTORY, migrations()).await;
-    let run = migrate(changed.database(), HISTORY, migrations()).await;
+    let run = migrate(changed.database(), HISTORY, migrations(), &[]).await;
     let failed_fit = fits(failed.database(), HISTORY, migrations()).await;
     changed.remove().await.unwrap();
     failed.remove().await.unwrap();
 
-    let words = "migration 1 was previously applied but has been modified".to_owned();
-    assert_eq!(changed_fit, Err(Unmigrated::Unfit(words.clone())));
-    assert_eq!(run, Err(Unmigrated::Unfit(words)));
+    let unfit = Unfit {
+        history: HISTORY,
+        version: 1,
+        misfit: Misfit::Changed,
+    };
+    assert_eq!(changed_fit, Err(Unmigrated::Unfit(unfit.clone())));
+    assert_eq!(run, Err(Unmigrated::Unfit(unfit)));
     assert_eq!(
         failed_fit,
-        Err(Unmigrated::Unfit(
-            "migration 2 is partially applied; fix and remove row from `_sqlx_migrations` table"
-                .to_owned()
-        ))
+        Err(Unmigrated::Unfit(Unfit {
+            history: HISTORY,
+            version: 2,
+            misfit: Misfit::Partway,
+        }))
     );
 }
 
@@ -174,7 +181,8 @@ fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
                 Failure::Busy
                 | Failure::Lost
                 | Failure::Unique { constraint: _ }
-                | Failure::OutOfOrder,
+                | Failure::OutOfOrder
+                | Failure::BoundAgain,
             )
             | Unmigrated::Unfit(_),
         )
@@ -228,9 +236,14 @@ async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
     let database = test.database();
 
     let empty_fit = fits(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways")).await;
-    migrate(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways"))
-        .await
-        .unwrap();
+    migrate(
+        database,
+        BOTH_WAYS,
+        sqlx::migrate!("tests/pg/both_ways"),
+        &[],
+    )
+    .await
+    .unwrap();
     let ran_fit = fits(database, BOTH_WAYS, sqlx::migrate!("tests/pg/both_ways")).await;
     test.remove().await.unwrap();
 
@@ -250,7 +263,7 @@ async fn a_pair_that_runs_both_ways_is_read_by_its_migration_up_alone() {
 #[tokio::test]
 async fn the_reading_answers_where_every_transaction_only_reads() {
     let (migrated, empty_one) = (empty().await, empty().await);
-    migrate(migrated.database(), HISTORY, migrations())
+    migrate(migrated.database(), HISTORY, migrations(), &[])
         .await
         .unwrap();
     let mut fit = Vec::new();

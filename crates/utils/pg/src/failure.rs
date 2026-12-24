@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why Postgres did not do what it was asked, or why a transaction refused a step, as a caller tells it apart.
+//! Why Postgres did not do what it was asked, or why a transaction refused a step or a second key, as a caller tells it apart.
 
 use std::error::Error;
 use std::fmt;
@@ -33,7 +33,7 @@ const NO_DATABASE: &str = "3D000";
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// Why Postgres did not do what it was asked, or why a transaction refused a step out of order, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
+/// Why Postgres did not do what it was asked, or why a transaction refused a step out of order or a second key, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address. Its `Display` gives the case and the code, never the words that a reported failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
@@ -47,6 +47,8 @@ pub enum Failure {
     },
     /// A step that a caller took in a [`Transaction`](crate::Transaction) came before the last one taken: a lower rank, or the same rank and a lower key (of a step). Postgres was asked nothing, and the transaction is as it was: the caller broke its own order.
     OutOfOrder,
+    /// A [`Transaction`](crate::Transaction) bound to a key already, by its first statement or by an earlier [`bind_to`](crate::Transaction::bind_to), was asked to be bound again. Postgres was asked nothing, and the transaction, which the ask took, was dropped and keeps nothing: the caller broke the bound of a transaction to one key.
+    BoundAgain,
     /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
     Reported {
         /// The server's code for it, where the server reported it.
@@ -100,6 +102,7 @@ impl Failure {
             | Self::Lost
             | Self::Unique { constraint: _ }
             | Self::OutOfOrder
+            | Self::BoundAgain
             | Self::Reported { code: _, words: _ }) => failure,
         }
     }
@@ -112,14 +115,19 @@ pub enum Reading {
     Busy,
     /// The connection went, or the database was dropped since the store opened it: [`Failure::Lost`], and a database that is not there, as [`Failure::since_opened`] reads it.
     Lost,
-    /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
+    /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is; or bound a transaction that was bound already: [`Failure::BoundAgain`]. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
-    /// Every other failure, with a sentence that gives its case and its code, and never the words that Postgres said: a row of a unique key already kept, which only a store whose rows break its own bounds meets; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
+    /// Every other failure, with a sentence that gives its case, and its code where Postgres gave one, and never the words that Postgres said: a row of a unique key already kept, said as [`Reading::UNIQUE`] says, or as the store says where its callers can meet one ([`Reading::of`]); every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
     Corrupt(String),
 }
 
-impl From<Failure> for Reading {
-    fn from(failure: Failure) -> Self {
+impl Reading {
+    /// What a row of a unique key already kept means to a store whose callers cannot meet one, since it writes each key under a lock or from ids that it draws itself: the store's rows break its own bounds.
+    pub const UNIQUE: &'static str = "The store's rows break a bound of its own shape.";
+
+    /// Reads `failure` as [`Reading::from`] does, but says a row of a unique key already kept with `unique`, the store's own sentence of what it means there, in place of [`Reading::UNIQUE`]: for a store whose callers can meet one while its rows are sound, as one that gives an id again.
+    #[must_use]
+    pub fn of(failure: Failure, unique: &str) -> Self {
         let failure = failure.since_opened();
         let said = failure.to_string();
         match failure {
@@ -128,11 +136,16 @@ impl From<Failure> for Reading {
             Failure::OutOfOrder => {
                 Self::Misused("A step of the unit came before the last one that it took.")
             }
-            Failure::Unique { constraint: _ } => Self::Corrupt(format!(
-                "{said} The store's rows break a bound of its own shape."
-            )),
+            Failure::BoundAgain => Self::Misused("A unit bound to a key was bound again."),
+            Failure::Unique { constraint: _ } => Self::Corrupt(format!("{said} {unique}")),
             Failure::Reported { code: _, words: _ } => Self::Corrupt(said),
         }
+    }
+}
+
+impl From<Failure> for Reading {
+    fn from(failure: Failure) -> Self {
+        Self::of(failure, Self::UNIQUE)
     }
 }
 
@@ -143,6 +156,9 @@ impl fmt::Display for Failure {
             Self::Lost => formatter.write_str("The connection to Postgres went."),
             Self::OutOfOrder => {
                 formatter.write_str("A step of a transaction came before the last one taken.")
+            }
+            Self::BoundAgain => {
+                formatter.write_str("A transaction bound to a key was bound again.")
             }
             Self::Unique {
                 constraint: Some(constraint),

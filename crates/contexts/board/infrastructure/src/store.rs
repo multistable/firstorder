@@ -7,7 +7,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use board_ports::{
     Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted,
 };
-use pg::{Database, Transaction};
+use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
@@ -17,16 +17,23 @@ use crate::lines::{Readable, fold, number, of_card, readable, time};
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, links, log, policies, reads};
 
-/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
+/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database. A clone is the same store: it takes its connections from the same database.
+#[derive(Clone)]
 pub struct PostgresStore {
-    /// The database, whose connections the units take, and whose clock gives each unit its time.
-    database: Database,
+    /// The database, bound to one key, whose connections the units take, and whose clock gives each unit its time.
+    database: Bound,
 }
 
 impl PostgresStore {
-    /// Returns the store on `database`.
+    /// Returns the store on `database`, bound to one key, so that each of its units and reads sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Database) -> firstorder_board_infrastructure::PostgresStore {
+    ///     firstorder_board_infrastructure::PostgresStore::new(database)
+    /// }
+    /// ```
     #[must_use]
-    pub const fn new(database: Database) -> Self {
+    pub const fn new(database: Bound) -> Self {
         Self { database }
     }
 }
