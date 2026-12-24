@@ -33,6 +33,9 @@ mod schema;
 mod serve;
 #[cfg(test)]
 mod served_engine;
+#[cfg(test)]
+#[path = "../shared/unreached.rs"]
+mod unreached;
 
 use std::process::Output;
 
