@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints over HTTP, as `wire::endpoints` names them: a card created, a command sent to a card, and a card read, by its id or its key.
 //!
-//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, before the board is touched; then what it asks, the command's name, its key and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
@@ -25,7 +25,7 @@ use wire::{Code, Refusal};
 
 pub use crate::answer::{Endpoint, fix};
 use crate::answer::{Stop, answered, refused};
-use crate::read::{bad_request, body, key, token};
+use crate::read::{bad_request, body, expected, key, token};
 
 /// What every endpoint is handed: the board's store and access's store.
 struct Stores<S, A> {
@@ -66,7 +66,7 @@ where
                                 whole(
                                     name.clone(),
                                     Endpoint::Command,
-                                    sent(sending, card, name, head.headers, body),
+                                    sent(sending, card, name, head.uri, head.headers, body),
                                 )
                                 .await
                             }
@@ -152,11 +152,12 @@ async fn created<S: Store, A: access::Store>(
     }
 }
 
-/// Sends the command `name` to the card that `card` names, by its id or its key, with the body's arguments.
+/// Sends the command `name` to the card that `card` names, by its id or its key, with the body's arguments, expecting the revision of the card that `uri`'s query names, where it names one.
 async fn sent<S: Store, A: access::Store>(
     stores: Arc<Stores<S, A>>,
     card: String,
     name: String,
+    uri: Uri,
     headers: HeaderMap,
     args: Body,
 ) -> Response {
@@ -166,6 +167,7 @@ async fn sent<S: Store, A: access::Store>(
             return Err(unknown(&name));
         }
         let key = key(&headers)?;
+        let expect = expected(uri.query())?;
         let args = body(&headers, args).await?;
         let command =
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
@@ -175,7 +177,7 @@ async fn sent<S: Store, A: access::Store>(
             Ok(id) => id,
             Err(_) => card_named(&stores.board, &judging, &card).await?.id,
         };
-        Ok::<_, Stop>(commit(&stores.board, &judging, id, &command, &caller, &key, None).await?)
+        Ok::<_, Stop>(commit(&stores.board, &judging, id, &command, &caller, &key, expect).await?)
     };
     match work.await {
         Ok(committed) => answered(&name, committed),
