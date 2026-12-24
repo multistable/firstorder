@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of the cards: the path of each, the headers that each reads, the name that a command's query may hold, and the most bytes of body that each reads.
+//! The endpoints of the cards: the path of each, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
+
+use std::num::NonZeroU32;
 
 use crate::board::{Command, Create};
 
@@ -20,6 +22,14 @@ pub const KEY: &str = "idempotency-key";
 
 /// The one name that [`COMMAND`]'s query may hold: the revision of the card that the caller expects, as `?expect=<revision>`, a whole number from 1. A command sent with it is refused `stale` where the card is at another revision.
 pub const EXPECT: &str = "expect";
+
+/// Returns the revision that `text`, a value of [`EXPECT`] or of the command line's `--expect`, names: a whole number from 1, in decimal digits alone, so that neither a sign nor a space is read. None where it names none.
+#[must_use]
+pub fn revision(text: &str) -> Option<NonZeroU32> {
+    Some(text)
+        .filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|text| text.parse().ok())
+}
 
 /// The most bytes of body that [`CREATE`] and [`COMMAND`] read: 256 KiB, more than the longest title and body that a command takes, written as JSON. A body past it is refused unread.
 pub const LIMIT: usize = 256 * 1024;
