@@ -4,9 +4,9 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
-use crate::fresh;
+use crate::{fresh, session};
 
 /// Returns the number of tables of `database`, and its name, as the server says them.
 async fn tables_and_name(database: &Database) -> (i64, String) {
@@ -140,11 +140,11 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
     let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
 
     let mut maker = test.database().begin().await.unwrap();
-    let maker_session = session(&mut maker).await;
+    let maker_session = session(&mut maker).await.unwrap();
     let mut first = alone.begin().await.unwrap();
-    let first_session = session(&mut first).await;
+    let first_session = session(&mut first).await.unwrap();
     let (second_session, ()) = tokio::join!(
-        async { session(&mut alone.begin().await.unwrap()).await },
+        async { session(&mut alone.begin().await.unwrap()).await.unwrap() },
         async {
             for _ in 0..PAUSES {
                 sqlx::query("SELECT pg_sleep(0.005)")
@@ -161,12 +161,4 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 
     assert_eq!(second_session, first_session);
     assert_ne!(first_session, maker_session);
-}
-
-/// Returns the server's session that `transaction` runs on.
-async fn session(transaction: &mut Transaction) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(transaction.connection())
-        .await
-        .unwrap()
 }

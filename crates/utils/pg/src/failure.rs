@@ -45,7 +45,7 @@ pub enum Failure {
         /// The constraint, where the server named one.
         constraint: Option<String>,
     },
-    /// A step that a caller took in a [`Transaction`](crate::Transaction) came before the last one taken: a lower rank, or the same rank and a lower key. Postgres was asked nothing, and the transaction is as it was: the caller broke its own order.
+    /// A step that a caller took in a [`Transaction`](crate::Transaction) came before the last one taken: a lower rank, or the same rank and a lower key (of a step). Postgres was asked nothing, and the transaction is as it was: the caller broke its own order.
     OutOfOrder,
     /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
     Reported {
