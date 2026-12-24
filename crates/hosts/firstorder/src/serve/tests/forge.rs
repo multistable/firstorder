@@ -42,7 +42,7 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
 
     assert_eq!(said.len(), 1, "{said:?}");
     let refused = ended.err().unwrap();
-    let (code, message, _) = parts(&refused);
+    let (code, message, _, _) = parts(&refused);
     assert_eq!(code, Code::Bug, "{message}");
     assert!(message.contains("did not go out"), "{message}");
     forge.set_nonblocking(true).unwrap();

@@ -226,7 +226,7 @@ fn infra(runs: &Value) -> Value {
     json!({"pull": at("multistable/infrastructure", 7), "state": "merged", "statuses": runs})
 }
 
-/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull, whose files were not read, kept by a status that a tag requires, a person's merge, the sign-off that its unread files owe, and a check; a pull that changes a lockfile, kept by its sign-off; and a card with no pull. No case gives a sign-off, or a touch that a repository's file lifts: the case says neither.
+/// Returns hand-made cases of `landing.verdict` where the first repository not landed holds an open pull, each with its answer: a pull that may merge beside a status that failed and that nothing requires; a person's pull, whose files were not read, kept by a status that a tag requires, a person's merge and the sign-off that its unread files owe, which its check `signoff` is and does not repeat; a pull that changes a lockfile, kept by its sign-off; and a card with no pull. No case gives a sign-off, or a touch that a repository's file lifts: the case says neither.
 fn open_cases() -> [(Value, Value); 4] {
     let pull = at("multistable/firstorder", 2);
     let applied = infra(&json!([run("apply/production", "passed")]));
@@ -255,7 +255,6 @@ fn open_cases() -> [(Value, Value); 4] {
                     {"status": "waiting", "name": "design", "acts": "nobody", "pull": pull},
                     {"merges": "person", "pull": pull, "acts": "person"},
                     {"sign_off": [{"pull": pull, "files": "unlisted"}]},
-                    {"check": "signoff"},
                 ],
                 "unrequired": [],
             }),

@@ -10,6 +10,9 @@ use crate::board::{CheckName, CommentId};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
+/// The name of the check that is a change's sign-off: board keeps it as it keeps any check, and landing reads it as the one fact of whether the change's sign-off was given.
+pub const SIGNOFF: &str = "signoff";
+
 /// What a check is said of, from a set that may grow.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
