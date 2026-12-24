@@ -17,6 +17,8 @@ client.workspace = true
 # Each command's answer, written as JSON whatever its result's type.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
+# How close a word of a wrong line is to a command or a flag, for the closest that a usage refusal gives.
+strsim = { version = "0.11.1", default-features = false }
 wire.workspace = true
 
 # The example that answers which lines the program takes; its own tests run with the crate's.
