@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 22: when a claim lapses, and when a turn reaches its limit, counted from its first claim and never from its offer.
+//! Law 22: when a claim lapses, and when a turn reaches its limit, counted from its first claim and never from when it was offered.
 
 use firstorder_flow_domain::{Running, Turn, lapses_at};
 use proptest::prelude::*;

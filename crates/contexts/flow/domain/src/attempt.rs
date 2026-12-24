@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a turn's attempt is, from its offer until it is known to be gone, and what each thing that the program learns of it makes of it, as the flow's page's table of an attempt says.
+//! Where a turn's attempt is, from when it is offered until it is known to be gone, and what each thing that the program learns of it makes of it, as the flow's page's table of an attempt says.
 //!
-//! An attempt is gone only where something says that nothing of it still runs: its runner's return, or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
+//! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
 use wire::flow::Loss;
 
@@ -27,14 +27,14 @@ pub enum Afterwards {
     Is(Attempt),
     /// Its pool's call shows that the claim never reached it, so that the attempt never ran: it is handed out again, to the same pool.
     HandedAgain,
-    /// Its offer is withdrawn, since no pool had claimed it: nothing ran, and nothing was lost.
+    /// It is withdrawn (of an offer), since no pool had claimed it: nothing ran, and nothing was lost.
     Withdrawn,
     /// The attempt is known to be gone, taken as this says.
     Gone(Loss),
 }
 
 impl Attempt {
-    /// Returns what a pool's claim makes of the attempt: an offer is claimed, and an attempt already claimed stays as it is.
+    /// Returns what a pool's claim makes of the attempt: an attempt still offered is claimed, and an attempt already claimed stays as it is.
     #[must_use]
     pub const fn claimed(self) -> Afterwards {
         match self {
@@ -52,7 +52,7 @@ impl Attempt {
         }
     }
 
-    /// Returns what a stop makes of the attempt: an offer is withdrawn, and a claimed attempt is asked to go.
+    /// Returns what a stop makes of the attempt: an attempt still offered is withdrawn (of an offer), and a claimed attempt is asked to go.
     #[must_use]
     pub const fn stopped(self) -> Afterwards {
         match self {
@@ -61,7 +61,7 @@ impl Attempt {
         }
     }
 
-    /// Returns what the lapse of its claim makes of the attempt: it is asked to go. An offer holds no claim, and does not lapse.
+    /// Returns what the lapse of its claim makes of the attempt: it is asked to go. An attempt still offered holds no claim, and does not lapse.
     #[must_use]
     pub const fn lapsed(self) -> Afterwards {
         match self {
@@ -70,7 +70,7 @@ impl Attempt {
         }
     }
 
-    /// Returns what its runner's return of it, taken as `how` says, makes of the attempt: a claimed attempt is gone so. An offer is held by no runner, and a return of it changes nothing.
+    /// Returns what a return of it by its runner (of a pool), taken as `how` says, makes of the attempt: a claimed attempt is gone so. An attempt still offered is held by no runner (of a pool), and a return of it changes nothing.
     #[must_use]
     pub const fn returned(self, how: Loss) -> Afterwards {
         match self {
@@ -79,7 +79,7 @@ impl Attempt {
         }
     }
 
-    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, lapsed, whether or not a call listed it. An offer is no pool's to list.
+    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, lapsed, whether or not a call listed it. An attempt still offered is no pool's to list.
     #[must_use]
     pub const fn not_named(self, listing: Listing) -> Afterwards {
         match self {

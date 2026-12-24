@@ -36,10 +36,10 @@ fn columns(attempt: Attempt) -> [Afterwards; 7] {
 
 /// Each place of an attempt meets each thing that the program learns of it as the table of an attempt says.
 ///
-/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, is given in turn a claim, that it started, a stop, the lapse of its claim, its runner's return as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
+/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, is given in turn a claim, that it started, a stop, the lapse of its claim, a return by its runner (of a pool) as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
 ///
 /// Expected behavior:
-/// - an offer is claimed, started or withdrawn, and nothing else changes it;
+/// - an attempt still offered is claimed, started or withdrawn (of an offer), and nothing else changes it;
 /// - a claimed attempt is started, asked to leave by a stop or a lapse, gone as returned, handed out again where never listed, and gone, vanished, where listed;
 /// - a started attempt is moved as a claimed one is, but stays started when it is heard to run again;
 /// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed.
@@ -90,10 +90,10 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
     }
 }
 
-/// Whether the answer to a call of the runner reaches it.
+/// Whether the answer to a call of the runner (of a pool) reaches it.
 #[derive(Clone, Copy, Debug)]
 enum Answer {
-    /// It reaches the runner.
+    /// It reaches the runner (of a pool).
     Reaches,
     /// It is lost on the way.
     Lost,
@@ -102,7 +102,7 @@ enum Answer {
 /// One thing that happens, in the program or in the pool, to the one turn of a model.
 #[derive(Clone, Copy, Debug)]
 enum Happens {
-    /// The pool's runner calls: it names every attempt whose Job stands, and its answer reaches it or is lost.
+    /// The runner (of a pool) calls: it names every attempt whose Job stands, and its answer reaches it or is lost.
     Call(Answer),
     /// The attempt that runs is heard to run, where its pod lives.
     Heard,
@@ -110,7 +110,7 @@ enum Happens {
     Lapses,
     /// The program stops the turn.
     Stops,
-    /// The pod of the attempt that runs ends as `how` says, and its runner removes its Job and returns it.
+    /// The pod of the attempt that runs ends as `how` says, and its runner (of a pool) removes its Job and returns it.
     Dies(Loss),
     /// The Job of the attempt that runs goes, with no word.
     Vanishes,
@@ -135,7 +135,7 @@ fn happens() -> impl Strategy<Value = Happens> {
     ]
 }
 
-/// A model of one turn: the program's side, by the flow's rules, and a pool that keeps the runner's protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed.
+/// A model of one turn: the program's side, by the flow's rules, and a pool whose runner (of a pool) keeps its protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed.
 struct Model {
     /// The turn's log, as the program wrote it.
     log: Vec<Event>,
@@ -230,7 +230,7 @@ impl Model {
         }
     }
 
-    /// Plays one call of the runner: it names the Jobs that stand; the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go; and, where the answer reaches the runner, the runner removes what is to go before it starts what was handed out.
+    /// Plays one call of the runner (of a pool): it names the Jobs that stand; the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go; and, where the answer reaches the runner (of a pool), it removes what is to go before it starts what was handed out.
     fn call(&mut self, answer: Answer) {
         self.handed.clear();
         if let Some((attempt, listing)) = self.is {
@@ -266,7 +266,7 @@ impl Model {
 proptest! {
     /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops.
     ///
-    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner calls, its answer reaching it or not; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
+    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner (of a pool) calls, its answer reaching it or not; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
     ///
     /// Expected behavior:
     /// - after each thing that happens, at most one pod of the turn lives.

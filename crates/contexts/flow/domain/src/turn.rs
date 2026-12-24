@@ -135,7 +135,7 @@ impl Turn {
 }
 
 impl Running {
-    /// Returns when the turn reaches its limit: `TURN_MINUTES` after its first claim, or none while no pool has claimed it, so that an offer that waits is never ended by time.
+    /// Returns when the turn reaches its limit: `TURN_MINUTES` after its first claim, or none while no pool has claimed it, so that an attempt that waits, offered, is never ended by time.
     #[must_use]
     pub fn limit(&self) -> Option<Time> {
         self.first_claim
