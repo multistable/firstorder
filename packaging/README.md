@@ -4,11 +4,12 @@ What packs the built program for each place that it is installed from. Nothing i
 
 | Here | What it is |
 |---|---|
-| [`names/`](names/) | The placeholders that hold the packages' names on the registries. [`release.yml`](../.github/workflows/release.yml) builds and publishes them. |
-| [`release.toml`](release.toml) | The one home of the platforms that the program is built for, and of each one's wheel tags. |
+| [`names/`](names/) | The placeholders that hold the packages' names on the registries. Each is published already, and no workflow publishes one again: [`release.yml`](../.github/workflows/release.yml) builds and checks them in its dry run. |
+| [`release.toml`](release.toml) | The one home of the platforms that the program is built for, of each one's wheel tags, and of the image's base and builder. |
 | [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. Its own cases are in [`producer/cases/`](producer/cases/). |
 | [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
+| [`image/`](image/) | The Containerfile of the container image of the Linux programs. |
 
 ## The wheel
 
@@ -65,6 +66,23 @@ curl -fsSO "https://static.rust-lang.org/dist/channel-rust-$rust.toml"
 4. **The records.** Put each file in `notices/` unchanged, and write its `rust`, its version or commit, its `source` and its `sha256` in `linked.toml`.
 5. **The standard library's account.** In the same manifest, `[pkg.rustc.target.<host>]` gives the `rustc` component's `xz_url` and `xz_hash` for each host that packs a wheel: `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu`. Fetch each, hold it to its hash, and read `rustc/share/doc/rust/COPYRIGHT-library.html` out of it. If the three are the same bytes, write their `sha256` and the new `rust` in `[library]`; if they differ, one sum cannot hold them, and the table is changed to one sum for each host before the build goes on.
 
+## The image
+
+The container image `firstorder` holds, for Linux on x86-64 and on arm64, the static program that the platform's wheel carries, byte for byte, and the wheel's licence files under `/usr/share/doc/firstorder/`. It is never compiled a second way: its build context is written from the wheels. Its base is distroless's static image of Debian 13, which holds the system's TLS roots and no shell, and runs as its `nonroot` user, 65532; the program is its entrypoint, `/firstorder`. [`release.toml`](release.toml) pins the base and the BuildKit that builds it, each by its digest, and the `buildx` that drives it; no bot reads those pins, so each is moved by hand.
+
+`package.py image` builds it with `docker buildx`, for both platforms, twice, each with no cache and from a build context whose files are a day later than the other's. The commit's time, as `SOURCE_DATE_EPOCH`, is the time of what the build adds: the image's configuration, the history of its own steps, and every file of the layer that it writes, which BuildKit's `rewrite-timestamp` brings back to the commit's time wherever it is later. The base's layers and the history of its steps are the base's own, with the base's times, which its digest pins. Each OCI layout that a build writes is held to one index of the two platforms, each image run as 65532 from `/firstorder`, holding its wheel's program and licence files, once; and it is packed as one tar, the same bytes on any machine. The image is refused unless both builds pack alike. It writes the tar, `firstorder-<version>-image.oci.tar`, and the image's index, `firstorder-<version>-image-index.json`, whose SHA-256 is the image's digest. The producer's own cases build it with a stand-in, with no container.
+
+[`dev-build.yml`](../.github/workflows/dev-build.yml) builds it on a runner of each Linux platform from the wheels of the run, runs `describe` in that platform's image and compares what it says with what the wheel's program says, and holds the two runners' images to the same bytes. It pushes the image to no registry but one on the runner.
+
+To build it here, with the run's wheels in `wheels/` and its notices in `notices/`, with a builder on the pinned BuildKit:
+
+```sh
+docker buildx create --name firstorder --driver docker-container \
+  --driver-opt "image=$(uv run --no-project packaging/package.py image-pin buildkit)"
+BUILDX_BUILDER=firstorder uv run --no-project packaging/package.py image \
+  --wheels wheels --notices notices --out target/image
+```
+
 ## A development build
 
 A development build is the three wheels of one commit of `main`, kept on GitHub as the pre-release `dev-<commit>`, with their sums and the attestation of their build. PyPI receives the same wheels when the maintainer approves their upload ([below](#on-pypi)). [`dev-build.yml`](../.github/workflows/dev-build.yml) makes it, started by hand:
@@ -101,6 +119,7 @@ gh workflow run release.yml --ref main -f publish=pypi/development-build -f comm
 - **One version, one upload.** Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, make the development build of its commit, then upload that commit.
 - **Nothing is built again.** The run fetches the pre-release's files, holds the wheels to `SHA256SUMS`, checks the attestation against `dev-build.yml`, `main` and the commit, writes the notices at the commit and checks each wheel against the commit's list of what it may hold.
 - **What PyPI holds.** The run then reads what PyPI holds of the version. A version held with any file that this build did not make is refused, with the move above. One held with every wheel of this build says so and uploads nothing. Otherwise the upload passes over each wheel that PyPI holds, so a run cut short is run again and uploads the rest.
+- **What each job holds.** The job that fetches the files reads the repository and runs no code of the commit's. The job that checks them runs the commit's code and a compiler, and holds no right at all. The job that uploads checks out nothing and runs no code of the repository's: it holds the wheels to `SHA256SUMS` and to the attestation again, then uploads them in the environment `release`, by trusted publishing. No job holds a stored secret or restores a cache.
 - **A dry run** (`publish=nothing`) does all of that and lists what it would upload, in a run in which no job can publish. It may start from another ref, to try a change to the workflow.
 - **Two attestations.** The one that PyPI shows names `release.yml`, the workflow that uploaded the wheels; the one on the pre-release names `dev-build.yml`, the workflow that built them.
 

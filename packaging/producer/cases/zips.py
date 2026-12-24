@@ -8,11 +8,11 @@ from pathlib import Path
 
 from producer.binaries import stand_in_binary
 from producer.cases.outcomes import Cases, only
-from producer.cases.planted import laid_out, places, recorded, stand_in_notices
+from producer.cases.planted import laid_out, recorded, stand_in_notices
 from producer.cases.planted_zips import ill_laid, restated
 from producer.files import write_bytes, write_zip
 from producer.release import Release
-from producer.wheels import wheel_problems
+from producer.wheels import places, wheel_problems
 from producer.zips import read_zip
 
 # What an entry of the case below unpacks to, and the most that may be held
@@ -57,7 +57,7 @@ def zip_cases(release: Release) -> Cases:
             (
                 "that bytes stand before, with every place in it counted from them",
                 moved.read_bytes(),
-                f"4 bytes stand before `{places(release)[0]}` that its directory does not name",
+                f"4 bytes stand before `{places(release).program}` that its directory does not name",
             ),
         ]
         for index, (what, raw, words) in enumerate(planted):
