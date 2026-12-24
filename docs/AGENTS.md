@@ -16,6 +16,7 @@ A member that holds Markdown alone. No code depends on it; the code and the hubs
 
 <!-- begin generated map -->
 <!-- end generated map -->
+- [`charter.md`](charter.md): what firstorder is for, its ten principles, what it is not and what it commits to.
 - [`spec/contexts.md`](spec/contexts.md): the five contexts, their order, and the words whose meaning changes from one to the next.
 - [`spec/flow.md`](spec/flow.md), [`spec/landing.md`](spec/landing.md), [`spec/board.md`](spec/board.md) and [`spec/access.md`](spec/access.md): a page for each of the four contexts of the work, with its words.
 - [`decisions/`](decisions/README.md): the records of decisions, each named for the day it was proposed and for what it decides.
