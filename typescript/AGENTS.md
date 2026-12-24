@@ -15,7 +15,7 @@ The TypeScript client.
 - **Prettier lays out every file under `typescript/`,** but what `.prettierignore` names, which a program writes. Held by the check `layout`.
 - **A file opens with what it is,** in a `//` comment under its licence, **and each export under `src/` says what it is** in a `/** */` comment above it, so that a reader knows a file and a name before their code. Held by STRUCT-008 and STRUCT-009.
 - **What a package throws is a class of its own that extends `Error`,** so that a caller tells failures apart by their class. Held by NAME-006.
-- **The rules of Rust's code hold here too:** a suppression silences one rule on one line and says why (LINTS-002), a test says its scenario in three parts (TEST-005), and a file holds at most 500 lines (STRUCT-001), a folder at most 15 files of code (STRUCT-006). The rules that read code leave out what the generator writes, which `gen` judges.
+- **The rules of Rust's code hold here too:** a suppression silences one rule on one line and says why (LINTS-002), a test says its scenario in three parts (TEST-005), and a file holds at most 500 lines (STRUCT-001, by oxlint's `max-lines`), a folder at most 15 files of code (STRUCT-006). The rules that read code leave out what the generator writes, which `gen` judges.
 
 ## Map
 

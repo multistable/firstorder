@@ -14,7 +14,7 @@ use toml::Table;
 use crate::tree::{Said, Tree};
 
 #[cfg(test)]
-mod oxlint;
+mod census;
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
 const PLACES: [(&str, &str); 2] = [
