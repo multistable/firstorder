@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
 
 use crate::{fresh, session};
 
@@ -164,46 +164,68 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
     assert_ne!(first_session, maker_session);
 }
 
-/// How many pauses of 5 ms a living session sleeps on the server while it is asked whether it has ended: long past the first ask, and well within the asks that [`TestDatabase::ended`] makes.
-const LIVES: u32 = 40;
+/// How many times the test looks, at most, for a session of the superuser's that pauses between two asks, a pause of 5 ms between two looks: past a first connection on a loaded machine, and within a test's time.
+const LOOKS: u32 = 300;
 
-/// A session reads as ended once the server has ended it, and not while it still lives.
+/// Returns whether the server shows, within [`LOOKS`] looks from `watching`, a session of the superuser's of this database whose statement is the pause between two asks of [`TestDatabase::ended`], which it runs only after an ask that found its session living. The migrations' role reads every session's statement.
+async fn paused(watching: &mut Transaction) -> bool {
+    for _ in 0..LOOKS {
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity AS a JOIN pg_roles AS r ON r.oid = a.usesysid
+            WHERE a.datname = current_database() AND r.rolsuper AND a.query = 'SELECT pg_sleep(0.005)')",
+        )
+        .fetch_one(watching.connection())
+        .await
+        .unwrap();
+        if found {
+            return true;
+        }
+        sqlx::query("SELECT pg_sleep(0.005)")
+            .execute(watching.connection())
+            .await
+            .unwrap();
+    }
+    false
+}
+
+/// A session reads as ended once the server has ended it, and not while it still lives; a process id of no session reads as ended at once.
 ///
-/// Scenario: a transaction of a test database says its session, which the test then asks whether it has ended. Meanwhile the transaction sleeps [`LIVES`] times 5 ms on the server, still living; once its pauses are over, the test marks that it ends the session, and a second transaction ends it.
+/// Scenario: on a test database whose transactions may sit idle past the test's time, a transaction says its session, which the test then asks whether it has ended. Meanwhile a second transaction, begun first, watches the server until the asking pauses between two asks, which it does only once an ask has found the session living; only then does the test mark that it ends the session, and the second transaction ends it. So the order, and no length of time, says that the session was found living before it was ended. Last, the test asks of the process id 0, which no session has.
 ///
 /// Expected behavior:
-/// - the session reads as ended;
-/// - the answer came after the test marked the session's end, and so not while the session lived;
-/// - the server ended the session.
+/// - the asking paused, so an ask found the session living;
+/// - the session reads as ended, and the answer came after the mark;
+/// - the server ended the session;
+/// - the process id 0 reads as ended.
 #[tokio::test]
 async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_lives() {
-    let wait = Duration::from_secs(1);
-    let test = fresh(wait, wait).await.unwrap();
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
     let mut living = test.database().begin().await.unwrap();
     let pid = session(&mut living).await.unwrap();
+    let mut ending = test.database().begin().await.unwrap();
     let marked = Cell::new(false);
 
     let asking = async { (test.ended(pid).await, marked.get()) };
     let lived = async {
-        for _ in 0..LIVES {
-            sqlx::query("SELECT pg_sleep(0.005)")
-                .execute(living.connection())
-                .await
-                .unwrap();
-        }
+        let found_living = paused(&mut ending).await;
         marked.set(true);
-        let mut ending = test.database().begin().await.unwrap();
-        sqlx::query_scalar::<_, bool>("SELECT pg_terminate_backend($1, 3000)")
+        let gone = sqlx::query_scalar::<_, bool>("SELECT pg_terminate_backend($1, 3000)")
             .bind(pid)
             .fetch_one(ending.connection())
             .await
-            .unwrap()
+            .unwrap();
+        (found_living, gone)
     };
-    let ((ended, after_mark), gone) = tokio::join!(asking, lived);
+    let ((ended, after_mark), (found_living, gone)) = tokio::join!(asking, lived);
     drop(living);
+    drop(ending);
+    let never = test.ended(0).await;
     test.remove().await.unwrap();
 
-    assert_eq!(ended, Ok(true));
-    assert!(after_mark);
+    assert!(found_living);
+    assert_eq!((ended, after_mark), (Ok(true), true));
     assert!(gone);
+    assert_eq!(never, Ok(true));
 }
