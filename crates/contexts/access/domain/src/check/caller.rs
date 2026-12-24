@@ -17,7 +17,7 @@ pub enum At {
     Board(BoardId),
 }
 
-/// A role given at a place. A guest's is given at the board of the desk that admitted them, by a grant that no row holds.
+/// A role given at a place. A guest's is given at the board of the desk where a connector admitted them, by a grant that no row holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     /// The role given.
