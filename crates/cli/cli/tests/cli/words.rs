@@ -255,10 +255,10 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
 
 /// A line that leaves out what its command's form requires, gives both or neither of a pair, or a word not written as the form holds it, is refused with what is wrong as data, before the command runs; and the program does not take it.
 ///
-/// Scenario: `serve` with no `--policy`, `card create` with no `--title`, `card link` with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server counts its calls.
+/// Scenario: `serve` with no `--policy`, `card create` with no `--title`, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server counts its calls.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy` and `--title` under `flag`; the pair under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
+/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy`, `--title` and `--kind` under `flag`; the pair under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
 /// - each fix names its command and what to give; `describe` alone is offered to run next; no line is taken, and the server is never called.
 #[test]
 fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
@@ -276,6 +276,12 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
             "firstorder card create",
             json!({"flag": "--title"}),
             "Give `card create` `--title` and its value.",
+        ),
+        (
+            "card link ABC-1 --card XYZ-2",
+            "firstorder card link",
+            json!({"flag": "--kind"}),
+            "Give `card link` `--kind` and its value.",
         ),
         (
             "card link ABC-1 --kind pull",
