@@ -42,15 +42,9 @@ impl Replayed {
 /// The `details` of the refusal `drifted`: the replay's counts, under the answer's names, and each card as kept that differs from the fold of its lines, by id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Drifted {
-    /// How many cards it folded.
-    #[schemars(range(max = 9_007_199_254_740_991_u64))]
-    cards: u64,
-    /// How many lines it read.
-    #[schemars(range(max = 9_007_199_254_740_991_u64))]
-    lines: u64,
-    /// How many cards it left unfolded, since each holds a line of a newer program.
-    #[schemars(range(max = 9_007_199_254_740_991_u64))]
-    newer: u64,
+    /// The replay's counts, written beside the cards as the answer writes them.
+    #[serde(flatten)]
+    replayed: Replayed,
     /// Each card as kept that differs from the fold of its lines, by id, in the order of their ids. Never empty.
     #[schemars(length(min = 1))]
     pub drifted: Vec<CardId>,
@@ -61,11 +55,6 @@ pub struct Drifted {
 /// Its message says how many differ, for a person, and its `details` are [`Drifted`], for a program.
 #[must_use]
 pub fn drifted(replayed: Replayed, drifted: &[CardId]) -> Option<Refusal> {
-    let Replayed {
-        cards,
-        lines,
-        newer,
-    } = replayed;
     let message = match drifted {
         [] => return None,
         [_] => "1 card as kept differs from the fold of its lines; `details` names it by its id, beside the replay's counts.".to_owned(),
@@ -75,9 +64,7 @@ pub fn drifted(replayed: Replayed, drifted: &[CardId]) -> Option<Refusal> {
         ),
     };
     let details = Drifted {
-        cards,
-        lines,
-        newer,
+        replayed,
         drifted: drifted.to_vec(),
     };
     // A shape of whole numbers and texts is always written as an object, so the default is never taken.
@@ -102,11 +89,10 @@ impl Sample for Replayed {
 impl Sample for Drifted {
     /// Returns the details of a replay that found two cards that drifted.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            cards: 3,
-            lines: 12,
-            newer: 1,
+        let replayed = Replayed::samples().into_iter().map(|replayed| Self {
+            replayed,
             drifted: vec![CardId::numbered(1), CardId::numbered(2)],
-        }]
+        });
+        replayed.collect()
     }
 }
