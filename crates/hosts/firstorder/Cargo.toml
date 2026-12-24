@@ -34,9 +34,10 @@ flow-ports.workspace = true
 flow-processes.workspace = true
 # The random bytes of the first token, of its actor's id, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
+# Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
+landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
-landing-ports.workspace = true
 pg.workspace = true
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
@@ -58,9 +59,9 @@ access-ports.workspace = true
 # and the engine a board's store whose lock reads a newer program's line, as the
 # suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
-# The engine's tests read cards' pulls through landing, over landing's stand-in for
-# the forge, which the flow's use cases give under `testing`.
-flow-application = { workspace = true, features = ["testing"] }
+# The engine's tests read cards' pulls through landing, over its stand-in for the forge,
+# which landing's use cases give under `testing`.
+landing-application = { workspace = true, features = ["testing"] }
 # The engine's tests run its use cases on an empty database of the board's shape, which
 # the board's store gives under `testing`, holding the flow's store too.
 board-infrastructure = { workspace = true, features = ["testing"] }

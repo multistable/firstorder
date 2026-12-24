@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's pulls read in one asking, what each link's pull owes the card's log, and an asking that the forge failed, over a stand-in forge.
 
-use firstorder_landing_application::testing::{Holding, found, pull};
+use firstorder_landing_application::testing::{Scripted, found, pull};
 use firstorder_landing_application::{Failed, Landing};
 use landing_ports::Forge;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 
-/// Returns landing over the stand-in holding `holds`, and the stand-in, which keeps its askings.
-fn over(holds: Vec<(PullRef, Result<PullFound, ForgeFailure>)>) -> (Landing, Holding) {
-    let forge = Holding::new(holds);
+/// Returns landing over the stand-in scripted with `answers`, and the stand-in, which keeps its askings.
+fn over(answers: Vec<(PullRef, Result<PullFound, ForgeFailure>)>) -> (Landing, Scripted) {
+    let forge = Scripted::new(answers);
     (Landing::new(forge.clone()), forge)
 }
 
-/// A forge that breaks its port on purpose: it answers each pull as it holds it, as the stand-in does, and answers on after its own failure, where the port says that each later pull is answered as the failed one was. Only it can show that reading an asking stops at the forge's first failure of its own, whatever the forge answers after it.
-struct PastItsFailure(Holding);
+/// A forge that breaks its port on purpose: it answers each pull as scripted, as the stand-in does, and answers on after its own failure, where the port says that each later pull is answered as the failed one was. Only it can show that reading an asking stops at the forge's first failure of its own, whatever the forge answers after it.
+struct PastItsFailure(Scripted);
 
 impl Forge for PastItsFailure {
     async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
@@ -178,7 +178,7 @@ async fn a_failure_of_the_forge_ends_the_asking() {
     let merged = PullState::Merged {
         commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
     };
-    let landing = Landing::new(PastItsFailure(Holding::new(vec![
+    let landing = Landing::new(PastItsFailure(Scripted::new(vec![
         (pull(1), Ok(found(1, PullState::Open))),
         (pull(3), Err(ForgeFailure::Limited { until })),
         (pull(4), Ok(found(4, merged))),
@@ -226,4 +226,34 @@ async fn each_failure_of_the_forge_but_a_missing_pull_ends_the_asking() {
 
         assert_eq!(read.failed(), failed, "{failure:?}");
     }
+}
+
+/// Pulls that a caller names itself, and not by links, are asked as named, in one asking, and each is answered as the forge answered it.
+///
+/// Scenario: pulls 2, 3 and 1 are asked of landing, in that order; the stand-in holds pull 1 open and pull 2 merged, and no pull 3.
+///
+/// Expected behavior:
+/// - the forge was asked once, for pulls 2, 3 and 1;
+/// - the answers are pull 2 merged, pull 3 missing and pull 1 open, in that order.
+#[tokio::test]
+async fn pulls_that_a_caller_names_are_asked_as_named_in_one_asking() {
+    let merged = PullState::Merged {
+        commit: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse().unwrap(),
+    };
+    let (landing, forge) = over(vec![
+        (pull(1), Ok(found(1, PullState::Open))),
+        (pull(2), Ok(found(2, merged.clone()))),
+    ]);
+
+    let answers = landing.ask(&[pull(2), pull(3), pull(1)]).await;
+
+    assert_eq!(forge.asked(), [vec![pull(2), pull(3), pull(1)]]);
+    assert_eq!(
+        answers,
+        [
+            Ok(found(2, merged)),
+            Err(ForgeFailure::Missing),
+            Ok(found(1, PullState::Open)),
+        ]
+    );
 }

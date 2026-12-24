@@ -32,6 +32,9 @@ held = [
     "docs/spec/contexts.md",
     "known.toml",
     "members.toml",
+    # What Python is held to: each rule of its tools, their versions, and the age that a release
+    # reaches before it is taken.
+    "python/pyproject.toml",
     "rust-toolchain.toml",
     "rustfmt.toml",
     "sgconfig.yml",
