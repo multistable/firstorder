@@ -104,14 +104,15 @@ fn a_paused_that_holds_less_than_turns_is_a_problem_at_its_hold() {
     assert_eq!(found, [at_hold(), at_hold(), at_hold()]);
 }
 
-/// A tag `paused` that a kind of session may set is a problem at its `set_by`, before a problem of its hold; an actor that sets it is none.
+/// A tag `paused` that a kind of session may set is one problem at its `set_by`, however many kinds of session it names, before a problem of its hold; an actor that sets it is none.
 ///
-/// Scenario: the default policy's `paused` is set by `kind:build`; then by the actor `night`; then by `kind:investigate` and the actor `night`, with a hold of writes.
+/// Scenario: the default policy's `paused` is set by `kind:build`; then by the actor `night`; then by `kind:investigate` and the actor `night`, with a hold of writes; then by `kind:build` and `kind:investigate`.
 ///
 /// Expected behavior:
 /// - the first is one problem, at `/tag/paused/set_by` of `tags.toml`, which names the file and the line that mends it;
 /// - the second has no problem;
-/// - the third is the problem at `set_by`, then the problem at `hold`.
+/// - the third is the problem at `set_by`, then the problem at `hold`;
+/// - the fourth is one problem at `set_by`, and not one for each kind.
 #[test]
 fn a_paused_that_a_kind_of_session_sets_is_a_problem_at_its_set_by() {
     let night = || Setter::Actor("night".parse().unwrap());
@@ -130,6 +131,10 @@ fn a_paused_that_a_kind_of_session_sets_is_a_problem_at_its_set_by() {
             vec![Setter::Kind(Kind::Investigate), night()],
             Stops::Writes,
         ),
+        set(
+            vec![Setter::Kind(Kind::Build), Setter::Kind(Kind::Investigate)],
+            Stops::Turns,
+        ),
     ];
 
     assert_eq!(
@@ -141,6 +146,7 @@ fn a_paused_that_a_kind_of_session_sets_is_a_problem_at_its_set_by() {
                 of_paused(&["set_by"], SET_BY_A_KIND),
                 of_paused(&["hold"], NOT_TURNS),
             ],
+            vec![of_paused(&["set_by"], SET_BY_A_KIND)],
         ]
     );
 }
