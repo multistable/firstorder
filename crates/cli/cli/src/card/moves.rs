@@ -9,7 +9,7 @@ use wire::board::{Command, CommentId, Committed, Move, Role};
 use wire::{Envelope, NextAction};
 
 use crate::answers::Program;
-use crate::card::{answered, expect, key, role, roles, show, stop, unread};
+use crate::card::{answered, expect, key, refusing, role, roles, show, unmade, unread};
 use crate::commands::CARD_MOVE;
 use crate::shell::quoted;
 use crate::words::read;
@@ -58,7 +58,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let cites = given.cites.map(str::parse::<CommentId>).transpose();
-        let cites = cites.map_err(stop(
+        let cites = cites.map_err(refusing(
             "Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.",
         ))?;
         Ok((key, cites, expect(given.expect)?))
@@ -69,7 +69,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     ]);
     let (key, cites, expect) = match made {
         Ok(made) => made,
-        Err(stop) => return answered(&command, Err(stop), args, Vec::new(), again(&given, None)),
+        Err(refused) => return unmade(&command, refused, args, again(&given, None)),
     };
     if let Some(expect) = expect {
         args.insert("expect".to_owned(), Value::from(expect.get()));

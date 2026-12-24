@@ -10,7 +10,7 @@ use wire::board::{BoardId, Committed, Create};
 use wire::{Envelope, NextAction, Param};
 
 use crate::answers::Program;
-use crate::card::{answered, key, moving, show, stop, unread};
+use crate::card::{answered, key, moving, refusing, show, unmade, unread};
 use crate::commands::CARD_CREATE;
 use crate::shell::quoted;
 use crate::words::read;
@@ -50,22 +50,14 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let board = given.board.map(str::parse::<BoardId>).transpose();
-        let board = board.map_err(stop(
+        let board = board.map_err(refusing(
             "Give `--board` a board's id, or leave it out where the install has one board.",
         ))?;
         Ok((key, board))
     });
     let (key, board) = match made {
         Ok(made) => made,
-        Err(stop) => {
-            return answered(
-                &command,
-                Err(stop),
-                Map::new(),
-                Vec::new(),
-                again(&given, None),
-            );
-        }
+        Err(refused) => return unmade(&command, refused, Map::new(), again(&given, None)),
     };
     let card = client::card(&key);
     let create = Create {

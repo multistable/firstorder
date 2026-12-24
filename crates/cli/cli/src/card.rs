@@ -30,14 +30,9 @@ pub trait Keys {
     fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
 }
 
-/// Returns what turns a refusal of the command line's own into its stop, with `fix`.
-pub(crate) fn stop(fix: &'static str) -> impl Fn(Refusal) -> Box<Stop> {
-    move |refusal| {
-        Box::new(Stop {
-            refusal: Box::new(refusal),
-            fix: Some(fix.to_owned()),
-        })
-    }
+/// Returns what gives a refusal of a reader of the command's words as the command line's own, with `fix`.
+pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
+    move |refusal| Refused::of(refusal, fix)
 }
 
 /// What to do about a key that `--key` gives and that is no key.
@@ -49,12 +44,10 @@ const KEY: &str =
 /// # Errors
 ///
 /// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
-pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
+pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Refused>> {
     match given {
-        Some(given) => given.parse().map_err(stop(KEY)),
-        None => keys
-            .fresh()
-            .map_err(|refused| Box::new(Stop::from(*refused))),
+        Some(given) => given.parse().map_err(refusing(KEY)),
+        None => keys.fresh(),
     }
 }
 
@@ -66,14 +59,14 @@ const EXPECT: &str = "Give `--expect` the revision of the card that you read, a 
 /// # Errors
 ///
 /// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
-pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop>> {
+pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
     let Some(given) = given else {
         return Ok(None);
     };
     wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            stop(EXPECT)(Refusal::new(
+            refusing(EXPECT)(Refusal::new(
                 wire::Code::Usage,
                 &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
             ))
@@ -100,6 +93,17 @@ pub(crate) fn answered<R>(
             Envelope::passed(command, refusal, fix, next).with_args(args)
         }
     }
+}
+
+/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `again` first where running it again may mend it, and then `describe`. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
+pub(crate) fn unmade<R>(
+    command: &str,
+    refused: Box<Refused>,
+    args: Map<String, Value>,
+    again: NextAction,
+) -> Envelope<R> {
+    let stop = Box::new(Stop::from(*refused));
+    answered(command, Err(stop), args, Vec::new(), again)
 }
 
 /// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.

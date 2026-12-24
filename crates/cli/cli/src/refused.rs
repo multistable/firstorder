@@ -5,7 +5,7 @@ use client::{REPORT, Stop};
 use serde_json::{Map, Value};
 use wire::{Code, Refusal};
 
-/// Why a part of the host could not do what a command asked of it, as the command then answers: its refusal, and what to do about it. Each part answers with this one value, so that a command hands it on as it came.
+/// Why a part of the host could not do what a command asked of it, as the command then answers: its refusal, and what to do about it. Each part answers with this one value, and so does each reader of a command's own words, so that a command hands it on as it came; the client's `Stop` is what a call answers.
 #[derive(Debug)]
 pub struct Refused {
     /// The refusal.
@@ -15,11 +15,17 @@ pub struct Refused {
 }
 
 impl Refused {
-    /// Returns the refusal `code`, with its `message`, and `fix`, what to do about it: the one way that a part makes the value that it answers, beside [`usage`](Self::usage) and [`bug`](Self::bug).
+    /// Returns the refusal `code`, with its `message`, and `fix`, what to do about it: the one way that a part makes the value that it answers, beside [`of`](Self::of), [`usage`](Self::usage) and [`bug`](Self::bug).
     #[must_use]
     pub fn new(code: Code, message: &str, fix: &str) -> Box<Self> {
+        Self::of(Refusal::new(code, message), fix)
+    }
+
+    /// Returns `refusal`, which a reader of the program's words gave, as it gave it, with `fix`.
+    #[must_use]
+    pub fn of(refusal: Refusal, fix: &str) -> Box<Self> {
         Box::new(Self {
-            refusal: Refusal::new(code, message),
+            refusal,
             fix: fix.to_owned(),
         })
     }
