@@ -18,7 +18,7 @@ use flow_application::{
 use flow_infrastructure::PostgresStore as FlowStore;
 use serde_json::json;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
-use wire::log::Event;
+use wire::log::{Entry, Event};
 use wire::{Sample, Time};
 
 /// The instant that the tests count their seconds from, in whole seconds since the Unix epoch: the start of 2027.
@@ -50,12 +50,22 @@ impl Both {
         both
     }
 
-    /// Keeps the policy that `files` state as the next, the last kept from then on.
-    async fn keep(&self, files: &BTreeMap<String, String>) {
+    /// Keeps the policy that `files` state as the next, the last kept from then on, and returns its number.
+    async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
         let board = self.empty.store();
         let unit = board.begin().await.unwrap();
-        let (unit, _) = board.keep_policy(unit, files).await.unwrap();
+        let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
+        number
+    }
+
+    /// Returns every line of `card`, in the card's order, as the log holds them.
+    async fn entries(&self, card: CardId) -> Vec<Entry> {
+        let board = self.empty.store();
+        let (unit, _) = board.lock(board.begin().await.unwrap(), card).await.unwrap();
+        let (unit, entries) = board.lines(unit, card).await.unwrap();
+        board.finish(unit).await.unwrap();
+        entries
     }
 
     /// Drops the database from the server.

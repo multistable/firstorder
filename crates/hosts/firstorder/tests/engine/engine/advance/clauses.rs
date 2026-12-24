@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate; and the policy that judges an advance, the one that the store kept last, though it was kept after the engine's value was built.
+//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate; and the policy that judges an advance and the platform's command that it sends, the one that the store kept last, though it was kept after the engine's value was built.
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -306,5 +306,47 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
 
     assert_eq!(before, left_investigation());
     assert_eq!(after, Advanced::Waits { until: None });
+    both.remove().await;
+}
+
+/// The platform's command that the engine sends is judged by the policy that the store kept last: one kept after the engine's value was built and had advanced a card judges the next move that it sends, whose line carries that policy's number.
+///
+/// Scenario: an engine claims a lease at 0 s, and its value is built, its units at 10 s; two cards that the program holds are created in intake at 5 s, and a person accepts the second at 6 s. The engine's value advances the first card; the store then keeps another policy, and the same value advances the second card.
+///
+/// Expected behavior:
+/// - the first advance leaves the first card's investigation, since no runner runs;
+/// - the second moves the second card into waiting to start, for `accepted`, by the platform's line, which carries the number of the policy kept after the first advance.
+#[tokio::test]
+async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_sends() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let engine = Bound {
+        board: both.board(10),
+        flow: both.flow(),
+        access: both.access(),
+        landing: Landing::new(Holding::default()),
+        actor: platform(),
+    };
+    let [first, yes] = both.created(5, 2).await[..] else {
+        panic!("two cards")
+    };
+    both.written(6, &[accepted(yes)]).await;
+    let unread = Reading::Unread { until: None };
+
+    let before = engine.advance(lease, first, &unread).await.unwrap();
+    let later = both.keep(&unheld()).await;
+    let moved = engine.advance(lease, yes, &unread).await.unwrap();
+    let entries = both.entries(yes).await;
+
+    assert_eq!(before, left_investigation());
+    assert_eq!(
+        moved,
+        Advanced::Moved {
+            to: Role::WaitingToStart,
+            why: Why::Accepted
+        }
+    );
+    let last = entries.last().unwrap();
+    assert_eq!((last.actor, last.policy), (platform(), later));
     both.remove().await;
 }
