@@ -128,7 +128,7 @@ const fn bare(words: &'static str) -> Command {
 }
 
 /// Two commands that no list of the program holds, side by side, which take the same: nothing.
-const BARE: [Command; 2] = [bare("planted first"), bare("planted second")];
+const BARE: &[Command] = &[bare("planted first"), bare("planted second")];
 
 /// Returns the words of `line`, parted by a space.
 fn words(line: &str) -> Vec<OsString> {
@@ -170,7 +170,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 /// - the list of two neither takes `dev planted card --flag on` nor answers it but with that refusal, whose fix names its two commands.
 #[test]
 fn a_command_is_run_taken_and_told_by_its_entry_alone() {
-    let planted = [BARE.as_slice(), &[PLANTED]].concat();
+    let planted = [BARE, &[PLANTED]].concat();
     let line = "dev planted card --flag on";
     let expected = json!({
         "ok": true,
@@ -183,7 +183,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     assert!(!taken(&planted, &words("dev planted --flag on")));
     let fix = "Give `planted first` or `planted second` and nothing after it, or `dev planted` and one word.";
     assert_eq!(answer(&planted, "nosuch").0["fix"], fix);
-    assert!(!taken(&BARE, &words(line)));
+    assert!(!taken(BARE, &words(line)));
     let refused = json!({
         "ok": false,
         "command": "firstorder",
@@ -200,7 +200,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             "description": "Say what the program is, and the parts that it is made of.",
         }],
     });
-    assert_eq!(answer(&BARE, line), (refused, 2));
+    assert_eq!(answer(BARE, line), (refused, 2));
 }
 
 /// A line is read by the form of the command that it names before that command runs: a flag may stand before the word by place, and a line that the form does not take is refused with the closest flags as data, and the command never runs; a line that names no command gives the closest commands.
@@ -213,7 +213,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
 /// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and `describe` alone to run next.
 #[test]
 fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
-    let planted = [BARE.as_slice(), &[PLANTED]].concat();
+    let planted = [BARE, &[PLANTED]].concat();
     let describe = json!([{
         "command": "firstorder describe",
         "description": "Say what the program is, and the parts that it is made of.",

@@ -2,43 +2,33 @@
 //! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Sample, Saying};
+use firstorder_wire::{Sample, Saying, generated};
 use serde_json::{Value, json};
 
-use crate::contracts::{
-    CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, EVENTS, POLICY_CHECK, RECEIPT,
-    SERVE, SERVE_SAYINGS, admits, definition, schema,
-};
+use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 
-/// Each contract, with the definitions that it publishes closed: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, and an account is a person's or a bot's.
-const CONTRACTS: [(&str, &str, &[&str]); 11] = [
-    ("describe", DESCRIBE, &[]),
-    ("dev cases", DEV_CASES, &["CaseAnswer"]),
+/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, and an account is a person's or a bot's. A contract that is not named here publishes none closed.
+const CLOSED: &[(&str, &[&str])] = &[
+    ("contracts/dev-cases.json", &["CaseAnswer"]),
     (
-        "dev read",
-        DEV_READ,
+        "contracts/dev-read.json",
         &["ForgeAnswer", "PullFound", "Account"],
     ),
-    ("events", EVENTS, &[]),
-    ("commands", COMMANDS, &[]),
-    ("policy check", POLICY_CHECK, &[]),
-    ("receipt", RECEIPT, &["Receipt"]),
-    ("serve", SERVE, &[]),
-    ("serve's sayings", SERVE_SAYINGS, &[]),
-    ("card view", CARD_VIEW, &[]),
-    ("committed", COMMITTED, &[]),
+    ("contracts/receipt.json", &["Receipt"]),
 ];
 
-/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one.
+/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. A contract that defines nothing beside its root, as an id's, has no definition to name.
 fn closed(root: &Value) -> Vec<&str> {
     let shut = |defined: &Value| defined.get("enum").is_some() || defined.get("oneOf").is_some();
     let own = shut(root).then(|| root["title"].as_str().unwrap());
+    let defined = root
+        .get("$defs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
     own.into_iter()
         .chain(
-            root["$defs"]
-                .as_object()
-                .unwrap()
-                .iter()
+            defined
                 .filter(|(_, defined)| shut(defined))
                 .map(|(name, _)| name.as_str()),
         )
@@ -61,22 +51,29 @@ fn told(node: &Value) -> Vec<&Value> {
 
 /// Each set that may grow is open in every contract, and every closed set is one that is named closed.
 ///
-/// Scenario: each committed contract's closed definitions are listed, and each schema in it that tells known values is given a value that no program knows.
+/// Scenario: each contract that the crate writes, as `generated` lists them, has its closed definitions listed, and each schema in it that tells known values is given a value that no program knows. The files' test holds each to its committed text.
 ///
 /// Expected behavior:
-/// - each contract publishes closed only the sets named closed for it;
+/// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, and `serve`'s sayings 1, what a line says.
+/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, `doctor --replay` 2, a refusal's code and class, and the organisation's id none, since an id is a pattern and defines nothing beside its root.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
+    let files = generated();
 
-    for (name, text, named_closed) in CONTRACTS {
-        let root = schema(text);
+    for file in &files {
+        let name = file.path;
+        let root = schema(&file.text);
         let open = told(&root);
+        let named = CLOSED.iter().find(|(path, _)| *path == name);
 
-        assert_eq!(closed(&root), named_closed, "{name}");
+        assert_eq!(
+            closed(&root),
+            named.map_or(&[][..], |(_, names)| *names),
+            "{name}"
+        );
         for set in &open {
             assert_eq!(set["type"], "string", "{name}: {set}");
             for listing in ["enum", "oneOf", "anyOf", "const"] {
@@ -101,20 +98,25 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         }
         counts.push((name, open.len()));
     }
+    for (path, _) in CLOSED {
+        assert!(files.iter().any(|file| file.path == *path), "{path}");
+    }
     assert_eq!(
         counts,
         [
-            ("describe", 5),
-            ("dev cases", 2),
-            ("dev read", 3),
-            ("events", 19),
-            ("commands", 10),
-            ("policy check", 5),
-            ("receipt", 2),
-            ("serve", 2),
-            ("serve's sayings", 1),
-            ("card view", 17),
-            ("committed", 2)
+            ("contracts/describe.json", 5),
+            ("contracts/dev-cases.json", 2),
+            ("contracts/dev-read.json", 3),
+            ("contracts/events.json", 19),
+            ("contracts/commands.json", 10),
+            ("contracts/policy-check.json", 5),
+            ("contracts/receipt.json", 2),
+            ("contracts/serve.json", 2),
+            ("contracts/serve-sayings.json", 1),
+            ("contracts/card-view.json", 17),
+            ("contracts/committed.json", 2),
+            ("contracts/doctor-replay.json", 2),
+            ("contracts/organisation-id.json", 0)
         ]
     );
 }
