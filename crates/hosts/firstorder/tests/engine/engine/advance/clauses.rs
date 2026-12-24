@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate, and a card that the board reads closed in an open role; and the policy that judges an advance and the platform's command that it sends, the one that the advance's unit reads as the last kept, though it was kept after the engine's value was built, or after the engine read the policy.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Mutex;
 
+use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use board_ports::{Line, Store as _};
 use flow_application::testing::Holding;
 use flow_application::{
-    Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
+    Advanced, Engine as _, EngineParts, Failure, Landing, LeaseNumber, Reading, Step, Unable,
+    advance,
 };
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
-    CardClosed, CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why,
+    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagName,
+    Why,
 };
 use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
@@ -391,11 +393,11 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
 
 /// The engine advances by the policy that its unit reads as the last kept: a policy kept between the engine's read of the policy and the unit that acts judges the advance, and the platform's line carries its number.
 ///
-/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and a person accepts it at 6 s; a unit keeps another policy, and holds before it finishes. The engine advances the card at 10 s through the board's store twisted so that the held unit finishes right after the engine's read of the policy.
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and a person accepts it at 6 s. The engine advances the card at 10 s through the board's store twisted so that a second policy is kept right after the engine's first read of the policy.
 ///
 /// Expected behavior:
 /// - the card moves into waiting to start, for `accepted`;
-/// - the move's line is the platform's, and carries the number of the policy that the held unit kept.
+/// - the move's line is the platform's, and carries the number of the second policy, 2.
 #[tokio::test]
 async fn a_policy_kept_between_the_engines_read_and_its_unit_judges_the_advance() {
     let mut both = Both::create().await;
@@ -404,36 +406,94 @@ async fn a_policy_kept_between_the_engines_read_and_its_unit_judges_the_advance(
         panic!("one card")
     };
     both.written(6, &[accepted(made)]).await;
-    let board = both.board(10);
-    let unit = board.begin().await.unwrap();
-    let (holding, later) = board.keep_policy(unit, &unheld()).await.unwrap();
     let late = Twisted::new(
         both.board(10),
-        Twist::FinishedAfterThePolicy(Mutex::new(Some(holding))),
+        Twist::KeptAfterThePolicy(Mutex::new(VecDeque::from([Some(unheld())]))),
     );
-    let unread = Reading::Unread { until: None };
 
-    let advanced = advance(
-        &late,
-        &both.flow(),
-        &both.access(),
-        platform(),
-        lease,
-        made,
-        &unread,
-    )
-    .await
-    .unwrap();
+    let advanced = advance_on(&both, &late, lease, made).await;
     let entries = both.entries(made).await;
 
     assert_eq!(
         advanced,
-        Advanced::Moved {
+        Ok(Advanced::Moved {
             to: Role::WaitingToStart,
             why: Why::Accepted
-        }
+        })
     );
     let last = entries.last().unwrap();
-    assert_eq!((last.actor, last.policy), (platform(), later));
+    assert_eq!((last.actor, last.policy), (platform(), numbered(2)));
     both.remove().await;
+}
+
+/// An advance overtaken twice by a kept policy acts by neither, keeps nothing, and answers so: the card stays due, and the next advance acts by the policy kept last.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s, and a person accepts it at 6 s; the engine follows the log at 8 s. The engine advances the card at 10 s through the board's store twisted so that a second policy, the first's files again, is kept right after the engine's first read of the policy, and a third, with no hold, right after its second read; then it advances the card again at 11 s, through the store as it is.
+///
+/// Expected behavior:
+/// - the first advance answers that it was overtaken, the card keeps the lines that it held, and it is still due by 8 s;
+/// - the second moves the card into waiting to start, for `accepted`, by the platform's line, which carries the number of the third policy, 3.
+#[tokio::test]
+async fn an_advance_overtaken_twice_by_a_kept_policy_keeps_nothing_and_the_card_stays_due() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[accepted(made)]).await;
+    both.follow(8, lease, 10).await;
+    let late = Twisted::new(
+        both.board(10),
+        Twist::KeptAfterThePolicy(Mutex::new(VecDeque::from([
+            Some(policy()),
+            None,
+            Some(unheld()),
+        ]))),
+    );
+    let before = both.entries(made).await;
+
+    let overtaken = advance_on(&both, &late, lease, made).await;
+    let kept = both.entries(made).await;
+    let due = both.due(8).await;
+    let moved = advance_on(&both, &both.board(11), lease, made).await;
+    let entries = both.entries(made).await;
+
+    assert_eq!(overtaken, Ok(Advanced::Overtaken));
+    assert_eq!(kept, before);
+    assert_eq!(due, [made]);
+    assert_eq!(
+        moved,
+        Ok(Advanced::Moved {
+            to: Role::WaitingToStart,
+            why: Why::Accepted
+        })
+    );
+    let last = entries.last().unwrap();
+    assert_eq!((last.actor, last.policy), (platform(), numbered(3)));
+    both.remove().await;
+}
+
+/// Advances `card` for the lease numbered `lease` on `board`, the board's store of `both` as twisted, as the platform's actor, its pulls not read.
+async fn advance_on<B: board_ports::Store<Unit = pg::Transaction>>(
+    both: &Both,
+    board: &B,
+    lease: LeaseNumber,
+    card: CardId,
+) -> Result<Advanced, Failure> {
+    let unread = Reading::Unread { until: None };
+    advance(
+        board,
+        &both.flow(),
+        &both.access(),
+        platform(),
+        lease,
+        card,
+        &unread,
+    )
+    .await
+}
+
+/// Returns the policy numbered `n`, the `n`th that the store kept.
+fn numbered(n: u32) -> PolicyNumber {
+    PolicyNumber::new(NonZeroU32::new(n).unwrap())
 }
