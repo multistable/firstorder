@@ -376,3 +376,31 @@ fn a_guest_creates_on_the_board_that_admitted_them_and_sees_no_other_card() {
         );
     }
 }
+
+/// A guest's grant gives on a card only where its holder reported it, and not where they hold another relation to it.
+///
+/// Scenario: a person granted `guest` at `main` asks `card.attach`, which the guest's role holds and the owner's relation does not give, on a card of `main` whose owner they are and which another person reported; then on a card of `main` that they reported.
+///
+/// Expected behavior:
+/// - as the owner, they see the card, since the owner's relation gives `card.read`, and the attach is refused at Given;
+/// - as the reporter, the attach is permitted by the guest's grant.
+#[test]
+fn a_guests_grant_gives_on_a_card_only_where_they_reported_it() {
+    let guest = asking(person(2), vec![at_board(DefaultRole::Guest, "main")]);
+    let owned = card(
+        open("main"),
+        vec![(actor(2), Relation::Owner), (actor(3), Relation::Reporter)],
+    );
+    let reported = card(open("main"), vec![(actor(2), Relation::Reporter)]);
+
+    assert_eq!(
+        refused(&check(&guest, Permission::CardAttach, &owned)),
+        Some((Step::Given, Missing::Grant))
+    );
+    assert_eq!(
+        check(&guest, Permission::CardAttach, &reported)
+            .unwrap()
+            .allowed(),
+        &Allowed::Grant(at_board(DefaultRole::Guest, "main"))
+    );
+}
