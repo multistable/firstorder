@@ -42,7 +42,7 @@ impl Both {
         flow_infrastructure::migrate(empty.database())
             .await
             .unwrap();
-        access_infrastructure::migrate(empty.database())
+        access_infrastructure::migrate(empty.database(), None)
             .await
             .unwrap();
         let both = Self { empty, next: 1 };
