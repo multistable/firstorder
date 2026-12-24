@@ -32,7 +32,9 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
             );
             return refused.told([database, ("postgres_code", Value::from(code.clone()))]);
         }
-        pg::Failure::Unique { constraint: _ } | pg::Failure::OutOfOrder => Refused::bug(&format!(
+        pg::Failure::Unique { constraint: _ }
+        | pg::Failure::OutOfOrder
+        | pg::Failure::BoundAgain => Refused::bug(&format!(
             "The database at `{address}` was not opened: {failure}"
         )),
     };

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The role of a column: what a column means to the program, whatever an install names it.
 
+use std::str::FromStr;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::Grows;
+use crate::{Code, Grows, Refusal};
 
 /// What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each.
 #[derive(
@@ -46,6 +48,35 @@ impl Role {
         Self::Done,
         Self::Dropped,
     ];
+
+    /// Returns the role's name, as the published language writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Intake => "intake",
+            Self::WaitingForYes => "waiting_for_yes",
+            Self::WaitingToStart => "waiting_to_start",
+            Self::Working => "working",
+            Self::NeedsPerson => "needs_person",
+            Self::AwaitingSignoff => "awaiting_signoff",
+            Self::Landing => "landing",
+            Self::Done => "done",
+            Self::Dropped => "dropped",
+        }
+    }
+}
+
+impl FromStr for Role {
+    type Err = Refusal;
+
+    /// Reads the role of `name`, as the published language writes it: the one whose [`name`](Role::name) it is.
+    fn from_str(name: &str) -> Result<Self, Refusal> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|role| role.name() == name)
+            .ok_or_else(|| Refusal::new(Code::Usage, &format!("`{name}` is no role's name.")))
+    }
 }
 
 impl Grows for Role {}
