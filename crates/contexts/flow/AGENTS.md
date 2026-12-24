@@ -25,7 +25,7 @@ Owns: no word.
 
 Reads from flow's page: every word that flow uses, situation (`Situation`) among them, as [`docs/spec/flow.md`](../../../docs/spec/flow.md) states it or reads it from below; each keeps the page's sense.
 
-Never says: lane; ledger.
+Never says: what flow's page never says, as its `Never says` lists it.
 
 ## Commands
 
@@ -33,7 +33,7 @@ Never says: lane; ledger.
 cargo test --package firstorder-flow-domain  # the crate's tests
 cargo test --package firstorder-flow-processes  # the loop's, on its stand-in
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's tests alone, then the use cases' (the server: `../../utils/AGENTS.md`):
+# The store's tests alone, then the use cases' (the server: `../../utils/pg/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-flow-infrastructure
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder --test engine
 # The descriptions, as `cargo xtask explain queries` says:
