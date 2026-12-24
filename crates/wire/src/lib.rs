@@ -44,11 +44,11 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers for the cards: each one's path, the headers that it reads, and the most bytes of body that it reads; and the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers for the cards: each one's path, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads; and the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
 
-    pub use cards::{CARD, COMMAND, CREATE, KEY, LIMIT, TOKEN, commands, create, read};
+    pub use cards::{CARD, COMMAND, CREATE, EXPECT, KEY, LIMIT, TOKEN, commands, create, read};
 }
 
 /// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; and a board as an object, the first collection. Their files stand in `src/object/`, and it has no file of its own, as the log has none.

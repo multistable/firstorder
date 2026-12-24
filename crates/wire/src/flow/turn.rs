@@ -40,6 +40,14 @@ pub enum Loss {
     Crashed,
     /// Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.
     Preempted,
+    /// It was handed out to run, and never began to: the attempt counts against its turn.
+    NeverStarted,
+    /// It went with no word of what took it: the attempt counts against its turn.
+    Vanished,
+    /// It gave up, since it could not reach the program: the attempt counts nothing against its turn.
+    Unreachable,
+    /// Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
+    Lapsed,
 }
 
 impl Grows for Loss {}
@@ -81,6 +89,9 @@ pub struct AttemptLost {
     pub attempt: AttemptNumber,
     /// What took it.
     pub how: Open<Loss>,
+    /// What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spend: Option<Spend>,
 }
 
 /// The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it.
@@ -120,12 +131,22 @@ impl Sample for TurnStarted {
 }
 
 impl Sample for AttemptLost {
+    /// Returns a preemption of the first attempt, whose spend is not known, and a lapse of the second, which had spent 75 cents.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            turn: TurnNumber::new(NonZeroU32::MIN),
+        let turn = TurnNumber::new(NonZeroU32::MIN);
+        let preempted = Self {
+            turn,
             attempt: AttemptNumber::FIRST,
             how: Loss::Preempted.into(),
-        }]
+            spend: None,
+        };
+        let lapsed = UsdMicros::new(750_000).map(|usd_micros| Self {
+            turn,
+            attempt: AttemptNumber::FIRST.next(),
+            how: Loss::Lapsed.into(),
+            spend: Some(Spend { usd_micros }),
+        });
+        [Some(preempted), lapsed].into_iter().flatten().collect()
     }
 }
 

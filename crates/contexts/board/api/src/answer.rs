@@ -136,6 +136,9 @@ const EMPTY_WORDS: &str =
 /// The fix of `key_reused`.
 const KEY_REUSED: &str = "Send this command under a key that no other command was given.";
 
+/// The fix of `stale`, which adds to its sentence what to expect next.
+const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
+
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
@@ -161,6 +164,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
         Code::NoSuchMove => NO_SUCH_MOVE,
+        Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
         Code::NewerCard => NEWER_CARD,
         Code::NotSignedIn => NOT_SIGNED_IN,
@@ -187,8 +191,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
             "Send the same request again once the store answers.",
         ),
         Code::Bug => REPORT,
-        Code::Stale
-        | Code::Taken
+        Code::Taken
         | Code::NoBrief
         | Code::PersonSignoff
         | Code::ReopenWindow
