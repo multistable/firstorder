@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine looks at a card before it reads its pulls: which of its links are due a read, and the store's time, in a unit of their own, so that the forge is asked outside any unit.
 
-use board_application::{Read, Store, begin, finish, lines, lock, now};
+use board_application::{Card, Read, Store, begin, finish, lines, lock, now};
 use flow_domain::{Run, due_a_read, fold};
 use landing_application::Read as Reached;
 use wire::Time;
@@ -42,14 +42,17 @@ pub async fn look<B: Store>(board: &B, card: CardId) -> Result<Look, Failure> {
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
-    let pull = LinkKind::pull();
     let links = match read {
-        Some(Read::Card(card)) => card
-            .links
-            .into_values()
-            .filter(|link| link.kind == pull && due_a_read(&run, &link.link))
-            .collect(),
+        Some(Read::Card(card)) => due_links(&card, &run).cloned().collect(),
         Some(Read::Newer { kind: _, v: _ }) | None => Vec::new(),
     };
     Ok(Look { links, at })
+}
+
+/// Returns the links of `card` that are due a read, by what `run` holds of each one's pull: its live links of the kind `pull`, as [`due_a_read`] says, in the order of their ids.
+pub(crate) fn due_links<'a>(card: &'a Card, run: &'a Run) -> impl Iterator<Item = &'a LinkAdded> {
+    let pull = LinkKind::pull();
+    card.links
+        .values()
+        .filter(move |link| link.kind == pull && due_a_read(run, &link.link))
 }
