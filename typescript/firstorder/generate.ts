@@ -18,13 +18,15 @@
 // another, which TypeScript resolves, since an import of types is erased; two definitions that
 // are each a reference to the other alone name no type, and fail. A title stands at a contract's
 // root alone: the compiler names a definition's type by it, in place of its key, and another
-// part's, which it then declares nowhere, so such a contract fails, and says to remove it.
+// part's, which it then declares nowhere, so such a contract fails, and says to remove it. So
+// does a reference within a contract to any part but its root or a definition, which the compiler
+// reads where the reference stands.
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { compile, type JSONSchema } from "json-schema-to-typescript";
 
-import { isSchema, untitled } from "./parts.ts";
+import { contained, isSchema, untitled } from "./parts.ts";
 
 const COMMAND = "pnpm --dir typescript/firstorder run generate";
 
@@ -349,6 +351,7 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
     throw new TypeError(`\`${schema}\` is no schema`);
   }
   untitled(schema, raw);
+  contained(schema, raw);
   const taken = await borrowed(place, schema, raw);
   const { imports } = taken;
   const read = imported(raw, new Map(imports.map(({ reference, local }) => [reference, local])));

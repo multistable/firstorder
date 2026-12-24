@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The generator over contracts placed in a folder of their own: what it refuses of a title below a
-// contract's root, and where a title names nothing.
+// contract's root, and of a reference within it that could reach a titled part, and where a title
+// names nothing.
 import { expect, test } from "vitest";
 
 import { written } from "../generate.ts";
@@ -65,6 +66,77 @@ test("a title below a contract's root is refused", async () => {
 
   await Promise.all(refused);
   await expect(written("contracts/e.json", place)).resolves.toContain("export interface V {");
+});
+
+/** The refusal of a reference within a contract to a part that is neither its root nor a definition: its two forms, why, and the fix. */
+const WITHIN =
+  "a reference within a contract is `#` or `#/$defs/<Name>`, its root or one of its definitions, which are the parts that the generator declares. The compiler writes the part that any other reaches where the reference stands, and names it by its title, if it has one, though the generator declares no such type: make the part a definition, and refer to it there";
+
+/**
+ * A reference within a contract to a part that is neither its root nor one of its definitions is refused, since the compiler reads that part where the reference stands, and names it by its title, which the generator declares nowhere; a reference to the root or to a definition is written.
+ *
+ * Scenario: beside a field `t` that is the sighting's root, `Seen`, a contract's field `s` refers to a part titled `Seen` under `not`, one's under `dependentSchemas`, one's under a field's `not`, one's under a key that is no keyword, and one's under a definition's `not`; one's field refers to a part titled `When` under `if`; one's refers to a `not` titled `D` beside its own definition `D`; one's field refers to its root, and one's to an untitled definition.
+ *
+ * Expected behavior:
+ * - each but the last two is refused, by the contract and its reference, with the two forms of a reference within a contract, why, and the fix;
+ * - the last two are written, the one's field as its root's type, and the other's as its definition's.
+ */
+test("a reference within a contract to neither its root nor a definition is refused", async () => {
+  const part = { type: "object", properties: { q: { type: "string" } } };
+  const seen = { title: "Seen", ...part };
+  const t = { $ref: "b.json" };
+  const u = { title: "U", type: "object" };
+  const place = await placed({
+    "b.json": SIGHTING,
+    "not.json": { ...u, properties: { s: { $ref: "#/not" }, t }, not: seen },
+    "dependent.json": {
+      ...u,
+      properties: { s: { $ref: "#/dependentSchemas/x" }, t },
+      dependentSchemas: { x: seen },
+    },
+    "deep.json": {
+      ...u,
+      properties: { r: { type: "string", not: seen }, s: { $ref: "#/properties/r/not" }, t },
+    },
+    "other.json": { ...u, properties: { s: { $ref: "#/x-parts/P" }, t }, "x-parts": { P: seen } },
+    "defined-not.json": {
+      ...u,
+      properties: { s: { $ref: "#/$defs/D/not" }, t },
+      $defs: { D: { not: seen } },
+    },
+    "if.json": { ...u, properties: { s: { $ref: "#/if" } }, if: { title: "When", ...part } },
+    "own.json": {
+      ...u,
+      properties: { s: { $ref: "#/not" } },
+      not: { title: "D", type: "string" },
+      $defs: { D: { type: "number" } },
+    },
+    "rooted.json": { ...u, properties: { next: { $ref: "#" } } },
+    "defined.json": { ...u, properties: { d: { $ref: "#/$defs/D" } }, $defs: { D: part } },
+  });
+
+  const refused = [
+    ["not.json", "#/not"],
+    ["dependent.json", "#/dependentSchemas/x"],
+    ["deep.json", "#/properties/r/not"],
+    ["other.json", "#/x-parts/P"],
+    ["defined-not.json", "#/$defs/D/not"],
+    ["if.json", "#/if"],
+    ["own.json", "#/not"],
+  ].map(([file = "", reference = ""]) =>
+    expect(written(`contracts/${file}`, place)).rejects.toThrow(
+      `\`contracts/${file}\` refers to \`${reference}\`: ${WITHIN}`,
+    ),
+  );
+  const texts = await Promise.all(
+    ["rooted.json", "defined.json"].map((file) => written(`contracts/${file}`, place)),
+  );
+
+  await Promise.all(refused);
+  expect(texts).toEqual([
+    `${header("rooted.json")}\nexport interface U {\n  next?: U;\n}\n`,
+    `${header("defined.json")}\nexport interface U {\n  d?: D;\n}\n\nexport interface D {\n  q?: string;\n}\n`,
+  ]);
 });
 
 /**

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The parts of a contract's schema that the compiler reads, and what `generate.ts` refuses of
-// them before it compiles the contract: a title below its root, where the compiler reads the part.
+// them before it compiles the contract: a reference within it to a part that is neither its root
+// nor a definition, and a title below its root, where the compiler reads the part.
 import type { JSONSchema } from "json-schema-to-typescript";
 
 /** Returns whether a value read from a schema is an object of it, and no list. */
@@ -8,9 +9,42 @@ export function isSchema(value: unknown): value is JSONSchema {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The two forms of a reference within a contract: to its root, and to one of its definitions, which are the parts that the generator declares. */
+const WITHIN = /^#(?:\/\$defs\/[^/]+)?$/u;
+
+/** Returns each reference within a schema, wherever it stands, that is of neither form, once. */
+function astray(node: unknown, found: Set<string> = new Set()): Set<string> {
+  const reference: unknown = isSchema(node) ? node.$ref : undefined;
+  if (typeof reference === "string" && reference.startsWith("#") && !WITHIN.test(reference)) {
+    found.add(reference);
+  }
+  if (Array.isArray(node) || isSchema(node)) {
+    for (const value of Object.values(node)) {
+      astray(value, found);
+    }
+  }
+  return found;
+}
+
+/**
+ * Fails where a schema refers within itself to a part that is neither its root nor a definition,
+ * naming the contract and the reference. The compiler reads the part that such a reference reaches
+ * where the reference stands, and names its type by its title, which the walk of titles does not
+ * see where the part stands under a keyword that it does not read.
+ */
+export function contained(schema: string, raw: JSONSchema): void {
+  const [reference] = astray(raw);
+  if (reference !== undefined) {
+    throw new Error(
+      `\`${schema}\` refers to \`${reference}\`: a reference within a contract is \`#\` or \`#/$defs/<Name>\`, its root or one of its definitions, which are the parts that the generator declares. The compiler writes the part that any other reaches where the reference stands, and names it by its title, if it has one, though the generator declares no such type: make the part a definition, and refer to it there`,
+    );
+  }
+}
+
 /**
  * The keywords whose value the compiler reads as parts of a schema, below its root, and may name a
- * type for: a schema, a list of schemas, or schemas by name. It reads no other, as `not` or `if`.
+ * type for: a schema, a list of schemas, or schemas by name. It reads no other, as `not` or `if`,
+ * but where a reference reaches it, which `contained` refuses.
  */
 const ONE = new Set("additionalItems additionalProperties extends items".split(" "));
 const LIST = new Set("allOf anyOf extends items oneOf".split(" "));
