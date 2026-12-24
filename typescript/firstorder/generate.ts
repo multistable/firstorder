@@ -119,11 +119,24 @@ export async function written(schema: string): Promise<string> {
   );
   // A declaration that two parts write is the one of the part that it is named for.
   const kept = new Map<string, string>();
+  const helpers = new Set<string>();
+  const types = new Set(each.map(([owner]) => owner));
   for (const [owner, text] of parts) {
     for (const [declared, declaration] of declarations(text)) {
       if (!kept.has(declared) || declared === owner) {
         kept.set(declared, declaration);
       }
+      // What a definition's part writes by a name of the compiler's own is no type of the contract.
+      if (owner !== name && !types.has(declared)) {
+        helpers.add(declared);
+      }
+    }
+  }
+  for (const helper of helpers) {
+    const word = new RegExp(`\\b${helper}\\b`, "u");
+    const reached = [...kept].some(([other, text]) => other !== helper && word.test(text));
+    if (!reached) {
+      kept.delete(helper);
     }
   }
   const banner = `// SPDX-License-Identifier: Apache-2.0
