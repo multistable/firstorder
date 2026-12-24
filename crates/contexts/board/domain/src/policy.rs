@@ -38,7 +38,7 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then a problem at the tag [`PAUSED`] where the policy declares none, or else at its `set_by` where a kind of session sets it, and then at its `hold` where it holds less than turns. Empty where the policy names each board once, each lead is a person, and it declares a `paused` that holds turns and that no kind of session sets.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then a problem at the tag [`PAUSED`] where the policy declares none, or else at its `set_by` where a kind of session sets it, and then at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each lead is a person, and it declares a `paused` that holds turns and that no kind of session sets.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
@@ -100,7 +100,7 @@ const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy
 /// What is said of a tag [`PAUSED`] that a kind of session sets.
 const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
 
-/// What is said of a tag [`PAUSED`] that holds less than turns.
+/// What is said of a tag [`PAUSED`] whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
 
 /// Returns the problems of the tag [`PAUSED`]: one at the tag where the policy declares none; else one at its `set_by` where a kind of session is among its setters, and then one at its `hold` where it has none, or one of writes or of landing, in the order of the keys in `tags.toml`.

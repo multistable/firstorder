@@ -32,7 +32,7 @@ const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy
 /// What the board says of a tag `paused` that a kind of session sets.
 const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
 
-/// What the board says of a tag `paused` that holds less than turns.
+/// What the board says of a tag `paused` whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
 
 /// The default policy that the program carries has no problem of the board's.
@@ -86,14 +86,14 @@ fn a_policy_that_declares_no_paused_is_a_problem_at_the_tag() {
     );
 }
 
-/// A tag `paused` that holds nothing, or holds only writes or landing, is a problem at its hold.
+/// A tag `paused` with a hold of writes or of landing, or none, is a problem at its hold.
 ///
 /// Scenario: the default policy's `paused` is given no hold, then a hold of writes, then a hold of landing.
 ///
 /// Expected behavior:
 /// - each is one problem, at `/tag/paused/hold` of `tags.toml`, which names the file and the line that mends it.
 #[test]
-fn a_paused_that_holds_less_than_turns_is_a_problem_at_its_hold() {
+fn a_paused_with_a_hold_of_writes_or_of_landing_or_none_is_a_problem_at_its_hold() {
     let found = [None, Some(Stops::Writes), Some(Stops::Landing)].map(|what| {
         let mut policy = carried();
         paused(&mut policy).hold = what.map(|what| Hold { what });
