@@ -110,6 +110,59 @@ fn a_plan_written_in_toml_reads_as_its_json_and_its_schema_admits_it() {
     }
 }
 
+/// The published schema takes what the reader takes: a field that reads with its default may be left out of a plan's JSON as of its TOML.
+///
+/// Scenario: a plan written as JSON names a piece with neither a type nor a holder, which says when it is done, and a milestone with no signer, which follows the piece.
+///
+/// Expected behavior:
+/// - the reader takes it, and `contracts/plan.json` admits it.
+#[test]
+fn the_schema_takes_what_the_reader_takes() {
+    let plan = json!({
+        "v": 2,
+        "aim": "a",
+        "behind": "b",
+        "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+        "piece": [{"id": "p", "title": "t", "done_when": "d"}],
+        "milestone": [{"id": "m", "title": "M", "after": ["p"]}],
+    });
+
+    assert!(Plan::from_json(&plan.to_string()).is_ok());
+    assert!(admits(&schema(PLAN), &plan));
+}
+
+/// A signer is `owner` or a person's actor's id, as the reader takes it and the schema publishes it.
+///
+/// Scenario: a plan whose milestone is signed by `owner`, by an actor's id, and by `bob` is written as JSON, read, and held to `contracts/plan.json`.
+///
+/// Expected behavior:
+/// - the reader takes `owner` and the id, and the schema admits both;
+/// - the reader refuses `bob` with `plan_shape`, and the schema refuses it too.
+#[test]
+fn a_signer_is_the_owner_or_a_persons_id_in_the_schema_as_in_the_reader() {
+    let signed = |signs: &str| {
+        json!({
+            "v": 2,
+            "aim": "a",
+            "behind": "b",
+            "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+            "milestone": [{"id": "m", "title": "M", "signs": signs}],
+        })
+    };
+
+    for signs in ["owner", "00000000-0000-0000-0000-000000000004"] {
+        assert!(
+            Plan::from_json(&signed(signs).to_string()).is_ok(),
+            "{signs}"
+        );
+        assert!(admits(&schema(PLAN), &signed(signs)), "{signs}");
+    }
+    let bob = signed("bob");
+    let (written, _) = refused(Plan::from_json(&bob.to_string()));
+    assert_eq!(written["code"], "plan_shape");
+    assert!(!admits(&schema(PLAN), &bob));
+}
+
 /// What a plan leaves out reads as its default: a piece's type is `change`, its holder the program, and a milestone's signer the project's owner; and the program writes each of them.
 ///
 /// Scenario: a plan that names one piece and one milestone and says none of the three is read from TOML, then written as JSON.
