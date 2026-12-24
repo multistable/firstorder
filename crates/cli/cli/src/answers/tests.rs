@@ -15,10 +15,12 @@ use super::{Answer, Program, after, answered, sayer, taken};
 use crate::card::Keys;
 use crate::cases::{Ruled, Rules};
 use crate::commands::{COMMANDS, Command, Effect};
+use crate::database::{Database, Reading};
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
-use crate::read::{DevRead, Unasked};
-use crate::serve::{Reading, Serve, Serving, Unserved};
+use crate::read::DevRead;
+use crate::refused::Refused;
+use crate::serve::{Serve, Serving};
 use crate::words::{Flag, Form, Place, Places, read};
 
 /// A part of the program that no planted command asks.
@@ -37,7 +39,7 @@ impl Judgements for Nothing {
 }
 
 impl DevRead for Nothing {
-    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
         Ok(Vec::new())
     }
 }
@@ -60,7 +62,7 @@ impl Keys for Nothing {
     }
 }
 
-impl Serve for Nothing {
+impl Database for Nothing {
     fn variable(&self) -> Option<OsString> {
         None
     }
@@ -68,23 +70,25 @@ impl Serve for Nothing {
     fn read(&self, _: &str) -> Reading {
         Reading::Address
     }
+}
 
+impl Serve for Nothing {
     fn serve(
         &self,
         _: Serving,
         _: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Unserved>> {
+    ) -> Result<Served, Box<Refused>> {
         let refusal = Refusal::new(Code::Bug, "No planted command serves.");
         let fix = "Serve in a test of the built program.".to_owned();
-        Err(Box::new(Unserved { refusal, fix }))
+        Err(Box::new(Refused { refusal, fix }))
     }
 }
 
 impl DoctorReplay for Nothing {
-    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         let refusal = Refusal::new(Code::Bug, "No planted command replays.");
         let fix = "Replay in a test of the built program.".to_owned();
-        Err(Box::new(Unserved { refusal, fix }))
+        Err(Box::new(Refused { refusal, fix }))
     }
 }
 
@@ -137,6 +141,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
         version: "1.2.3",
         rules: &Nothing,
         judgements: &Nothing,
+        database: &Nothing,
         serve: &Nothing,
         dev_read: &Nothing,
         doctor_replay: &Nothing,

@@ -111,7 +111,11 @@ pub(crate) const DOCTOR_REPLAY: Command = Command {
     },
     takes: |words| doctor::words(words).is_some(),
     run: |program, words, _, _| {
-        Answer::of(&doctor::answer(program.doctor_replay, program.serve, words))
+        Answer::of(&doctor::answer(
+            program.doctor_replay,
+            program.database,
+            words,
+        ))
     },
 };
 
@@ -147,6 +151,7 @@ pub(crate) const SERVE: Command = Command {
     takes: |words| serve::words(words).is_some(),
     run: |program, words, _, say| {
         Answer::of(&serve::answer(
+            program.database,
             program.serve,
             program.judgements,
             words,

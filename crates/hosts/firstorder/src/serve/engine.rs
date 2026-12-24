@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use board_infrastructure::PostgresStore;
-use cli::Unserved;
+use cli::Refused;
 use flow_application::{Bound, Landing, read_code};
 use flow_processes::Told;
 use pg::{Address, Database};
@@ -27,7 +27,7 @@ pub(super) async fn engine(
     files: &BTreeMap<String, String>,
     address: &Address,
     landing: Landing,
-) -> Result<Engine, Box<Unserved>> {
+) -> Result<Engine, Box<Refused>> {
     let board = PostgresStore::new(database.clone());
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let actor = platform(&board, &access, address).await?;
@@ -56,7 +56,7 @@ async fn platform(
     board: &PostgresStore,
     access: &access_infrastructure::PostgresStore,
     address: &Address,
-) -> Result<ActorId, Box<Unserved>> {
+) -> Result<ActorId, Box<Refused>> {
     let doing = "The platform's actor's keeping";
     let id = drawn()?;
     let unit = board_application::begin(board)

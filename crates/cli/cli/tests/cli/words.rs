@@ -5,10 +5,10 @@ use std::cell::Cell;
 use std::ffi::OsString;
 
 use client::{Call, Response, Stop, Transport};
-use firstorder_cli::{COMMANDS, Program, Reading, run, takes};
+use firstorder_cli::{COMMANDS, Program, run, takes};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use crate::stand_ins::program;
 
 /// Each built command, by its words, with lines that it takes, as its tests and the guides give them: a flag before its place among them.
 const LINES: &[(&str, &[&str])] = &[
@@ -90,17 +90,8 @@ fn words(line: &str) -> Vec<OsString> {
 fn answered(line: &str, transport: &Counting) -> (Value, u8) {
     let mut output = Vec::new();
     let program = Program {
-        version: "1.2.3",
-        rules: &NoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
         transport,
-        keys: &OneKey,
+        ..program()
     };
     let exit = run(&program, &words(line), std::io::empty(), &mut output).unwrap();
     (serde_json::from_slice(&output).unwrap(), exit)

@@ -4,7 +4,7 @@ How a command enters the program, and what holds every command. Open this before
 
 ## One list of commands
 
-**Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. Nothing lists the commands to a caller today: `describe` says what the program is, and a refusal offers `describe` alone.
+**Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. `describe` says what the program is, and a refusal offers `describe` alone to run next; the fix of a line that names no command lists each command and what it takes.
 
 The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that reads the words after its own and answers, kept in a file of its own.
 
@@ -63,7 +63,7 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 
 Exemplar: `POLICY_CHECK`, in the same file as the list, and its leaf, [`policy.rs`](../../../../crates/cli/cli/src/policy.rs).
 
-**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
+**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, to the stand-ins in `tests/cli/stand_ins.rs`, whose `program` every test overrides with `..program()`, and in `answers`' tests (`Nothing`), and to the host's `program` in its `main.rs`, which, where the program's environment fills the part, its two callers hand it: those are the other places, and only then.
 
 Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants commands in a list of its own, naming none of the program's, and sees the planted one run, taken and told.
 
