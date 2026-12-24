@@ -206,6 +206,51 @@ fn at_its_budget_is_named_before_promised_out_and_the_widest_level_first() {
     assert_eq!(share(&project, least()), Share::PromisedOut(Level::Project));
 }
 
+/// Of any two levels that hold a turn back in the same way, the wider is named: the organisation's, then the board's, the channel's, the project's and the card's, as the page orders them.
+///
+/// Scenario: for each pair of the five levels, in the page's order, the two are at their budget, every other level's budget being free; then the two are promised out, every other being free. A level at its budget has less than $1 left of its budget; one promised out has $10 left, all promised to one turn; a free one has $1,000 left and nothing promised.
+///
+/// Expected behavior:
+/// - for each of the ten pairs, the wider level of the two is named at its budget;
+/// - for each of the ten pairs, the wider level of the two is named promised out.
+#[test]
+fn of_two_levels_that_hold_a_turn_back_the_wider_is_named() {
+    let widest_first = [
+        Level::Organisation,
+        Level::Board,
+        Level::Channel,
+        Level::Project,
+        Level::Card,
+    ];
+    let at = Balance {
+        limit: dollars(10),
+        spent: micros(9_000_001),
+        promised: dollars(0),
+        under_way: 0,
+    };
+    let out = balance(10, 0, 10, 1);
+    let free = balance(1_000, 0, 0, 0);
+    let both = |wider, narrower, holding| {
+        let one = with(only_the_card(free), wider, Some(holding));
+        with(one, narrower, Some(holding))
+    };
+
+    for (i, wider) in widest_first.iter().enumerate() {
+        for narrower in widest_first.iter().skip(i + 1) {
+            assert_eq!(
+                share(&both(*wider, *narrower, at), least()),
+                Share::AtItsBudget(*wider),
+                "{wider:?} and {narrower:?} at their budget"
+            );
+            assert_eq!(
+                share(&both(*wider, *narrower, out), least()),
+                Share::PromisedOut(*wider),
+                "{wider:?} and {narrower:?} promised out"
+            );
+        }
+    }
+}
+
 /// A level whose budget has less than the least left is at its budget, and one whose budget has the least left is not.
 ///
 /// Scenario: a card's budget of $150, with nothing promised, has $149.000001 spent, then $149 spent.
