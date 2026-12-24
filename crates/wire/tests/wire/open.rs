@@ -2,7 +2,7 @@
 //! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Sample, Saying, generated};
+use firstorder_wire::{Code, Sample, Saying, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -191,6 +191,24 @@ fn every_role_is_offered_once_in_the_order_of_the_columns() {
             "dropped"
         ])
     );
+}
+
+/// A role's name is the word that the published language writes for it, and reads back as that role; a name that is no role's is refused.
+///
+/// Scenario: each role of `Role::ALL` is named, written and read from its name; then `sideways` is read.
+///
+/// Expected behavior:
+/// - each name is what serde writes of the role, and reads as the same role;
+/// - `sideways` is refused `usage`.
+#[test]
+fn a_roles_name_is_its_written_word_and_reads_back() {
+    for role in Role::ALL {
+        assert_eq!(serde_json::to_value(role).unwrap(), json!(role.name()));
+        assert_eq!(role.name().parse::<Role>(), Ok(*role));
+    }
+    let refused = "sideways".parse::<Role>().unwrap_err();
+
+    assert_eq!(refused.code(), Code::Usage);
 }
 
 /// A line that `serve` says is sorted by what it says, and its contract keeps a case that it does not know.
