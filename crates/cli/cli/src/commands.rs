@@ -7,8 +7,8 @@ use std::io::{self, BufRead};
 use wire::Saying;
 
 use crate::answers::{Answer, Program};
-use crate::card::{create, link, moves, show};
-use crate::words::{Form, Places};
+use crate::card::{create, link, moves, roles, show};
+use crate::words::{Choice, Flag, Form, Place, Places};
 use crate::{cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
@@ -90,10 +90,10 @@ pub(crate) const DEV_READ: Command = Command {
     words: "dev read",
     says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and for none after it refuses the token, says that it is limited, does not answer or answers in a form that cannot be read, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
-    given: "and one or more pulls",
+    given: "and one or more pulls written `owner/name#number`",
     form: Form {
-        places: Places::OneOrMore,
-        names: &[],
+        places: Places::OneOrMore(Place::any("pull")),
+        flags: &[],
     },
     takes: |words| read::pulls(words).is_some(),
     run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
@@ -106,8 +106,8 @@ pub(crate) const DOCTOR_REPLAY: Command = Command {
     effect: Effect::Reads,
     given: "and at most `--database` with its address",
     form: Form {
-        places: Places::Exactly(0),
-        names: &["--database"],
+        places: Places::These(&[]),
+        flags: &[Flag::valued("--database")],
     },
     takes: |words| doctor::words(words).is_some(),
     run: |program, words, _, _| {
@@ -122,8 +122,8 @@ pub(crate) const POLICY_CHECK: Command = Command {
     effect: Effect::Reads,
     given: "and one folder",
     form: Form {
-        places: Places::Exactly(1),
-        names: &[],
+        places: Places::These(&[Place::any("folder")]),
+        flags: &[],
     },
     takes: |words| policy::folder(words).is_some(),
     run: |program, words, _, _| Answer::of(&policy::answer(program.judgements, words)),
@@ -136,8 +136,13 @@ pub(crate) const SERVE: Command = Command {
     effect: Effect::Writes,
     given: "and `--policy` with its folder",
     form: Form {
-        places: Places::Exactly(0),
-        names: &["--policy", "--database", "--listen", "--first-token"],
+        places: Places::These(&[]),
+        flags: &[
+            Flag::valued("--policy"),
+            Flag::valued("--database"),
+            Flag::valued("--listen"),
+            Flag::valued("--first-token"),
+        ],
     },
     takes: |words| serve::words(words).is_some(),
     run: |program, words, _, say| {
@@ -157,8 +162,13 @@ pub(crate) const CARD_CREATE: Command = Command {
     effect: Effect::Writes,
     given: "and `--title` with its title",
     form: Form {
-        places: Places::Exactly(0),
-        names: &["--title", "--body", "--board", "--key"],
+        places: Places::These(&[]),
+        flags: &[
+            Flag::valued("--title"),
+            Flag::valued("--body"),
+            Flag::valued("--board"),
+            Flag::valued("--key"),
+        ],
     },
     takes: |words| create::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&create::answer(program, words)),
@@ -171,12 +181,15 @@ pub(crate) const CARD_SHOW: Command = Command {
     effect: Effect::Reads,
     given: "and one card",
     form: Form {
-        places: Places::Exactly(1),
-        names: &[],
+        places: Places::These(&[Place::any("card")]),
+        flags: &[],
     },
     takes: |words| show::card(words).is_some(),
     run: |program, words, _, _| Answer::of(&show::answer(program, words)),
 };
+
+/// The roles that a card may be moved to: each role of the published language, so that the choice and the move that reads its value cannot disagree.
+const ROLE: Choice = Choice { valid: roles };
 
 /// A card moved to a role, on the server.
 pub(crate) const CARD_MOVE: Command = Command {
@@ -185,8 +198,12 @@ pub(crate) const CARD_MOVE: Command = Command {
     effect: Effect::Writes,
     given: "and one card and a role",
     form: Form {
-        places: Places::Exactly(2),
-        names: &["--cites", "--expect", "--key"],
+        places: Places::These(&[Place::any("card"), Place::one_of("role", ROLE)]),
+        flags: &[
+            Flag::valued("--cites"),
+            Flag::valued("--expect"),
+            Flag::valued("--key"),
+        ],
     },
     takes: |words| moves::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
@@ -199,8 +216,14 @@ pub(crate) const CARD_LINK: Command = Command {
     effect: Effect::Writes,
     given: "and one card with `--kind` and `--card` or `--address`",
     form: Form {
-        places: Places::Exactly(1),
-        names: &["--kind", "--card", "--address", "--expect", "--key"],
+        places: Places::These(&[Place::any("card")]),
+        flags: &[
+            Flag::valued("--kind"),
+            Flag::valued("--card"),
+            Flag::valued("--address"),
+            Flag::valued("--expect"),
+            Flag::valued("--key"),
+        ],
     },
     takes: |words| link::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&link::answer(program, words)),
