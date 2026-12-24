@@ -4,3 +4,6 @@
 # and a finding leaves them out.
 ruleDirs: [tools/xtask/rules]
 utilDirs: [tools/xtask/patterns]
+# One form of a rule reads both, since `tsx` reads all the TypeScript that is written here.
+languageGlobs:
+  tsx: ["*.ts"]

@@ -25,7 +25,6 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
     let forge = TcpListener::bind(LOOPBACK).unwrap();
     let at = format!("http://{}", forge.local_addr().unwrap());
     let server = Server {
-        variable: None,
         forge: OnGitHub {
             address: &at,
             token: None,
