@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use wire::board::plan::{Id, Plan};
 use wire::{Code, Refusal};
 
-use crate::plan::{Place, PlanGiven, at, beside, circles};
+use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
@@ -51,14 +51,14 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
     let mut found = Vec::new();
     let mut numbers: BTreeSet<NonZeroU32> = BTreeSet::new();
     for (index, criterion) in plan.criterion.iter().enumerate() {
-        if !numbers.insert(criterion.id) {
+        if !numbers.insert(criterion.number) {
             found.push(at(
                 Code::PlanShape,
                 &format!(
                     "The criterion {} is named twice: give each criterion a number of its own.",
-                    criterion.id
+                    criterion.number
                 ),
-                &["criterion", &index.to_string(), "id"],
+                &["criterion", &index.to_string(), "number"],
             ));
         }
     }
@@ -84,7 +84,7 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
 fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, piece) in plan.piece.iter().enumerate() {
-        let place = index.to_string();
+        let position = index.to_string();
         found.extend(beside::changed(piece, index, given));
         if piece.proves.is_empty()
             && piece
@@ -95,7 +95,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
             found.push(at(
                 Code::PieceWithoutProof,
                 &format!("The piece `{}` neither proves a criterion nor says when it is done: give it `proves` or `done_when`.", piece.id),
-                &["piece", &place],
+                &["piece", &position],
             ));
         }
         for (step, number) in piece.proves.iter().enumerate() {
@@ -103,7 +103,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                 found.push(at(
                     Code::CriterionUnknown,
                     &format!("The piece `{}` proves the criterion {number}, which the plan does not hold: name one of its criteria.", piece.id),
-                    &["piece", &place, "proves", &step.to_string()],
+                    &["piece", &position, "proves", &step.to_string()],
                 ));
             }
         }
@@ -119,7 +119,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                 found.push(at(
                     Code::PieceNeedsUnknown,
                     &format!("The piece `{}` needs `{needed}`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those.", piece.id),
-                    &["piece", &place, "needs", &step.to_string()],
+                    &["piece", &position, "needs", &step.to_string()],
                 ));
             }
         }
@@ -132,13 +132,13 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, milestone) in plan.milestone.iter().enumerate() {
-        let place = index.to_string();
+        let position = index.to_string();
         for (step, followed) in milestone.after.iter().enumerate() {
             if !holds_piece(plan, followed) && !given.cut.contains_key(followed) {
                 found.push(at(
                     Code::MilestoneFollowsUnknown,
                     &format!("The milestone `{}` follows `{followed}`, which is no piece of the plan, nor a piece already cut: name a piece.", milestone.id),
-                    &["milestone", &place, "after", &step.to_string()],
+                    &["milestone", &position, "after", &step.to_string()],
                 ));
             }
         }
@@ -147,7 +147,7 @@ fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                 found.push(at(
                     Code::CriterionUnknown,
                     &format!("The milestone `{}` asks for the criterion {number}, which the plan does not hold: name one of its criteria.", milestone.id),
-                    &["milestone", &place, "criteria", &step.to_string()],
+                    &["milestone", &position, "criteria", &step.to_string()],
                 ));
             }
         }
@@ -160,7 +160,7 @@ fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 fn holds_criterion(plan: &Plan, number: NonZeroU32) -> bool {
     plan.criterion
         .iter()
-        .any(|criterion| criterion.id == number)
+        .any(|criterion| criterion.number == number)
 }
 
 /// Returns whether `plan` holds a piece of the id `id`.
@@ -169,15 +169,15 @@ fn holds_piece(plan: &Plan, id: &Id) -> bool {
 }
 
 /// Returns the `piece_cycle` of `circle`, a circle of `plan`, at its first member's needs.
-fn circled(plan: &Plan, circle: &[Place]) -> Refusal {
+fn circled(plan: &Plan, circle: &[PieceOrMilestone]) -> Refusal {
     let named: Vec<String> = circle
         .iter()
-        .map(|place| match place {
-            Place::Piece(index) => plan
+        .map(|member| match member {
+            PieceOrMilestone::Piece(index) => plan
                 .piece
                 .get(*index)
                 .map_or_else(String::new, |piece| format!("the piece `{}`", piece.id)),
-            Place::Milestone(index) => plan
+            PieceOrMilestone::Milestone(index) => plan
                 .milestone
                 .get(*index)
                 .map_or_else(String::new, |milestone| {
@@ -197,8 +197,8 @@ fn circled(plan: &Plan, circle: &[Place]) -> Refusal {
         None => String::new(),
     };
     let (list, index, field) = match circle.first() {
-        Some(Place::Milestone(index)) => ("milestone", *index, "after"),
-        Some(Place::Piece(index)) => ("piece", *index, "needs"),
+        Some(PieceOrMilestone::Milestone(index)) => ("milestone", *index, "after"),
+        Some(PieceOrMilestone::Piece(index)) => ("piece", *index, "needs"),
         None => ("piece", 0, "needs"),
     };
     at(
