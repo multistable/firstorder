@@ -153,7 +153,7 @@ const BAD_REF: (&str, &str) = (
 
 /// The fixes of `busy`: where a command is sent, and where a card is read.
 const BUSY: (&str, &str) = (
-    "Send the same request again, under the same key, once the store answers.",
+    "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
     "Send the same request again once the store answers.",
 );
 
