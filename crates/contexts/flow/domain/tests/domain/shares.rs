@@ -277,6 +277,32 @@ fn a_level_is_at_its_budget_where_less_than_the_least_is_left() {
     );
 }
 
+/// A level whose part for one more turn is under the least is promised out, and one whose part is the least gives that part as the share.
+///
+/// Scenario: a card's budget of $10, with nothing spent, has $8 promised to one turn under way; then $8.000002 promised.
+///
+/// Expected behavior:
+/// - with $8 promised, the part is ($10 − $8) ÷ 2, $1, and the turn's share is $1;
+/// - with $8.000002 promised, the part is $0.999999, and the card is promised out, not at its budget, since $10 is left.
+#[test]
+fn a_level_is_promised_out_where_its_part_is_less_than_the_least() {
+    let card = |promised| Balance {
+        limit: dollars(10),
+        spent: dollars(0),
+        promised: micros(promised),
+        under_way: 1,
+    };
+
+    assert_eq!(
+        share(&only_the_card(card(8_000_000)), least()),
+        Share::Of(dollars(1))
+    );
+    assert_eq!(
+        share(&only_the_card(card(8_000_002)), least()),
+        Share::PromisedOut(Level::Card)
+    );
+}
+
 /// A lost attempt's allowance is its own rate of spend over the time since its last report, and no more than what was left of its share.
 ///
 /// Scenario: an attempt had spent $3 over 600 seconds at its last report, with $10 of its share left, and is lost 300 seconds later; then 3,000 seconds later; then one that never reported, spent nothing over no time, is lost 300 seconds after its start; then one that reported $2 spent over no time, 300 seconds later.

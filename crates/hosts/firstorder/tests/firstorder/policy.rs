@@ -54,10 +54,14 @@ zone = "Europe/London"
 unseen_after_hours = 24
 "#;
 
-/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating.
+/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused`, which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
+[tag.paused]
+means = "Paused by a person."
+hold = {{ what = "turns" }}
+
 [tag."channel:night"]
 means = "Brought by last night's run."
 group = "channel"
@@ -68,7 +72,7 @@ accept = {{ by = "creator", actors = ["night"] }}
     )
 }
 
-/// Returns a folder of the test's own, named `name`, holding a made-up policy whose second board has `prefix` and whose tag leads to `lead`.
+/// Returns a folder of the test's own, named `name`, holding the made-up policy that the built program's tests serve, whose second board has `prefix` and whose tag leads to `lead`. The engine's tests and `serve`'s own take the other, in `tests/shared/policy.rs`.
 pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-policy-check")

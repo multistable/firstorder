@@ -40,7 +40,7 @@ pub enum Touch {
 }
 
 impl Touch {
-    /// Returns whether it is protected: whether a change that it touches waits for an engineer's sign-off, unless its repository's own file lifts it, as law 16 says. Every touch is but a binary file.
+    /// Returns whether it is protected: whether a change that it touches waits for its sign-off, unless its repository's own file lifts it, as law 16 says. Every touch is but a binary file.
     #[must_use]
     pub const fn protected(self) -> bool {
         match self {

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# The default policy's one board: each role (of a column) has one column, a change
+# waits for a person's yes before its work begins, and a question does not.
+
+[[board]]
+id = "main"
+prefix = "FO"
+reopen_within_days = 14
+columns = [
+  { name = "Triage", role = "intake" },
+  { name = "Backlog", role = "waiting_for_yes" },
+  { name = "Todo", role = "waiting_to_start" },
+  { name = "In Progress", role = "working" },
+  { name = "Needs Input", role = "needs_person" },
+  { name = "Awaiting Sign-off", role = "awaiting_signoff" },
+  { name = "Releasing", role = "landing" },
+  { name = "Done", role = "done" },
+  { name = "Canceled", role = "dropped" },
+]
+
+[board.types]
+change = { gated = true }
+question = { gated = false }
