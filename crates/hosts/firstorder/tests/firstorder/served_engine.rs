@@ -5,7 +5,6 @@ use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use access_application::Store as _;
 use board_application::Store as _;
 use board_infrastructure::PostgresStore;
 use flow_application::{LeaseNumber, Store as _, hold_lease};
@@ -178,14 +177,13 @@ async fn held(test: &TestDatabase) {
     }
 }
 
-/// Returns the platform's actor that access answers, in a unit of its own, asked with `id`.
+/// Returns the platform's actor that the board's use case answers, asked with `id`.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
     let board = PostgresStore::new(test.bound());
     let access = access_infrastructure::PostgresStore::new(test.database().clone());
-    let unit = board.begin().await.unwrap();
-    let (unit, platform) = access.platform(unit, id).await.unwrap();
-    board.finish(unit).await.unwrap();
-    platform
+    board_application::platform(&board, &access, id)
+        .await
+        .unwrap()
 }
 
 /// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.

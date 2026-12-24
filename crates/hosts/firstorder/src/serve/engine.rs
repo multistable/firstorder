@@ -7,10 +7,9 @@ use flow_application::{EngineParts, read_code};
 use flow_processes::Told;
 use landing_application::Landing;
 use pg::{Address, Bound};
-use wire::board::ActorId;
 
 use super::first_token::drawn;
-use crate::refusals::{unkept, unstored};
+use crate::refusals::unstored;
 
 /// The engine's value that the program runs: its use cases on the program's database.
 pub(super) type Engine = EngineParts<
@@ -19,7 +18,7 @@ pub(super) type Engine = EngineParts<
     access_infrastructure::PostgresStore,
 >;
 
-/// Returns the engine's value of the stores `board` and `access`, and of the flow's on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
+/// Returns the engine's value of the stores `board` and `access`, and of the flow's on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks the board's use case for once, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
 ///
 /// # Errors
 ///
@@ -31,7 +30,16 @@ pub(super) async fn engine(
     address: &Address,
     landing: Landing,
 ) -> Result<Engine, Box<Refused>> {
-    let actor = platform(&board, &access, address).await?;
+    let actor = board_application::platform(&board, &access, drawn()?)
+        .await
+        .map_err(|failure| {
+            unstored(
+                failure,
+                address,
+                "The platform's actor's keeping",
+                super::COMMAND,
+            )
+        })?;
     Ok(EngineParts {
         board,
         flow: flow_infrastructure::PostgresStore::new(database.clone()),
@@ -39,30 +47,6 @@ pub(super) async fn engine(
         landing,
         actor,
     })
-}
-
-/// Returns the platform's actor, which access keeps, in a unit of its own: the one that it keeps already, or one of an id drawn at random.
-///
-/// # Errors
-///
-/// As [`engine`] fails.
-async fn platform(
-    board: &PostgresStore,
-    access: &access_infrastructure::PostgresStore,
-    address: &Address,
-) -> Result<ActorId, Box<Refused>> {
-    let doing = "The platform's actor's keeping";
-    let id = drawn()?;
-    let unit = board_application::begin(board)
-        .await
-        .map_err(|failure| unstored(failure, address, doing, super::COMMAND))?;
-    let (unit, actor) = access_application::Store::platform(access, unit, id)
-        .await
-        .map_err(|failure| unkept(failure, address, doing, super::COMMAND))?;
-    board_application::finish(board, unit)
-        .await
-        .map_err(|failure| unstored(failure, address, doing, super::COMMAND))?;
-    Ok(actor)
 }
 
 /// Returns the line that the program writes to its standard error of what the engine's loop told, where it writes one there: a failure, with its card where it has one, and its code, and nothing that the forge said. That the engine stands by is no line of standard error.
