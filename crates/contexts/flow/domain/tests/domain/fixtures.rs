@@ -53,12 +53,25 @@ pub(crate) fn begun(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Event {
     })
 }
 
-/// Returns the loss of attempt `a` of turn `n`, as `how` says.
+/// Returns the loss of attempt `a` of turn `n`, as `how` says, naming no spend.
 pub(crate) fn lost(n: u32, a: u32, how: Loss) -> Event {
     Event::AttemptLost(AttemptLost {
         turn: turn(n),
         attempt: attempt(a),
         how: Open::Known(how),
+        spend: None,
+    })
+}
+
+/// Returns the loss of attempt `a` of turn `n`, as `how` says, which had spent `usd_micros` millionths of a US dollar.
+pub(crate) fn lost_spending(n: u32, a: u32, how: Loss, usd_micros: u64) -> Event {
+    Event::AttemptLost(AttemptLost {
+        turn: turn(n),
+        attempt: attempt(a),
+        how: Open::Known(how),
+        spend: Some(Spend {
+            usd_micros: UsdMicros::new(usd_micros).unwrap(),
+        }),
     })
 }
 

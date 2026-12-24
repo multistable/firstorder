@@ -1,4 +1,4 @@
-firstorder, an agent factory: work goes from a request to a merged change, with agents working and people deciding. Nothing in it is released.
+firstorder, a production system for software: agents do the work, and a developer steers it as it runs. Nothing in it is released.
 The root hub: each hub down to the file that you change adds to it.
 
 ## Rules
@@ -23,6 +23,7 @@ The root hub: each hub down to the file that you change adds to it.
 - [`docs/`](docs/AGENTS.md): the public prose: the specification's pages and the records of decisions.
 - [`packaging/`](packaging/): what packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
+- [`typescript/`](typescript/AGENTS.md): the TypeScript client.
 <!-- end generated map -->
 - [`contracts/`](contracts/describe.json): the generated form of the [contracts](crates/wire/AGENTS.md), never by hand.
 - [`.agents/`](.agents/skills/architecture/SKILL.md): the skills and the patterns, which `.claude/` links beside its cards.
