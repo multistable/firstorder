@@ -4,64 +4,8 @@
 use firstorder_board_api::{Endpoint, fix};
 use wire::{Code, Open};
 
-/// Every code that this program knows.
-const CODES: [Code; 52] = [
-    Code::NoCard,
-    Code::NoComment,
-    Code::NoAsk,
-    Code::NoLink,
-    Code::NoCheck,
-    Code::NoTag,
-    Code::TagConflict,
-    Code::Held,
-    Code::AlreadySettled,
-    Code::Duplicate,
-    Code::OverCap,
-    Code::NotLive,
-    Code::Taken,
-    Code::NoBrief,
-    Code::PersonSignoff,
-    Code::ReopenWindow,
-    Code::PersonColumn,
-    Code::PersonAcceptance,
-    Code::PlatformColumn,
-    Code::BeforeAcceptance,
-    Code::NoSuchMove,
-    Code::Stale,
-    Code::KeyReused,
-    Code::AddressTaken,
-    Code::NotYours,
-    Code::PersonOnly,
-    Code::NeverWaivable,
-    Code::NotAnEngineer,
-    Code::NotTheReporter,
-    Code::NotCitable,
-    Code::NotOnCard,
-    Code::NotAPerson,
-    Code::BeforeBrief,
-    Code::EmptyWords,
-    Code::TooLong,
-    Code::BadRef,
-    Code::BadRequest,
-    Code::BadKey,
-    Code::NewerCard,
-    Code::NotSignedIn,
-    Code::TokenEnded,
-    Code::NotACase,
-    Code::UnknownRule,
-    Code::BadPolicy,
-    Code::Drifted,
-    Code::AlreadyExists,
-    Code::ManagedElsewhere,
-    Code::Invalid,
-    Code::Busy,
-    Code::Away,
-    Code::Bug,
-    Code::Usage,
-];
-
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
-const UNMET: [Code; 27] = [
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,
     Code::PersonSignoff,
@@ -85,6 +29,15 @@ const UNMET: [Code; 27] = [
     Code::UnknownRule,
     Code::BadPolicy,
     Code::Drifted,
+    Code::PlanShape,
+    Code::PlanWithoutAim,
+    Code::PlanWithoutProof,
+    Code::PlanWithoutBehind,
+    Code::CriterionUnknown,
+    Code::PieceWithoutProof,
+    Code::PieceNeedsUnknown,
+    Code::PieceCycle,
+    Code::MilestoneFollowsUnknown,
     Code::AlreadyExists,
     Code::ManagedElsewhere,
     Code::Invalid,
@@ -92,7 +45,7 @@ const UNMET: [Code; 27] = [
 ];
 
 /// The codes that a read can meet: a token's, a card named, and a store's.
-const READ: [Code; 8] = [
+const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
     Code::BadRef,
@@ -117,7 +70,7 @@ const ENDPOINTS: [Endpoint; 3] = [Endpoint::Create, Endpoint::Command, Endpoint:
 fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
     let unmet = "No endpoint refuses with this code today: report the refusal, with the request that met it.";
 
-    for code in CODES {
+    for &code in Code::ALL {
         for endpoint in ENDPOINTS {
             let said = fix(&Open::Known(code), endpoint);
 
@@ -145,7 +98,7 @@ fn a_reads_fix_asks_for_no_key() {
             .any(|key| said.contains(key))
     };
 
-    for code in READ {
+    for &code in READ {
         let read = fix(&Open::Known(code), Endpoint::Read);
         let sent = fix(&Open::Known(code), Endpoint::Command);
 
@@ -176,7 +129,7 @@ fn no_fix_names_a_header_a_method_or_a_path() {
         "/v1/",
     ];
 
-    for code in CODES {
+    for &code in Code::ALL {
         for endpoint in ENDPOINTS {
             let said = fix(&Open::Known(code), endpoint);
 

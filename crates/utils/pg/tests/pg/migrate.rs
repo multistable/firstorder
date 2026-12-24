@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A context's migrations, run under a history of its own: the tests' two migrations, in the folder `history` beside this file.
 
+use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Unmigrated, migrate};
+use firstorder_pg::{Database, Failure, Misfit, TOLD, TestDatabase, Unfit, Unmigrated, migrate};
 use sqlx::migrate::Migrator;
 
 use crate::fresh;
@@ -42,7 +43,7 @@ async fn holds(database: &Database, table: &str) -> bool {
 /// Expected behavior:
 /// - the first run makes both tables, and the history holds the migrations 1 and 2;
 /// - the second does nothing, and ends well;
-/// - the third is `Unfit`, in the driver's words that the migration 1 has changed since it ran.
+/// - the third is `Unfit`: the migration 1 has changed since it ran.
 #[tokio::test]
 async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
     let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
@@ -50,26 +51,28 @@ async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
         .unwrap();
     let database = test.database();
 
-    let first = migrate(database, HISTORY, migrations()).await;
+    let first = migrate(database, HISTORY, migrations(), &[]).await;
     let made = (
         holds(database, "first").await,
         holds(database, "second").await,
     );
-    let again = migrate(database, HISTORY, migrations()).await;
+    let again = migrate(database, HISTORY, migrations(), &[]).await;
     let ran = versions(database).await;
     test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
-    let changed = migrate(database, HISTORY, migrations()).await;
+    let changed = migrate(database, HISTORY, migrations(), &[]).await;
     test.remove().await.unwrap();
 
     assert_eq!((first, made, again), (Ok(()), (true, true), Ok(())));
     assert_eq!(ran, [1, 2]);
     assert_eq!(
         changed,
-        Err(Unmigrated::Unfit(
-            "migration 1 was previously applied but has been modified".to_owned()
-        ))
+        Err(Unmigrated::Unfit(Unfit {
+            history: HISTORY,
+            version: 1,
+            misfit: Misfit::Changed,
+        }))
     );
 }
 
@@ -79,14 +82,14 @@ async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
 ///
 /// Expected behavior:
 /// - both runs after the migration 3 end well, and the history holds the migrations 1, 2 and 3;
-/// - the last run is `Unfit`, in the driver's words that the migration 1 has changed since it ran.
+/// - the last run is `Unfit`: the migration 1 has changed since it ran.
 #[tokio::test]
 async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed_one_is_unfit() {
     let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
         .await
         .unwrap();
     let database = test.database();
-    let first = migrate(database, HISTORY, migrations()).await;
+    let first = migrate(database, HISTORY, migrations(), &[]).await;
     test.kept(
         "CREATE TABLE third (n integer);
         INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
@@ -96,23 +99,25 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
     .unwrap();
 
     let runs = [
-        migrate(database, HISTORY, migrations()).await,
-        migrate(database, HISTORY, migrations()).await,
+        migrate(database, HISTORY, migrations(), &[]).await,
+        migrate(database, HISTORY, migrations(), &[]).await,
     ];
     let ran = versions(database).await;
     test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
-    let changed = migrate(database, HISTORY, migrations()).await;
+    let changed = migrate(database, HISTORY, migrations(), &[]).await;
     test.remove().await.unwrap();
 
     assert_eq!((first, runs), (Ok(()), [Ok(()), Ok(())]));
     assert_eq!(ran, [1, 2, 3]);
     assert_eq!(
         changed,
-        Err(Unmigrated::Unfit(
-            "migration 1 was previously applied but has been modified".to_owned()
-        ))
+        Err(Unmigrated::Unfit(Unfit {
+            history: HISTORY,
+            version: 1,
+            misfit: Misfit::Changed,
+        }))
     );
 }
 
@@ -131,7 +136,7 @@ async fn a_migration_that_postgres_fails_is_failed_with_its_code_and_keeps_nothi
     let database = test.database();
     test.kept("CREATE TABLE second (n integer)").await.unwrap();
 
-    let failed = migrate(database, HISTORY, migrations()).await;
+    let failed = migrate(database, HISTORY, migrations(), &[]).await;
     let left = (
         holds(database, "first").await,
         holds(database, HISTORY).await,
@@ -160,8 +165,8 @@ async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
     let holding = test.hold(HISTORY).await.unwrap();
 
     let (first, second, ended) = tokio::join!(
-        migrate(database, HISTORY, migrations()),
-        migrate(database, HISTORY, migrations()),
+        migrate(database, HISTORY, migrations(), &[]),
+        migrate(database, HISTORY, migrations(), &[]),
         async {
             let waited = test.waiter().await.unwrap().is_some();
             (waited, holding.finish().await)
@@ -190,7 +195,7 @@ async fn a_run_whose_lock_is_held_past_its_wait_is_busy() {
     let database = test.database();
     let holding = test.hold(HISTORY).await.unwrap();
 
-    let run = migrate(database, HISTORY, migrations()).await;
+    let run = migrate(database, HISTORY, migrations(), &[]).await;
     holding.finish().await.unwrap();
     let made = holds(database, "first").await;
     test.remove().await.unwrap();
@@ -215,7 +220,7 @@ async fn a_run_that_failed_keeps_no_lock() {
     let database = test.database();
     test.kept("CREATE TABLE second (n integer)").await.unwrap();
 
-    let failed = migrate(database, HISTORY, migrations()).await;
+    let failed = migrate(database, HISTORY, migrations(), &[]).await;
     let mut reading = database.begin().await.unwrap();
     sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('tests_migrations'))")
         .execute(reading.connection())
@@ -233,7 +238,7 @@ async fn a_run_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
 
     test.kept("DROP TABLE second").await.unwrap();
-    let again = migrate(database, HISTORY, migrations()).await;
+    let again = migrate(database, HISTORY, migrations(), &[]).await;
     let ran = versions(database).await;
     test.remove().await.unwrap();
 
@@ -256,9 +261,9 @@ async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
         .unwrap();
     let database = test.database();
 
-    let first = migrate(database, HISTORY, migrations()).await;
+    let first = migrate(database, HISTORY, migrations(), &[]).await;
     let ran = versions(database).await;
-    let other = migrate(database, "other_migrations", migrations()).await;
+    let other = migrate(database, "other_migrations", migrations(), &[]).await;
     let other_kept = holds(database, "other_migrations").await;
     test.remove().await.unwrap();
 
@@ -283,4 +288,61 @@ fn reported(run: Result<(), Unmigrated>) -> Option<String> {
         )
         | Ok(()) => None,
     }
+}
+
+/// A run tells its migrations the role under each key that its caller gives, for its transaction alone.
+///
+/// Scenario: on an empty database, through a handle of one connection, a migration that keeps what the settings of two keys and of a third, untold, read runs under a history of its own, told a role under each of the two keys; then the same connection reads the two settings.
+///
+/// Expected behavior:
+/// - the migration read each role under its key, and nothing under the untold one;
+/// - once the run has ended, each setting is empty on its connection.
+#[tokio::test]
+async fn a_run_tells_its_migrations_the_roles_by_their_keys_for_its_transaction_alone() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let one = test
+        .connected(NonZeroU32::MIN, TestDatabase::TIMEOUTS)
+        .await
+        .unwrap();
+
+    let run = migrate(
+        &one,
+        "told_migrations",
+        sqlx::migrate!("tests/pg/told"),
+        &[
+            ("bound", "firstorder_test_bound"),
+            ("other", "firstorder_test_other"),
+        ],
+    )
+    .await;
+    let mut reading = one.begin().await.unwrap();
+    let told: (String, String, Option<String>) =
+        sqlx::query_as("SELECT bound, other, untold FROM told")
+            .fetch_one(reading.connection())
+            .await
+            .unwrap();
+    let after: Vec<String> = sqlx::query_scalar(
+        "SELECT coalesce(current_setting($1 || key, true), '') FROM unnest($2::text[]) AS key",
+    )
+    .bind(TOLD)
+    .bind(["bound", "other"])
+    .fetch_all(reading.connection())
+    .await
+    .unwrap();
+    drop(reading);
+    drop(one);
+    test.remove().await.unwrap();
+
+    assert_eq!(run, Ok(()));
+    assert_eq!(
+        told,
+        (
+            "firstorder_test_bound".to_owned(),
+            "firstorder_test_other".to_owned(),
+            None
+        )
+    );
+    assert_eq!(after, ["", ""]);
 }

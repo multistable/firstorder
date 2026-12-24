@@ -6,6 +6,7 @@ use std::path::Path;
 use super::hubs::{self, BEGIN, END};
 use super::{HUB, SETTINGS, Tree, finding, folder_of, hub_of, markdown};
 use crate::finding::{Failure, Finding};
+use crate::registry;
 
 /// The rule of a hub's form.
 const RULE: &str = "GUIDE-003";
@@ -82,7 +83,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
                 &beside,
                 1,
                 "A `CLAUDE.md` stands beside a hub, so an agent reads two guides for one folder.",
-                "Take it out, and say what it holds in the hub.",
+                &registry::fix("GUIDE-009")?,
             ));
         }
     }
