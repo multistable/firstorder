@@ -55,7 +55,7 @@ pub(crate) async fn replayed(
         Fit::Unkept { versions } => return Err(behind(&address, &versions, &UNKEPT)),
         Fit::Behind { versions } => return Err(behind(&address, &versions, &BEHIND)),
     }
-    let store = PostgresStore::new(database);
+    let store = PostgresStore::new(crate::database::local(&database)?);
     let Replay {
         cards,
         newer,

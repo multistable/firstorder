@@ -51,7 +51,7 @@ async fn asked(people: &People, ends: Ends) -> Asked {
     fs::create_dir_all(&place).unwrap();
     let path = place.join("credentials.toml");
     let board = Lossy {
-        store: PostgresStore::new(test.database().clone()),
+        store: PostgresStore::new(test.bound()),
         ends,
     };
     let access = access_infrastructure::PostgresStore::new(test.database().clone());

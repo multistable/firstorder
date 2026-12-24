@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod offer;
 mod past_the_gate;
+mod signoff;
 
 use firstorder_board_domain::{
     AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices,
@@ -42,7 +43,7 @@ fn met(gate: Gate) -> AgentFacts {
         attempt: Attempt::Live,
         holder: Open::Known(Holder::Program),
         brief: std::num::NonZeroU32::new(1),
-        change_signoff: None,
+        signoff: None,
         closed_at: Some(at("2026-12-18T12:00:00Z")),
         cited: None,
         reporter: reporter(),
@@ -151,11 +152,11 @@ fn an_ended_attempt_is_refused_first_and_a_held_card_next() {
 
 /// A row whose condition does not hold refuses its move with the condition's code.
 ///
-/// Scenario: a gated card with no brief is moved from intake to waiting for a yes; one whose change has a sign-off in each state is moved from working to landing; one closed exactly 14 days ago, and one closed a second longer, is moved from done to working.
+/// Scenario: a gated card with no brief is moved from intake to waiting for a yes; one whose check `signoff` stands in each state, and in one that a newer program wrote, is moved from working to landing; one closed exactly 14 days ago, and one closed a second longer, is moved from done to working.
 ///
 /// Expected behavior:
 /// - the card with no brief is refused `no_brief`;
-/// - a sign-off pending, failed or rejected refuses `person_signoff`, and one passed, waived or not needed allows the move;
+/// - a sign-off pending, failed or rejected, or in the newer program's state, refuses `person_signoff`, and one passed, waived or not needed allows the move;
 /// - the card closed 14 days ago is allowed, and the one closed a second longer is refused `reopen_window`.
 #[test]
 fn a_rows_condition_that_does_not_hold_refuses_its_move() {
@@ -168,17 +169,19 @@ fn a_rows_condition_that_does_not_hold_refuses_its_move() {
         ..met(Gate::Gated)
     };
     let open = [
-        CheckState::Pending,
-        CheckState::Failed,
-        CheckState::Rejected,
+        Open::Known(CheckState::Pending),
+        Open::Known(CheckState::Failed),
+        Open::Known(CheckState::Rejected),
+        Open::Unknown(json!("held_for_audit")),
     ];
     let settled = [
         CheckState::Passed,
         CheckState::Waived,
         CheckState::NotNeeded,
-    ];
+    ]
+    .map(Open::Known);
     let signoff = |state| AgentFacts {
-        change_signoff: Some(state),
+        signoff: Some(state),
         ..met(Gate::Gated)
     };
 
@@ -188,14 +191,14 @@ fn a_rows_condition_that_does_not_hold_refuses_its_move() {
     );
     for state in open {
         assert_eq!(
-            judge_agent_move(Role::Working, Role::Landing, &signoff(state), now()),
+            judge_agent_move(Role::Working, Role::Landing, &signoff(state.clone()), now()),
             Err(Code::PersonSignoff),
             "{state:?}"
         );
     }
     for state in settled {
         assert_eq!(
-            judge_agent_move(Role::Working, Role::Landing, &signoff(state), now()),
+            judge_agent_move(Role::Working, Role::Landing, &signoff(state.clone()), now()),
             Ok(Grounds::Own),
             "{state:?}"
         );
