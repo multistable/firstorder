@@ -95,15 +95,14 @@ pub(crate) fn answered<R>(
     }
 }
 
-/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `again` first where running it again may mend it, and then `describe`. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
+/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `describe` to run next. The same line is not offered: no refusal made before a call is of the class that a repeat may mend. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
 pub(crate) fn unmade<R>(
     command: &str,
     refused: Box<Refused>,
     args: Map<String, Value>,
-    again: NextAction,
 ) -> Envelope<R> {
-    let stop = Box::new(Stop::from(*refused));
-    answered(command, Err(stop), args, Vec::new(), again)
+    let Stop { refusal, fix } = Stop::from(*refused);
+    Envelope::passed(command, refusal, fix, vec![describe()]).with_args(args)
 }
 
 /// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.

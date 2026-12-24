@@ -57,7 +57,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     });
     let (key, board) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, Map::new(), again(&given, None)),
+        Err(refused) => return unmade(&command, refused, Map::new()),
     };
     let card = client::card(&key);
     let create = Create {
@@ -77,12 +77,12 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     ]);
     let id = card.to_string();
     let created = Client::new(program.transport).create(&create, &key);
-    let again = again(&given, Some(key.as_str()));
+    let again = again(&given, key.as_str());
     answered(&command, created, args, vec![show(&id), moving(&id)], again)
 }
 
 /// Returns `card create` as `given` ran it, under `key`, to be run again: its title and its body as placeholders that the caller fills with what it gave, since no line that the program writes holds a card's words.
-fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
+fn again(given: &Words<'_>, key: &str) -> NextAction {
     let words = |name: &str| Param {
         description: Some(format!("The {name} that was given before.")),
         ..Param::default()
@@ -96,9 +96,7 @@ fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
     if let Some(board) = given.board {
         line = format!("{line} --board {}", quoted(board));
     }
-    if let Some(key) = key.or(given.key) {
-        line = format!("{line} --key {}", quoted(key));
-    }
+    line = format!("{line} --key {}", quoted(key));
     NextAction {
         params: Some(params),
         ..NextAction::literal(&line, CARD_CREATE.says)

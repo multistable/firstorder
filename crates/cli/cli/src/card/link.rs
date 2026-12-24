@@ -75,7 +75,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         .and_then(|key| Ok((key, link(&given)?, expect(given.expect)?)));
     let (key, (kind, target), expect) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, args, again(&given, None)),
+        Err(refused) => return unmade(&command, refused, args),
     };
     let id = client::link(&key);
     args.insert("link".to_owned(), Value::from(id.to_string()));
@@ -89,7 +89,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         target,
     });
     let sent = Client::new(program.transport).send(given.card, &linked, &key, expect);
-    let again = again(&given, Some(key.as_str()));
+    let again = again(&given, key.as_str());
     answered(&command, sent, args, vec![show(given.card)], again)
 }
 
@@ -112,7 +112,7 @@ fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Refused>> {
 }
 
 /// Returns `card link` as `given` ran it, under `key`, to be run again.
-fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
+fn again(given: &Words<'_>, key: &str) -> NextAction {
     let target = match given.target {
         Pointed::Card(card) => format!("--card {}", quoted(card)),
         Pointed::Address(address) => format!("--address {}", quoted(address)),
@@ -126,8 +126,6 @@ fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
     if let Some(expect) = given.expect {
         line = format!("{line} --expect {}", quoted(expect));
     }
-    if let Some(key) = key.or(given.key) {
-        line = format!("{line} --key {}", quoted(key));
-    }
+    line = format!("{line} --key {}", quoted(key));
     NextAction::literal(&line, CARD_LINK.says)
 }
