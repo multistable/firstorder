@@ -93,10 +93,7 @@
     }
   },
   "required": [
-    "v",
-    "aim",
-    "behind",
-    "criterion"
+    "v"
   ],
   "description": "A plan: a project's brief, handed in and accepted revision by revision. Its pieces become cards one at a time, as what each needs lands.",
   "title": "Plan",
@@ -255,21 +252,19 @@
       },
       "required": [
         "id",
-        "title",
-        "type",
-        "holder"
+        "title"
       ],
       "description": "One piece of a plan: a part of the project's work that becomes a card of its own. A piece with no brief is coarse, and is not cut."
     },
     "Id": {
       "type": "string",
-      "minLength": 1,
-      "description": "The id of a piece or of a milestone, which stays the same across a plan's revisions. A piece's `needs` names pieces and milestones alike, so one id never names both."
+      "description": "The id of a piece or of a milestone, which stays the same across a plan's revisions. A piece's `needs` names pieces and milestones alike, so one id never names both.",
+      "minLength": 1
     },
     "CardType": {
       "type": "string",
-      "minLength": 1,
-      "description": "The name of a type of card, which a board's policy declares."
+      "description": "The name of a type of card, which a board's policy declares.",
+      "minLength": 1
     },
     "Size": {
       "oneOf": [
@@ -289,7 +284,7 @@
           "description": "Large."
         }
       ],
-      "description": "The size of a piece."
+      "description": "The size of a piece: one of three steps of one scale, published closed, since a step added would change what the others mean."
     },
     "RepositoryName": {
       "type": "string",
@@ -298,23 +293,20 @@
     },
     "TagName": {
       "type": "string",
-      "minLength": 1,
-      "description": "A tag's name."
+      "description": "A tag's name.",
+      "minLength": 1
     },
     "PieceHolder": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "program",
-          "description": "The program, whose agents work its card."
-        },
-        {
-          "type": "string",
-          "const": "person",
-          "description": "A person: the project's engineer holds its card, and no agent works it."
-        }
+      "description": "The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer; from a set that may grow, as a card's holder is. A command that holds a value that the program does not know is refused as invalid. Known values: `program`: The program, whose agents work its card. `person`: A person: the project's engineer holds its card, and no agent works it.",
+      "type": "string",
+      "examples": [
+        "program",
+        "person"
       ],
-      "description": "The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer."
+      "x-known-values": {
+        "program": "The program, whose agents work its card.",
+        "person": "A person: the project's engineer holds its card, and no agent works it."
+      }
     },
     "Milestone": {
       "type": "object",
@@ -361,14 +353,26 @@
       },
       "required": [
         "id",
-        "title",
-        "signs"
+        "title"
       ],
       "description": "One milestone of a plan: a point where evidence is gathered and a person signs before the pieces that name it are cut."
     },
     "Signer": {
+      "description": "The signer of a milestone: always a person, the owner (of a project), written `owner`, or a person, by their actor's id.",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "owner"
+        },
+        {
+          "$ref": "#/$defs/ActorId"
+        }
+      ]
+    },
+    "ActorId": {
       "type": "string",
-      "description": "The signer of a milestone: always a person, written `owner` or as a member's id. The project's engineer may sign too, whoever is named."
+      "format": "uuid",
+      "description": "An actor's id: a person's, an agent's or the platform's."
     },
     "OpenQuestion": {
       "type": "object",

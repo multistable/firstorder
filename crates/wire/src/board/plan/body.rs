@@ -164,7 +164,7 @@ fn full() -> Plan {
             after: vec![id("export-write")],
             criteria: vec![number(1)],
             evidence: Some("the trial's answers, linked".to_owned()),
-            signs: Signer::Member(ActorId::numbered(4)),
+            signs: Signer::Person(ActorId::numbered(4)),
             r#try: Some("export a board and open the file".to_owned()),
         }],
         open: vec![OpenQuestion {

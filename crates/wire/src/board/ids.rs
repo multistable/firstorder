@@ -58,10 +58,16 @@ macro_rules! name {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
         #[serde(try_from = "String")]
+        #[schemars(transform = $name::not_empty)]
         $(#[$after])*
         pub struct $name(#[schemars(length(min = 1))] String);
 
         impl $name {
+            /// Gives the name's schema its least length, 1, which a schema of the name as it is read takes from `String` without, since it is read through `try_from`.
+            fn not_empty(schema: &mut ::schemars::Schema) {
+                schema.insert("minLength".to_owned(), 1.into());
+            }
+
             /// Returns the name `text`, for the samples.
             pub(crate) fn named(text: &str) -> Self {
                 Self(text.to_owned())

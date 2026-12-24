@@ -118,7 +118,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
     }
 }
 
-/// What a project gives beside its plan lets the plan be handed in where it holds: a budget at the ceiling, a cut piece carried as it was cut, a member's signature, and a tag that only an engineer or its setters may set.
+/// What a project gives beside its plan lets the plan be handed in where it holds: a budget at the ceiling, a cut piece carried as it was cut, a person's signature, and a tag that only an engineer or its setters may set.
 ///
 /// Scenario: beside the tests' project, with the piece `one` cut as the least plan with it writes it and a declared tag `area:log` that only an investigation's turn may set besides an engineer, the least plan is handed in with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area:log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
 ///

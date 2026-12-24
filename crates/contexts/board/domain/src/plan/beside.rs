@@ -154,8 +154,8 @@ pub(super) fn signer(milestone: &Milestone, index: usize, given: &PlanGiven) -> 
             "The milestone `{}` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.",
             milestone.id
         ),
-        Signer::Member(actor) if given.people.contains(actor) => return None,
-        Signer::Member(actor) => format!(
+        Signer::Person(actor) if given.people.contains(actor) => return None,
+        Signer::Person(actor) => format!(
             "The milestone `{}` is signed by `{actor}`, who is no person of the organisation: name one by their id, or `owner`.",
             milestone.id
         ),
