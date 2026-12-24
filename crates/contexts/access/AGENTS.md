@@ -7,6 +7,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 - **A law enters the page with the test that holds it, and the code keeps no rule that the page does not state,** so that the page is access as it runs. Held by review.
 - **A token is kept by its hash alone, and no `Debug`, line or row holds its text:** only the file that `serve --first-token` writes does, and no value that the program's step returns holds it. Held by law 1's tests, by `a_tokens_debug_writes_its_kind_alone` and `wire`'s `the_debug_of_credentials_writes_the_address_alone`, and by `Token`, which has no `Display`.
 - **Whether a token has ended is the database's to say, by its clock:** the process reads none, and a caller compares no time. Held by law 2's tests, and by `clippy.toml`.
+- **Each migration grants the database roles as law 16 says, to the names that its run is told, under the keys that the crate's manifest declares under `[package.metadata.migrations]`, and makes no role,** so that the store runs as either and passes no row rule by. Held by law 16's tests, by `the_database_roles_pass_no_row_rule_by`, by the suite, which holds the store to each clause as the database role that runs it in production, and by the check `queries`, which tells each migration what the manifest declares.
 - **Each query of the store is built against its description in `infrastructure/.sqlx/`, written again when a query or a migration changes,** so that no build needs a database. Held by the offline build (`.cargo/config.toml`) and the check `queries`.
 
 ## Map
@@ -22,7 +23,7 @@ The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, i
 
 Owns: no word.
 
-Reads from access's page: every word that access uses, first token and kind (of a token) among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
+Reads from access's page: every word that access uses, first token, kind (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
 
 Never says: session, for a person signed in; lane; ledger; check, resource or step without its qualifier.
 
@@ -31,7 +32,7 @@ Never says: session, for a person signed in; lane; ledger; check, resource or st
 ```sh
 cargo test --package firstorder-access-domain  # the crate's tests
 cargo xtask verify --member crates  # the store's too, on a Postgres that it starts
-# The store's and the application's tests alone (the server: `../../utils/AGENTS.md`):
+# The store's and the application's tests alone (the server: `../../utils/pg/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run --package firstorder-access-infrastructure --package firstorder-access-application
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-access-infrastructure
