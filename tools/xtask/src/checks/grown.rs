@@ -21,10 +21,34 @@ struct Broken {
     reads: Vec<String>,
     /// How a value that a writer of the older shape writes may be one that the newer one refuses.
     writes: Vec<String>,
+    /// Where the check cannot compare the two shapes, since it would read a reference in a file that is not its own.
+    uncompared: Vec<String>,
 }
+
+/// Why a reference is not followed.
+enum Unfollowed {
+    /// It names no schema, or names one through too many references in a row.
+    Nothing(String),
+    /// A keyword beside it, which the comparison reads deeper, holds a reference of its own file, which the check would read in the file that the reference names.
+    Beside(String),
+}
+
+/// The keywords whose schemas the comparison reads deeper, following the references inside them.
+const DEEPER: [&str; 7] = [
+    "$defs",
+    "additionalProperties",
+    "allOf",
+    "anyOf",
+    "items",
+    "oneOf",
+    "properties",
+];
 
 /// What to do instead.
 const FIX: &str = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does.";
+
+/// What to do where the check cannot compare a shape.
+const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
 
 /// The trailer by which a change says that it means to alter a file's shape.
 const TRAILER: &str = "Shape-Change";
@@ -102,8 +126,9 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
                 .push("the schema is gone, or is no JSON".to_owned()),
         }
         let broken = sides.broken;
-        let meant = !(broken.reads.is_empty() && broken.writes.is_empty())
-            && change.says(TRAILER, &path)?;
+        let meant =
+            !(broken.reads.is_empty() && broken.writes.is_empty() && broken.uncompared.is_empty())
+                && change.says(TRAILER, &path)?;
         if meant {
             continue;
         }
@@ -119,6 +144,13 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             rule: "OUT-003".to_owned(),
             message,
             fix: FIX.to_owned(),
+        }));
+        findings.extend(broken.uncompared.into_iter().map(|what| Finding {
+            path: path.clone(),
+            line: 1,
+            rule: "OUT-003".to_owned(),
+            message: format!("This check cannot compare the shape: {what}."),
+            fix: UNCOMPARED.to_owned(),
         }));
     }
     Ok(findings)
@@ -136,12 +168,25 @@ fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
             return;
         }
     }
-    let (was, was_file) =
-        followed(was, sides.was).unwrap_or_else(|_| (was.value.clone(), was.file.to_owned()));
+    let (was, was_file) = match followed(was, sides.was) {
+        Ok(followed) => followed,
+        Err(Unfollowed::Nothing(_)) => (was.value.clone(), was.file.to_owned()),
+        Err(Unfollowed::Beside(why)) => {
+            sides
+                .broken
+                .uncompared
+                .push(format!("{at}, as it was, {why}"));
+            return;
+        }
+    };
     let (is, is_file) = match followed(is, sides.is) {
         Ok(followed) => followed,
-        Err(why) => {
+        Err(Unfollowed::Nothing(why)) => {
             sides.broken.reads.push(format!("{at} refers to {why}"));
+            return;
+        }
+        Err(Unfollowed::Beside(why)) => {
+            sides.broken.uncompared.push(format!("{at} {why}"));
             return;
         }
     };
@@ -252,8 +297,8 @@ fn reference(place: Place<'_>) -> Option<&str> {
     place.value.get("$ref")?.as_str()
 }
 
-/// Returns the schema at `place` as a reader sees it, and the contract that holds what it names: each reference followed, in the file or to another contract of `folder`, and the keywords beside a reference over those of what it names. Or it says why the reference names nothing.
-fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), String> {
+/// Returns the schema at `place` as a reader sees it, and the contract that holds what it names: each reference followed, in the file or to another contract of `folder`, and the keywords beside a reference over those of what it names. Or it says why it is not followed: the reference names nothing, or a keyword beside it that is read deeper holds a reference of its own file, which it would read in another.
+fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), Unfollowed> {
     let mut value = place.value.clone();
     let mut file = place.file.to_owned();
     for _ in 0..HOPS {
@@ -262,7 +307,15 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), String
         };
         let (other, pointer) = named.split_once('#').unwrap_or((named.as_str(), ""));
         let other = other.trim_start_matches("./");
-        if !other.is_empty() {
+        if !other.is_empty() && other != file {
+            let deeper = DEEPER
+                .iter()
+                .find(|key| value.get(**key).is_some_and(local));
+            if let Some(key) = deeper {
+                return Err(Unfollowed::Beside(format!(
+                    "holds beside its reference `{named}` a `{key}` whose own references name no file, and would be read in `{other}`, not in `{file}`"
+                )));
+            }
             other.clone_into(&mut file);
         }
         let target = folder
@@ -277,7 +330,11 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), String
                 | Value::String(_)
                 | Value::Array(_),
             )
-            | None => return Err(format!("`{named}`, which names no schema")),
+            | None => {
+                return Err(Unfollowed::Nothing(format!(
+                    "`{named}`, which names no schema"
+                )));
+            }
         };
         let mut seen: Map<String, Value> = target.clone();
         if let Value::Object(near) = &value {
@@ -286,10 +343,25 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), String
         }
         value = Value::Object(seen);
     }
-    Err(format!(
+    Err(Unfollowed::Nothing(format!(
         "`{}`, through more than {HOPS} references in a row",
         place.value["$ref"]
-    ))
+    )))
+}
+
+/// Returns whether `value` holds, at any depth, a reference that names no file: one that is read in the file that holds it.
+fn local(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => {
+            let own = fields
+                .get("$ref")
+                .and_then(Value::as_str)
+                .is_some_and(|named| named.starts_with('#'));
+            own || fields.values().any(local)
+        }
+        Value::Array(items) => items.iter().any(local),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
+    }
 }
 
 /// Adds to `broken` that the type at `at` now requires each of `names`, which a writer of the older shape may leave out.

@@ -43,6 +43,14 @@ const SCHEMA: &str = r##"{
 }
 "##;
 
+/// The schema's `Kind`, as it is written there.
+const KIND: &str = r#""Kind": {
+      "type": "string",
+      "description": "A kind. Known values: `a`: One. `b`: Two.",
+      "examples": ["a", "b"],
+      "x-known-values": { "a": "One.", "b": "Two." }
+    }"#;
+
 /// Returns a repository whose `origin/main` holds these files, on a branch of its own.
 fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
     let tree = Tree::new(name, "");
@@ -311,13 +319,7 @@ fn a_published_type_requires_no_more() {
 #[test]
 fn a_reference_is_compared_as_what_it_names() {
     let path = "contracts/a.json";
-    let inline = r#""Kind": {
-      "type": "string",
-      "description": "A kind. Known values: `a`: One. `b`: Two.",
-      "examples": ["a", "b"],
-      "x-known-values": { "a": "One.", "b": "Two." }
-    }"#;
-    assert!(SCHEMA.contains(inline));
+    let inline = KIND;
     let kinds = |kind: &str| format!("{{ \"$defs\": {{ {kind} }} }}\n");
     let referred =
         |to: &str| SCHEMA.replace(inline, &format!("\"Kind\": {{ \"$ref\": \"{to}\" }}"));
@@ -347,15 +349,45 @@ fn a_reference_is_compared_as_what_it_names() {
     for (reference, (exit, out)) in [("gone.json", nowhere), ("#/$defs/Gone", unnamed)] {
         let opening = "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `Kind` refers to ";
         assert_eq!(exit, Some(1), "{out}");
-        assert!(
-            out.starts_with(opening) && out.lines().count() == 1,
-            "{out}"
-        );
-        assert!(
-            out.contains(&format!("`{reference}`, which names no schema")),
-            "{out}"
-        );
+        let named = format!("`{reference}`, which names no schema");
+        let one = out.starts_with(opening) && out.lines().count() == 1;
+        assert!(one && out.contains(&named), "{out}");
     }
+}
+
+/// A keyword beside a reference to another contract, whose own references name no file, is not compared, since following the reference would read them in the other file.
+///
+/// Scenario: `Kind` becomes a reference to the same `Kind` of another contract with an `anyOf` beside it, whose reference names no file; then whose reference names its file.
+///
+/// Expected behavior:
+/// - the first is one finding, which says that the check cannot compare the shape, names the place and the keyword, and says to write the keyword where its references are read in their own file;
+/// - the second is none.
+#[test]
+fn a_reference_that_would_be_read_in_another_file_is_not_compared() {
+    let path = "contracts/a.json";
+    let inline = KIND;
+    let said = |inner: &str| {
+        let tree = branch("beside", &[(path, SCHEMA)]);
+        let kind = format!(
+            "\"Kind\": {{ \"$ref\": \"kinds.json#/$defs/Kind\", \"anyOf\": [{{ \"$ref\": \"{inner}\" }}] }}"
+        );
+        tree.write(path, &SCHEMA.replace(inline, &kind));
+        tree.write(
+            "contracts/kinds.json",
+            &format!("{{ \"$defs\": {{ {inline} }} }}\n"),
+        );
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+
+    let (exit, out) = said("#/$defs/Kind");
+
+    let opening = "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `Kind` holds beside its reference `kinds.json#/$defs/Kind` a `anyOf` whose own references name no file";
+    assert_eq!(exit, Some(1), "{out}");
+    let one = out.starts_with(opening) && out.lines().count() == 1;
+    let fix = "Write the keyword inside the schema that the reference names";
+    assert!(one && out.contains(fix), "{out}");
+    assert_eq!(said("kinds.json#/$defs/Kind"), (Some(0), String::new()));
 }
 
 /// A change that means to alter a published shape says so, for the file, in a trailer of its own commits.
