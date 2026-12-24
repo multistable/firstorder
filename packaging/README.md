@@ -4,7 +4,7 @@ What packs the built program for each place that it is installed from. Nothing i
 
 | Here | What it is |
 |---|---|
-| [`names/`](names/) | The placeholders that hold the packages' names on the registries. [`release.yml`](../.github/workflows/release.yml) builds and publishes them. |
+| [`names/`](names/) | The placeholders that hold the packages' names on the registries. Each is published already, and no workflow publishes one again: [`release.yml`](../.github/workflows/release.yml) builds and checks them in its dry run. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, of each one's wheel tags, and of the image's base and builder. |
 | [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. Its own cases are in [`producer/cases/`](producer/cases/). |
 | [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
@@ -119,6 +119,7 @@ gh workflow run release.yml --ref main -f publish=pypi/development-build -f comm
 - **One version, one upload.** Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, make the development build of its commit, then upload that commit.
 - **Nothing is built again.** The run fetches the pre-release's files, holds the wheels to `SHA256SUMS`, checks the attestation against `dev-build.yml`, `main` and the commit, writes the notices at the commit and checks each wheel against the commit's list of what it may hold.
 - **What PyPI holds.** The run then reads what PyPI holds of the version. A version held with any file that this build did not make is refused, with the move above. One held with every wheel of this build says so and uploads nothing. Otherwise the upload passes over each wheel that PyPI holds, so a run cut short is run again and uploads the rest.
+- **What each job holds.** The job that fetches the files reads the repository and runs no code of the commit's. The job that checks them runs the commit's code and a compiler, and holds no right at all. The job that uploads checks out nothing and runs no code of the repository's: it holds the wheels to `SHA256SUMS` and to the attestation again, then uploads them in the environment `release`, by trusted publishing. No job holds a stored secret or restores a cache.
 - **A dry run** (`publish=nothing`) does all of that and lists what it would upload, in a run in which no job can publish. It may start from another ref, to try a change to the workflow.
 - **Two attestations.** The one that PyPI shows names `release.yml`, the workflow that uploaded the wheels; the one on the pre-release names `dev-build.yml`, the workflow that built them.
 
