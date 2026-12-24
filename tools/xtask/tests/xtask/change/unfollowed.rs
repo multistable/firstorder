@@ -7,6 +7,9 @@ use super::{KIND, branch};
 const OBJECT: &str = r#"{ "type": "object", "properties": { "k": { "type": "object", "properties": { "x": { "type": "string" }, "y": { "type": "string" } }, "required": ["x"] } }, "$defs": { "X": { "type": "string" } } }
 "#;
 
+/// What the check says to do where it cannot compare a shape.
+const UNCOMPARED: &str = "Write the keyword inside the schema that the reference names, or name its file in each reference inside it, so that each reference is read in the file that holds it.";
+
 /// A place that becomes one that the check cannot follow only after a reference is refused, wherever the reference leads.
 ///
 /// Scenario: each change starts from a contract that the check compares, and makes a place whose keyword, read deeper and holding a reference that names no file, stands beside a reference that leads, through one or more references, to another contract:
@@ -90,6 +93,142 @@ fn a_place_that_cannot_be_followed_after_a_reference_is_refused() {
         assert!(said.out.starts_with(&opening), "{name}: {}", said.out);
         assert!(said.out.contains(found), "{name}: {}", said.out);
     }
+}
+
+/// A place that the check cannot follow, which a change brings in a field, a definition or a keyword that the older side lacks, is refused where it stands.
+///
+/// Scenario: a published contract holds a field `k`, an object, and a field `l`, a list of objects. Each change adds one place, a reference into another contract with a keyword beside it whose reference names no file:
+/// - a field `n` beside `k`;
+/// - a definition `N`;
+/// - the contract's own `additionalProperties`;
+/// - an `additionalProperties` of `k`, with an `allOf` beside its reference;
+/// - a field `n` of each item of `l`.
+///
+/// Expected behavior:
+/// - each is one finding, under the contract, which says that the check cannot compare the shape, and names the place, the reference and the keyword.
+#[test]
+fn a_place_that_a_change_adds_and_the_check_cannot_follow_is_refused() {
+    let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
+    let listed = OBJECT.replace(
+        r#""properties": { "k""#,
+        r#""properties": { "l": { "type": "array", "items": { "type": "object", "properties": { "x": { "type": "string" } } } }, "k""#,
+    );
+    let tree = branch(
+        "added",
+        &[
+            ("contracts/a.json", listed.as_str()),
+            ("contracts/kinds.json", kinds.as_str()),
+        ],
+    );
+    let place = r##"{ "$ref": "kinds.json#/$defs/Kind", "anyOf": [{ "$ref": "#/$defs/X" }] }"##;
+    let all = r##"{ "$ref": "kinds.json#/$defs/Kind", "allOf": [{ "$ref": "#/$defs/X" }] }"##;
+    let found = |at: &str, key: &str| {
+        vec![format!(
+            "[OUT-003] contracts/a.json:1: This check cannot compare the shape: {at} holds beside its reference `kinds.json#/$defs/Kind` a `{key}` whose own references name no file, and would be read in `kinds.json`, not in `a.json`. — fix: {UNCOMPARED}"
+        )]
+    };
+    let cases = [
+        (
+            r#""properties": { "l""#,
+            format!(r#""properties": {{ "n": {place}, "l""#),
+            found("the shape, `n`", "anyOf"),
+        ),
+        (
+            r#""$defs": { "X""#,
+            format!(r#""$defs": {{ "N": {place}, "X""#),
+            found("the shape, `N`", "anyOf"),
+        ),
+        (
+            r#"{ "type": "object", "properties": { "l""#,
+            format!(
+                r#"{{ "type": "object", "additionalProperties": {place}, "properties": {{ "l""#
+            ),
+            found("the shape, each of it", "anyOf"),
+        ),
+        (
+            r#""required": ["x"] }"#,
+            format!(r#""required": ["x"], "additionalProperties": {all} }}"#),
+            found("the shape, `k`, each of it", "allOf"),
+        ),
+        (
+            r#""items": { "type": "object", "properties": { "x""#,
+            format!(r#""items": {{ "type": "object", "properties": {{ "n": {place}, "x""#),
+            found("the shape, `l`, each of it, `n`", "anyOf"),
+        ),
+    ];
+
+    let said: Vec<_> = cases
+        .iter()
+        .map(|(published, changed, _)| {
+            assert!(listed.contains(published), "{published}");
+            tree.write("contracts/a.json", &listed.replace(published, changed));
+            let said = tree.xtask("schemas");
+            let lines = said.out.lines().map(str::to_owned);
+            (said.exit, lines.collect::<Vec<_>>())
+        })
+        .collect();
+
+    let due: Vec<_> = cases
+        .into_iter()
+        .map(|(_, _, found)| (Some(1), found))
+        .collect();
+    assert_eq!(said, due);
+}
+
+/// A place that reads the same on both sides is refused where only the newer side cannot follow it, though the change that makes it so is to another contract.
+///
+/// Scenario: a contract's field `k` refers to a definition `M` of a second contract, a reference to its sibling `N` with `properties` beside it whose reference names no file. `N` is written inline. The change rewrites `N` alone, as a reference to an equal definition of a third contract, and leaves the first contract as it was, in two forms of the first contract:
+/// - a field `k` of a contract that holds a definition beside it;
+/// - the one field `k` of a contract with nothing else.
+///
+/// Expected behavior:
+/// - each is one finding, under the first contract, which names `k`, the reference into the third contract and the keyword; the second contract, whose `N` only became an equal reference, is none.
+#[test]
+fn a_standing_place_that_another_contract_makes_one_the_check_cannot_follow_is_refused() {
+    let kinds = format!("{{ \"$defs\": {{ {KIND} }} }}\n");
+    let second = |n: &str| {
+        format!(
+            r##"{{ "$defs": {{ "M": {{ "$ref": "#/$defs/N", "properties": {{ "q": {{ "$ref": "#/$defs/W" }} }} }}, {n}, "W": {{ "type": "string" }} }} }}
+"##
+        )
+    };
+    let inline = second(&KIND.replace(r#""Kind":"#, r#""N":"#));
+    let referred = second(r#""N": { "$ref": "kinds.json#/$defs/Kind" }"#);
+    let beside = OBJECT.replace(
+        r#"{ "type": "object", "properties": { "x": { "type": "string" }, "y": { "type": "string" } }, "required": ["x"] }"#,
+        r#"{ "$ref": "b.json#/$defs/M" }"#,
+    );
+    let alone = r#"{ "type": "object", "properties": { "k": { "$ref": "b.json#/$defs/M" } } }
+"#;
+    let firsts = [
+        ("standing-beside", beside.as_str()),
+        ("standing-alone", alone),
+    ];
+
+    let said: Vec<_> = firsts
+        .iter()
+        .map(|(name, first)| {
+            let files = [
+                ("contracts/a.json", *first),
+                ("contracts/b.json", inline.as_str()),
+                ("contracts/kinds.json", kinds.as_str()),
+            ];
+            let tree = branch(name, &files);
+            tree.write("contracts/b.json", &referred);
+            let said = tree.xtask("schemas");
+            let lines = said.out.lines().map(str::to_owned);
+            (*name, said.exit, lines.collect::<Vec<_>>())
+        })
+        .collect();
+
+    let found = format!(
+        "[OUT-003] contracts/a.json:1: This check cannot compare the shape: the shape, `k` holds beside its reference `kinds.json#/$defs/Kind` a `properties` whose own references name no file, and would be read in `kinds.json`, not in `b.json`. — fix: {UNCOMPARED}"
+    );
+    let due: Vec<_> = firsts
+        .iter()
+        .map(|(name, _)| (*name, Some(1), vec![found.clone()]))
+        .collect();
+    assert_eq!(said, due);
 }
 
 /// A place that the check cannot follow, published before, is no finding for a change that leaves it as it was, and is refused by one that alters it.
