@@ -64,7 +64,7 @@ pub mod object {
     };
     pub use write::{Expect, Problem, Problems, Write, judged};
 
-    pub(crate) use shape::slug;
+    pub(crate) use shape::{Ending, slug};
 }
 
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.

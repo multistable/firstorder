@@ -40,9 +40,9 @@ impl Id {
 impl TryFrom<String> for Id {
     type Error = Refusal;
 
-    /// Reads an id, and refuses any text that is not a slug of 1 to 63 characters.
+    /// Reads an id, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
     fn try_from(text: String) -> Result<Self, Refusal> {
-        if !slug(&text, 1..=LONGEST) {
+        if !slug(&text, 1..=LONGEST, Ending::LetterOrDigit) {
             return Err(Refusal::new(
                 Code::BadRef,
                 "An object's id is a slug: a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.",
@@ -52,13 +52,23 @@ impl TryFrom<String> for Id {
     }
 }
 
-/// Whether `text` is a slug of `lengths` characters: a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, so that a cluster takes it as a name. An object's id and an organisation's are each one, of its own length.
-pub(crate) fn slug(text: &str, lengths: RangeInclusive<usize>) -> bool {
+/// How a slug may end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// With a letter or a digit, so that a cluster takes it as a name: an object's id.
+    LetterOrDigit,
+    /// With a hyphen too: an organisation's id. The organisation's id keeps its published pattern, which admits a final hyphen; a change of its own narrows it, since the door refuses to narrow a published shape.
+    OrHyphen,
+}
+
+/// Whether `text` is a slug of `lengths` characters that ends as `ending` says: a lower-case letter, then lower-case letters, digits and hyphens. An object's id and an organisation's are each one, of its own length and ending.
+pub(crate) fn slug(text: &str, lengths: RangeInclusive<usize>, ending: Ending) -> bool {
     let bytes = text.as_bytes();
     let begins = bytes.first().is_some_and(u8::is_ascii_lowercase);
-    let ends = bytes
-        .last()
-        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+    let ends = bytes.last().is_some_and(|byte| match ending {
+        Ending::LetterOrDigit => byte.is_ascii_lowercase() || byte.is_ascii_digit(),
+        Ending::OrHyphen => true,
+    });
     let holds = bytes
         .iter()
         .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-');
