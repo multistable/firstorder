@@ -89,13 +89,17 @@ pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sy
         (one.join().unwrap(), two.join().unwrap())
     });
 
-    let lost: Vec<usize> = (0..ROUNDS)
-        .filter(|&round| {
-            !matches!(
-                (ones[round], twos[round]),
-                (Put::Written, Put::Present) | (Put::Present, Put::Written)
-            )
+    let winners: Vec<Option<&[u8]>> = ones
+        .iter()
+        .zip(&twos)
+        .map(|(&one, &two)| match (one, two) {
+            (Put::Written, Put::Present) => Some(b"one".as_slice()),
+            (Put::Present, Put::Written) => Some(b"two".as_slice()),
+            (Put::Written, Put::Written) | (Put::Present, Put::Present) => None,
         })
+        .collect();
+    let lost: Vec<usize> = (0..ROUNDS)
+        .filter(|&round| winners[round].is_none())
         .collect();
     assert!(
         lost.is_empty(),
@@ -104,14 +108,9 @@ pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sy
         lost.first(),
     );
     for (round, at) in keys.iter().enumerate() {
-        let winner = if ones[round] == Put::Written {
-            b"one"
-        } else {
-            b"two"
-        };
         assert_eq!(
             objects.get(at).await.unwrap(),
-            Some(winner.to_vec()),
+            winners[round].map(<[u8]>::to_vec),
             "round {round}"
         );
     }
