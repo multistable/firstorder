@@ -27,6 +27,15 @@ const WRITTEN: &str = "and never by hand";
 /// The opening lines of a file in which [`WRITTEN`] is read.
 const OPENING: usize = 3;
 
+/// The language of a file of code, which says the forms in which ast-grep's word may stand.
+#[derive(Clone, Copy)]
+enum Language {
+    /// Rust's, in which the word turns off one rule on the line below it.
+    Rust,
+    /// TypeScript's, in which the word has no form.
+    TypeScript,
+}
+
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let most = registry::rules().ok().and_then(|rules| {
@@ -43,12 +52,21 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let mut written = Vec::new();
     for file in &files {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        if text.lines().take(OPENING).any(|line| line.contains(WRITTEN)) {
+        if text
+            .lines()
+            .take(OPENING)
+            .any(|line| line.contains(WRITTEN))
+        {
             written.push(file.clone());
         } else if !file.starts_with("tools/xtask/planted/") {
             // The planted faults are judged where the tests put them.
             let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
-            found.extend(quieted(file, &text, rust));
+            let language = if rust {
+                Language::Rust
+            } else {
+                Language::TypeScript
+            };
+            found.extend(quieted(file, &text, language));
         }
     }
     files.retain(|file| !written.contains(file));
@@ -87,14 +105,14 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
 /// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.
 ///
 /// Ast-grep honours the word in more forms than can be told from a line, among them at the end of a line of code, where it turns off every rule on that line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
-fn quieted(file: &str, text: &str, rust: bool) -> Vec<Finding> {
+fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {
         if !line.contains(IGNORE) {
             continue;
         }
-        if !rust {
+        if let Language::TypeScript = language {
             found.push(Finding {
                 path: file.to_owned(),
                 line: u32::try_from(at + 1).unwrap_or(u32::MAX),

@@ -68,7 +68,9 @@ test("every definition of every contract is a type of the client", async () => {
     }),
   );
 
-  const wrong = counted.filter(({ missing, twice, others }) => missing.length + twice.length + others.length > 0);
+  const wrong = counted.filter(
+    ({ missing, twice, others }) => missing.length + twice.length + others.length > 0,
+  );
   expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
 });

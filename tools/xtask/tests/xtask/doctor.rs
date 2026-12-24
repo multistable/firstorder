@@ -325,7 +325,9 @@ fn an_image_is_pinned_by_its_digest() {
 fn the_install_puts_each_members_packages_in_place() {
     let tree = pinned("packages");
     let members = |run: &str| {
-        format!("{MEMBERS}[member.one.check.install]\nrun = \"{run}\"\nreport = \"files\"\nfix = \"mend it\"\n")
+        format!(
+            "{MEMBERS}[member.one.check.install]\nrun = \"{run}\"\nreport = \"files\"\nfix = \"mend it\"\n"
+        )
     };
     tree.write("members.toml", &members("touch installed"));
     let filled = tree.xtask("doctor --install");
@@ -336,6 +338,6 @@ fn the_install_puts_each_members_packages_in_place() {
 
     assert_eq!((filled.exit, there), (Some(0), Some(0)), "{}", filled.err);
     assert_eq!(failed.exit, Some(2));
-    let named = "tool `one/install` failed: `false` ended with exit status: 1: . — fix: Run `false` and read what it says, then run `cargo xtask doctor --install` again.";
+    let named = "tool `one/install` failed: `false` ended with exit status: 1. — fix: Run `false` and read what it says, then run `cargo xtask doctor --install` again.";
     assert!(failed.err.starts_with(named), "{}", failed.err);
 }

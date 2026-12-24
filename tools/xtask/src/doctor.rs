@@ -211,7 +211,10 @@ fn packages(root: &Path) -> Result<(), Failure> {
             };
             let mut command = Command::new(program);
             command.args(words).current_dir(root).env("PATH", &path);
-            let fix = format!("run `{}` and read what it says, then {INSTALL} again", check.run);
+            let fix = format!(
+                "run `{}` and read what it says, then {INSTALL} again",
+                check.run
+            );
             said(&format!("{member}/{name}"), &mut command, &fix)?;
         }
     }

@@ -28,7 +28,10 @@ fn the_shape_is_read_from_what_is_there() {
     let written = "// SPDX-License-Identifier: Apache-2.0\n// Written from `contracts/a.json`, and never by hand, by:\n";
     (0..16).for_each(|n| tree.write(&format!("written/{n}.ts"), written));
     let word = concat!("ast-grep", "-ignore");
-    tree.write("quiet/end.ts", &format!("// What it is.\nfail(); // {word}\n"));
+    tree.write(
+        "quiet/end.ts",
+        &format!("// What it is.\nfail(); // {word}\n"),
+    );
     let alone = format!("// What it is.\n// It is planted.\n// {word}: NAME-006\nfail();\n");
     tree.write("quiet/alone.ts", &alone);
     let crates = [
@@ -91,11 +94,13 @@ fn the_shape_is_owed_by_every_change() {
     let listed: toml::Table = toml::from_str(&text).unwrap();
     let runs = |checks: &toml::Value| {
         let checks = checks.as_table().into_iter().flatten();
-        let runs = checks.filter_map(|(_, check)| check.get("run")?.as_str());
-        runs.any(|run| run.starts_with("xtask shape"))
+        let mut said = checks.filter_map(|(_, check)| check.get("run")?.as_str());
+        said.any(|run| run.starts_with("xtask shape"))
     };
     let members = listed["member"].as_table().unwrap();
-    let owners = members.iter().filter(|(_, member)| member.get("check").is_some_and(runs));
+    let owners = members
+        .iter()
+        .filter(|(_, member)| member.get("check").is_some_and(runs));
     let owners: Vec<&String> = owners.map(|(name, _)| name).collect();
 
     assert!(runs(&listed["repository"]["check"]), "{text}");
