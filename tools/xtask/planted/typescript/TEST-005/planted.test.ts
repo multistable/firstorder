@@ -6,9 +6,8 @@ import { expect, test } from "vitest";
  * One is one.
  *
  * Expected behavior:
- * - it is.
+ * - it is. The fault, two lines down: it does not say what is done.
  */
-// The fault: it does not say what is done.
 test("one is one", () => {
   expect(Number("1")).toBe(1);
 });
