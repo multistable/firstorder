@@ -2,7 +2,6 @@
 //! A line of the log as its row holds it, the reads of a card's lines and the card that they fold into, and the numbers, the ids and the time as Postgres holds them.
 
 use std::num::{NonZeroU16, NonZeroU32};
-use std::str::FromStr;
 
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
@@ -10,7 +9,7 @@ use pg::Transaction;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::Time;
-use wire::board::{CardCreated, CardId, Seq, Via};
+use wire::board::{CardCreated, Seq, Via};
 use wire::log::{Entry, Event};
 
 use crate::failures::of;
@@ -209,16 +208,6 @@ pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
         .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
 }
 
-/// Returns the id of the card that a column holds as `id`.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it reads as no card's id.
-pub(crate) fn card_id(id: Uuid) -> Result<CardId, Failure> {
-    CardId::from_str(&id.to_string())
-        .map_err(|_| Failure::Corrupt(format!("The id `{id}` is no card's id.")))
-}
-
 /// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
 pub(crate) fn seq_column(seq: Seq) -> i64 {
     i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
@@ -239,15 +228,4 @@ pub(crate) fn via(via: Via) -> Result<String, Failure> {
 /// Returns `number`, as a column holds it, as a number of the program from 1, where it is one.
 pub(crate) fn number(number: i64) -> Option<NonZeroU32> {
     u32::try_from(number).ok().and_then(NonZeroU32::new)
-}
-
-/// Returns the UUID that `id` is written as.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is written as none.
-pub(crate) fn uuid(id: &impl ToString) -> Result<Uuid, Failure> {
-    let written = id.to_string();
-    Uuid::from_str(&written)
-        .map_err(|_| Failure::Corrupt(format!("The id `{written}` is no UUID.")))
 }
