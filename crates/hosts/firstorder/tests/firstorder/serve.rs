@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the one organisation that it makes as it starts in `organisation`.
 
+mod organisation;
 mod token;
 
 use std::io::{Read, Write};

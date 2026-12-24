@@ -4,10 +4,11 @@
 use std::future::Future;
 
 use wire::Time;
+use wire::access::OrganisationId;
 
 use crate::Store;
 
-/// What a store's tests hand each clause: a fresh database with access's shape, which keeps no actor and no token, and units of the board's store over it.
+/// What a store's tests hand each clause: a fresh database with access's shape, which keeps no organisation, no actor and no token, and units of the board's store over it.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store: Store;
@@ -30,4 +31,7 @@ pub trait Stores {
 
     /// Returns once a unit of the store waits for a lock that another unit holds. It fails the clause where none comes to wait within two seconds.
     fn waiting(&self) -> impl Future<Output = ()>;
+
+    /// Marks the organisation `id`, which the store keeps, removed, by hand, as no call of the store does yet. It fails the clause where none is marked.
+    fn removed(&self, id: &OrganisationId) -> impl Future<Output = ()>;
 }

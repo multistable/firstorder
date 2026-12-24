@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use firstorder_pg::{Bound, Key, Timeouts, Transaction};
 
-use crate::{fresh, session};
+use crate::{fresh, marks, session};
 
 /// What a transaction reads of the key: the setting, where it holds one, and none where it holds none or the empty text, as a row rule compares it.
 async fn read_key(transaction: &mut Transaction) -> Option<String> {
@@ -126,4 +126,51 @@ async fn a_bound_database_with_a_fixed_clock_keeps_its_key() {
 
     assert_eq!(time, 1);
     assert_eq!(read.as_deref(), Some("acme"));
+}
+
+/// A transaction of a database bound to none, bound to a key after a statement of its own, reads that key from then on, and keeps what it wrote before; the next transaction on its connection holds no key.
+///
+/// Scenario: a test database is connected again through one connection; a transaction of it, bound to none, writes a row of `marks`, reads the key, is bound to `acme`, reads the key again, and is finished; a later one reads the key.
+///
+/// Expected behavior:
+/// - it reads no key and says that it has none before it is bound, and reads `acme` and says that its key is `acme` after;
+/// - the row is kept;
+/// - the later transaction runs on the same session and reads no key.
+#[tokio::test]
+async fn a_transaction_bound_after_a_statement_reads_its_key_from_then_on() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let timeouts = Timeouts {
+        lock: wait,
+        idle: wait,
+    };
+    let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
+    let mut making = alone.begin().await.unwrap();
+    sqlx::raw_sql("CREATE TABLE marks (n int); INSERT INTO marks VALUES (1)")
+        .execute(making.connection())
+        .await
+        .unwrap();
+    let before = (read_key(&mut making).await, making.key().is_none());
+
+    let mut bound = making.bind_to(Key::read("acme").unwrap()).await.unwrap();
+    let after = (
+        read_key(&mut bound).await,
+        bound.key().map(|key| key.as_str().to_owned()),
+    );
+    let first = session(&mut bound).await.unwrap();
+    bound.finish().await.unwrap();
+    let mut later = alone.begin().await.unwrap();
+    let later_read = (
+        read_key(&mut later).await,
+        session(&mut later).await.unwrap(),
+    );
+    drop(later);
+    let kept = marks(&alone).await.unwrap();
+    drop(alone);
+    test.remove().await.unwrap();
+
+    assert_eq!(before, (None, true));
+    assert_eq!(after, (Some("acme".to_owned()), Some("acme".to_owned())));
+    assert_eq!(kept, [1]);
+    assert_eq!(later_read, (None, first));
 }
