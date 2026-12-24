@@ -10,7 +10,7 @@ use wire::{Envelope, Saying};
 use super::{Answer, after, answered, sayer, taken};
 use crate::commands::{COMMANDS, Command, Effect};
 use crate::testing::program;
-use crate::words::{Flag, Form, Place, Places, Takes, read};
+use crate::words::{Flag, Form, Need, Place, Places, Takes};
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
 const PLANTED: Command = Command {
@@ -21,11 +21,10 @@ const PLANTED: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("word")]),
         flags: &[Flag::valued("--flag")],
+        either: None,
     },
-    takes: |words| read(&PLANTED.form, words).is_some(),
-    run: |_, words, _, _| {
-        let given = read(&PLANTED.form, words);
-        let said = given.map(|given| json!({"places": given.places, "named": given.named}));
+    run: |_, given, _, _| {
+        let said = json!({"places": given.places, "named": given.named});
         Answer::of(&Envelope::answered(
             "firstorder dev planted",
             said,
@@ -42,7 +41,6 @@ const fn bare(words: &'static str) -> Command {
         effect: Effect::Reads,
         given: "and nothing after it",
         form: Form::NOTHING,
-        takes: <[OsString]>::is_empty,
         run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder bare", (), Vec::new())),
     }
 }
@@ -344,9 +342,10 @@ fn a_flag_that_stands_alone_given_a_value_is_refused_with_the_fix_that_gives_it_
             flags: &[Flag {
                 name: "--yes",
                 takes: Takes::Nothing,
+                need: Need::Optional,
             }],
+            either: None,
         },
-        takes: |words| read(&ALONE.form, words).is_some(),
         run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder dev alone", (), Vec::new())),
     };
 
