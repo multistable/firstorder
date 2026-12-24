@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 use flow_ports::suite::{Stores, at};
 use flow_ports::{Failure, Store};
 
-use crate::fresh::Fresh;
+use crate::empty::Empty;
 
 /// A database dropped since the store opened it reads as a connection gone, as the board's store and access's read it.
 ///
@@ -16,9 +16,9 @@ use crate::fresh::Fresh;
 /// - the read is `Lost`.
 #[tokio::test]
 async fn a_database_dropped_since_the_flows_store_opened_is_lost() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh.remove().await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    empty.remove().await;
 
     let read = store.due(at(0, 0), NonZeroU16::MIN).await.err();
 
