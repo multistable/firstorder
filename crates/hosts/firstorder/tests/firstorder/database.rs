@@ -12,7 +12,8 @@ use serde_json::json;
 use crate::policy::folder;
 use crate::running::{WAIT, ended};
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, NOWHERE, SCHEMA, VARIABLE, fresh, on, serve};
+use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, fresh, on, serve};
+use crate::unreached::NOWHERE;
 
 /// A database that cannot be reached is refused `away`, named by its socket's folder and its name alone; an address given as an argument stands over the variable.
 ///
