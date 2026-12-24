@@ -313,3 +313,51 @@ fn an_image_is_pinned_by_its_digest() {
     );
     assert_eq!(tree.run("test -e docker.log").exit, Some(1));
 }
+
+/// The install puts each member's packages in place, by the member's check `install`, so that a test that installs offline finds them.
+///
+/// Scenario: a member's check `install` writes a file, and the checkout is installed; then that check is one that fails, and the checkout is installed again.
+///
+/// Expected behavior:
+/// - the first install exits 0, and the file is there;
+/// - the second exits 2, and names the member's check and what to run.
+#[test]
+fn the_install_puts_each_members_packages_in_place() {
+    let tree = pinned("packages");
+    let members = |run: &str| {
+        format!(
+            "{MEMBERS}[member.one.check.install]\nrun = \"{run}\"\nreport = \"files\"\nfix = \"mend it\"\n"
+        )
+    };
+    tree.write("members.toml", &members("touch installed"));
+    let filled = tree.xtask("doctor --install");
+    let there = tree.run("test -f installed").exit;
+    tree.write("members.toml", &members("false"));
+
+    let failed = tree.xtask("doctor --install");
+
+    assert_eq!((filled.exit, there), (Some(0), Some(0)), "{}", filled.err);
+    assert_eq!(failed.exit, Some(2));
+    let named = "tool `one/install` failed: `false` ended with exit status: 1. — fix: Run `false` and read what it says, then run `cargo xtask doctor --install` again.";
+    assert!(failed.err.starts_with(named), "{}", failed.err);
+}
+
+/// Where no member owes the check `install`, the install puts no packages in place, and asks for no pinned tool.
+///
+/// Scenario: a repository of git's that pins no tool is installed, first with a `members.toml` that is empty, then with one that does not read.
+///
+/// Expected behavior:
+/// - both installs exit 0.
+#[test]
+fn an_install_with_no_packages_to_put_asks_for_no_tool() {
+    let tree = Tree::new("no-packages", "");
+    tree.run("git init --quiet");
+    tree.write("tools/hooks/pre-push", "");
+
+    let empty = tree.xtask("doctor --install");
+    tree.write("members.toml", "[member");
+    let unread = tree.xtask("doctor --install");
+
+    assert_eq!(empty.exit, Some(0), "{}", empty.err);
+    assert_eq!(unread.exit, Some(0), "{}", unread.err);
+}

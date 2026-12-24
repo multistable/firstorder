@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{Code, Refusal};
 
-/// Declares an id: a UUID of one sort, which `parse` reads, and `of_bytes` builds for a caller that makes its own.
+/// Declares an id: a UUID of one sort, which `parse` reads, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident, $sort:literal) => {
         $(#[$doc])*
@@ -30,6 +30,18 @@ macro_rules! id {
             #[must_use]
             pub const fn of_bytes(bytes: [u8; 16]) -> Self {
                 Self(Uuid::from_bytes(bytes))
+            }
+
+            /// Returns the id whose UUID is `uuid`, as a store reads one from its column.
+            #[must_use]
+            pub const fn from_uuid(uuid: Uuid) -> Self {
+                Self(uuid)
+            }
+
+            /// Returns its UUID, as a store writes it to its column.
+            #[must_use]
+            pub const fn as_uuid(self) -> Uuid {
+                self.0
             }
         }
 

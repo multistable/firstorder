@@ -99,7 +99,7 @@ pub struct PullFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was: Option<FilePath>,
     /// Its edit (of a file), from a set that may grow.
-    pub edit: Open<Edit>,
+    pub edit: Open<FileEdit>,
     /// Its part of the pull's patch, as the forge shows it: empty where there is nothing to show. Absent where the forge left it out, as it does for a large file and a binary one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patch: Option<String>,
@@ -108,7 +108,7 @@ pub struct PullFile {
 /// An edit (of a file): how a pull changes one file, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Edit {
+pub enum FileEdit {
     /// The pull adds it.
     Added,
     /// The pull removes it.
@@ -121,7 +121,7 @@ pub enum Edit {
     Copied,
 }
 
-impl Grows for Edit {}
+impl Grows for FileEdit {}
 
 /// An account of the forge: a person's, or a bot's, which is a program's account.
 #[derive(
@@ -246,7 +246,7 @@ pub enum Rights {
 
 /// Returns the files of the sample open pull, listed whole: one modified, one removed, one renamed with nothing to show, and one added whose text the forge left out.
 fn files() -> PullFiles {
-    let file = |path: &str, was: Option<&str>, edit: Edit, patch: Option<&str>| PullFile {
+    let file = |path: &str, was: Option<&str>, edit: FileEdit, patch: Option<&str>| PullFile {
         path: FilePath::named(path),
         was: was.map(FilePath::named),
         edit: Open::Known(edit),
@@ -257,17 +257,22 @@ fn files() -> PullFiles {
             file(
                 "src/lib.rs",
                 None,
-                Edit::Modified,
+                FileEdit::Modified,
                 Some("@@ -1 +1 @@\n-old\n+new"),
             ),
             file(
                 "tests/old.rs",
                 None,
-                Edit::Removed,
+                FileEdit::Removed,
                 Some("@@ -1 +0,0 @@\n-old"),
             ),
-            file("src/new.rs", Some("src/old.rs"), Edit::Renamed, Some("")),
-            file("logo.png", None, Edit::Added, None),
+            file(
+                "src/new.rs",
+                Some("src/old.rs"),
+                FileEdit::Renamed,
+                Some(""),
+            ),
+            file("logo.png", None, FileEdit::Added, None),
         ],
         whole: true,
     }

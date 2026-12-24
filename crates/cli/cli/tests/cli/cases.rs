@@ -1,27 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::{Program, Reading, run};
+use firstorder_cli::{Program, run};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{EchoRules, NoCalls, NoDevRead, NoJudgements, NoReplay, NoServer, OneKey};
+use crate::stand_ins::{EchoRules, program};
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
     let mut output = Vec::new();
     let words = ["dev".into(), "cases".into()];
     let program = Program {
-        version: "1.2.3",
         rules: &EchoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
-        transport: &NoCalls,
-        keys: &OneKey,
+        ..program()
     };
     let exit = run(&program, &words, input.as_bytes(), &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
