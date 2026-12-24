@@ -14,7 +14,7 @@ pub enum Allowed {
     Grant(Grant),
     /// A relation to the card that gives it.
     Relation(Relation),
-    /// The table of a turn's kind, on its own card.
+    /// The table of a turn's kind: on its own card, or on its card's board a create or the board's search.
     Kind,
 }
 
@@ -98,6 +98,8 @@ pub enum Step {
 pub enum Missing {
     /// The resource, to this caller: it is of another organisation, or on a board that the caller may read neither as granted nor through a relation to the card. It is refused as an unknown one is, so that the refusal tells nothing.
     Resource,
+    /// The turn's own card: a turn acts on its own card alone, and another card of its own board is refused as not its own, before any other reason.
+    OwnCard,
     /// A credential whose ceiling holds the permission.
     Ceiling,
     /// A person's own act.

@@ -48,4 +48,6 @@ pub struct CallerGrants {
     pub declared: BTreeSet<Permission>,
     /// The person whose words the caller cites, where it cites some.
     pub cited: Option<Cited>,
+    /// The board of a turn's own card, on which it may create a card and search as its kind declares; none for every other caller.
+    pub board: Option<BoardId>,
 }

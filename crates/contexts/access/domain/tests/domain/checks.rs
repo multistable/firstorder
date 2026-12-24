@@ -4,11 +4,10 @@
 use std::collections::BTreeSet;
 
 use firstorder_access_domain::check::{
-    Allowed, At, Board, CallerGrants, Card, Cited, Denied, Grant, Missing, Resource, Step, Target,
-    check,
+    Allowed, At, Board, CallerGrants, Card, Denied, Grant, Missing, Resource, Step, Target, check,
 };
 use firstorder_access_domain::{DefaultRole, Relation};
-use wire::access::{Caller, Kind, OrganisationId, Permission, Role, Surface, Turn};
+use wire::access::{Caller, OrganisationId, Permission, Role, Surface};
 use wire::board::{ActorId, BoardId, CardId};
 
 /// Returns the person, the agent or the extension numbered `n`.
@@ -72,6 +71,7 @@ pub(crate) fn asking(caller: Caller, grants: Vec<Grant>) -> CallerGrants {
         grants,
         declared: BTreeSet::new(),
         cited: None,
+        board: None,
     }
 }
 
@@ -92,18 +92,8 @@ pub(crate) const fn laptop(n: u8) -> Caller {
     }
 }
 
-/// Returns a build turn of the agent numbered `n` on the card numbered `card`.
-const fn turn(n: u8, card: u8) -> Caller {
-    Caller::Turn(Turn {
-        actor: actor(n),
-        kind: Kind::Build,
-        card: CardId::of_bytes([card; 16]),
-        live: true,
-    })
-}
-
 /// Returns the step and what is missing of a refusal, or none for a permit.
-fn refused(
+pub(crate) fn refused(
     judged: &Result<firstorder_access_domain::check::Permit, Denied>,
 ) -> Option<(Step, Missing)> {
     judged
@@ -336,63 +326,5 @@ fn a_signoff_is_its_addressees_or_an_admins_alone() {
             .unwrap()
             .allowed(),
         &Allowed::Relation(Relation::Engineer)
-    );
-}
-
-/// A turn sees its own card alone and does there what its kind declares; a personal act it does only citing a person's words, for an acceptance, a waiver or a withdrawal, as that person.
-///
-/// Scenario: a build turn on card 1 that declares `card.note` and `card.accept` asks `card.note` on card 1 and on card 2; then `card.accept` on card 1 citing no one, citing a person with an engineer's grant at `main`, and citing a person with a viewer's.
-///
-/// Expected behavior:
-/// - `card.note` on card 1 is permitted by its kind, and card 2 is unknown, refused at Organisation;
-/// - the acceptance citing no one is refused at Personal; citing the engineer it is permitted, naming the cited person; citing the viewer, refused at Given.
-#[test]
-fn a_turn_acts_on_its_own_card_and_as_the_person_it_cites() {
-    let declared = BTreeSet::from([Permission::CardNote, Permission::CardAccept]);
-    let citing = |cited: Option<Cited>| CallerGrants {
-        declared: declared.clone(),
-        cited,
-        ..asking(turn(5, 1), Vec::new())
-    };
-    let own = card(open("main"), Vec::new());
-    let other = in_acme(Target::Card(Card {
-        board: open("main"),
-        id: CardId::of_bytes([2; 16]),
-        relations: Vec::new(),
-    }));
-    let speaker = |role| {
-        Some(Cited {
-            actor: actor(2),
-            grants: vec![at_board(role, "main")],
-        })
-    };
-
-    assert_eq!(
-        check(&citing(None), Permission::CardNote, &own)
-            .unwrap()
-            .allowed(),
-        &Allowed::Kind
-    );
-    assert_eq!(
-        refused(&check(&citing(None), Permission::CardNote, &other)),
-        Some((Step::Organisation, Missing::Resource))
-    );
-    assert_eq!(
-        refused(&check(&citing(None), Permission::CardAccept, &own)),
-        Some((Step::Personal, Missing::OwnAct))
-    );
-    let permit = check(
-        &citing(speaker(DefaultRole::Engineer)),
-        Permission::CardAccept,
-        &own,
-    );
-    assert_eq!(permit.unwrap().cited(), Some(actor(2)));
-    assert_eq!(
-        refused(&check(
-            &citing(speaker(DefaultRole::Viewer)),
-            Permission::CardAccept,
-            &own
-        )),
-        Some((Step::Given, Missing::Grant))
     );
 }
