@@ -7,11 +7,12 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::access::OrganisationId;
+use crate::access::{OrganisationId, Permission};
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
+use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
@@ -91,6 +92,14 @@ pub fn generated() -> Vec<Generated> {
             text: written(schema::<OrganisationId>()),
         },
         Generated {
+            path: "contracts/permissions.json",
+            text: written(permissions()),
+        },
+        Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
+        },
+        Generated {
             path: "contracts/plan.json",
             text: written(plan()),
         },
@@ -149,6 +158,25 @@ fn answered<R: JsonSchema>() -> Map<String, Value> {
             .for_each(|(_, definition)| bounded(definition));
     }
     said(root, KEPT)
+}
+
+/// Returns the schema of a permission, a set that may grow, and under `x-permissions`, for each known permission, whether it is `personal`, of the `configuration`, and given `by_relation`.
+fn permissions() -> Map<String, Value> {
+    let mut root = schema::<Permission>();
+    let published: Map<String, Value> = Permission::ALL
+        .iter()
+        .filter_map(|permission| {
+            let name = serde_json::to_value(permission).ok()?.as_str()?.to_owned();
+            let facts = json!({
+                "personal": permission.personal(),
+                "configuration": permission.configuration(),
+                "by_relation": permission.by_relation(),
+            });
+            Some((name, facts))
+        })
+        .collect();
+    root.insert("x-permissions".to_owned(), published.into());
+    root
 }
 
 /// Returns the schema of what `serve` answers. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what it served are bounded.
@@ -227,6 +255,14 @@ fn replayed() -> Map<String, Value> {
             .filter(|(name, _)| name.as_str() != "Scalar")
             .for_each(|(_, definition)| bounded(definition));
     }
+    said(root, KEPT)
+}
+
+/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
+fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
+    let mut root = schema::<Object<S>>();
+    root.insert("title".to_owned(), kind.into());
+    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 

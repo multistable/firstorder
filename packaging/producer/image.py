@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from producer.files import write_bytes
+from producer.merges import git
 from producer.notices import Notices
 from producer.release import EPOCH_SECONDS, LICENCE_FILES, PROGRAM, ROOT, Platform, Release, refuse
 from producer.wheels import places, wheel_problems
@@ -213,14 +214,10 @@ def packed(layout: Path, holds: Held) -> tuple[bytes, bytes]:
     return buffer.getvalue(), index
 
 
-def committed() -> tuple[str, str]:
-    """The commit of the checkout, and the time of it in seconds since the
-    epoch, as git gives them."""
-    line = ["git", "-C", str(ROOT), "log", "-1", "--format=%H %ct"]
-    ran = subprocess.run(line, check=False, capture_output=True, text=True)
-    if ran.returncode != 0:
-        refuse(f"git does not give the checkout's commit: {ran.stderr.strip()}")
-    commit, _, seconds = ran.stdout.strip().partition(" ")
+def committed(root: Path = ROOT) -> tuple[str, str]:
+    """The commit of the checkout at `root`, and the time of it in seconds
+    since the epoch, as git gives them from that checkout alone (`git`)."""
+    commit, _, seconds = git(root, "log", "-1", "--format=%H %ct").strip().partition(" ")
     return commit, seconds
 
 

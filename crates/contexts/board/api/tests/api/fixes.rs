@@ -5,7 +5,7 @@ use firstorder_board_api::{Endpoint, fix};
 use wire::{Code, Open};
 
 /// Every code that this program knows.
-const CODES: [Code; 64] = [
+const CODES: [Code; 67] = [
     Code::NoCard,
     Code::NoComment,
     Code::NoAsk,
@@ -66,14 +66,17 @@ const CODES: [Code; 64] = [
     Code::DecisionUnknown,
     Code::BudgetOverCeiling,
     Code::PieceAlreadyCut,
+    Code::AlreadyExists,
+    Code::ManagedElsewhere,
+    Code::Invalid,
     Code::Busy,
     Code::Away,
     Code::Bug,
     Code::Usage,
 ];
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
-const UNMET: [Code; 39] = [
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+const UNMET: [Code; 42] = [
     Code::Taken,
     Code::NoBrief,
     Code::PersonSignoff,
@@ -112,6 +115,9 @@ const UNMET: [Code; 39] = [
     Code::DecisionUnknown,
     Code::BudgetOverCeiling,
     Code::PieceAlreadyCut,
+    Code::AlreadyExists,
+    Code::ManagedElsewhere,
+    Code::Invalid,
     Code::Usage,
 ];
 

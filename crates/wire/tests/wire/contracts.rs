@@ -42,6 +42,12 @@ pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
+/// The schema of a permission, with what each known one is, as the repository holds it.
+pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
+
+/// The schema of a board as an object, as the repository holds it.
+pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
+
 /// The schema of a plan, as the repository holds it.
 pub(crate) const PLAN: &str = include_str!("../../../../contracts/plan.json");
 
