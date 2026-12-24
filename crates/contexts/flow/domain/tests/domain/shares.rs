@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_domain::{Balance, Balances, Budget, Share, allowance, share};
+use firstorder_flow_domain::{Balance, Balances, Level, Share, allowance, share};
 use proptest::prelude::*;
 use wire::flow::UsdMicros;
 
@@ -17,7 +17,7 @@ fn dollars(n: u64) -> UsdMicros {
     micros(n * 1_000_000)
 }
 
-/// The least that a turn may start with in these tests: $1, the policy's default.
+/// The least that a turn may start with in these tests: $1.
 fn least() -> UsdMicros {
     dollars(1)
 }
@@ -44,25 +44,25 @@ fn only_the_card(card: Balance) -> Balances {
 }
 
 /// Returns `budget`'s figures in `balances`, read from its field, or none where it has no limit.
-fn figures_of(balances: &Balances, budget: Budget) -> Option<&Balance> {
+fn figures_of(balances: &Balances, budget: Level) -> Option<&Balance> {
     match budget {
-        Budget::Organisation => balances.organisation.as_ref(),
-        Budget::Board => balances.board.as_ref(),
-        Budget::Channel => balances.channel.as_ref(),
-        Budget::Project => balances.project.as_ref(),
-        Budget::Card => Some(&balances.card),
+        Level::Organisation => balances.organisation.as_ref(),
+        Level::Board => balances.board.as_ref(),
+        Level::Channel => balances.channel.as_ref(),
+        Level::Project => balances.project.as_ref(),
+        Level::Card => Some(&balances.card),
     }
 }
 
 /// Returns `balances` with `budget`'s figures set to `to`; the card's stays where `to` is none, since a card's budget always has a limit.
-fn with(balances: Balances, budget: Budget, to: Option<Balance>) -> Balances {
+fn with(balances: Balances, budget: Level, to: Option<Balance>) -> Balances {
     let mut changed = balances;
     match budget {
-        Budget::Organisation => changed.organisation = to,
-        Budget::Board => changed.board = to,
-        Budget::Channel => changed.channel = to,
-        Budget::Project => changed.project = to,
-        Budget::Card => {
+        Level::Organisation => changed.organisation = to,
+        Level::Board => changed.board = to,
+        Level::Channel => changed.channel = to,
+        Level::Project => changed.project = to,
+        Level::Card => {
             if let Some(card) = to {
                 changed.card = card;
             }
@@ -73,7 +73,7 @@ fn with(balances: Balances, budget: Budget, to: Option<Balance>) -> Balances {
 
 /// Returns `balances` after a turn given `amount` begins under every budget: each budget that has a limit counts it as promised and as one more turn under way.
 fn promised(balances: Balances, amount: UsdMicros) -> Balances {
-    Budget::ALL.into_iter().fold(balances, |sum, budget| {
+    Level::ALL.into_iter().fold(balances, |sum, budget| {
         let grown = figures_of(&sum, budget).map(|balance| Balance {
             promised: balance.promised.saturating_add(amount),
             under_way: balance.under_way + 1,
@@ -126,9 +126,9 @@ fn balances() -> impl Strategy<Value = Balances> {
     )
 }
 
-/// Any of the five budgets.
-fn budget() -> impl Strategy<Value = Budget> {
-    prop::sample::select(Budget::ALL.to_vec())
+/// Any of the five levels.
+fn level() -> impl Strategy<Value = Level> {
+    prop::sample::select(Level::ALL.to_vec())
 }
 
 /// A turn's share is what is left of each budget less what is promised there, divided by its turns under way and one, at the smallest budget.
@@ -193,20 +193,17 @@ fn at_its_budget_is_named_before_promised_out_and_the_widest_budget_first() {
 
     assert_eq!(
         share(&both, least()),
-        Share::AtItsBudget(Budget::Organisation)
+        Share::AtItsBudget(Level::Organisation)
     );
     assert_eq!(
         share(&card_and_board, least()),
-        Share::AtItsBudget(Budget::Card)
+        Share::AtItsBudget(Level::Card)
     );
     assert_eq!(
         share(&channel_and_project, least()),
-        Share::PromisedOut(Budget::Channel)
+        Share::PromisedOut(Level::Channel)
     );
-    assert_eq!(
-        share(&project, least()),
-        Share::PromisedOut(Budget::Project)
-    );
+    assert_eq!(share(&project, least()), Share::PromisedOut(Level::Project));
 }
 
 /// A budget with less than the least left is at its budget, and one with the least left is not.
@@ -227,7 +224,7 @@ fn a_budget_is_at_its_budget_where_less_than_the_least_is_left() {
 
     assert_eq!(
         share(&only_the_card(card(149_000_001)), least()),
-        Share::AtItsBudget(Budget::Card)
+        Share::AtItsBudget(Level::Card)
     );
     assert_eq!(
         share(&only_the_card(card(149_000_000)), least()),
@@ -270,7 +267,7 @@ proptest! {
             given = given.saturating_add(amount);
             now = promised(now, amount);
         }
-        for budget in Budget::ALL {
+        for budget in Level::ALL {
             if let Some(balance) = figures_of(&start, budget) {
                 let free = left_of(balance).saturating_sub(balance.promised);
                 prop_assert!(given <= free, "{given:?} given past {free:?} free at {budget:?}");
@@ -287,7 +284,7 @@ proptest! {
     #[test]
     fn a_share_never_passes_what_is_left_at_any_budget(balances in balances()) {
         if let Share::Of(amount) = share(&balances, least()) {
-            for budget in Budget::ALL {
+            for budget in Level::ALL {
                 if let Some(balance) = figures_of(&balances, budget) {
                     prop_assert!(amount <= left_of(balance), "{amount:?} passes what is left at {budget:?}");
                 }
@@ -304,7 +301,7 @@ proptest! {
     /// - where it is given a share, the share is the part of a budget that has a limit, and no such budget's part is smaller.
     #[test]
     fn a_budget_with_no_limit_never_binds_and_is_never_named(balances in balances()) {
-        let parts: Vec<UsdMicros> = Budget::ALL
+        let parts: Vec<UsdMicros> = Level::ALL
             .into_iter()
             .filter_map(|budget| figures_of(&balances, budget).map(part_of))
             .collect();
@@ -327,7 +324,7 @@ proptest! {
     /// - where the first is held back, the second is too;
     /// - where the first is given a share, the second is given no more, or is held back.
     #[test]
-    fn one_more_turn_under_way_never_raises_a_share(balances in balances(), at in budget()) {
+    fn one_more_turn_under_way_never_raises_a_share(balances in balances(), at in level()) {
         let more = figures_of(&balances, at).map(|balance| Balance { under_way: balance.under_way + 1, ..*balance });
         let after = share(&with(balances, at, more), least());
         match (share(&balances, least()), after) {
@@ -352,10 +349,10 @@ proptest! {
     #[test]
     fn a_budget_is_at_its_budget_exactly_where_less_than_the_least_is_left(
         balances in balances(),
-        at in budget(),
+        at in level(),
         promised in 0..=2_000_000_000_u64,
     ) {
-        let short = Budget::ALL
+        let short = Level::ALL
             .into_iter()
             .find(|budget| figures_of(&balances, *budget).is_some_and(|balance| left_of(balance) < least()));
         let named = |answer| match answer {
