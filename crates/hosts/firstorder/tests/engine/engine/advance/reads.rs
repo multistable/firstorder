@@ -5,7 +5,7 @@ mod steps;
 
 use board_ports::Line;
 use flow_application::testing::{Holding, found, pull};
-use flow_application::{Advanced, Bound, Landing, LeaseNumber, Read, Reading, advance, look};
+use flow_application::{Advanced, EngineParts, Landing, LeaseNumber, Read, Reading, advance, look};
 use flow_processes::beat;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
@@ -305,7 +305,7 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let engine = |seconds: u32| Bound {
+    let engine = |seconds: u32| EngineParts {
         board: both.board(seconds),
         flow: both.flow(),
         access: both.access(),
