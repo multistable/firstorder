@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
-from producer.release import Release
+from producer.release import Release, refuse
 
 # PyPI's JSON API, read for one version of one project.
 PYPI = "https://pypi.org/pypi/{project}/{version}/json"
@@ -47,16 +47,16 @@ def read_sums(text: str) -> Sums:
     for line in text.splitlines():
         digest, gap, name = line.partition("  ")
         if not gap or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-            sys.exit(f"package.py: `SHA256SUMS` holds the line `{line}`, not `<sha256>  <file>`.")
+            refuse(f"`SHA256SUMS` holds the line `{line}`, not `<sha256>  <file>`")
         if name in sums:
-            sys.exit(f"package.py: `SHA256SUMS` lists `{name}` twice.")
+            refuse(f"`SHA256SUMS` lists `{name}` twice")
         sums[name] = digest
     return sums
 
 
 def unread(address: str, why: str) -> NoReturn:
     """Stops: PyPI could not be read at `address`, for the reason `why`."""
-    sys.exit(f"package.py: PyPI could not be read at `{address}`: {why}. Run it again.")
+    refuse(f"PyPI could not be read at `{address}`: {why}. Run it again")
 
 
 def held_sums(body: bytes, address: str) -> Sums:
@@ -77,18 +77,18 @@ def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
     a version that PyPI holds with a file that is not the build's."""
     wanted = sorted(release.wheel_name(platform) for platform in release.platforms)
     if sorted(ours) != wanted:
-        sys.exit(
-            f"package.py: the build's sums list {', '.join(f'`{n}`' for n in sorted(ours))}, "
+        refuse(
+            f"the build's sums list {', '.join(f'`{n}`' for n in sorted(ours))}, "
             f"and the wheels of {release.project} {release.python_version} at this commit are "
             f"{', '.join(f'`{n}`' for n in wanted)}. Run this again with `commit` set to the commit "
-            "that the build was made of."
+            "that the build was made of"
         )
     other = sorted(name for name, digest in held.items() if ours.get(name) != digest)
     if other:
-        sys.exit(
-            f"package.py: PyPI holds {release.project} {release.python_version} with "
+        refuse(
+            f"PyPI holds {release.project} {release.python_version} with "
             f"{', '.join(f'`{n}`' for n in other)}, which this build did not make, and a "
-            f"version is uploaded once. {BUMP}"
+            f"version is uploaded once. {BUMP.removesuffix('.')}"
         )
     return [name for name in wanted if name not in held]
 
