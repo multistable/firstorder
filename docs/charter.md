@@ -104,11 +104,11 @@ Every surface is a command with one envelope, that describes itself, bounds its 
 
 ### 7. One record, owned
 
-firstorder's log is the record of work. Chats, trackers and error trackers (Slack, Linear and Sentry first) are desks, the places outside firstorder where people meet the work: views and conversations kept in step with it.
+firstorder's log is the record of work. Chats, trackers and error trackers (Slack, Linear and Sentry first) are providers behind desks, the places outside firstorder where people meet the work: views and conversations kept in step with it.
 
 - **It rules out** two sources of truth; a rule that lives in a tracker.
 - **Held today by** the store's rules: a card is what its log says, and the log is written by commands alone.
-- **Held by design, not built yet:** desks that act through the board's commands alone, and own no table.
+- **Held by design, not built yet:** providers that act through the board's commands alone, and own no table.
 
 ### 8. Structure before vigilance
 

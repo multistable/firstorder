@@ -245,6 +245,7 @@ pub(crate) fn declared() -> Declared {
         route: None,
         card_type: None,
         acceptance: None,
+        hold: None,
         runner: None,
         requires: Vec::new(),
     }
