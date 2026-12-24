@@ -17,10 +17,6 @@ use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
 
-mod pool;
-
-use pool::{runner, work_order};
-
 /// A file that is written from a type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
@@ -106,14 +102,6 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/plan.json",
             text: written(plan()),
-        },
-        Generated {
-            path: "contracts/work-order.json",
-            text: written(work_order()),
-        },
-        Generated {
-            path: "contracts/pool-runner.json",
-            text: written(runner()),
         },
     ]
 }
