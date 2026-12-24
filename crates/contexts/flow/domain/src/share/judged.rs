@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 
 use wire::flow::UsdMicros;
 
-use super::{Balance, Balances, Budget, Share};
+use super::{Balance, Balances, Level, Share};
 
 impl Balance {
     /// Returns what is left of the budget: its limit less what was spent, or nothing where the spend reached it.
@@ -24,19 +24,19 @@ impl Balance {
 
 /// Returns the share of a turn under `balances`, where `least` is the least that a turn may start with.
 ///
-/// A budget with no limit never holds the turn back and is never named. Where some budget is at its budget, what is left of it under `least` whatever is promised, the widest such is named. Else, where some budget's part for one more turn is under `least`, the widest such is named, promised out. Else the turn's share is the smallest of the budgets' parts. So at its budget is named before promised out, and within each the widest budget first, the order of [`Budget::ALL`], so that one cause is named once for every card that it holds.
+/// A budget with no limit never holds the turn back, and its level is never named. Where some level is at its budget, what is left of its budget under `least` whatever is promised, the widest such is named. Else, where some budget's part for one more turn is under `least`, the widest such level is named, promised out. Else the turn's share is the smallest of the budgets' parts. So at its budget is named before promised out, and within each the widest level first, the order of [`Level::ALL`], so that one cause is named once for every card that it holds.
 #[must_use]
 pub fn share(balances: &Balances, least: UsdMicros) -> Share {
     let limited = || {
-        Budget::ALL
+        Level::ALL
             .into_iter()
-            .filter_map(|budget| balances.of(budget).map(|balance| (budget, balance)))
+            .filter_map(|level| balances.of(level).map(|balance| (level, balance)))
     };
-    if let Some((budget, _)) = limited().find(|(_, balance)| balance.left() < least) {
-        return Share::AtItsBudget(budget);
+    if let Some((level, _)) = limited().find(|(_, balance)| balance.left() < least) {
+        return Share::AtItsBudget(level);
     }
-    if let Some((budget, _)) = limited().find(|(_, balance)| balance.part() < least) {
-        return Share::PromisedOut(budget);
+    if let Some((level, _)) = limited().find(|(_, balance)| balance.part() < least) {
+        return Share::PromisedOut(level);
     }
     Share::Of(
         limited()
