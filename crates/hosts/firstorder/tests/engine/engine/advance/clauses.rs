@@ -6,7 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{Advanced, Bound, Engine as _, Landing, Reading, Step, Unable, advance};
+use flow_application::{
+    Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
+};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why};
@@ -283,7 +285,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
     let mut both = Both::create().await;
     both.keep(&unheld()).await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let engine = Bound {
+    let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
@@ -320,7 +322,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
 async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_sends() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let engine = Bound {
+    let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
