@@ -9,7 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::Time;
-use crate::landing::{BranchName, Commit, Login, PullNumber, PullRef, RepositoryName, StatusName};
+use crate::landing::{
+    BranchName, Commit, FilePath, Login, PullNumber, PullRef, RepositoryName, StatusName,
+};
 use crate::open::{Grows, Open};
 use crate::sample::Sample;
 
@@ -72,7 +74,54 @@ pub struct OpenPull {
     pub threads: Vec<Thread>,
     /// Its reviews, oldest first; a comment that gives no review is not read.
     pub reviews: Vec<Review>,
+    /// Its files, as the forge lists them at its latest commit. Absent where they were not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<PullFiles>,
 }
+
+/// The files (of a pull) that the forge lists of an open pull, and whether the list holds every one of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PullFiles {
+    /// The files, in the forge's order.
+    pub listed: Vec<PullFile>,
+    /// Whether the list holds every file that the pull changes; the forge lists a pull's files only up to a limit of its own.
+    pub whole: bool,
+}
+
+/// A file (of a pull): one file that an open pull changes, as the forge lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PullFile {
+    /// Its path, as the pull leaves it.
+    pub path: FilePath,
+    /// The path that it was renamed or copied from. Absent where it was neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<FilePath>,
+    /// Its edit (of a file), from a set that may grow.
+    pub edit: Open<Edit>,
+    /// Its part of the pull's patch, as the forge shows it: empty where there is nothing to show. Absent where the forge left it out, as it does for a large file and a binary one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+}
+
+/// An edit (of a file): how a pull changes one file, from a set that may grow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edit {
+    /// The pull adds it.
+    Added,
+    /// The pull removes it.
+    Removed,
+    /// The pull changes it where it stands.
+    Modified,
+    /// The pull moves it from another path, and may change it.
+    Renamed,
+    /// The pull copies it from another path, which stays, and may change it.
+    Copied,
+}
+
+impl Grows for Edit {}
 
 /// An account of the forge: a person's, or a bot's, which is a program's account.
 #[derive(
@@ -195,8 +244,37 @@ pub enum Rights {
     Outside,
 }
 
+/// Returns the files of the sample open pull, listed whole: one modified, one removed, one renamed with nothing to show, and one added whose text the forge left out.
+fn files() -> PullFiles {
+    let file = |path: &str, was: Option<&str>, edit: Edit, patch: Option<&str>| PullFile {
+        path: FilePath::named(path),
+        was: was.map(FilePath::named),
+        edit: Open::Known(edit),
+        patch: patch.map(str::to_owned),
+    };
+    PullFiles {
+        listed: vec![
+            file(
+                "src/lib.rs",
+                None,
+                Edit::Modified,
+                Some("@@ -1 +1 @@\n-old\n+new"),
+            ),
+            file(
+                "tests/old.rs",
+                None,
+                Edit::Removed,
+                Some("@@ -1 +0,0 @@\n-old"),
+            ),
+            file("src/new.rs", Some("src/old.rs"), Edit::Renamed, Some("")),
+            file("logo.png", None, Edit::Added, None),
+        ],
+        whole: true,
+    }
+}
+
 impl Sample for PullRead {
-    /// Returns an open pull of the program's, with a status of each state, an open thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged pull whose merge's commit reported one status; and a closed one.
+    /// Returns an open pull of the program's, with a status of each state, an open thread, a dismissed request for changes, and a file of each edit but a copy, the renamed one with nothing to show and the added one whose text the forge left out; one whose dismissal the forge did not say, and whose files were not read; a merged pull whose merge's commit reported one status; and a closed one.
     fn samples() -> Vec<Self> {
         let pull = PullRef {
             repository: RepositoryName::named("multistable/firstorder"),
@@ -238,12 +316,14 @@ impl Sample for PullRead {
                     }),
                 },
             ],
+            files: Some(files()),
         };
         let unsaid = OpenPull {
             reviews: vec![Review::Dismissed {
                 by: person,
                 dismissal: None,
             }],
+            files: None,
             ..open.clone()
         };
         vec![
