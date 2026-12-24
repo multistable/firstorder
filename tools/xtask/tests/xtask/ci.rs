@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests of `cargo xtask ci`: what a run owes, and the answer of `ci-ok`.
 
+mod owed;
+
 use crate::tree::Tree;
 
 /// Six members: `docs` reads nothing, `site` reads `docs`, `book` reads `site`, `crates` and `lib` stand alone, and `notes` owes no check.
