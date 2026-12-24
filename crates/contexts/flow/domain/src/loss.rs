@@ -5,8 +5,8 @@ use wire::flow::{Ending, Loss};
 
 use crate::turn::{Phase, Running};
 
-/// How many crashed attempts a turn survives: the next crash ends it.
-const CRASHES_SURVIVED: u32 = 3;
+/// How many counted losses a turn survives: the next one ends it.
+const LOSSES_SURVIVED: u32 = 3;
 
 /// What the loss of a turn's attempt makes of the turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,14 +17,26 @@ pub enum AfterLoss {
     Ends(Ending),
 }
 
-/// Judges the loss of the attempt of `running` that runs now, taken as `how` says: a stopping turn ends stopped; a going one goes on after each crash that `CRASHES_SURVIVED` allows, and ends lost at the crash past them; and a preempted attempt never counts.
+/// Returns whether a loss taken as `how` counts against its turn: one that never started, crashed or vanished may be the turn's own fault, and counts; one preempted, unreachable or lapsed is not, and counts none.
+#[must_use]
+pub const fn counts(how: Loss) -> bool {
+    match how {
+        Loss::NeverStarted | Loss::Crashed | Loss::Vanished => true,
+        Loss::Preempted | Loss::Unreachable | Loss::Lapsed => false,
+    }
+}
+
+/// Judges the loss of the attempt of `running` that runs now, taken as `how` says: a stopping turn ends stopped; a going one goes on after each counted loss that `LOSSES_SURVIVED` allows, and ends lost at the counted loss past them; and a loss that counts none never ends it.
 #[must_use]
 pub const fn judge_loss(running: &Running, how: Loss) -> AfterLoss {
     match running.phase {
         Phase::Stopping => AfterLoss::Ends(Ending::Stopped),
-        Phase::Going => match how {
-            Loss::Crashed if running.crashes >= CRASHES_SURVIVED => AfterLoss::Ends(Ending::Lost),
-            Loss::Crashed | Loss::Preempted => AfterLoss::GoesOn,
-        },
+        Phase::Going => {
+            if counts(how) && running.counted >= LOSSES_SURVIVED {
+                AfterLoss::Ends(Ending::Lost)
+            } else {
+                AfterLoss::GoesOn
+            }
+        }
     }
 }
