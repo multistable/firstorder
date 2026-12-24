@@ -154,7 +154,8 @@ fn waits_until(advanced: &Advanced) -> Option<Time> {
         | Advanced::Left { step: _, why: _ }
         | Advanced::Newer { kind: _, v: _ }
         | Advanced::Unjudged
-        | Advanced::Superseded => None,
+        | Advanced::Superseded
+        | Advanced::Overtaken => None,
     }
 }
 
