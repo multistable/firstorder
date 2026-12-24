@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a change reaches, and so what it owes beside the checks that run no test, which every change owes. A pull request's plan reads this answer ([`super::plan`]).
 //!
-//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything, and so does a change that reaches a crate whose folder the door holds. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
+//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything, and so does a change that reaches a crate whose folder the door holds. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves; and a change to a crate's manifest owes every crate's tests, since cargo unifies the features of the dependencies over the whole build. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
 //!
-//! What this does not see is found by `main`'s whole run, one merge later: a file that a crate reads while it runs, and a path that a crate names in any other way than by a literal.
+//! What this does not see is found by `main`'s whole run, one merge later: a file that a crate reads while it is built or while it runs, and a file that a crate names in any other way than by a literal `include_str!` or `include_bytes!`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -19,6 +19,9 @@ use crate::{hook, tool};
 /// The workspace's lock, from the root.
 const LOCK: &str = "Cargo.lock";
 
+/// The name of a crate's manifest, in its folder.
+const MANIFEST: &str = "Cargo.toml";
+
 /// The macros whose literal names a file that a crate is built with.
 const INCLUDES: [&str; 2] = ["include_str!", "include_bytes!"];
 
@@ -33,6 +36,8 @@ pub(crate) enum Kind {
     Included(String),
     /// The workspace's lock: it owes the tests of each crate whose locked dependencies the change moves.
     Lock,
+    /// The manifest of a crate: it owes every crate's tests, since cargo unifies the features of the dependencies over the whole build, so that one manifest can change what any crate is built with.
+    Manifest,
     /// A file of this member's folder: it owes that member's checks.
     Member(String),
     /// A path that this member publishes: it owes the checks of each member that reads it.
@@ -133,6 +138,7 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
         return Owed::Everything;
     }
     let (mut touched, mut members) = (BTreeSet::new(), BTreeSet::new());
+    let mut every = false;
     for kind in changed.iter().flat_map(|path| kinds(path, given)) {
         match kind {
             Kind::Held => return Owed::Everything,
@@ -140,6 +146,7 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
                 touched.insert(folder);
             }
             Kind::Lock => touched.extend(given.locked.iter().cloned()),
+            Kind::Manifest => every = true,
             Kind::Member(name) => {
                 members.insert(name);
             }
@@ -158,10 +165,11 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
     if reached.iter().any(held) {
         return Owed::Everything;
     }
+    // A manifest's change owes every crate's tests, which a run of the member that holds the crates gives all of, the tool's among them.
     let crates: Vec<&Crate> = given
         .crates
         .iter()
-        .filter(|one| reached.contains(&one.folder))
+        .filter(|one| every || reached.contains(&one.folder))
         .collect();
     // A member that holds crates is owed by its crates alone.
     let holds = |name: &str, crates: &[&Crate]| crates.iter().any(|one| within(&one.folder, name));
@@ -193,6 +201,10 @@ pub(crate) fn kinds(path: &str, given: &Given) -> BTreeSet<Kind> {
     kinds.extend(including.map(|(_, folder)| Kind::Included(folder.clone())));
     if path == LOCK {
         kinds.insert(Kind::Lock);
+    }
+    let manifest = |one: &Crate| Path::new(&one.folder).join(MANIFEST) == Path::new(path);
+    if given.crates.iter().any(manifest) {
+        kinds.insert(Kind::Manifest);
     }
     for (name, member) in given.members {
         if within(path, name) {

@@ -197,6 +197,35 @@ fn the_lock_owes_the_crates_whose_dependencies_it_moves() {
     );
 }
 
+/// A change to a crate's manifest owes every crate's tests, and not every member's checks: cargo unifies the features of the dependencies over the whole build, so one manifest can change what any crate is built with.
+///
+/// Scenario: a change to the manifest of `b`, which `lone` does not reach and which reaches no member but `crates`; then the same with a file of `docs`.
+///
+/// Expected behavior:
+/// - the manifest is `b`'s file, a manifest, and `crates`' file;
+/// - it owes the tests of every crate, the tool's and `lone`'s among them, with `crates`, and not `packaging`;
+/// - beside `docs/a.md` it owes `docs` too.
+#[test]
+fn a_crate_s_manifest_owes_every_crate_s_tests() {
+    assert_eq!(
+        kinds_of("crates/b/Cargo.toml").unwrap(),
+        BTreeSet::from([
+            Kind::Crate("crates/b".to_owned()),
+            Kind::Manifest,
+            Kind::Member("crates".to_owned())
+        ])
+    );
+    let every: Vec<&str> = CRATES.iter().map(|(_, name, _)| *name).collect();
+    assert_eq!(
+        owing(&["crates/b/Cargo.toml"]).unwrap(),
+        some(&["crates"], &every)
+    );
+    assert_eq!(
+        owing(&["crates/b/Cargo.toml", "docs/a.md"]).unwrap(),
+        some(&["crates", "docs"], &every)
+    );
+}
+
 /// A held path owes everything, even where it is also a crate's file or published, and so does a change of nothing.
 ///
 /// Scenario: a change to a file of the tool, which is a crate; one to the manifest, which `crates` publishes; one to the map in `crates`' folder, beside a file of `lone`; and one that changes nothing.
@@ -352,8 +381,9 @@ fn what_is_owed_prints_as_three_lines() {
 }
 
 /// Every path that a change may name in this workspace, of every kind, with the name of the crate that holds it, as this table states it: the crate of the nearest folder, or none.
-const PATHS: [(&str, Option<&str>); 14] = [
+const PATHS: [(&str, Option<&str>); 15] = [
     ("crates/wire/src/lib.rs", Some("wire")),
+    ("crates/b/Cargo.toml", Some("b")),
     ("crates/a/src/lib.rs", Some("a")),
     ("crates/a/inner/src/lib.rs", Some("inner")),
     ("crates/b/tests/b.rs", Some("b")),

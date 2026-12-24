@@ -94,6 +94,28 @@ fn a_change_owes_the_crates_that_it_reaches() {
     );
 }
 
+/// A change to a crate's manifest owes every crate's tests, read from the workspace's manifests, since one manifest can switch on a feature that another crate is built with.
+///
+/// Scenario: the manifest of `a`, which `lone` does not reach, gains a description.
+///
+/// Expected behavior:
+/// - it owes `crates` with every crate, `lone` among them, and not `packaging`.
+#[test]
+fn a_crate_s_manifest_owes_every_crate() {
+    let tree = repository("owed-manifest");
+    let from = tree.run("git rev-parse HEAD").out.trim().to_owned();
+    tree.write(
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\nversion = \"0.0.0\"\nedition = \"2024\"\ndescription = \"A crate.\"\n",
+    );
+    let to = commit(&tree);
+
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert_eq!(said.out, "whole=no\nmembers=crates\ncrates=a b lone\n");
+}
+
 /// `ci owed` reads a change only between two commits that it is given by their ids.
 ///
 /// Scenario: `ci owed` with no `--between`.

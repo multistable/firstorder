@@ -81,6 +81,30 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     );
 }
 
+/// A change to a crate's manifest owes every crate's tests, and not every member's: the run gives `*`, which runs the tests of the whole workspace.
+///
+/// Scenario: a pull request gives the manifest of the crate `k` a description.
+///
+/// Expected behavior:
+/// - it owes the advisories, `lib`, which holds the crates, and every crate's tests, and `verify` is not whole.
+#[test]
+fn a_crate_s_manifest_owes_every_crate_s_tests() {
+    let said = planned_by(
+        "ci-manifest",
+        |tree| {
+            tree.write(
+                "lib/k/Cargo.toml",
+                "[package]\nname = \"k\"\nversion = \"0.0.0\"\nedition = \"2024\"\ndescription = \"K.\"\n",
+            );
+        },
+        None,
+    );
+    assert_eq!(
+        said,
+        "due=verify program advisories\nwhole=no\nmembers=lib\ncrates=*\n"
+    );
+}
+
 /// A change to what judges a change, or to nothing, owes everything: the planted faults of the held paths.
 ///
 /// Scenario: a pull request changes a file of the tool, which the door holds; one a held file in the folder of `crates`; one moves that held file into `docs`; one changes nothing.
