@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The log's entries and their events against `contracts/events.json`.
 
+#[cfg(test)]
+mod kinds;
+
 use std::num::{NonZeroU16, NonZeroU64};
 
 use firstorder_wire::board::{Bytes, CardMoved, GREATEST_EXACT, Seq, Why};
@@ -12,7 +15,7 @@ use serde_json::{Value, json};
 use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
 
 /// The kinds of event that the brief of this crate declares, in its order.
-const KINDS: [&str; 34] = [
+const KINDS: &[&str] = &[
     "card.created",
     "card.edited",
     "card.moved",
@@ -107,7 +110,7 @@ fn the_known_kinds_are_the_briefs_each_with_a_definition_and_a_sample() {
     sampled.dedup();
 
     assert_eq!(known, KINDS);
-    for kind in KINDS {
+    for &kind in KINDS {
         assert!(root["$defs"].get(kind).is_some(), "{kind}");
     }
     assert_eq!(sampled, KINDS);
@@ -277,7 +280,7 @@ fn a_move_is_written_with_its_one_ground() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 86 such values: the 50 lines' `via`, and 36 in their payloads.
+/// - the samples hold 88 such values: the 51 lines' `via`, and 37 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -324,7 +327,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 86);
+    assert_eq!(planted, 88);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

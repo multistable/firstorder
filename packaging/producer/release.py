@@ -10,7 +10,7 @@ import re
 import sys
 import tomllib
 from pathlib import Path
-from typing import TypedDict
+from typing import NoReturn, TypedDict
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RELEASE = ROOT / "packaging" / "release.toml"
@@ -45,6 +45,11 @@ VERSION = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?"
 )
 PYTHON_PRE = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def refuse(why: str) -> NoReturn:
+    """Ends the run, and says why."""
+    sys.exit(f"package.py: {why}.")
 
 
 def python_spelling(version: str) -> str:
