@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report a vulnerability through GitHub's private vulnerability reporting: on the repository's **Security and quality** tab, choose **Report a vulnerability**. The report and what follows it stay private between you and the maintainers, whom [`GOVERNANCE.md`](GOVERNANCE.md) names by their role. They are firstorder's security contacts, and this form is the one way to reach them about a vulnerability.
+Report a vulnerability through GitHub's private vulnerability reporting, at <https://github.com/multistable/firstorder/security/advisories/new>. The report and what follows it stay private between you and the maintainers, whom [`GOVERNANCE.md`](GOVERNANCE.md) names by their role. They are firstorder's security contacts, and this form is the one way to reach them about a vulnerability.
 
 Do not report a vulnerability in a public issue, a pull request or a discussion.
 

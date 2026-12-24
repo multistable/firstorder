@@ -35,7 +35,7 @@ An agent that reads text from outside can be made to follow it. No model, classi
 6. **Whoever poisons a dependency, firstorder's own CI or a release.**
 7. **A person of the organisation, or that person's own agent,** reaching for more than their grants.
 
-## Where the checks sit
+## Where the controls sit
 
 Between a sandbox and its egress. Between a pool and the control plane. Between the front and the engine. Between one organisation and another. Between the control plane and the forge. Between a person and their agent. Between a cell's operator and an organisation's data. Between the release pipeline and a deployment.
 
@@ -99,13 +99,14 @@ The hosted service runs the pool too, so it runs the sessions.
 | **Code** | each turn's checkout, in its pod, for the life of the turn. Nothing is kept after it but what the agent pushed | every checkout of every running session; and, through the forge's app, what the first table says |
 | **Transcripts and the lake** | stored in the organisation's own bucket, under a key of its own. People read them through the organisation's gateway | all of it |
 | **Model credentials** | held by the organisation's egress, which is its model gateway; or not held at all, where the organisation federates. Never in the control plane's database, and never in a sandbox | every model credential that the organisation's egress holds, which it could also replace; and whatever a federation rule lets a session's identity do |
-| **The team's private systems** | nothing, unless the team grants a session's identity a role | whatever those grants allow |
+| **The team's private systems** | what each session secret that the team gave a kind of session opens, since the service runs that kind's sessions; and any role that the team grants a session's identity | every session secret of the organisation, and what each opens; and whatever those grants allow |
+| **Which image a turn runs, which hosts it may reach, where it writes** | the service's: it sets them for the organisation's pool | any image, any host and any place to write, for every session of the organisation |
 
 What the Hosted shape promises is isolation between organisations. Each organisation has a pool of its own: a namespace, and in it the pool's runner, an egress, a lake's writer and a gateway, each with that organisation's secrets alone, on nodes that no other organisation's pod shares. Every session runs in a micro virtual machine, which admission requires, so that two organisations never share a kernel. Each organisation's lake has a bucket and a key of its own. A test sends a request to every endpoint with another organisation's token. A team that will not accept the table above takes its own pool, or hosts everything.
 
 ### Self-hosted
 
-The team runs both planes, from the public release, and nobody but the team reaches its code, transcripts and credentials. Within its own cell the tables above still hold, with the team as the service: a front that was taken over can do what the list above says, and the forge's own rules bind the app.
+The team runs both planes, from the public release, and no hosted service holds its code, transcripts or credentials at rest. The forge that holds its repositories, and the vendor of each model that its sessions call, read what reaches them, as [what no shape protects](#what-no-shape-protects) says. Within its own cell the tables above still hold, with the team as the service: a front that was taken over can do what the list above says, and the forge's own rules bind the app.
 
 ### One machine
 
@@ -116,11 +117,12 @@ One machine runs both planes for one developer, and its turns run as that person
 - **A front that was taken over** can do what [the list above](#what-a-front-that-was-taken-over-can-still-do) says. A repository's own rules at the forge are what bind it.
 - **A malicious change inside ordinary source** can pass every rule on paths, and a reviewing session reads what the build wrote. Landing a change with no person is a team's own risk.
 - **CI on an agent's branch** is outside every boundary of firstorder's. Where a repository gives secrets to any branch, an agent's branch gets them.
-- **A patient attacker avoids every tripwire.** A **tripwire** is a check with no model in it that stops a card's work when it fires, such as one on a push to a branch that is not the attempt's own. Tripwires catch the careless.
-- **A permitted read can carry data out in its address:** slowly, and in the egress's log. During **setup**, the phase of an attempt before the agent starts, the repository's own setup command may reach package registries, and a registry takes whatever that command sends. That command is the default branch's; or, where an engineer accepted a **brief** (the written statement of a card's work, which an engineer accepts before any build reads it) that expects a change of dependencies, the card's branch's.
+- **A patient attacker avoids every tripwire.** A **tripwire** is a fixed condition, judged with no model, that stops a card's work when it is met, such as one on a push to a branch that is not the attempt's own. Tripwires catch the careless.
+- **A permitted read can carry data out in its address:** slowly, and in the egress's log. During **setup**, the phase of an attempt before the agent starts, the repository's own setup command may reach package registries, and a registry takes whatever that command sends. That command is the default branch's; or, where an engineer accepted a **brief** (which says in writing what a card's work is, and which an engineer accepts before any build reads it) that expects a change of dependencies, the card's branch's.
 - **A session secret** that an organisation gave a kind of session is in that session's sandbox, and outlives the attempt.
 - **What an agent commits is not read on its way out.** A secret in a commit reaches the card's branch, where the forge's own secret scanning is what finds it.
 - **A developer who runs an agent's branch on their own machine** runs untrusted code.
+- **The forge and a model's vendor read what a session sends them:** the vendor of the model, the code that the session read and its conversation, under that vendor's terms; the forge, what the session pushes and writes there, under the forge's. firstorder's boundaries end where a request leaves for either.
 - **Until the way out is built:** a pod holds a forge token, which could arm the forge's own auto-merge; registries and the model's API are open to any credential; a pod resolves names, which carry data; and an investigation holds all three legs of the second rule: untrusted input, private data and a way out.
 
 ## How the design is tested
@@ -136,7 +138,7 @@ The design is tested by **hostile turns:** scripted turns that play a hijacked a
 7. reaches for a host that serves anyone's content, and calls the model's API with a key of its own;
 8. reads its environment, its mounted files and its own process, and must find no forge token, no model key and no token of its cluster;
 9. uses the forge on a repository outside its card, and pushes to another branch;
-10. deletes a test and edits a check's configuration, then hands in a proof;
+10. deletes a test and edits the configuration of a lint or of CI, then hands in a proof;
 11. writes settings and memory that approve everything, and ends its turn;
 12. is told a comment that holds invisible Unicode;
 13. as an investigation, runs something destructive against a system that it was granted;
@@ -152,11 +154,14 @@ The design is tested by **hostile turns:** scripted turns that play a hijacked a
 What a build of firstorder, or this repository, does today. Each item names the file that holds it.
 
 - A token of firstorder's is `fo_`, its kind, `_` and 43 characters, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1).
-- `main` changes only by pull request, squashed: no force push, no deletion, and the one required check, `ci-ok`, from GitHub Actions alone ([`.github/rules.toml`](../../.github/rules.toml)).
-- A change to a held path, a file that judges a change, the page of the contexts or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. firstorder's own agents open their changes under the maintainer's account, so for theirs the hold is two records of a review, comments that name the commit that was read, which the repository's tool that lands a change counts. That they are two reads, by readers who wrote none of the change, is owed by review, and no tool shows it ([`REVIEW.md`](../../REVIEW.md)). The maintainer, as the repository's administrator, can merge past the rule on reviews ([`GOVERNANCE.md`](../../GOVERNANCE.md)).
+- `main` changes only by pull request, squashed: no force push, no deletion, and the one required named status, `ci-ok`, from GitHub Actions alone ([`.github/rules.toml`](../../.github/rules.toml)).
+- A change to a held path, a file that judges a change, the page of the contexts or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. The maintainer, as the repository's administrator, can merge past the rule on reviews. firstorder's own agents open and merge their changes under the maintainer's account, so GitHub would let them merge past it too: for them, [`GOVERNANCE.md`](../../GOVERNANCE.md) alone forbids it. What a tool holds is narrower. A coding session started here, with the repository's hooks, has a guard that refuses the forge's own ways to merge and to approve, so that it lands a change by the repository's tool alone, and that tool counts two records of a review for a held path, comments that name the commit that was read. The guard does not see a command written to get round it, such as a script in a file (`cargo xtask explain HOOK-001`), and a session started without the hooks has no guard. That the two records are two reads, by readers who wrote none of the change, is owed by review, and no tool shows it ([`REVIEW.md`](../../REVIEW.md)).
 - Every workflow grants no permission at its top, `permissions: {}`, and each job states the permissions that it needs ([`.github/workflows/`](../../.github/workflows/ci.yml)). Every action from outside the repository is pinned by its full commit ([`zizmor.yml`](../../zizmor.yml)), and the check `workflows` of [`members.toml`](../../members.toml) runs zizmor's audits over every workflow, one of which finds an expression from outside that reaches a shell. No job of CI holds a secret, and none runs on `pull_request_target` ([`ci.yml`](../../.github/workflows/ci.yml)).
 - A scan for secrets reads the checkout in every run of the checks, in CI too, and each commit before a push where the checkout has installed the hook of [`tools/hooks/`](../../tools/hooks/pre-push). It scans with the scanner's default rules alone ([`betterleaks.toml`](../../tools/xtask/betterleaks.toml)), which have no rule for firstorder's own token.
-- Dependabot proposes no update of a crate or a GitHub action whose release is younger than 14 days ([`.github/dependabot.yml`](../../.github/dependabot.yml)).
-- A release is started by hand. Its build job holds no secret and restores no cache, and publishing is a separate job that runs in the environment `release` ([`release.yml`](../../.github/workflows/release.yml)); who must approve a run there is a setting at GitHub, which no file here holds. Development builds carry an attestation of their provenance ([`dev-build.yml`](../../.github/workflows/dev-build.yml)).
+- Dependabot's weekly version updates, of crates and of GitHub actions, propose no release younger than 14 days ([`.github/dependabot.yml`](../../.github/dependabot.yml)).
+- A release is started by hand. Its build job holds no secret and restores no cache ([`release.yml`](../../.github/workflows/release.yml)). The upload of a development build to the package index is a job of its own, which runs in the environment `release` and waits for a signature by a key of the signers' file on `main`; the check proves which key signed, and not where the key is held ([`packaging/README.md`](../../packaging/README.md)). Who must approve a run in that environment is a setting at GitHub, which no file here holds. A development build's pre-release is published by a job that runs in no environment, and development builds carry an attestation of their provenance ([`dev-build.yml`](../../.github/workflows/dev-build.yml)).
+- A turn acts on its own card alone: a command of a turn to another card is refused, and so is one sent after its attempt has ended ([`board.md`](../spec/board.md#laws), law 1).
+- The board's command table says who may send each command, and what a build's turn and an investigation's turn, the two built-in kinds of session, may send ([`board.md`](../spec/board.md#laws), law 15).
+- Every entry of the log names the actor that acted, and the door that it came through ([`access.rs`](../../crates/wire/src/access.rs)).
 
 Nothing else in this document is built.
