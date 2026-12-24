@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values that stand in for the program's when a test runs the commands, each written once.
+//! The values that stand in for the program's when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of.
 
 use std::ffi::OsString;
 
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{
-    DevRead, DoctorReplay, Judgements, Keys, Reading, Ruled, Rules, Serve, Serving, Unasked,
-    Unserved,
+    Database, DevRead, DoctorReplay, Judgements, Keys, Program, Reading, Refused, Ruled, Rules,
+    Serve, Serving,
 };
 use serde_json::Value;
 use wire::board::{CardId, CommandKey, Replayed};
@@ -51,15 +51,15 @@ impl Judgements for NoJudgements {
     }
 }
 
-/// A server that serves nothing, with the value of `FIRSTORDER_DATABASE` that it is given, and whose reader finds in every text what `reading` says. No test of the command line reaches its `serve`: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
-pub(crate) struct NoServer {
+/// A database that `FIRSTORDER_DATABASE` names with the value that it is given, and whose reader finds in every text what `reading` says.
+pub(crate) struct Addresses {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub(crate) variable: Option<OsString>,
     /// What its reader finds in every text.
     pub(crate) reading: Reading,
 }
 
-impl Serve for NoServer {
+impl Database for Addresses {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
     }
@@ -67,13 +67,24 @@ impl Serve for NoServer {
     fn read(&self, _: &str) -> Reading {
         self.reading.clone()
     }
+}
 
+/// No database named, and every text read as an address.
+static UNNAMED: Addresses = Addresses {
+    variable: None,
+    reading: Reading::Address,
+};
+
+/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
+pub(crate) struct NoServer;
+
+impl Serve for NoServer {
     fn serve(
         &self,
         _: Serving,
         _: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Unserved>> {
-        Err(Box::new(Unserved {
+    ) -> Result<Served, Box<Refused>> {
+        Err(Box::new(Refused {
             refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
             fix: "Read the policy in a test of the built program.".to_owned(),
         }))
@@ -84,8 +95,8 @@ impl Serve for NoServer {
 pub(crate) struct NoDevRead;
 
 impl DevRead for NoDevRead {
-    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
-        Err(Box::new(Unasked {
+    fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
+        Err(Box::new(Refused {
             refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
             fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
         }))
@@ -120,10 +131,25 @@ impl Keys for OneKey {
 pub(crate) struct NoReplay;
 
 impl DoctorReplay for NoReplay {
-    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
-        Err(Box::new(Unserved {
+    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+        Err(Box::new(Refused {
             refusal: Refusal::new(Code::Bug, "No test of the command line replays."),
             fix: "Replay with a stand-in of the test of `doctor --replay`.".to_owned(),
         }))
+    }
+}
+
+/// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
+pub(crate) fn program() -> Program<'static> {
+    Program {
+        version: "1.2.3",
+        rules: &NoRules,
+        judgements: &NoJudgements,
+        database: &UNNAMED,
+        serve: &NoServer,
+        dev_read: &NoDevRead,
+        doctor_replay: &NoReplay,
+        transport: &NoCalls,
+        keys: &OneKey,
     }
 }
