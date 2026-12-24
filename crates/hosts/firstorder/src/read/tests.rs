@@ -12,6 +12,10 @@ use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 
 use super::OnGitHub;
 
+/// The one check of an answer against its committed schema, which the built program's tests make: one file, which both reach.
+#[path = "../../tests/shared/schema.rs"]
+mod schema;
+
 /// The pull that the stand-in holds: the first of its repository, open.
 const HELD: &str = "/repos/multistable/firstorder/pulls/1";
 
@@ -197,11 +201,8 @@ fn a_token_that_no_header_can_carry_is_refused_before_the_forge_is_asked() {
 fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
     use std::os::unix::ffi::OsStringExt;
 
-    let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../../contracts/dev-read.json")).unwrap();
     let stand_in = StandIn::start();
     let server = crate::serve::Server {
-        variable: None,
         forge: OnGitHub {
             address: &stand_in.address,
             token: Some(OsString::from_vec(vec![0xff])),
@@ -209,21 +210,12 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         settings: crate::serve::SETTINGS,
         errors: |_| {},
     };
-    let program = cli::Program {
-        version: "1.2.3",
-        rules: &crate::cases::Recorded,
-        judgements: &crate::policy::Contexts,
-        serve: &server,
-        dev_read: &server.forge,
-        doctor_replay: &crate::doctor::Doctor {
-            timeouts: crate::serve::SETTINGS.timeouts,
-        },
-        transport: &client::Http::new(
-            client::found(None, None, || client::Filed::Missing(None)),
-            client::CALL,
-        ),
-        keys: &crate::card::Fresh,
-    };
+    let transport = client::Http::new(
+        client::found(None, None, || client::Filed::Missing(None)),
+        client::CALL,
+    );
+    let database = crate::database::Reader { variable: None };
+    let program = crate::program(&database, &server, &transport);
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();
 
@@ -236,9 +228,10 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         json!({"pulls": ["multistable/firstorder#1"]})
     );
     assert!(
-        jsonschema::validator_for(&schema)
-            .unwrap()
-            .is_valid(&answer),
+        schema::admitted(
+            include_str!("../../../../../contracts/dev-read.json"),
+            &answer
+        ),
         "{answer}"
     );
     assert_eq!(stand_in.asked(), Vec::<String>::new());

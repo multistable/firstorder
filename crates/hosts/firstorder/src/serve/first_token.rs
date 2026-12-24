@@ -10,12 +10,13 @@ use std::str::FromStr;
 
 use access_application::{First, Token, TokenKind};
 use board_application::{Store, Unkept};
-use cli::Unserved;
+use cli::Refused;
 use pg::Address;
 use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials, Refusal};
 
+use crate::machine::random;
 use crate::refusals::{bug, told, unstored, usage};
 
 #[cfg(test)]
@@ -33,7 +34,7 @@ pub(super) async fn given<S, A>(
     listened: SocketAddr,
     file: &Path,
     address: &Address,
-) -> Result<(), Box<Unserved>>
+) -> Result<(), Box<Refused>>
 where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
@@ -69,9 +70,9 @@ where
 }
 
 /// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
-fn unknown(file: &Path, address: &Address) -> Box<Unserved> {
+fn unknown(file: &Path, address: &Address) -> Box<Refused> {
     let shown = file.display();
-    let unknown = Unserved {
+    let unknown = Refused {
         refusal: Refusal::new(
             Code::Away,
             &format!(
@@ -90,7 +91,7 @@ fn unknown(file: &Path, address: &Address) -> Box<Unserved> {
 /// # Errors
 ///
 /// `bug` where it is not removed.
-fn removed(file: &Path) -> Result<(), Box<Unserved>> {
+fn removed(file: &Path) -> Result<(), Box<Refused>> {
     fs::remove_file(file).map_err(|error| {
         bug(&format!(
             "The file `{}` holds a token that was not kept, and was not removed: {error}.",
@@ -104,25 +105,13 @@ fn removed(file: &Path) -> Result<(), Box<Unserved>> {
 /// # Errors
 ///
 /// `bug` where the system gives no random bytes.
-pub(super) fn drawn() -> Result<ActorId, Box<Unserved>> {
+pub(super) fn drawn() -> Result<ActorId, Box<Refused>> {
     ActorId::from_str(
         &uuid::Builder::from_random_bytes(random()?)
             .into_uuid()
             .to_string(),
     )
     .map_err(|_| bug("A random id did not read as an actor's."))
-}
-
-/// Returns `N` bytes drawn at random by the system.
-///
-/// # Errors
-///
-/// `bug` where the system gives none.
-fn random<const N: usize>() -> Result<[u8; N], Box<Unserved>> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| bug(&format!("The system gave no random bytes: {error}.")))?;
-    Ok(bytes)
 }
 
 /// Returns the folder that holds `file`: its parent, or the working folder where the path names none.
@@ -138,7 +127,7 @@ fn folder(file: &Path) -> &Path {
 /// # Errors
 ///
 /// `usage` where `file` exists or cannot be made, or where its folder cannot be opened or synced, as a folder that this user may write in and not read, the file then being removed; `bug` where it was made and not written, and it is then removed.
-fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Unserved>> {
+fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
     let shown = file.display();
     let text = toml::to_string(credentials)
         .map_err(|error| bug(&format!("The credentials did not write as TOML: {error}.")))?;

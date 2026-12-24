@@ -10,11 +10,13 @@ use crate::tree::Tree;
 
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.
 ///
-/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, no rule at all, and a word that is no rule.
+/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name of code that does not parse, no rule at all, and a word that is no rule.
 ///
 /// Expected behavior:
 /// - ours prints the rule, why, its planted fault and what to do, at the first file that holds it; asked by the lint, it prints the lint's page too;
 /// - clippy's prints its page alone;
+/// - the formatter's names the command that lays out every file of its check, which takes no path, since a finding's path is from the root and the command's from `python/`;
+/// - code that does not parse is pointed to its own message, and not to a rule of ruff's, which ruff has none of;
 /// - one with a gap says what it does not see;
 /// - no rule lists ours, each as the command that explains it;
 /// - the word exits 2, with what to give.
@@ -38,6 +40,13 @@ fn a_rule_is_explained_by_what_the_list_says() {
         )
     );
     assert_eq!(said("clippy/unwrap_used"), (Some(0), page("unwrap_used")));
+    let layout = "\nruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask\n";
+    let formatter = said("ruff/unformatted");
+    assert_eq!(formatter.0, Some(0));
+    assert!(formatter.1.ends_with(layout), "{}", formatter.1);
+    let unparsed =
+        "ruff could not read the file as Python: the message names what did not parse, and where\n";
+    assert_eq!(said("ruff/invalid-syntax"), (Some(0), unparsed.to_owned()));
     let unseen = said("SECRET-001").1;
     assert!(unseen.contains(
         " It does not see: In `verify`, a secret that one commit adds and a later one takes out, "

@@ -11,7 +11,8 @@ use std::path::Path;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use super::{Kind, Tree, finding, folder_of, markdown};
-use crate::finding::Finding;
+use crate::finding::{Failure, Finding};
+use crate::registry;
 
 /// How a section states what it owns, as a fix says it.
 const FORM: &str = "Write `Owns:` on a line of its own and, after it, a list whose items each open with the owned word in bold and a colon; or `Owns: no word.` where the part owns none.";
@@ -289,8 +290,9 @@ fn compared(word: &str) -> String {
         .join(" ")
 }
 
-/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`).
-pub(super) fn check(root: &Path, tree: &Tree) -> Vec<Finding> {
+/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`), or the failure of a list of rules that gives `WORD-002` no fix.
+pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
+    let fix = registry::fix("WORD-002")?;
     let mut found = Vec::new();
     let mut sources = Sources::default();
     for guide in tree
@@ -331,11 +333,11 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Vec<Finding> {
                 let what = format!(
                     "`{name}` has a code name's form, and no source of {whose} outside its tests holds it."
                 );
-                found.push(finding("WORD-002", &guide.path, line, &what, "Name the item as the code spells it; or, where the word names no code, write it without the code span."));
+                found.push(finding("WORD-002", &guide.path, line, &what, &fix));
             }
         }
     }
-    found
+    Ok(found)
 }
 
 /// The sources of the tree, read once for each folder that they are asked under.

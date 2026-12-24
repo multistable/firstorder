@@ -11,7 +11,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The firstorder Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/NOTICE", "**/package.json", "**/pnpm-lock.yaml", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json", "crates/contexts/*/infrastructure/.sqlx/*.json"]
+path = ["**/*.md", "**/NOTICE", "packaging/names/npm/firstorder/package.json", "**/pnpm-lock.yaml", "**/uv.lock", ".claude/patterns", ".claude/skills", "Cargo.lock", "contracts/*.json", "crates/contexts/*/infrastructure/.sqlx/*.json"]
 SPDX-FileCopyrightText = "The firstorder Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -67,6 +67,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The same commit of kinegraph: the settings of Python, and the version that its tools run on.
+[[annotations]]
+path = ["python/.python-version", "python/pyproject.toml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # The same commit of kinegraph, whose lints and thresholds are those of
 # https://github.com/multistable/ordy at 047b82496052496e0d487099de1e9461e0264762.
 [[annotations]]
@@ -104,7 +111,8 @@ SPDX-License-Identifier = "Apache-2.0"
 # way of kinegraph at 5ab447bd31afb14566779abdb615758c324d802e, and, for the throwaway
 # Postgres of `tools/xtask/src/verify/postgres.rs` and its folder, at
 # 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, and, for the readers of TypeScript's tools,
-# their reports and `tools/xtask/planted/typescript/`, at d1a52937264487fa8b878aa7bfc4850872d1b854.
+# their reports, the rules of ours that read TypeScript and `tools/xtask/planted/typescript/`,
+# at d1a52937264487fa8b878aa7bfc4850872d1b854.
 [[annotations]]
 path = [".cargo/config.toml", ".config/nextest.toml", ".claude/settings.json", "known.toml", "sgconfig.yml", "tools/xtask/**"]
 precedence = "aggregate"

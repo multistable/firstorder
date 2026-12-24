@@ -9,10 +9,10 @@ use crate::finding::Finding;
 pub(crate) const FILE: &str = ".github/rules.toml";
 
 /// The rule of every finding.
-const RULE: &str = "CI-003";
+pub(crate) const RULE: &str = "CI-003";
 
-/// Returns a finding for each way in which `live`, the API's answer, differs from `named`, the file's text.
-pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
+/// Returns a finding for each way in which `live`, the API's answer, differs from `named`, the file's text, each saying the rule's `fix`.
+pub(crate) fn judge(named: &str, live: &str, fix: &str) -> Result<Vec<Finding>, String> {
     let opens: Vec<usize> = named
         .lines()
         .enumerate()
@@ -53,7 +53,7 @@ pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
                 keys.join(", ")
             ),
         };
-        found.push(finding(opens.get(at).copied().unwrap_or(1), &what));
+        found.push(finding(opens.get(at).copied().unwrap_or(1), &what, fix));
     }
     for one in live {
         let name = kind(one);
@@ -61,6 +61,7 @@ pub(crate) fn judge(named: &str, live: &str) -> Result<Vec<Finding>, String> {
             found.push(finding(
                 1,
                 &format!("`main` has the rule `{name}`, which the file does not name."),
+                fix,
             ));
         }
     }
@@ -114,13 +115,13 @@ fn same(live: &Value, wanted: &Value) -> bool {
     }
 }
 
-/// Returns the finding at the `line` of the file.
-fn finding(line: usize, what: &str) -> Finding {
+/// Returns the finding at the `line` of the file, with the rule's `fix`.
+fn finding(line: usize, what: &str, fix: &str) -> Finding {
     Finding {
         path: FILE.to_owned(),
         line: u32::try_from(line).unwrap_or(1),
         rule: RULE.to_owned(),
         message: what.to_owned(),
-        fix: "Apply the rules again from where they are declared, or change the file in a change of its own.".to_owned(),
+        fix: fix.to_owned(),
     }
 }

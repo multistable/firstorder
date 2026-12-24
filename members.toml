@@ -41,7 +41,7 @@ publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolcha
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
 report = "files"
-fix = "Run `cargo fmt --all`."
+fix = "Do as `cargo xtask explain rustfmt` says."
 
 [member.crates.check.clippy]
 run = "cargo clippy --locked --workspace --all-targets --message-format json --keep-going -- --deny warnings"
@@ -55,12 +55,6 @@ fix = "Run `cargo doc --workspace --no-deps`, and change the documentation as it
 
 # The rules of ours that read code, which `sgconfig.yml` names. The planted faults are left
 # out of the folders.
-[member.crates.check.shape]
-run = "xtask shape --format json"
-report = "own"
-fix = "Part the folder, or take the workspace's lints."
-
-# The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.rules]
 run = "ast-grep scan --json=stream crates tools/xtask/src tools/xtask/tests"
 report = "ast-grep"
@@ -81,7 +75,7 @@ fix = "Keep what was published, and add beside it."
 [member.crates.check.gen]
 run = "xtask gen --check --format json"
 report = "own"
-fix = "Run `cargo xtask gen`, and commit what it writes."
+fix = "Do as `cargo xtask explain gen` says."
 
 # The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.dependencies]
@@ -119,7 +113,7 @@ run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --
 kind = "test"
 limit = 600
 report = "cargo"
-fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `cargo nextest run --workspace` shows the whole report."
+fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` shows the whole report."
 
 # Nextest runs no example of the documentation.
 [member.crates.check.examples]
@@ -156,7 +150,14 @@ fix = "Run `pnpm --dir typescript/firstorder install`, and commit the lock that 
 [member.typescript.check.layout]
 run = "typescript/firstorder/node_modules/.bin/prettier --list-different typescript tsconfig.base.json .oxlintrc.jsonc .prettierrc.yaml"
 report = "files"
-fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
+fix = "Do as `cargo xtask explain layout` says."
+
+# What the generator writes is judged by `gen`, as `.prettierignore` and `.oxlintrc.jsonc`
+# leave it out.
+[member.typescript.check.rules]
+run = "ast-grep scan --json=stream --globs=!typescript/firstorder/src/contracts/** typescript"
+report = "ast-grep"
+fix = "Change the code as `cargo xtask explain {code}` says."
 
 [member.typescript.check.lint]
 run = "pnpm --dir typescript/firstorder exec oxlint --format github ."
@@ -180,7 +181,15 @@ run = "pnpm --dir typescript/firstorder run test --reporter=default --reporter=g
 kind = "test"
 limit = 300
 report = "github"
-fix = "Make the code do what the test expects, or change the test where what it expects is wrong. `pnpm --dir typescript/firstorder run test` shows the whole report."
+fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder run test` shows the whole report."
+
+[member.python]
+holds = "The Python tools, and the packages to come."
+
+[member.python.check.layout]
+run = "uv run --directory python --locked ruff format --check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff format`."
 
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."
@@ -190,6 +199,13 @@ holds = "The public prose: what firstorder promises, decides and stands for."
 run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
+
+# The tree's shape: how many files of Rust and of TypeScript a folder holds, and whose
+# lints each crate takes. It counts the files of every member, so it is no member's.
+[repository.check.shape]
+run = "xtask shape --format json"
+report = "own"
+fix = "Part the folder, or take the workspace's lints."
 
 [repository.check.guides]
 run = "xtask guides --format json"

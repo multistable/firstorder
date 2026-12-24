@@ -6,7 +6,7 @@ use std::process::Command;
 use board_infrastructure::testing::{Empty, TIMEOUTS};
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
-use cli::Unserved;
+use cli::Refused;
 use serde_json::json;
 use wire::board::{CardId, Replayed};
 use wire::{Code, Open};
@@ -50,7 +50,7 @@ async fn two_cards() -> Empty {
 }
 
 /// Returns the code, the message, the fix and the details of `unserved`.
-fn refused(unserved: &Unserved) -> (Open<Code>, String, &str, serde_json::Value) {
+fn refused(unserved: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
     let written = serde_json::to_value(&unserved.refusal).unwrap();
     (
         unserved.refusal.code(),
@@ -282,7 +282,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// Expected behavior:
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
-async fn a_database_that_cannot_be_reached_is_away() {
+async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
     let unserved = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
 
     let (code, _, fix, details) = refused(&unserved);
