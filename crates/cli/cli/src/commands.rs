@@ -194,12 +194,16 @@ const ROLE: Choice = Choice { valid: roles };
 /// A card moved to a role, on the server.
 pub(crate) const CARD_MOVE: Command = Command {
     words: "card move",
-    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
     effect: Effect::Writes,
     given: "and one card and a role",
     form: Form {
         places: Places::These(&[Place::any("card"), Place::one_of("role", ROLE)]),
-        flags: &[Flag::valued("--cites"), Flag::valued("--key")],
+        flags: &[
+            Flag::valued("--cites"),
+            Flag::valued("--expect"),
+            Flag::valued("--key"),
+        ],
     },
     takes: |words| moves::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
@@ -208,7 +212,7 @@ pub(crate) const CARD_MOVE: Command = Command {
 /// A card linked to another card or to a thing outside the board, on the server.
 pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
     given: "and one card with `--kind` and `--card` or `--address`",
     form: Form {
@@ -217,6 +221,7 @@ pub(crate) const CARD_LINK: Command = Command {
             Flag::valued("--kind"),
             Flag::valued("--card"),
             Flag::valued("--address"),
+            Flag::valued("--expect"),
             Flag::valued("--key"),
         ],
     },
