@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-domain"
-description = "Access's rules: a token of ours, its kind and its hash; a person's address as access keeps it; and the owners, to whom the first token goes."
+description = "Access's rules: a token of ours, its kind and its hash; a person's address as access keeps it; the owners, to whom the first token goes; and the default roles and what each relation gives."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,3 +18,7 @@ base64.workspace = true
 # A token's hash, the one thing of it that is kept.
 sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
+
+[dev-dependencies]
+# The tests write each permission as the published list names it.
+serde_json.workspace = true

@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY, EVENTS,
-    ORGANISATION_ID, POLICY_CHECK, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, admits, schema,
+    ORGANISATION_ID, PERMISSIONS, POLICY_CHECK, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, admits,
+    schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -56,7 +57,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the fourteen contracts, at their paths;
+/// - the crate generates the fifteen contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -74,6 +75,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/committed.json", COMMITTED),
         ("contracts/doctor-replay.json", DOCTOR_REPLAY),
         ("contracts/organisation-id.json", ORGANISATION_ID),
+        ("contracts/permissions.json", PERMISSIONS),
         ("contracts/refusal.json", REFUSAL),
     ];
     let files = generated();
