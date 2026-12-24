@@ -21,8 +21,6 @@ pub struct Situation {
     pub gate: Gate,
     /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
     pub offered: Vec<PlatformCommand>,
-    /// Whether a slot of the kind of session that the card's work begins in is free for it now.
-    pub slot_free: bool,
 }
 
 /// What a person decided of a card. The last yes or no stands.
@@ -57,7 +55,7 @@ impl Situation {
     }
 }
 
-/// Returns whether a card in `role` stands short of the gate: in intake or waiting for a yes. A role that the program does not know does not. Flow restates these roles from board's table of yes and no, to read a move as a no for law 8.
+/// Returns whether a card in `role` stands short of the gate: in intake or waiting for a yes. A role that the program does not know does not. Flow restates these roles from board's table of yes and no, to read a move as a no for law 26.
 pub(crate) const fn short_of_the_gate(role: &Open<Role>) -> bool {
     match role {
         Open::Known(Role::Intake | Role::WaitingForYes) => true,

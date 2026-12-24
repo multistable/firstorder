@@ -28,6 +28,7 @@ members = [
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
+    "crates/utils/aws",
     "crates/utils/objects",
     "crates/utils/pg",
     "crates/wire",

@@ -1,0 +1,32 @@
+# A budget stands at every level, from the organisation to a card, and a turn's cap is enforced in silence
+
+Status: accepted
+
+## Context
+
+- **Money is spent at more levels than a card.** A team pays for its organisation as a whole, gives each team's board its own money, wants to know what each way in costs, and funds a project as one piece of work.
+- **Turns run at once.** Several turns under one level spend at the same time, so a limit that is checked only when a turn begins can be passed by the turns already running.
+- **A cap can be enforced where the money is spent,** outside the model and whatever the model believes.
+- **Telling a model about its budget changes its work.** A countdown in its context competes with the task, can make it hurry or stop early, and reads to a model like an instruction that someone inserted.
+
+## Decision
+
+- **A budget at five levels:** the organisation, a board, a channel, a project and a card. Below them a turn has its share, and its time.
+- **A turn is given a share before it begins.** At each level above it, a turn's part is what is left there, less what is already promised to turns that have begun and not ended, divided by the number of those turns and one. The smallest of these parts is the turn's share, and the line that offers the turn carries it. So what is promised at a level is a fold of the log, and money is never promised twice.
+- **Promised out is not at the budget.** Where a level's money is all promised to turns under way, a new turn waits and is judged again later, and nobody is asked. Where what was spent has reached the limit, the program writes that once, and the people who answer for that level are told or asked. A raise of the limit makes the waiting cards due.
+- **The cap is enforced in three places,** each catching what the one before cannot: before a turn begins, by its share; in the run, by the caps that the turn's host sets on the agent's run and by the host itself, which stops the agent at the cap even where it cannot reach the control plane; and at the model's vendor, by the organisation's own limit there.
+- **The model is told nothing.** No sentence about money is put before it at any point. At the cap the host stops the agent, and saves what was not pushed, so the next session or a person who takes the card loses nothing.
+- **Every call to a model is recorded** with the organisation, board, channel, project, card, session, turn and attempt, the model, the tokens by kind and the cost, so that spend can be cut by any of them.
+
+## Alternatives
+
+- **A budget for the card and the install alone,** as first built. Refused: a board's team and a channel's way in each need their own money, and a project is funded as a whole.
+- **A limit checked only when a turn begins.** Refused: turns that already run would pass it together.
+- **A warning to the model as its money runs out.** Refused: it gives the model a second task, a cap is enforced where the money is spent whatever the model believes. A warning is added only if a team's own numbers show turns cut off in the middle of work that a warning would have saved.
+- **A budget for each person, forecasts and contracted prices.** Not built until a team asks.
+
+## Consequences
+
+- A level can be passed only by what its running turns spent and had not yet reported. A host reports at least once a minute, and a lost attempt is charged an allowance for the time since its last report.
+- What a turn cost is an estimate made beside the agent until a part of the pool that sees every call to the model counts it. Where an organisation gives a key that reads its usage at the vendor, the two are compared.
+- Its home is flow's page, [`docs/spec/flow.md`](../spec/flow.md).
