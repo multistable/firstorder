@@ -32,7 +32,7 @@ Owns:
 - **step (of a check)**: one of the check's four, in order: organisation, ceiling, personal and given (`Step`).
 - **ceiling**: what a caller's credential allows at most, whatever its grants: a person's allows all; a laptop's, nothing personal or of the configuration, but the organisation's first pool; a turn's and an extension's, what each declares; the platform's, nothing.
 - **permit**: what the check hands a command where its caller may act, and nothing else makes (`Permit`).
-- **reporter (a role)**: the role of a person who may only create cards, comment, attach files, and answer what is asked of them. Board owns **reporter (of a card)**, the person who asked for one, whatever their role.
+- **reporter (a role)**: the role of a person who creates cards, comments, attaches files, answers what is asked of them, and may be named a card's owner. Board owns **reporter (of a card)**, the person who asked for one, whatever their role.
 - **sign-in**: a person signed in to the web pages.
 - **caller**: who sends a command, as access knows them, one sort at a time: a person with their role (of a person), on a surface; a person's laptop, which acts as them; a turn of a kind of session, for one card, and whether its attempt is still live; an extension; a connector, acting for a person whom it identified; or the platform. The door that the act comes through, its via, follows from the caller.
 - **surface**: where a person sends a command from, of the program's own two: the page or the command line.
