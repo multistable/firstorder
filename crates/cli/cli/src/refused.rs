@@ -36,7 +36,7 @@ impl Refused {
         Self::new(Code::Usage, message, fix)
     }
 
-    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, as the client's bugs say. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
+    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`] makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
     #[must_use]
     pub fn bug(message: &str) -> Box<Self> {
         Self::new(Code::Bug, message, REPORT)
@@ -60,9 +60,6 @@ impl Refused {
 impl From<Refused> for Stop {
     /// Gives a part's refusal as the stop of a command whose other refusals are its calls': the same refusal, and its fix.
     fn from(refused: Refused) -> Self {
-        Self {
-            refusal: Box::new(refused.refusal),
-            fix: Some(refused.fix),
-        }
+        Self::of(refused.refusal, &refused.fix)
     }
 }
