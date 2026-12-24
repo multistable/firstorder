@@ -63,7 +63,7 @@ test("each schema has a module of its own", async () => {
 });
 
 /**
- * Every definition of every contract is a type of the client, once, by its own name.
+ * Every definition of every contract is a type of the TypeScript client, once, by its own name.
  *
  * Scenario: for each schema of `contracts/`, the names of its definitions are counted against the types that its committed module exports.
  *
@@ -71,7 +71,7 @@ test("each schema has a module of its own", async () => {
  * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too;
  * - nothing else is exported but the root's type: no part of a definition that the compiler names on its own.
  */
-test("every definition of every contract is a type of the client", async () => {
+test("every definition of every contract is a type of the TypeScript client", async () => {
   const counted = await Promise.all(
     (await files()).map(async ({ path, schema }) => {
       const [names, rooted, exported] = await Promise.all([

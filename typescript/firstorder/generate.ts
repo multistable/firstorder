@@ -9,7 +9,7 @@
 // - with `--check` it changes nothing, prints `stale <path>` with the command that mends it for each, and exits 1.
 //
 // A reference into another contract, `<file>.json` or `<file>.json#/$defs/<Name>`, is written as an
-// import of that contract's type from its module, so the client holds each type once, as the
+// import of that contract's type from its module, so the package holds each type once, as the
 // contracts do. A definition that is such a reference alone is passed on by its own name, and
 // another that is the same reference is declared as the first; an import whose name the module
 // holds already, by a definition or its root, goes by its module's namespace, as
