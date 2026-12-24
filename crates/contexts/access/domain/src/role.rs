@@ -120,6 +120,17 @@ impl DefaultRole {
         }
     }
 
+    /// Returns whether the role is the organisation's, given at the organisation alone: `admin` and the role `member`. Every other is a board's.
+    #[must_use]
+    pub const fn organisations(self) -> bool {
+        match self {
+            Self::Admin | Self::Member => true,
+            Self::Maintainer | Self::Engineer | Self::Reporter | Self::Viewer | Self::Guest => {
+                false
+            }
+        }
+    }
+
     /// Returns the permissions that the role holds.
     #[must_use]
     pub fn permissions(self) -> BTreeSet<Permission> {
