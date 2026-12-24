@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Laws 23 and 24: a turn's share of every budget above it, which budget holds a turn back, and the allowance of a lost attempt.
 
+use std::num::NonZeroU64;
+
 use firstorder_flow_domain::{Balance, Balances, Budget, Share, allowance, share};
 use proptest::prelude::*;
 use wire::flow::UsdMicros;
@@ -41,6 +43,17 @@ fn only_the_card(card: Balance) -> Balances {
     }
 }
 
+/// Returns `budget`'s figures in `balances`, read from its field, or none where it has no limit.
+fn figures_of(balances: &Balances, budget: Budget) -> Option<&Balance> {
+    match budget {
+        Budget::Organisation => balances.organisation.as_ref(),
+        Budget::Board => balances.board.as_ref(),
+        Budget::Channel => balances.channel.as_ref(),
+        Budget::Project => balances.project.as_ref(),
+        Budget::Card => Some(&balances.card),
+    }
+}
+
 /// Returns `balances` with `budget`'s figures set to `to`; the card's stays where `to` is none, since a card's budget always has a limit.
 fn with(balances: Balances, budget: Budget, to: Option<Balance>) -> Balances {
     let mut changed = balances;
@@ -61,7 +74,7 @@ fn with(balances: Balances, budget: Budget, to: Option<Balance>) -> Balances {
 /// Returns `balances` after a turn given `amount` begins under every budget: each budget that has a limit counts it as promised and as one more turn under way.
 fn promised(balances: Balances, amount: UsdMicros) -> Balances {
     Budget::ALL.into_iter().fold(balances, |sum, budget| {
-        let grown = sum.of(budget).map(|balance| Balance {
+        let grown = figures_of(&sum, budget).map(|balance| Balance {
             promised: balance.promised.saturating_add(amount),
             under_way: balance.under_way + 1,
             ..*balance
@@ -70,13 +83,26 @@ fn promised(balances: Balances, amount: UsdMicros) -> Balances {
     })
 }
 
-/// A budget's figures: amounts up to $2,000, in millionths, and up to 20 turns under way.
+/// Returns what is left of a budget, as the page states it: its limit less what was spent, or nothing.
+fn left_of(balance: &Balance) -> UsdMicros {
+    balance.limit.saturating_sub(balance.spent)
+}
+
+/// Returns one more turn's part of a budget, as the page states it: what is left less what is promised, divided by the turns under way and one, rounded down.
+fn part_of(balance: &Balance) -> UsdMicros {
+    let turns = NonZeroU64::new(u64::from(balance.under_way) + 1).unwrap();
+    left_of(balance)
+        .saturating_sub(balance.promised)
+        .scaled(1, turns)
+}
+
+/// A budget's figures: amounts up to $2,000, in millionths, and up to 20 turns under way; nothing promised and no turn under way, each half of the time.
 fn figures() -> impl Strategy<Value = Balance> {
     (
         0..=2_000_000_000_u64,
         0..=2_000_000_000_u64,
-        0..=2_000_000_000_u64,
-        0..=20_u32,
+        prop_oneof![Just(0), 0..=2_000_000_000_u64],
+        prop_oneof![Just(0), 0..=20_u32],
     )
         .prop_map(|(limit, spent, promised, under_way)| Balance {
             limit: micros(limit),
@@ -211,12 +237,12 @@ fn a_budget_is_at_its_budget_where_less_than_the_least_is_left() {
 
 /// A lost attempt's allowance is its own rate of spend over the time since its last report, and no more than what was left of its share.
 ///
-/// Scenario: an attempt had spent $3 over 600 seconds at its last report, with $10 of its share left, and is lost 300 seconds later; then 3,000 seconds later; then one that never reported, spent nothing over no time, is lost 300 seconds after its start.
+/// Scenario: an attempt had spent $3 over 600 seconds at its last report, with $10 of its share left, and is lost 300 seconds later; then 3,000 seconds later; then one that never reported, spent nothing over no time, is lost 300 seconds after its start; then one that reported $2 spent over no time, 300 seconds later.
 ///
 /// Expected behavior:
 /// - 300 seconds later its allowance is $1.50, $3 ÷ 600 × 300;
 /// - 3,000 seconds later it is $10, what was left of its share, not $15;
-/// - the one that never reported has an allowance of nothing.
+/// - the one that never reported has an allowance of nothing, and so has one that reported $2 spent over no time.
 #[test]
 fn a_lost_attempts_allowance_is_its_rate_over_the_time_unheard_up_to_its_share() {
     assert_eq!(
@@ -225,6 +251,7 @@ fn a_lost_attempts_allowance_is_its_rate_over_the_time_unheard_up_to_its_share()
     );
     assert_eq!(allowance(dollars(3), 600, 3_000, dollars(10)), dollars(10));
     assert_eq!(allowance(dollars(0), 0, 300, dollars(10)), dollars(0));
+    assert_eq!(allowance(dollars(2), 0, 300, dollars(10)), dollars(0));
 }
 
 proptest! {
@@ -244,8 +271,8 @@ proptest! {
             now = promised(now, amount);
         }
         for budget in Budget::ALL {
-            if let Some(balance) = start.of(budget) {
-                let free = balance.left().saturating_sub(balance.promised);
+            if let Some(balance) = figures_of(&start, budget) {
+                let free = left_of(balance).saturating_sub(balance.promised);
                 prop_assert!(given <= free, "{given:?} given past {free:?} free at {budget:?}");
             }
         }
@@ -261,8 +288,8 @@ proptest! {
     fn a_share_never_passes_what_is_left_at_any_budget(balances in balances()) {
         if let Share::Of(amount) = share(&balances, least()) {
             for budget in Budget::ALL {
-                if let Some(balance) = balances.of(budget) {
-                    prop_assert!(amount <= balance.left(), "{amount:?} passes what is left at {budget:?}");
+                if let Some(balance) = figures_of(&balances, budget) {
+                    prop_assert!(amount <= left_of(balance), "{amount:?} passes what is left at {budget:?}");
                 }
             }
         }
@@ -279,7 +306,7 @@ proptest! {
     fn a_budget_with_no_limit_never_binds_and_is_never_named(balances in balances()) {
         let parts: Vec<UsdMicros> = Budget::ALL
             .into_iter()
-            .filter_map(|budget| balances.of(budget).map(Balance::part))
+            .filter_map(|budget| figures_of(&balances, budget).map(part_of))
             .collect();
         match share(&balances, least()) {
             Share::Of(amount) => {
@@ -287,7 +314,7 @@ proptest! {
                 prop_assert!(parts.iter().all(|part| amount <= *part), "{amount:?} passes a limited budget's part");
             }
             Share::AtItsBudget(budget) | Share::PromisedOut(budget) => {
-                prop_assert!(balances.of(budget).is_some(), "{budget:?} has no limit and is named");
+                prop_assert!(figures_of(&balances, budget).is_some(), "{budget:?} has no limit and is named");
             }
         }
     }
@@ -301,12 +328,14 @@ proptest! {
     /// - where the first is given a share, the second is given no more, or is held back.
     #[test]
     fn one_more_turn_under_way_never_raises_a_share(balances in balances(), at in budget()) {
-        let more = balances.of(at).map(|balance| Balance { under_way: balance.under_way + 1, ..*balance });
+        let more = figures_of(&balances, at).map(|balance| Balance { under_way: balance.under_way + 1, ..*balance });
         let after = share(&with(balances, at, more), least());
         match (share(&balances, least()), after) {
             (Share::Of(before), Share::Of(now)) => prop_assert!(now <= before, "{now:?} raised from {before:?} at {at:?}"),
-            (Share::Of(_), Share::AtItsBudget(_) | Share::PromisedOut(_))
-            | (Share::AtItsBudget(_) | Share::PromisedOut(_), Share::AtItsBudget(_) | Share::PromisedOut(_)) => {}
+            (
+                Share::Of(_) | Share::AtItsBudget(_) | Share::PromisedOut(_),
+                Share::AtItsBudget(_) | Share::PromisedOut(_),
+            ) => {}
             (Share::AtItsBudget(_) | Share::PromisedOut(_), Share::Of(now)) => {
                 prop_assert!(false, "a turn held back is given {now:?} with one more turn under way at {at:?}");
             }
@@ -328,12 +357,12 @@ proptest! {
     ) {
         let short = Budget::ALL
             .into_iter()
-            .find(|budget| balances.of(*budget).is_some_and(|balance| balance.left() < least()));
+            .find(|budget| figures_of(&balances, *budget).is_some_and(|balance| left_of(balance) < least()));
         let named = |answer| match answer {
             Share::AtItsBudget(budget) => Some(budget),
             Share::Of(_) | Share::PromisedOut(_) => None,
         };
-        let other = balances.of(at).map(|balance| Balance { promised: micros(promised), ..*balance });
+        let other = figures_of(&balances, at).map(|balance| Balance { promised: micros(promised), ..*balance });
         prop_assert_eq!(named(share(&balances, least())), short);
         prop_assert_eq!(named(share(&with(balances, at, other), least())), short);
     }
