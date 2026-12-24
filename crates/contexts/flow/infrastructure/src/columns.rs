@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The numbers, the ids and the times as Postgres holds them, and as the store reads them back.
+//! The numbers and the times as Postgres holds them, and as the store reads them back.
 
 use std::num::NonZeroU64;
-use std::str::FromStr;
 
 use flow_domain::LeaseNumber;
 use flow_ports::Failure;
 use jiff::Timestamp;
-use uuid::Uuid;
 use wire::Time;
-use wire::board::{CardId, Seq};
+use wire::board::Seq;
 
 /// The least time that the store keeps, 24 November 4714 BC, 00:00:00 UTC, Postgres's least, in microseconds since the Unix epoch. The greatest that it keeps is past every time that a time holds.
 const LEAST: i64 = -210_866_803_200_000_000;
@@ -104,25 +102,4 @@ pub(crate) fn lease_number(engine: i64) -> Result<LeaseNumber, Failure> {
 /// Returns `number` as the fleet's row keeps it: none where it is past what the column holds, which the sequence never draws.
 pub(crate) fn lease_column(number: LeaseNumber) -> Option<i64> {
     i64::try_from(number.get().get()).ok()
-}
-
-/// Returns the UUID that `card`'s id is written as.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is written as none.
-pub(crate) fn uuid(card: CardId) -> Result<Uuid, Failure> {
-    let written = card.to_string();
-    Uuid::from_str(&written)
-        .map_err(|_| Failure::Corrupt(format!("The card's id `{written}` is no UUID.")))
-}
-
-/// Returns the id of the card that a column holds as `id`.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it reads as no card's id.
-pub(crate) fn card_id(id: Uuid) -> Result<CardId, Failure> {
-    CardId::from_str(&id.to_string())
-        .map_err(|_| Failure::Corrupt(format!("The id `{id}` is no card's id.")))
 }

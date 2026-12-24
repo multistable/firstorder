@@ -13,8 +13,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-# Landing's stand-in for the forge, for the tests of the flow's parts and of the host,
-# which reach landing through this crate alone.
+# Landing's stand-in for the forge, for the tests of the flow's parts, which reach landing
+# through this crate alone.
 testing = ["landing-application/testing"]
 
 [dependencies]
