@@ -10,7 +10,7 @@ use crate::finding::{Failure, Finding, Form, sentence};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 12] = [
+const TOOLS: [(&str, &str); 15] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -34,6 +34,18 @@ const TOOLS: [(&str, &str); 12] = [
     (
         "oxlint",
         "https://oxc.rs/docs/guide/usage/linter/rules.html: a suppression silences nothing where no rule meets its line",
+    ),
+    (
+        "ruff/unformatted",
+        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask",
+    ),
+    (
+        "ruff/invalid-syntax",
+        "ruff could not read the file as Python: the message names what did not parse, and where",
+    ),
+    (
+        "ruff/",
+        "`uv run --directory python --locked ruff rule {rule}` says what the rule asks, and why; `python/pyproject.toml` says which rules hold",
     ),
     (
         "tsc/",
