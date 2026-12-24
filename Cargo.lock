@@ -612,6 +612,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "firstorder-wire",
+ "serde_json",
  "sha2 0.11.3",
 ]
 
@@ -706,6 +707,7 @@ dependencies = [
  "firstorder-wire",
  "serde",
  "serde_json",
+ "strsim",
 ]
 
 [[package]]
@@ -2762,6 +2764,12 @@ dependencies = [
  "unicode-normalization",
  "unicode-properties",
 ]
+
+[[package]]
+name = "strsim"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "strum"

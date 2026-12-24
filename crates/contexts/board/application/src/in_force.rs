@@ -13,9 +13,7 @@ use wire::policy::{self, Policy, Requirement, Tag};
 use crate::failed::before_finish;
 use crate::judging::Judging;
 
-/// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address. It keeps nothing between two requests, so that a policy that another program kept since judges the next one.
-///
-/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag and accepts no card, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
+/// Returns what judges a request now, as [`read_judging`] reads it, or the refusal that the store's failure answers: `busy` where the same request, sent again, may pass, and `bug` otherwise.
 ///
 /// # Errors
 ///
@@ -24,20 +22,35 @@ pub async fn judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
 ) -> Result<Judging, Box<wire::Refusal>> {
-    let failed = |failure: Failure| Box::new(before_finish(failure));
-    let unit = store.begin().await.map_err(failed)?;
-    let (unit, kept) = store.policy(unit).await.map_err(failed)?;
+    read_judging(store, access)
+        .await
+        .map_err(|failure| Box::new(before_finish(failure)))
+}
+
+/// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address. It keeps nothing between two requests, so that a policy that another program kept since judges the next one.
+///
+/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag and accepts no card, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
+///
+/// # Errors
+///
+/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the start keeps before it serves, or one that does not read.
+pub async fn read_judging<S: Store, A: access_application::Store>(
+    store: &S,
+    access: &A,
+) -> Result<Judging, Failure> {
+    let unit = store.begin().await?;
+    let (unit, kept) = store.policy(unit).await?;
     drop(unit);
     let Some(kept) = kept else {
-        return Err(failed(Failure::Corrupt(
+        return Err(Failure::Corrupt(
             "The store keeps no policy, which the program keeps before it serves.".to_owned(),
-        )));
+        ));
     };
     let policy = Policy::read(&kept.files).map_err(|refusal| {
-        failed(Failure::Corrupt(format!(
+        Failure::Corrupt(format!(
             "The policy kept last, number {}, does not read: {refusal}",
             kept.number.get()
-        )))
+        ))
     })?;
     let emails: Vec<Email> = policy
         .people
@@ -45,10 +58,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
         .iter()
         .map(|person| Email::read(&person.email))
         .collect();
-    let actors = access
-        .actors(&emails)
-        .await
-        .map_err(|failure| failed(access_failed(failure)))?;
+    let actors = access.actors(&emails).await.map_err(access_failed)?;
     Ok(Judging {
         policy: kept.number,
         boards: policy.boards.board.clone(),
