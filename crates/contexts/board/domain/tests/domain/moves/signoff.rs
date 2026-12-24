@@ -7,7 +7,7 @@ use wire::board::{CardMoved, Check, CheckState, Command, Grounds, Move, Role, SI
 use wire::log::Event;
 use wire::{Code, Open};
 
-use crate::fixtures::{apply, bug, code_of, engineer, given, in_role, now, turn};
+use crate::fixtures::{ada, apply, bug, code_of, engineer, given, in_role, now, turn};
 
 /// Returns what a build's move into landing writes on `card`, or the code and the sentence of its refusal.
 fn into_landing(card: &Card) -> Result<Vec<Event>, (Code, String)> {
@@ -21,7 +21,7 @@ fn into_landing(card: &Card) -> Result<Vec<Event>, (Code, String)> {
         .map_err(|refused| (code_of(&refused), refused.to_string()))
 }
 
-/// Returns `card` with the check `name` of the card set to `state` by the engineer, as the log folds it.
+/// Returns `card` with the check `name` of the card set to `state` by ada, its engineer, as the log folds it: the check `signoff` is the card's engineer's to set, or an owner's.
 fn checked(card: Card, name: &str, state: CheckState) -> Card {
     let check = Command::Check(Check {
         check: name.parse().unwrap(),
@@ -38,14 +38,17 @@ fn checked(card: Card, name: &str, state: CheckState) -> Card {
 
 /// An agent's move from working into landing reads the card's check `signoff`: while it stands pending, failed or rejected the move is refused `person_signoff`, and once it passed, or where the card has none, the move is made. A check of another name holds nothing of it.
 ///
-/// Scenario: the bug in working, gated, is moved into landing by a build's turn: with no check; with the check `ci` pending; with the check `signoff` that its engineer set pending, then failed, then rejected; and with it passed.
+/// Scenario: the bug in working, gated, ada its engineer, is moved into landing by a build's turn: with no check; with the check `ci` pending; with the check `signoff` that its engineer set pending, then failed, then rejected; and with it passed.
 ///
 /// Expected behavior:
 /// - with no check, with `ci` pending, and with `signoff` passed, the move writes `card.moved` from working into landing, on the turn's own grounds;
 /// - with `signoff` pending, failed or rejected, the move is refused `person_signoff`: "The card's work waits for a person's sign-off, which no agent gives: a move into landing needs it."
 #[test]
 fn an_agents_move_into_landing_waits_on_the_cards_check_signoff() {
-    let working = in_role(&bug().0, Role::Working);
+    let working = Card {
+        engineer: Some(ada()),
+        ..in_role(&bug().0, Role::Working)
+    };
     let open = [
         CheckState::Pending,
         CheckState::Failed,
