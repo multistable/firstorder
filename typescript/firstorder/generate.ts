@@ -12,11 +12,13 @@
 // import of that contract's type from its module, so the client holds each type once, as the
 // contracts do. A definition that is such a reference alone is passed on by its own name, and
 // another that is the same reference is declared as the first; an import whose name the module
-// holds already, by a definition, its root or a title within it, goes by its module's namespace,
-// as `refusal.Refusal`, so a contract's name must make one, and no two contracts that a module
+// holds already, by a definition or its root, goes by its module's namespace, as
+// `refusal.Refusal`, so a contract's name must make one, and no two contracts that a module
 // imports from may make the same. Two contracts that refer to one another import from one
 // another, which TypeScript resolves, since an import of types is erased; two definitions that
-// are each a reference to the other alone name no type, and fail.
+// are each a reference to the other alone name no type, and fail. A title stands at a contract's
+// root alone: the compiler names a part below it by its title and declares that type nowhere, so
+// such a contract fails.
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
@@ -163,14 +165,37 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   return found;
 }
 
-/** Returns the name of each type that a schema's title names, at its root or within it, which the compiler names a part by. */
-function titles(node: unknown, found: Set<string> = new Set()): Set<string> {
-  if (isSchema(node) && typeof node.title === "string") {
-    found.add(named(node.title));
+/** The keywords whose value is a schema, a list of schemas, or schemas by name: the parts of a schema, below its root. */
+const ONE = new Set(
+  [
+    "additionalItems additionalProperties contains else if items not propertyNames then",
+    "unevaluatedItems unevaluatedProperties",
+  ]
+    .join(" ")
+    .split(" "),
+);
+const LIST = new Set("allOf anyOf items oneOf prefixItems".split(" "));
+const NAMED = new Set("$defs definitions dependentSchemas patternProperties properties".split(" "));
+
+/** Returns each part that a keyword's value holds, by its place, a pointer below `at`. */
+function held(key: string, value: unknown, at: string): [string, unknown][] {
+  if (NAMED.has(key) && isSchema(value)) {
+    return Object.entries(value).map(([name, part]) => [`${at}/${name}`, part]);
   }
-  if (Array.isArray(node) || isSchema(node)) {
-    for (const value of Object.values(node)) {
-      titles(value, found);
+  if (LIST.has(key) && Array.isArray(value)) {
+    return value.map((part: unknown, index): [string, unknown] => [`${at}/${index}`, part]);
+  }
+  return ONE.has(key) ? [[at, value]] : [];
+}
+
+/** Returns the place of each part of a schema, below its root, that has a title: one that the compiler would name a type by, and declare nowhere. */
+function titled(node: JSONSchema, at = "#"): string[] {
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    for (const [place, part] of held(key, value, `${at}/${key}`)) {
+      if (isSchema(part)) {
+        found.push(...(typeof part.title === "string" ? [place] : []), ...titled(part, place));
+      }
     }
   }
   return found;
@@ -273,7 +298,7 @@ interface Borrowed {
   same: [string, string][];
 }
 
-/** Returns what a schema takes from other contracts. A name of its own, by a definition, its root or a title within it, makes an import of that name go by its module's namespace. */
+/** Returns what a schema takes from other contracts. A name of its own, by a definition or its root, makes an import of that name go by its module's namespace. */
 async function borrowed(place: Place, schema: string, read: JSONSchema): Promise<Borrowed> {
   const all: unknown = read["$defs"];
   const entries = Object.entries(isSchema(all) ? all : {});
@@ -291,7 +316,7 @@ async function borrowed(place: Place, schema: string, read: JSONSchema): Promise
   apart(schema, found);
   const wanted = found.map((one) => aliases.get(one.reference)?.[0] ?? one.name);
   const lists = [...aliases.values()];
-  const taken = new Set([...own, rooted(read, schema), ...lists.flat(), ...titles(read)]);
+  const taken = new Set([...own, rooted(read, schema), ...lists.flat()]);
   const imports = found.map((one, at) => {
     const alias = aliases.get(one.reference)?.[0];
     const shared = wanted.filter((name) => name === one.name).length > 1;
@@ -361,6 +386,12 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   const raw: unknown = referenced(JSON.parse(await readFile(new URL(schema, place.root), "utf8")));
   if (!isSchema(raw)) {
     throw new TypeError(`\`${schema}\` is no schema`);
+  }
+  const [title] = titled(raw);
+  if (title !== undefined) {
+    throw new Error(
+      `\`${schema}\` gives \`${title}\` a title, by which the compiler would name a type that it declares nowhere: a title stands at a contract's root alone, so make the part a definition of \`$defs\` and refer to it`,
+    );
   }
   const taken = await borrowed(place, schema, raw);
   const { imports } = taken;

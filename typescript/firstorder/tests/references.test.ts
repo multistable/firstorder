@@ -326,24 +326,42 @@ export type Ab = Note;
 });
 
 /**
- * A title within a contract names a type of its own, so an import by that name goes by its module's namespace.
+ * A title below a contract's root is refused, since the compiler would name a type by it and declare that type nowhere; a title at the root, a field named `title` and a value that holds one are no such part.
  *
- * Scenario: a contract's field `s` is an inline part titled `Seen`, and its field `t` is the sighting's root, also `Seen`.
+ * Scenario: one contract's field `s` is a part titled `Seen` beside its field `t`, the sighting's root, which is also `Seen`; one titles a definition; one titles a part deep within a definition; and one has a titled root, a field named `title`, and a default and a constant that hold a title.
  *
  * Expected behavior:
- * - the sighting is imported as a namespace, and `t` is `b.Seen`, so `s` is not the sighting.
+ * - each of the first three is refused, by the contract and the place of the titled part, with the fix;
+ * - the last is written.
  */
-test("a title within a contract makes an import of its name go by the namespace", async () => {
+test("a title below a contract's root is refused", async () => {
   const part = { title: "Seen", type: "object", properties: { q: { type: "string" } } };
+  const deep = { type: "object", properties: { e: { anyOf: [part, { type: "null" }] } } };
   const place = await placed({
     "a.json": { title: "U", type: "object", properties: { s: part, t: { $ref: "b.json" } } },
     "b.json": SIGHTING,
+    "c.json": { properties: { d: { $ref: "#/$defs/D" } }, $defs: { D: part } },
+    "d.json": { $defs: { D: deep } },
+    "e.json": {
+      title: "V",
+      type: "object",
+      properties: { title: { type: "string" }, o: { type: "object", default: { title: "o" } } },
+      $defs: { K: { const: { title: "k" } } },
+    },
   });
 
-  const text = await written("contracts/a.json", place);
+  const refused = [
+    ["a.json", "#/properties/s"],
+    ["c.json", "#/$defs/D"],
+    ["d.json", "#/$defs/D/properties/e/anyOf/0"],
+  ].map(([file = "", at = ""]) =>
+    expect(written(`contracts/${file}`, place)).rejects.toThrow(
+      `\`contracts/${file}\` gives \`${at}\` a title, by which the compiler would name a type that it declares nowhere: a title stands at a contract's root alone, so make the part a definition of \`$defs\` and refer to it`,
+    ),
+  );
 
-  expect(text).toContain('import type * as b from "./b.ts";');
-  expect(text).toContain("  s?: Seen;\n  t?: b.Seen;\n");
+  await Promise.all(refused);
+  await expect(written("contracts/e.json", place)).resolves.toContain("export interface V {");
 });
 
 /**
