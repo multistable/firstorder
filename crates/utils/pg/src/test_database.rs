@@ -272,7 +272,7 @@ impl TestDatabase {
         .await
     }
 
-    /// Returns whether the server has ended the session of the process id `pid`, once it has: false where it still lived after 400 asks, a pause of 5 ms between two. A session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go, and Postgres tells nobody when it ends, so the superuser asks it, as [`TestDatabase::waiter`] does.
+    /// Returns whether the server holds no session of the process id `pid`, once it holds none: true once it has ended that session, and at once for a process id that no session of it has, since the server keeps no record of the sessions that were; false where the session still lived after 400 asks, a pause of 5 ms between two. So a caller asks of a process id that it read from a living session, as [`TestDatabase::waiter`] or `pg_backend_pid()` gives it. A session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go, and Postgres tells nobody when it ends, so the superuser asks it, as [`TestDatabase::waiter`] does.
     ///
     /// # Errors
     ///
