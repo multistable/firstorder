@@ -786,6 +786,7 @@ dependencies = [
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-ports",
  "firstorder-wire",
