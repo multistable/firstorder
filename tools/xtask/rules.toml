@@ -38,6 +38,14 @@ held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
+[CLI-001]
+rule = "A line that names no command, or that its command's form does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`, and the one command that it offers to run next is `describe`, never a guess."
+because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
+fix = "Declare what the command takes in its form, flags and choices among it, and let the program read the line by it before the command runs; offer no guess to run next."
+held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs"]
+case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form_before_the_command_runs"
+unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
