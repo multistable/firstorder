@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The one home of what the program is packed as, and where it builds. The version
 # is not here: every wheel takes `version` of `[workspace.package]` in the root
-# `Cargo.toml`. `package.py` reads this file, and `.github/workflows/dev-build.yml`
+# `Cargo.toml`. `package.py` reads this file, and `.github/workflows/build.yml`
 # builds each platform that it lists. Nothing is released yet: what is built from
 # here is a development build, which `.github/workflows/release.yml` uploads to
 # PyPI, as its pre-release holds it, on the maintainer's approval.
