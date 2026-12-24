@@ -45,6 +45,9 @@ pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/org
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
 
+/// The schema of a board as an object, as the repository holds it.
+pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
