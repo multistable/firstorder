@@ -33,7 +33,7 @@ pub enum Row {
 
 impl Row {
     /// Every row, in the map's order: from the top down.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: &[Self] = &[
         Self::Hosts,
         Self::Desks,
         Self::Cli,

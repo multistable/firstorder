@@ -143,10 +143,6 @@ export interface CardView {
    * Its latest brief. Absent until one is handed in.
    */
   brief?: BriefView;
-  /**
-   * The state of the check `signoff` on the card's change. Absent until one is said.
-   */
-  change_signoff?: CheckState;
 }
 
 /**

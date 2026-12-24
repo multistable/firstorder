@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, and what its lost attempts spent.
+//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, when a pool first claimed one of its attempts, and what its lost attempts spent.
 
 use std::collections::BTreeSet;
 
@@ -7,11 +7,13 @@ use firstorder_flow_domain::{Attempt, Ended, Phase, Run, Running, Turn, fold};
 use wire::Open;
 use wire::Sample;
 use wire::access::Kind;
+use wire::board::Via;
 use wire::flow::{Ending, Loss, Occasion, TurnStarted, UsdMicros};
 use wire::log::Event;
 
 use crate::fixtures::{
-    attempt, ended, entry, folded, lost, lost_spending, session, started, stopping, turn,
+    at, attempt, claimed, ended, entry, folded, heard, lost, lost_spending, session, started,
+    stopping, turn, written,
 };
 
 /// Returns the tests' first turn, running in session 1 at attempt `a`, which `is` as it says, with `counted` of its lost attempts counted, in `phase`, none of whose attempts a pool claimed, and whose lost attempts spent nothing that they named.
@@ -39,6 +41,17 @@ fn settled(how: Ending) -> Turn {
     }))
 }
 
+/// Returns `turn` with its first claim at noon, the time of the tests' lines (of the log), where it runs.
+fn first_claimed(turn: Turn) -> Turn {
+    match turn {
+        Turn::Running(running) => Turn::Running(Running {
+            first_claim: Some(at(0)),
+            ..running
+        }),
+        Turn::Settled(ended) => Turn::Settled(ended),
+    }
+}
+
 /// Returns the tests' second turn, going at its first attempt in session 1, as the start of the tables makes it.
 fn second() -> Turn {
     Turn::Running(Running {
@@ -54,10 +67,12 @@ fn second() -> Turn {
     })
 }
 
-/// Returns the seven events of the table that meet a run whose running attempt, or whose last, is `own` of turn 1, and whose other attempt is `other`: a start of turn 2; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
-fn events(own: u32, other: u32) -> [(&'static str, Event); 7] {
+/// Returns the nine events of the table that meet a run whose running attempt, or whose last, is `own` of turn 1, and whose other attempt is `other`: a start of turn 2; a pool's claim of `own`; that `own` was heard to run; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
+fn events(own: u32, other: u32) -> [(&'static str, Event); 9] {
     [
         ("a start", started(2, 1, Kind::Build)),
+        ("a claim", claimed(1, own)),
+        ("a start of the attempt", heard(1, own)),
         ("a crash", lost(1, own, Loss::Crashed)),
         ("a preemption", lost(1, own, Loss::Preempted)),
         ("a loss of another attempt", lost(1, other, Loss::Crashed)),
@@ -67,9 +82,12 @@ fn events(own: u32, other: u32) -> [(&'static str, Event); 7] {
     ]
 }
 
-/// Returns the four events that name another turn or attempt than those of [`events`], each of which changes nothing: a stop asked of `other`; a stop asked of turn 2; the crash of turn 2's attempt; and the end of `other`.
-fn elsewhere(own: u32, other: u32) -> [(&'static str, Event); 4] {
+/// Returns the seven events that name another turn or attempt than those of [`events`], each of which changes nothing: a claim of `other` and of turn 2's attempt; that `other` was heard to run; a stop asked of `other`; a stop asked of turn 2; the crash of turn 2's attempt; and the end of `other`.
+fn elsewhere(own: u32, other: u32) -> [(&'static str, Event); 7] {
     [
+        ("a claim of another attempt", claimed(1, other)),
+        ("a claim of another turn", claimed(2, own)),
+        ("a start of another attempt", heard(1, other)),
         ("a stop of another attempt", stopping(1, other)),
         ("a stop of another turn", stopping(2, own)),
         ("a loss of another turn", lost(2, own, Loss::Crashed)),
@@ -77,16 +95,68 @@ fn elsewhere(own: u32, other: u32) -> [(&'static str, Event); 4] {
     ]
 }
 
+/// Returns the turn's table, as the tests' four runs meet [`events`]: a row for each run, and a turn for each event.
+fn table() -> [[Turn; 9]; 4] {
+    let none = Turn::Settled(None);
+    [
+        [
+            second(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none,
+        ],
+        [
+            second(),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+            settled(Ending::Stopped),
+        ],
+        [
+            running(2, Attempt::Offered, 1, Phase::Going),
+            first_claimed(running(2, Attempt::Claimed, 1, Phase::Going)),
+            running(2, Attempt::Started, 1, Phase::Going),
+            running(3, Attempt::Offered, 2, Phase::Going),
+            running(3, Attempt::Offered, 1, Phase::Going),
+            running(2, Attempt::Offered, 1, Phase::Going),
+            running(2, Attempt::Leaving, 1, Phase::Stopping),
+            settled(Ending::Lost),
+            running(2, Attempt::Offered, 1, Phase::Going),
+        ],
+        [
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            first_claimed(running(1, Attempt::Leaving, 0, Phase::Stopping)),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(2, Attempt::Offered, 1, Phase::Stopping),
+            running(2, Attempt::Offered, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            settled(Ending::Lost),
+            running(1, Attempt::Leaving, 0, Phase::Stopping),
+        ],
+    ]
+}
+
 /// Each state of a turn meets each of a turn's events as the turn's table says.
 ///
-/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn goes at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, the end of a second turn, a stop asked of another attempt and of a second turn, the crash of a second turn's attempt, and the end of another attempt.
+/// Scenario: four runs are folded: one on which no turn ever ran; one whose first turn ended stopped; one whose first turn goes at its second attempt, its first crashed; and one whose first turn is stopping at its first attempt. Each is given in turn a start of a second turn, a pool's claim of its running attempt, that attempt heard to run, the crash and the preemption of its running attempt, the loss of another attempt, a stop asked of its running attempt, the end of its running attempt as lost, the end of a second turn, a stop asked of another attempt and of a second turn, the crash of a second turn's attempt, and the end of another attempt.
 ///
 /// Expected behavior:
 /// - a start begins the second turn, going at its first attempt in session 1, where no turn runs, and changes nothing where one does;
+/// - a claim of the running attempt moves it as the table of an attempt says, claimed where it was offered and leaving where it was, and keeps the line's time as the turn's first claim; its being heard to run makes it started where it was offered, and leaves a leaving one leaving; neither changes the turn's phase;
 /// - the loss of the running attempt gives the turn its next attempt, offered, counted where it crashed and not where it was preempted, and keeps the turn's phase;
 /// - a stop asked of the running attempt puts a going turn into stopping, its attempt leaving;
 /// - the end of the running attempt settles the turn as it says, lost;
-/// - a loss, a stop or an end where no turn runs, or that names another attempt or another turn, changes nothing.
+/// - a claim, a start of an attempt, a loss, a stop or an end where no turn runs, or that names another attempt or another turn, changes nothing.
 #[test]
 fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
     let first = started(1, 1, Kind::Build);
@@ -111,45 +181,7 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
             2,
         ),
     ];
-    let none = Turn::Settled(None);
-    let expected: [[Turn; 7]; 4] = [
-        [
-            second(),
-            none.clone(),
-            none.clone(),
-            none.clone(),
-            none.clone(),
-            none.clone(),
-            none,
-        ],
-        [
-            second(),
-            settled(Ending::Stopped),
-            settled(Ending::Stopped),
-            settled(Ending::Stopped),
-            settled(Ending::Stopped),
-            settled(Ending::Stopped),
-            settled(Ending::Stopped),
-        ],
-        [
-            running(2, Attempt::Offered, 1, Phase::Going),
-            running(3, Attempt::Offered, 2, Phase::Going),
-            running(3, Attempt::Offered, 1, Phase::Going),
-            running(2, Attempt::Offered, 1, Phase::Going),
-            running(2, Attempt::Leaving, 1, Phase::Stopping),
-            settled(Ending::Lost),
-            running(2, Attempt::Offered, 1, Phase::Going),
-        ],
-        [
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            running(2, Attempt::Offered, 1, Phase::Stopping),
-            running(2, Attempt::Offered, 0, Phase::Stopping),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            settled(Ending::Lost),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-        ],
-    ];
+    let expected = table();
 
     for ((state, before, own, other), row) in states.into_iter().zip(expected) {
         for ((said, event), turn) in events(own, other).into_iter().zip(row) {
@@ -171,9 +203,9 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
     }
 }
 
-/// An event of any kind but a turn's four changes nothing of the run's turn, its sessions or what its turns have cost.
+/// An event of any kind but a turn's six changes nothing of the run's turn, its sessions or what its turns have cost.
 ///
-/// Scenario: a run whose first turn goes at its second attempt is folded; then each sample event of every kind that is not one of a turn's four is folded into it, written by the program.
+/// Scenario: a run whose first turn goes at its second attempt is folded; then each sample event of every kind that is not one of a turn's six is folded into it, written by the program.
 ///
 /// Expected behavior:
 /// - the samples hold 30 such kinds: the board's 26, `card.handed_on`, and the three of a pull;
@@ -182,6 +214,8 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
 fn an_event_of_another_kind_changes_nothing_of_the_runs_turn() {
     let turns = [
         "turn.started",
+        "attempt.claimed",
+        "attempt.started",
         "attempt.lost",
         "turn.stopping",
         "turn.ended",
@@ -322,4 +356,90 @@ fn a_running_turn_keeps_what_its_lost_attempts_spent() {
 
     log.push(ended(1, 4, Ending::Stopped));
     assert_eq!(folded(&log).spent, UsdMicros::new(2_000_000).unwrap());
+}
+
+/// A claim and a start of the turn's running attempt move it as the table of an attempt says, whatever came before.
+///
+/// Scenario: a turn starts; a pool claims its first attempt, and claims it again; it is heard to run, then claimed once more and heard again; the program asks it to stop, and it is then heard to run and claimed.
+///
+/// Expected behavior:
+/// - the attempt is offered, then claimed, and stays claimed after the second claim;
+/// - it is started once heard, and stays started after a claim and another start;
+/// - it is leaving once asked to stop, and stays leaving after a start and a claim.
+#[test]
+fn a_claim_and_a_start_move_the_turns_attempt_as_the_table_of_an_attempt_says() {
+    let log = [
+        started(1, 1, Kind::Build),
+        claimed(1, 1),
+        claimed(1, 1),
+        heard(1, 1),
+        claimed(1, 1),
+        heard(1, 1),
+        stopping(1, 1),
+        heard(1, 1),
+        claimed(1, 1),
+    ];
+
+    let seen: Vec<_> = (1..=log.len())
+        .map(|n| now(log.get(..n).unwrap()).is)
+        .collect();
+
+    assert_eq!(
+        seen,
+        [
+            Attempt::Offered,
+            Attempt::Claimed,
+            Attempt::Claimed,
+            Attempt::Started,
+            Attempt::Started,
+            Attempt::Started,
+            Attempt::Leaving,
+            Attempt::Leaving,
+            Attempt::Leaving,
+        ]
+    );
+}
+
+/// A turn's first claim is the time of the first claim of its attempt that runs, which a later claim does not move, and a new turn has none until a pool claims it.
+///
+/// Scenario: a turn starts at noon; a pool claims its second attempt, which does not run, 5 seconds after; its first attempt 10 seconds after, and again 20 seconds after; the first crashes, and the pool claims the second 40 seconds after; then the turn ends, and a second turn starts.
+///
+/// Expected behavior:
+/// - before any claim of its running attempt, the turn has no first claim;
+/// - from the first claim of its first attempt on, its first claim is 10 seconds after noon, through the later claims and the crash;
+/// - the second turn has none.
+#[test]
+fn a_turns_first_claim_is_when_a_pool_first_claimed_one_of_its_attempts() {
+    let lines = [
+        (0, started(1, 1, Kind::Build)),
+        (5, claimed(1, 2)),
+        (10, claimed(1, 1)),
+        (20, claimed(1, 1)),
+        (30, lost(1, 1, Loss::Crashed)),
+        (40, claimed(1, 2)),
+        (50, ended(1, 2, Ending::Completed)),
+        (60, started(2, 1, Kind::Build)),
+    ];
+    let mut run = Run::default();
+    let mut seen = Vec::new();
+
+    for ((s, event), n) in lines.into_iter().zip(1..) {
+        run = fold(run, &written(n, Open::Known(Via::Engine), s, event));
+        if let Turn::Running(running) = &run.turn {
+            seen.push((running.turn, running.first_claim));
+        }
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (turn(1), None),
+            (turn(1), None),
+            (turn(1), Some(at(10))),
+            (turn(1), Some(at(10))),
+            (turn(1), Some(at(10))),
+            (turn(1), Some(at(10))),
+            (turn(2), None),
+        ]
+    );
 }

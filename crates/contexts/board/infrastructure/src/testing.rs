@@ -10,7 +10,7 @@ use std::io;
 use std::process::{Child as Process, Command, Stdio};
 use std::time::Duration;
 
-use pg::{Failure as Postgres, NotMade, TestDatabase, Timeouts};
+use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts};
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
 use crate::{PostgresStore, migrate, steps};
@@ -115,10 +115,16 @@ impl Empty {
         self.test.database()
     }
 
+    /// Returns the database bound to the tests' key, as the store is built from it: for a store whose units take a time that the test fixes.
+    #[must_use]
+    pub fn bound(&self) -> Bound {
+        self.test.bound()
+    }
+
     /// Returns the store on the database, whose units read the server's clock.
     #[must_use]
     pub fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.database().clone())
+        PostgresStore::new(self.test.bound())
     }
 
     /// Gives `command` the database's whole address as the variable `variable` of the program's environment, as [`TestDatabase::hand_to`] does, so that a program that a test starts opens it.
@@ -283,7 +289,10 @@ pub async fn run() -> Run {
         return Run::Parent;
     };
     match TestDatabase::open(&name, CHILD_TIMEOUTS).await {
-        Ok(database) => Run::Child(PostgresStore::new(database)),
+        Ok(database) => Run::Child(PostgresStore::new(Bound::new(
+            database,
+            TestDatabase::key(),
+        ))),
         Err(unopened) => Run::Unopened(unopened),
     }
 }

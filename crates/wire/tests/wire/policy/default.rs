@@ -50,7 +50,7 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
     ];
     let columns = names
         .iter()
-        .zip(Role::ALL)
+        .zip(Role::ALL.iter().copied())
         .map(|(name, role)| Column {
             name: (*name).to_owned(),
             role,

@@ -10,6 +10,10 @@ mod address;
 #[cfg(test)]
 mod bound;
 #[cfg(test)]
+mod catalogue;
+#[cfg(test)]
+mod characteristics;
+#[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod fits;
@@ -28,7 +32,16 @@ mod transaction;
 
 /// Makes an empty database of its own, whose connections wait `lock` for a lock and let a transaction sit idle for `idle`.
 async fn fresh(lock: Duration, idle: Duration) -> Result<TestDatabase, NotMade> {
-    TestDatabase::create(Timeouts { lock, idle }).await
+    fresh_with(lock, idle, &[]).await
+}
+
+/// Makes an empty database of its own and the roles `roles`, whose connections wait `lock` for a lock and let a transaction sit idle for `idle`.
+async fn fresh_with(
+    lock: Duration,
+    idle: Duration,
+    roles: &[&str],
+) -> Result<TestDatabase, NotMade> {
+    TestDatabase::create_with(Timeouts { lock, idle }, roles).await
 }
 
 /// Returns the rows of the table `marks` of `database`, in order, as a new transaction reads them.

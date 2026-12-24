@@ -8,7 +8,7 @@ use ureq::Agent;
 use wire::endpoints::{CARD, COMMAND, CREATE, EXPECT, KEY, TOKEN};
 use wire::{Code, Refusal};
 
-use crate::call::{Call, REPORT, Response, Stop, Transport};
+use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
 
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
@@ -95,17 +95,17 @@ impl Transport for Http {
 
 /// Returns `value` written as JSON.
 fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, Box<Stop>> {
-    serde_json::to_vec(value).map_err(|error| Box::new(bug(&error.to_string())))
+    serde_json::to_vec(value).map_err(|error| Box::new(Stop::bug(&error.to_string())))
 }
 
 /// Returns the name of `command` and its arguments written as JSON, as its endpoint takes them.
 fn named(command: &wire::board::Command) -> Result<(String, Vec<u8>), Box<Stop>> {
     let written =
-        serde_json::to_value(command).map_err(|error| Box::new(bug(&error.to_string())))?;
+        serde_json::to_value(command).map_err(|error| Box::new(Stop::bug(&error.to_string())))?;
     let mut written: Map<String, Value> = match written {
         Value::Object(written) => written,
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-            return Err(Box::new(bug("A command is written as no object.")));
+            return Err(Box::new(Stop::bug("A command is written as no object.")));
         }
     };
     let name = match written.remove("command") {
@@ -113,7 +113,7 @@ fn named(command: &wire::board::Command) -> Result<(String, Vec<u8>), Box<Stop>>
         Some(
             Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_),
         )
-        | None => return Err(Box::new(bug("A command is written with no name."))),
+        | None => return Err(Box::new(Stop::bug("A command is written with no name."))),
     };
     let args = written.remove("args").unwrap_or(Value::Object(Map::new()));
     Ok((name, json(&args)?))
@@ -146,45 +146,39 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
         ureq::Error::Io(_)
         | ureq::Error::Timeout(_)
         | ureq::Error::HostNotFound
-        | ureq::Error::ConnectionFailed => Stop {
-            refusal: Box::new(Refusal::new(
-                Code::Away,
-                &format!("The server at `{}` did not answer: {error}.", server.url()),
-            )),
-            fix: Some(call.again()),
-        },
-        ureq::Error::BadUri(_) => Stop {
-            refusal: Box::new(Refusal::new(
-                Code::Usage,
-                &format!(
-                    "The address that {} holds, `{}`, does not read as one.",
-                    whence(server),
-                    server.url()
-                ),
-            )),
-            fix: Some(format!(
+        | ureq::Error::ConnectionFailed => Stop::new(
+            Code::Away,
+            &format!("The server at `{}` did not answer: {error}.", server.url()),
+            &call.again(),
+        ),
+        ureq::Error::BadUri(_) => Stop::new(
+            Code::Usage,
+            &format!(
+                "The address that {} holds, `{}`, does not read as one.",
+                whence(server),
+                server.url()
+            ),
+            &format!(
                 "Give {} the server's address, as `http://127.0.0.1:7171`.",
                 whence(server)
-            )),
-        },
-        ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop {
-            refusal: Box::new(Refusal::new(
-                Code::Usage,
-                &format!(
-                    "What answered at `{}`, the address that {} holds, does not answer as the server does: {error}.",
-                    server.url(),
-                    whence(server)
-                ),
-            )),
-            fix: Some(serving(server)),
-        },
-        ureq::Error::Http(_) => Stop {
-            refusal: Box::new(Refusal::new(
-                Code::Usage,
-                &format!("The line names what no request of HTTP can carry, so nothing was sent: {error}."),
-            )),
-            fix: Some("Name the card by its id or its key, as its card view gives them, and give the token as it was written for you.".to_owned()),
-        },
+            ),
+        ),
+        ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop::new(
+            Code::Usage,
+            &format!(
+                "What answered at `{}`, the address that {} holds, does not answer as the server does: {error}.",
+                server.url(),
+                whence(server)
+            ),
+            &serving(server),
+        ),
+        ureq::Error::Http(_) => Stop::new(
+            Code::Usage,
+            &format!(
+                "The line names what no request of HTTP can carry, so nothing was sent: {error}."
+            ),
+            "Name the card by its id or its key, as its card view gives them, and give the token as it was written for you.",
+        ),
         ureq::Error::StatusCode(_)
         | ureq::Error::RedirectFailed
         | ureq::Error::InvalidProxyUrl
@@ -195,9 +189,9 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
         | ureq::Error::ConnectProxyFailed(_)
         | ureq::Error::TlsRequired
         | ureq::Error::Other(_)
-        | ureq::Error::BodyStalled => bug(&format!("The call could not be made: {error}.")),
+        | ureq::Error::BodyStalled => Stop::bug(&format!("The call could not be made: {error}.")),
         // What the library adds later, and this match does not name yet.
-        _ => bug(&format!(
+        _ => Stop::bug(&format!(
             "The library of HTTP failed the call in a way that this program does not know: {error}."
         )),
     }
@@ -215,40 +209,28 @@ fn serving(server: &Server) -> String {
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
     if (500..600).contains(&status) {
-        return Stop {
-            refusal: Box::new(
-                Refusal::new(
-                    Code::Away,
-                    &format!(
-                        "What answered at `{}` answered {status}, and not as the server does.",
-                        server.url()
-                    ),
-                )
-                .with_details(details),
-            ),
-            fix: Some(call.again()),
-        };
-    }
-    Stop {
-        refusal: Box::new(
+        return Stop::of(
             Refusal::new(
-                Code::Usage,
+                Code::Away,
                 &format!(
-                    "What answered at `{}`, the address that {} holds, answered {status}, and not as the server does.",
-                    server.url(),
-                    whence(server)
+                    "What answered at `{}` answered {status}, and not as the server does.",
+                    server.url()
                 ),
             )
             .with_details(details),
-        ),
-        fix: Some(serving(server)),
+            &call.again(),
+        );
     }
-}
-
-/// Returns the client's refusal of a fault of its own, `bug`.
-fn bug(message: &str) -> Stop {
-    Stop {
-        refusal: Box::new(Refusal::new(Code::Bug, message)),
-        fix: Some(REPORT.to_owned()),
-    }
+    Stop::of(
+        Refusal::new(
+            Code::Usage,
+            &format!(
+                "What answered at `{}`, the address that {} holds, answered {status}, and not as the server does.",
+                server.url(),
+                whence(server)
+            ),
+        )
+        .with_details(details),
+        &serving(server),
+    )
 }

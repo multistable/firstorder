@@ -184,10 +184,6 @@
         "brief": {
           "$ref": "#/$defs/BriefView",
           "description": "Its latest brief. Absent until one is handed in."
-        },
-        "change_signoff": {
-          "$ref": "#/$defs/CheckState",
-          "description": "The state of the check `signoff` on the card's change. Absent until one is said."
         }
       },
       "required": [

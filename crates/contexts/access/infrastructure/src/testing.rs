@@ -3,7 +3,7 @@
 
 use pg::{Failure as Postgres, NotMade, TestDatabase, Transaction};
 
-use crate::{PostgresStore, migrate};
+use crate::{DatabaseRoles, PostgresStore, migrate};
 
 /// An empty database of its own on the tests' server, brought to access's shape.
 pub struct Empty {
@@ -21,7 +21,7 @@ pub enum Unmade {
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, and runs access's migrations on it.
+    /// Makes an empty database on the tests' server, and runs access's migrations on it, which name the migrations' role, whom its store runs as, for both of access's database roles.
     ///
     /// # Errors
     ///
@@ -30,7 +30,14 @@ impl Empty {
         let test = TestDatabase::create(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(test.database()).await.map_err(Unmade::Shape)?;
+        let role = test.database().role();
+        let roles = DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        };
+        migrate(test.database(), roles)
+            .await
+            .map_err(Unmade::Shape)?;
         Ok(Self { test })
     }
 

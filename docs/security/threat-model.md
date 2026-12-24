@@ -2,7 +2,7 @@
 
 This document states firstorder's security design: what each way of running it is meant to protect, and what it is not. firstorder has no release yet, and most of what follows is designed and not built. [Built today](#built-today) names what a build does now. A control that is not named there is not built, however plainly a sentence above states it: every such sentence describes the design.
 
-[`responsibility.md`](responsibility.md) says who secures what in each way of running firstorder, and [`SECURITY.md`](../../SECURITY.md) how to report a vulnerability.
+[`architecture.md`](architecture.md) says how each part of the design holds, [`responsibility.md`](responsibility.md) who secures what in each way of running firstorder, and [`SECURITY.md`](../../SECURITY.md) how to report a vulnerability.
 
 ## The starting point
 
@@ -83,7 +83,7 @@ Any hosted service that the maintainers run is a deployment of the public releas
 The front holds no key of the forge's app, and it cannot write what the engine writes, so it cannot merge by itself. Since the engine signs each **work order**, which is what a pool's runner is handed for one attempt, and that runner checks the signature against a key that its chart pins, the front cannot choose a turn's kind or redirect a session either. But it can:
 
 - forge what a person, or an extension, says to the program. So it can cause a merge wherever an organisation relies on firstorder's own go, and not on a review that the forge requires;
-- write policy, among it turning off a board's rule that a person of the organisation sends on an agent's words to someone outside it. It cannot lift a **protected touch**, a kind of change that always needs an engineer's go, such as one to dependencies, the build, CI or what an agent loads, or one that removes a test: only a file on the repository's default branch lifts one;
+- write policy, among it turning off a board's rule that a person of the organisation sends on an agent's words to someone outside it. It cannot lift a **protected touch**, a kind of change that always needs an engineer's go, such as one to dependencies, the build, CI or what an agent loads, or one that removes a test: only a file on the repository's default branch lifts one ([`architecture.md`](architecture.md#landing));
 - sign a token that opens a read, and so read any organisation's transcripts through a gateway that it can reach;
 - put false arrivals in the inbox, where what reaches the control plane from outside is kept: a delivery that the forge never sent, or the end of a turn that no pod sent. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such an arrival can cost a turn begun, or one lost;
 - read the narrowed forge token of each live turn, which passes through it on its way to the pool.
@@ -153,7 +153,7 @@ The design is tested by **hostile turns:** scripted turns that play a hijacked a
 
 What a build of firstorder, or this repository, does today. Each item names the file that holds it.
 
-- A token of firstorder's is `fo_`, its kind, `_` and 43 characters, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1).
+- A token of firstorder's is `fo_`, its type, `_` and 43 characters, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1).
 - `main` changes only by pull request, squashed: no force push, no deletion, and the one required named status, `ci-ok`, from GitHub Actions alone ([`.github/rules.toml`](../../.github/rules.toml)).
 - A change to a held path, a file that judges a change, the page of the contexts or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. The maintainer, as the repository's administrator, can merge past the rule on reviews. firstorder's own agents open and merge their changes under the maintainer's account, so GitHub would let them merge past it too: for them, [`GOVERNANCE.md`](../../GOVERNANCE.md) alone forbids it. What a tool holds is narrower. A coding session started here, with the repository's hooks, has a guard that refuses the forge's own ways to merge and to approve, so that it lands a change by the repository's tool alone, and that tool counts two records of a review for a held path, comments that name the commit that was read. The guard does not see a command written to get round it, such as a script in a file (`cargo xtask explain HOOK-001`), and a session started without the hooks has no guard. That the two records are two reads, by readers who wrote none of the change, is owed by review, and no tool shows it ([`REVIEW.md`](../../REVIEW.md)).
 - Every workflow grants no permission at its top, `permissions: {}`, and each job states the permissions that it needs ([`.github/workflows/`](../../.github/workflows/ci.yml)). Every action from outside the repository is pinned by its full commit ([`zizmor.yml`](../../zizmor.yml)), and the check `workflows` of [`members.toml`](../../members.toml) runs zizmor's audits over every workflow, one of which finds an expression from outside that reaches a shell. No job of CI holds a secret, and none runs on `pull_request_target` ([`ci.yml`](../../.github/workflows/ci.yml)).
@@ -162,6 +162,6 @@ What a build of firstorder, or this repository, does today. Each item names the 
 - A release is started by hand. Its build job holds no secret and restores no cache ([`release.yml`](../../.github/workflows/release.yml)). The upload of a development build to the package index is a job of its own, which runs in the environment `release` and waits for a signature by a key of the signers' file on `main`; the check proves which key signed, and not where the key is held ([`packaging/README.md`](../../packaging/README.md)). Who must approve a run in that environment is a setting at GitHub, which no file here holds. A development build's pre-release is published by a job that runs in no environment, and development builds carry an attestation of their provenance ([`dev-build.yml`](../../.github/workflows/dev-build.yml)).
 - A turn acts on its own card alone: a command of a turn to another card is refused, and so is one sent after its attempt has ended ([`board.md`](../spec/board.md#laws), law 1).
 - The board's command table says who may send each command, and what a build's turn and an investigation's turn, the two built-in kinds of session, may send ([`board.md`](../spec/board.md#laws), law 15).
-- Every entry of the log names the actor that acted, and the door that it came through ([`access.rs`](../../crates/wire/src/access.rs)).
+- Every entry of the log names the actor that acted, and the door that it came through ([`entry.rs`](../../crates/wire/src/log/entry.rs)).
 
 Nothing else in this document is built.

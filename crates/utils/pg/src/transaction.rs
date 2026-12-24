@@ -7,6 +7,13 @@ use sqlx::{PgConnection, Postgres};
 
 use crate::{Failure, Key};
 
+/// How much of what other transactions keep while it runs a transaction sees, as [`Transaction::isolate`] sets it. A level enters with its first caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Isolation {
+    /// One snapshot of the database, taken at its first read, for every statement after it: what others keep later is not seen.
+    RepeatableRead,
+}
+
 /// One transaction: all of its writes are kept by [`Transaction::finish`], or none is. After a statement that Postgres failed, which is a failure that carries a code, or after its connection is lost, the transaction is over: nothing of it is kept, `finish` answers a failure, and it is dropped; a try is a new transaction. That is not so where the statement ran inside a savepoint of the caller's own that the caller then rolled back to.
 ///
 /// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
@@ -94,6 +101,35 @@ impl Transaction {
                 .map_err(|error| Failure::of(&error))?;
         self.time = Some(time);
         Ok(time)
+    }
+
+    /// Makes it see the database at `isolation`, as Postgres's `SET TRANSACTION ISOLATION LEVEL` says: asked before its first read or write, which is where Postgres takes a level, and refused after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Reported`] where a read or a write of the transaction came first, with Postgres's code `25001`; and the [`Failure`] of the statement otherwise.
+    pub async fn isolate(&mut self, isolation: Isolation) -> Result<(), Failure> {
+        let statement = match isolation {
+            Isolation::RepeatableRead => "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+        };
+        sqlx::raw_sql(statement)
+            .execute(self.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+        Ok(())
+    }
+
+    /// Makes it write nothing from here on, as Postgres's `SET TRANSACTION READ ONLY` says: a later write is refused, and the transaction is over.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the statement.
+    pub async fn read_only(&mut self) -> Result<(), Failure> {
+        sqlx::raw_sql("SET TRANSACTION READ ONLY")
+            .execute(self.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+        Ok(())
     }
 
     /// Returns the connection that its statements run on: the driver's own, one of the two types of the driver that this crate hands on, so that a store runs its queries in the transaction.

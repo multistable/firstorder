@@ -45,7 +45,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 
 /// Answers `card move` with `words` after its own: what the move wrote, or the refusal whole.
 pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
-    let command = format!("firstorder {}", CARD_MOVE.words);
+    let command = CARD_MOVE.line();
     let Some(given) = self::words(words) else {
         return unread(
             &command,
@@ -87,7 +87,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
 /// Returns `card move` as `given` ran it, under `key`, to be run again.
 fn again(given: &Words<'_>, key: &str) -> NextAction {
     let to = role(given.to);
-    let mut line = format!("firstorder {} {} {to}", CARD_MOVE.words, quoted(given.card));
+    let mut line = format!("{} {} {to}", CARD_MOVE.line(), quoted(given.card));
     if let Some(cites) = given.cites {
         line = format!("{line} --cites {}", quoted(cites));
     }
