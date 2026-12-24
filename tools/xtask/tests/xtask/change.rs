@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a change may not do in silence: weaken a test, add to the known findings, or take from a published shape.
+//! What a change may not do in silence: weaken a test, add to the known findings, or take from a published shape, whether written inline or by a reference.
 
 use std::fs;
 use std::path::Path;
@@ -297,6 +297,92 @@ fn a_published_type_requires_no_more() {
         "required-gained",
         &base.replace(open, shut),
         "the shape, `Text` now requires `text`",
+    );
+}
+
+/// A reference is read as what it names, in its own file or in another contract of the folder, so that a reference to an equal schema is no change.
+///
+/// Scenario: each change starts from a schema whose `Kind` is written inline. `Kind` becomes a reference to a `Kind` of another contract, the same, and then without the value `b`; then a reference to a contract that is not there, and one to a definition of its own file that is not there.
+///
+/// Expected behavior:
+/// - the reference to the same schema is no finding;
+/// - the one without `b` is refused as the same narrowing written inline is, word for word;
+/// - each reference that names nothing is one finding, which names the reference.
+#[test]
+fn a_reference_is_compared_as_what_it_names() {
+    let path = "contracts/a.json";
+    let inline = r#""Kind": {
+      "type": "string",
+      "description": "A kind. Known values: `a`: One. `b`: Two.",
+      "examples": ["a", "b"],
+      "x-known-values": { "a": "One.", "b": "Two." }
+    }"#;
+    assert!(SCHEMA.contains(inline));
+    let kinds = |kind: &str| format!("{{ \"$defs\": {{ {kind} }} }}\n");
+    let referred =
+        |to: &str| SCHEMA.replace(inline, &format!("\"Kind\": {{ \"$ref\": \"{to}\" }}"));
+    let narrowed = inline.replace(", \"b\": \"Two.\"", "");
+    let said = |schema: &str, kind: &str| {
+        let tree = branch("referred", &[(path, SCHEMA)]);
+        tree.write(path, schema);
+        tree.write("contracts/kinds.json", &kinds(kind));
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+
+    let same = said(&referred("kinds.json#/$defs/Kind"), inline);
+    let fewer = said(&referred("kinds.json#/$defs/Kind"), &narrowed);
+    let written = said(&SCHEMA.replace(inline, &narrowed), inline);
+    let nowhere = said(&referred("gone.json"), inline);
+    let unnamed = said(&referred("#/$defs/Gone"), inline);
+
+    assert_eq!(same, (Some(0), String::new()));
+    assert_eq!(fewer.0, Some(1));
+    assert_eq!(fewer, written);
+    assert!(
+        fewer.1.contains("`Kind` no longer knows the value `b`"),
+        "{}",
+        fewer.1
+    );
+    for (reference, (exit, out)) in [("gone.json", nowhere), ("#/$defs/Gone", unnamed)] {
+        let opening = "[OUT-003] contracts/a.json:1: A program that reads the older shape cannot read this one: the shape, `Kind` refers to ";
+        assert_eq!(exit, Some(1), "{out}");
+        assert!(
+            out.starts_with(opening) && out.lines().count() == 1,
+            "{out}"
+        );
+        assert!(
+            out.contains(&format!("`{reference}`, which names no schema")),
+            "{out}"
+        );
+    }
+}
+
+/// A change that means to alter a published shape says so, for the file, in a trailer of its own commits.
+///
+/// Scenario: a schema loses a known value; the change is committed with no trailer, then with a `Shape-Change` trailer for another file, then with one for this file that gives no reason, and then with one that gives a reason.
+///
+/// Expected behavior:
+/// - with no trailer, with another file's and with one of no reason, the loss is a finding;
+/// - with this file's and a reason, it is none.
+#[test]
+fn a_shape_changed_on_purpose_says_so() {
+    let path = "contracts/a.json";
+    let tree = branch("meant", &[(path, SCHEMA)]);
+    tree.write(path, &SCHEMA.replace(", \"b\": \"Two.\"", ""));
+    let exit = |message: &str| {
+        commit(&tree, message);
+        tree.xtask("schemas").exit
+    };
+
+    let silent = exit("narrow");
+    let other = exit("narrow\n\nShape-Change: contracts/b.json no release holds it\n");
+    let bare = exit("narrow\n\nShape-Change: contracts/a.json\n");
+    let meant = exit("narrow\n\nShape-Change: contracts/a.json no release holds the older shape\n");
+
+    assert_eq!(
+        [silent, other, bare, meant],
+        [Some(1), Some(1), Some(1), Some(0)]
     );
 }
 

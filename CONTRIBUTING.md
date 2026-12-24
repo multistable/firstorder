@@ -42,12 +42,13 @@ Every file states its licence: an SPDX line at its head or, for a form that carr
 | A person from outside | That person | `Signed-off-by`, and `Assisted-by` as well if they used an AI tool |
 | The maintainer | The maintainer | No sign-off: the commits are the project owner's own work |
 
-Two more trailers say why a change does what `cargo xtask verify` otherwise refuses. Each names what it is about, and gives a reason after it:
+Three more trailers say why a change does what `cargo xtask verify` otherwise refuses. Each names what it is about, and gives a reason after it:
 
 - `Test-Change: <path>::<test> <reason>`, for a test that the change removes or that asserts less;
-- `Known-Finding: <rule> <path> <reason>`, for an entry that the change adds to `known.toml`.
+- `Known-Finding: <rule> <path> <reason>`, for an entry that the change adds to `known.toml`;
+- `Shape-Change: <path> <reason>`, for a published shape that the change does not only grow, the reason naming the release that holds the older shape, or saying that none does.
 
-A commit ends with no other trailer than these two, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`.
+A commit ends with no other trailer than these three, `Co-Authored-By`, `Signed-off-by` and `Assisted-by`.
 
 `git commit -s` adds `Signed-off-by` with the name and e-mail address of git's configuration. The sign-off certifies the [Developer Certificate of Origin](https://developercertificate.org/) for that commit.
 
