@@ -135,12 +135,12 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
 
 /// A pull request cannot narrow its own plan: what the base's planner owes stands, and a base that gives no plan owes everything. These are the planted faults of the plan read from main's side.
 ///
-/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then no `whole=`, and a strange one; then every other member, naming no crates; and last, a change to the tool against a base that names one member.
+/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then a crate that the change no longer has, as a crate that it renames is, alone and beside a living one; then no `whole=`, and a strange one; then every other member, naming no crates; and last, a change to the tool against a base that names one member.
 ///
 /// Expected behavior:
 /// - the first run owes what either names, and every crate's tests, which the base names none of;
 /// - the second owes what either names, with `j`'s tests alone;
-/// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member gone beside a living one is enough, and a base that owes every member is everything; a change that owes everything stays so, whatever the base names.
+/// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member or one crate gone beside a living one is enough, and a base that owes every member is everything; a change that owes everything stays so, whatever the base names.
 #[test]
 fn a_change_cannot_narrow_its_own_plan() {
     let said = planned(
@@ -169,6 +169,14 @@ fn a_change_cannot_narrow_its_own_plan() {
         (
             "ci-gone-beside",
             "due=verify\nwhole=no\nmembers=crates gone\n",
+        ),
+        (
+            "ci-gone-crate",
+            "due=verify\nwhole=no\nmembers=lib\ncrates=renamed\n",
+        ),
+        (
+            "ci-gone-crate-beside",
+            "due=verify\nwhole=no\nmembers=lib\ncrates=j renamed\n",
         ),
         ("ci-no-whole", "due=verify\nmembers=crates\n"),
         (

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. A member that owes no check is not named. A plan of the base that names a member that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. A member that owes no check is not named. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -109,12 +109,23 @@ impl Plan {
         Some(Self { jobs: jobs?, scope })
     }
 
-    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member that the change does not have. A base that names no crates owes every crate's tests.
+    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member or a crate that the change does not have. A base that names no crates owes every crate's tests.
     pub(crate) fn with(mut self, base: Option<Self>, root: &Path) -> Result<Self, Failure> {
         let Some(base) = base else {
             return everything(root);
         };
         let checked = checked(root)?;
+        let names: BTreeSet<String> = workspace::crates(root)?
+            .into_iter()
+            .map(|one| one.name)
+            .collect();
+        let gone = |members: &BTreeSet<String>, crates: &Crates| {
+            let crates = match crates {
+                Crates::Every => false,
+                Crates::These(listed) => !listed.is_subset(&names),
+            };
+            crates || !members.is_subset(&checked)
+        };
         self.jobs.extend(base.jobs);
         self.scope = match (self.scope, base.scope) {
             (
@@ -124,9 +135,9 @@ impl Plan {
                 },
                 Scope::Some {
                     members: theirs,
-                    crates: _,
+                    crates: also,
                 },
-            ) if theirs.iter().any(|name| !checked.contains(name)) => {
+            ) if gone(&theirs, &also) => {
                 return everything(root);
             }
             (
