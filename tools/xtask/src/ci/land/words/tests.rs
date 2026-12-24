@@ -6,8 +6,8 @@ use std::process::{Command, Stdio};
 
 use super::{carried, trailers};
 
-/// Messages whose last paragraph is, or is not, trailers to git.
-const MESSAGES: [&str; 11] = [
+/// Messages whose last paragraph is, or is not, trailers to git. Those after the eleventh are as `git commit` keeps them, past its own cleanup.
+const MESSAGES: [&str; 18] = [
     "a\n\nTest-Change: a reason\nCo-authored-by: A <a@b>",
     "a title\n\nA body's line.\nCo-Authored-By: A <a@b>",
     "a title\n\nA body's line.\nSigned-off-by: A <a@b>\nTest-Change: x\nKnown-Finding: y",
@@ -19,6 +19,13 @@ const MESSAGES: [&str; 11] = [
     "a title\n\nTest-Change: x\n# a comment\nCo-Authored-By: B <b@c>\n\n",
     "a title\n\nKey x: a value\nTest-Change: x",
     "a title\n\n  goes on from nothing\nTest-Change: x",
+    "a title\n\nTest-Change:\n  a reason\nCo-Authored-By: A <a@b>\n",
+    "a title\n\nSigned-off-by: A <a@b>\nTest-Change: x\n# c\n  more\n",
+    "a title\n\nTest-Change: x\n",
+    "a title\n\nTest-Change: one\n  two\n",
+    "a title\n\nTest-Change: x\n\nConflicts:\n\tcrates/a.rs\n",
+    "a title\n\nTest-Change: x\n# ------------------------ >8 ------------------------\ndiff --git a/x b/x\n",
+    "a title\n\nTest-Change: x\n\u{a0}\nCo-Authored-By: A <a@b>\n",
 ];
 
 /// Returns the trailers of `message` as git itself prints them, one `<key>: <value>` a line, with no setting of the machine's or of the user's.
@@ -44,7 +51,7 @@ fn gits(message: &str) -> Vec<String> {
 
 /// A message's trailers are those that git reads in it, in its order, each folded onto one line.
 ///
-/// Scenario: each of eleven messages is read here and by git's own `interpret-trailers`: trailers alone, a body's line beside them, one of git's own lines among a quarter of them, a line that goes on, a title alone, words after the trailers, git's comments alone, a trailer's words in the body, a comment and blank lines among them, a key of two words, and a line that goes on from no trailer.
+/// Scenario: each of eighteen messages is read here and by git's own `interpret-trailers`: trailers alone, a body's line beside them, one of git's own lines among a quarter of them, a line that goes on, a title alone, words after the trailers, git's comments alone, a trailer's words in the body, a comment and blank lines among them, a key of two words, and a line that goes on from no trailer; then, as `git commit` keeps them, a value that starts on the line below its key, a comment between a trailer and a line that would go on from it, a blank line of spaces and a folded line that ended in a carriage return (both as the cleanup leaves them), an old list of conflicts at the end, a line that cuts the message above a change, and a line of one no-break space, which git does not take for blank.
 ///
 /// Expected behavior:
 /// - for each, the two read the same keys and values, in the same order.

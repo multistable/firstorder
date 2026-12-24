@@ -19,6 +19,12 @@ const CARRIED: &[&str] = &[
 /// The openings of the lines that git writes itself, by which it reads a last paragraph as trailers where a quarter of its lines are.
 const GITS_OWN: [&str; 2] = ["Signed-off-by: ", "(cherry picked from commit "];
 
+/// The line of git's comments below which `git commit --verbose` writes the change, and from which git reads nothing.
+const CUT: &str = "# ------------------------ >8 ------------------------\n";
+
+/// The characters that git takes for blank space: its own, and never Unicode's wider set.
+const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
+
 /// How many characters a commit's full id holds.
 const FULL: usize = 40;
 
@@ -86,13 +92,13 @@ pub(super) fn carried<'a>(messages: impl Iterator<Item = &'a str>) -> String {
 
 /// Returns the trailers of `message`, each key with its value, as git reads them for `%(trailers:unfold)`, which the change's checks read.
 ///
-/// They are the lines of its last paragraph, past its title, where git takes that paragraph for trailers: where each of its lines is one, or goes on from one, or where a quarter of them are and one is a line that git writes itself ([`GITS_OWN`]). A line that opens with `#` is git's comment, and stands for nothing. A trailer is a key of letters, digits and `-`, then `:`, maybe after spaces; a line that opens with a space goes on from the one above. Git also reads the trailers that its settings name, which none of ours does.
+/// Git reads the message down to a line that cuts it ([`CUT`]), and passes over what ends it: comments, empty lines, and an old list of conflicts, `Conflicts:` and the paths below it, each after a tab. The trailers are the lines of its last paragraph, past its title, where git takes that paragraph for trailers: where each of its lines is one, or goes on from one, or where a quarter of them are and one is a line that git writes itself ([`GITS_OWN`]). A line that opens with `#` is git's comment: it stands for nothing, and ends the trailer above it. A line is blank where it holds nothing but git's blank space ([`BLANK`]). A trailer is a key of letters, digits and `-`, then `:`, maybe after spaces; a line that opens with blank space goes on from a trailer above it, and its value is folded onto one line as git folds it. Git also reads the trailers that its settings name, which none of ours does.
 pub(super) fn trailers(message: &str) -> Vec<(String, String)> {
-    let lines: Vec<&str> = message.lines().collect();
+    let lines = read(message);
     // The title is the first paragraph, and holds no trailer.
     let title = lines
         .iter()
-        .position(|line| !line.starts_with('#') && line.trim().is_empty())
+        .position(|line| !line.starts_with('#') && blank(line))
         .unwrap_or(lines.len());
     let (mut trailing, mut other, mut going_on) = (0, 0, 0);
     let (mut gits, mut seen) = (false, false);
@@ -103,7 +109,7 @@ pub(super) fn trailers(message: &str) -> Vec<(String, String)> {
             going_on = 0;
             continue;
         }
-        if line.trim().is_empty() {
+        if blank(line) {
             if !seen {
                 continue;
             }
@@ -117,7 +123,7 @@ pub(super) fn trailers(message: &str) -> Vec<(String, String)> {
             (trailing, going_on, gits) = (trailing + 1, 0, true);
         } else if key(line).is_some() {
             (trailing, going_on) = (trailing + 1, 0);
-        } else if line.starts_with([' ', '\t']) {
+        } else if line.starts_with(BLANK) {
             going_on += 1;
         } else {
             (other, going_on) = (other + 1 + going_on, 0);
@@ -126,27 +132,66 @@ pub(super) fn trailers(message: &str) -> Vec<(String, String)> {
     let Some(start) = start else {
         return Vec::new();
     };
-    let mut read: Vec<(String, String)> = Vec::new();
-    // Whether the line above is a trailer, which a line that goes on from it adds to.
+    // Each trailer with the lines that go on from it, and each other line alone.
+    let mut said: Vec<String> = Vec::new();
+    // Whether the last line read is a trailer's, which a line that opens with blank space goes on from.
     let mut above = false;
     for line in lines.get(start..).unwrap_or_default() {
-        if line.starts_with('#') {
-            continue;
-        }
-        if line.starts_with([' ', '\t']) {
-            if let Some((_, value)) = read.last_mut().filter(|_| above) {
-                value.push(' ');
-                value.push_str(line.trim());
+        match said.last_mut() {
+            Some(trailer) if above && line.starts_with(BLANK) => trailer.push_str(line),
+            _ => {
+                above = key(line).is_some();
+                said.push((*line).to_owned());
             }
-            continue;
-        }
-        let trailer = key(line);
-        above = trailer.is_some();
-        if let Some((key, value)) = trailer {
-            read.push((key.to_owned(), value.trim().to_owned()));
         }
     }
-    read
+    said.iter()
+        .filter_map(|one| key(one))
+        .map(|(key, value)| (key.to_owned(), unfolded(value)))
+        .collect()
+}
+
+/// Returns the lines of `message` that git reads for its trailers, each with its newline: those above a line that cuts it ([`CUT`]), less the comments, empty lines and old list of conflicts that end it.
+fn read(message: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = message.split_inclusive('\n').collect();
+    if let Some(cut) = lines.iter().position(|line| *line == CUT) {
+        lines.truncate(cut);
+    }
+    // Where what git passes over at the end begins, and whether it is in a list of conflicts.
+    let (mut ending, mut conflicts) = (None, false);
+    for (at, line) in lines.iter().enumerate() {
+        if line.starts_with('#') || *line == "\n" {
+            ending.get_or_insert(at);
+        } else if *line == "Conflicts:\n" {
+            conflicts = true;
+            ending.get_or_insert(at);
+        } else if !(conflicts && line.starts_with('\t')) {
+            // Any line but a path of the list of conflicts ends what git would pass over.
+            (ending, conflicts) = (None, false);
+        }
+    }
+    lines.truncate(ending.unwrap_or(lines.len()));
+    lines
+}
+
+/// Whether `line` holds nothing but git's blank space.
+fn blank(line: &str) -> bool {
+    line.chars().all(|one| BLANK.contains(&one))
+}
+
+/// Returns `value` as git folds it: its blank space taken off its ends, and each newline, with the blank space after it, made one space.
+fn unfolded(value: &str) -> String {
+    let mut folded = String::new();
+    let mut characters = value.trim_matches(BLANK).chars().peekable();
+    while let Some(one) = characters.next() {
+        if one == '\n' {
+            while characters.next_if(|next| BLANK.contains(next)).is_some() {}
+            folded.push(' ');
+        } else {
+            folded.push(one);
+        }
+    }
+    folded.trim_matches(BLANK).to_owned()
 }
 
 /// Returns the key and the value of `line`, where it is a trailer: a key of letters, digits and `-`, then `:`, maybe after spaces.
