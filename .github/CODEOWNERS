@@ -8,6 +8,9 @@
 /.claude/settings.local.json @raufer
 /.config/ @raufer
 /.github/ @raufer
+/.oxlintrc.jsonc @raufer
+/.prettierignore @raufer
+/.prettierrc.yaml @raufer
 /Cargo.toml @raufer
 /GOVERNANCE.md @raufer
 /LICENSE @raufer
@@ -25,6 +28,7 @@
 /rust-toolchain.toml @raufer
 /rustfmt.toml @raufer
 /sgconfig.yml @raufer
+/tsconfig.base.json @raufer
 /tools/hooks/ @raufer
 /tools/xtask/ @raufer
 /zizmor.yml @raufer

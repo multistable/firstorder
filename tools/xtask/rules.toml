@@ -291,10 +291,17 @@ unseen = "A test that waits on what the machine does beside it. A system that ch
 [gen]
 rule = "A generated file is what its source writes now. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
-fix = "Change the source and not the file, run `cargo xtask gen`, and commit what it writes."
-held = ["tools/xtask/src/checks/generate.rs"]
+fix = "Change the source and not the file, run `cargo xtask gen`, and commit what it writes; the types of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
+held = ["tools/xtask/src/checks/generate.rs", "typescript/firstorder/generate.ts"]
 case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
 unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks."
+
+[layout]
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out."
+because = "so that a change shows what changed, and nothing else"
+fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
+held = [".prettierrc.yaml", "members.toml"]
+case = "tools/xtask/planted/typescript/layout"
 
 [limit]
 rule = "A check ends within the `limit` that `members.toml` gives it."

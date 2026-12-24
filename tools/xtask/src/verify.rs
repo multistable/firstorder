@@ -239,9 +239,13 @@ fn commands(
 fn unjudged(check: &Check, printed: &Printed, found: &[Finding]) -> Option<Failure> {
     let ours = match check.report {
         Report::Own => true,
-        Report::AstGrep | Report::Cargo | Report::CargoDeny | Report::Files | Report::Zizmor => {
-            false
-        }
+        Report::AstGrep
+        | Report::Cargo
+        | Report::CargoDeny
+        | Report::Files
+        | Report::Github
+        | Report::Tsc
+        | Report::Zizmor => false,
     };
     let own = ours && printed.code == Some(i32::from(UNJUDGED));
     if !own {
@@ -270,7 +274,7 @@ fn stopped((member, name): (&str, &str), run: &str, (limit, last): (u64, &str)) 
 /// Returns the finding of what a tool said: its place from the root, and the member's folder and the check's fix where the tool names none.
 fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told) -> Finding {
     let (path, line) = match told.place {
-        Some((path, line)) => (placed(root, &path), line.max(1)),
+        Some((path, line)) => (placed(root, check.at.as_deref(), &path), line.max(1)),
         None if member == members::REPOSITORY => (".".to_owned(), 1),
         None => (member.to_owned(), 1),
     };
@@ -305,10 +309,11 @@ fn finding(root: &Path, (member, name): (&str, &str), check: &Check, told: Told)
     }
 }
 
-/// Returns the path that a tool printed as it stands from the root. The tool gives it whole, or from the root.
-fn placed(root: &Path, printed: &str) -> String {
+/// Returns the path that a tool printed as it stands from the root. The tool gives it whole, or from the folder `at` of the root, or else from the root.
+fn placed(root: &Path, at: Option<&str>, printed: &str) -> String {
+    let from = at.map_or_else(|| root.to_path_buf(), |at| root.join(at));
     let mut whole = PathBuf::new();
-    for part in root.join(printed).components() {
+    for part in from.join(printed).components() {
         if part == Component::ParentDir {
             whole.pop();
         } else {

@@ -10,6 +10,10 @@ held = [
     ".claude/settings.local.json",
     ".config",
     ".github",
+    # What TypeScript is held to: its compiler's, its linter's and its layout's settings.
+    ".oxlintrc.jsonc",
+    ".prettierignore",
+    ".prettierrc.yaml",
     "Cargo.toml",
     "GOVERNANCE.md",
     "LICENSE",
@@ -31,6 +35,7 @@ held = [
     "rust-toolchain.toml",
     "rustfmt.toml",
     "sgconfig.yml",
+    "tsconfig.base.json",
     "tools/hooks",
     "tools/xtask",
     "zizmor.yml",

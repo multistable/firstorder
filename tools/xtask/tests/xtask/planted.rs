@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The planted faults: the real tools, with the repository's own settings and the commands of its `members.toml`, over files that each hold one fault.
 //!
-//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
+//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on, and `planted/typescript/<rule>/` those of a module of the TypeScript client. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
 //!
 //! The fault is on the line after the comment that opens with `The fault: `, which says `(with `<lint>` beside)` where another tool's lint meets it too, two lines below one that opens with `The fault, two lines down: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
 
@@ -13,8 +13,11 @@ use toml::Table;
 
 use crate::tree::{Said, Tree};
 
-/// Where the files of each rule are put: each is a program of its own, so that no fault hides another.
-const PROGRAMS: &str = "crates/wire/src/bin";
+/// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
+const PLACES: [(&str, &str); 2] = [
+    ("rust", "crates/wire/src/bin"),
+    ("typescript", "typescript/firstorder/src/planted"),
+];
 
 /// The folder of the planted faults.
 const PLANTED: &str = "tools/xtask/planted";
@@ -78,18 +81,26 @@ fn stopped_by_its_own_tool(tree: &Tree) {
     );
 }
 
-/// Puts each planted program beside the code of a crate, and returns the place and rule of each of its faults.
+/// Puts each planted program beside the code of a crate, and each planted module beside the code of a package, and returns the place and rule of each of their faults.
 fn programs(tree: &Tree) -> BTreeSet<String> {
     let mut planted = BTreeSet::new();
-    for path in tree.listed(&format!("{PLANTED}/rust")) {
-        let place = path.strip_prefix(PLANTED).unwrap();
-        let (rule, file) = place
-            .strip_prefix("/rust/")
+    for (faults, place) in PLACES {
+        planted.extend(placed(tree, faults, place));
+    }
+    planted
+}
+
+/// Puts the planted files of the folder `faults` at `place`, each under the folder of its rule, and returns the place and rule of each of their faults.
+fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
+    let mut planted = BTreeSet::new();
+    for path in tree.listed(&format!("{PLANTED}/{faults}")) {
+        let (rule, file) = path
+            .strip_prefix(&format!("{PLANTED}/{faults}/"))
             .unwrap()
             .split_once('/')
             .unwrap();
         let text = repeated(&tree.read(&path));
-        let put = format!("{PROGRAMS}/{rule}/{file}");
+        let put = format!("{place}/{rule}/{file}");
         tree.write(&put, &text);
         let line = faulted(&text);
         if !text.contains("No fault: ") {

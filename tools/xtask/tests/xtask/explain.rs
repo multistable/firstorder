@@ -129,7 +129,10 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
                 named && !text.contains("No fault: ")
             })
         };
-        if let Some(rule) = case.strip_prefix("tools/xtask/planted/rust/") {
+        let program = ["rust", "typescript"]
+            .iter()
+            .find_map(|faults| case.strip_prefix(&format!("tools/xtask/planted/{faults}/")));
+        if let Some(rule) = program {
             // Or the folder of a lint that holds it, which its findings show.
             let shown = entry
                 .get("shown")

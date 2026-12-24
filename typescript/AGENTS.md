@@ -1,0 +1,47 @@
+The TypeScript client.
+
+`typescript/firstorder` is the package `firstorder`, which holds the types of the contracts; the programs' calls come later. Every TypeScript file of the repository is held to the settings that this hub names.
+
+## Rules
+
+- **Three files at the root set the rules of all TypeScript:** `tsconfig.base.json` for the compiler, `.oxlintrc.jsonc` for oxlint, and `.prettierrc.yaml` for the layout. A package extends the first, and adds only what it runs on and what it publishes, so that every package is judged alike. Held by review.
+- **Every name is typed, with no way round:** the compiler is strict, and oxlint refuses `any` and an assertion that a value is not null. Held by the checks `tsc` and `lint`.
+- **Every exported name states its type,** so that a file's declarations can be written from that file alone. Held by the setting `isolatedDeclarations` in `typescript/firstorder/tsconfig.json`.
+- **TypeScript only checks here:** Node and vitest strip the types, so a file holds no syntax that cannot be erased. Held by the setting `erasableSyntaxOnly` in `tsconfig.base.json`.
+- **`typescript/firstorder/src/contracts/` is written from the schemas of `contracts/`, a module for each, never by hand,** so that a type cannot drift from what the program publishes. After a change to a contract, run the generator. Held by the check `gen`.
+- **A package has a lock of its own, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in the package's `pnpm-workspace.yaml`.
+- **A test file mirrors what it tests:** `tests/<module>.test.ts` for `src/<module>.ts`, and for `generate.ts`. Held by review.
+- **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `typescript/firstorder/package.json`.
+- **Prettier lays out every file under `typescript/`,** but what `.prettierignore` names, which a program writes. Held by the check `layout`.
+
+## Map
+
+<!-- begin generated map -->
+<!-- end generated map -->
+
+- `typescript/firstorder/package.json`: the package, its scripts, and its tools at their versions.
+- `typescript/firstorder/generate.ts`: writes the types from the schemas of `contracts/`.
+- `typescript/firstorder/src/contracts/`: the types, and `typescript/firstorder/tests/` the tests.
+
+## Language
+
+Owns:
+
+- **package**: a folder with a `package.json` of its own, which pnpm installs and npm would publish. `firstorder` is the one here.
+- **lock**: a package's `pnpm-lock.yaml`, which names every package that it installs, at one version and by the hash of its bytes.
+
+Reads from [`members.toml`](../members.toml): check.
+
+Never says: workspace, alone; lane; ledger.
+
+## Commands
+
+Put `target/tools/bin` first on your `PATH`, so that `node` and `pnpm` are the pinned ones.
+
+```sh
+cargo xtask verify --member typescript  # every check of the member
+pnpm --dir typescript/firstorder install --frozen-lockfile  # once, and when the lock changes
+pnpm --dir typescript/firstorder run test tests/generate.test.ts  # one file's tests
+pnpm --dir typescript/firstorder run generate  # writes the types again, after a contract changes
+typescript/firstorder/node_modules/.bin/prettier --write typescript  # lays the files out
+```

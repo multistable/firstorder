@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The package's settings. It is a project of its own, and no workspace. It follows
+# kinegraph's at d1a5293.
+
+# No release younger than 14 days is taken, in minutes: a bad one is most often
+# found, and withdrawn, in its first days.
+minimumReleaseAge: 20160
+
+# A command that `pnpm run` or `pnpm exec` starts refuses where the lock does not hold
+# what the manifest asks, and never installs: a check would otherwise write the lock.
+verifyDepsBeforeRun: error
