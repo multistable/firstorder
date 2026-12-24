@@ -22,7 +22,7 @@ mod words;
 pub use answers::{Program, run, takes};
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
-pub use commands::{COMMANDS, Command, Effect};
+pub use commands::{COMMANDS, Command, DOCTOR_REPLAY, Effect, SERVE};
 pub use database::{DATABASE_VARIABLE, Database, Reading};
 pub use doctor::DoctorReplay;
 pub use policy::Judgements;

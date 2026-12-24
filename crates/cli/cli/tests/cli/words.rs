@@ -252,3 +252,70 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     assert!(takes(&words("policy check ./--odd")));
     assert_eq!(server.calls.get(), 0);
 }
+
+/// A line that leaves out what its command's form requires, gives both or neither of a pair, or a word not written as the form holds it, is refused with what is wrong as data, before the command runs; and the program does not take it.
+///
+/// Scenario: `serve` with no `--policy`, `card create` with no `--title`, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server counts its calls.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy`, `--title` and `--kind` under `flag`; the pair under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
+/// - each fix names its command and what to give; `describe` alone is offered to run next; no line is taken, and the server is never called.
+#[test]
+fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
+    let server = Counting::default();
+    let pair = json!({"flags": ["--card", "--address"]});
+    let lines = [
+        (
+            "serve --listen 127.0.0.1:0",
+            "firstorder serve",
+            json!({"flag": "--policy"}),
+            "Give `serve` `--policy` and its value.",
+        ),
+        (
+            "card create --body Why",
+            "firstorder card create",
+            json!({"flag": "--title"}),
+            "Give `card create` `--title` and its value.",
+        ),
+        (
+            "card link ABC-1 --card XYZ-2",
+            "firstorder card link",
+            json!({"flag": "--kind"}),
+            "Give `card link` `--kind` and its value.",
+        ),
+        (
+            "card link ABC-1 --kind pull",
+            "firstorder card link",
+            pair.clone(),
+            "Give `card link` either `--card` or `--address`, with its value, and not both.",
+        ),
+        (
+            "card link ABC-1 --kind pull --card XYZ-2 --address example/widgets#12",
+            "firstorder card link",
+            pair,
+            "Give `card link` either `--card` or `--address`, with its value, and not both.",
+        ),
+        (
+            "dev read multistable/firstorder#12 nopull",
+            "firstorder dev read",
+            json!({"argument": "pull", "written": "owner/name#number"}),
+            "Give `dev read` each `pull` written `owner/name#number`.",
+        ),
+    ];
+
+    for (line, command, details, fix) in lines {
+        let (said, exit) = answered(line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(said["command"], command, "{line}");
+        assert_eq!(said["error"]["details"], details, "{line}");
+        assert_eq!(said["fix"], fix, "{line}");
+        assert_eq!(said["next_actions"], describe(), "{line}");
+        assert!(!takes(&words(line)), "{line}");
+    }
+    assert_eq!(server.calls.get(), 0);
+}
