@@ -224,6 +224,9 @@ impl Running {
 const fn now(is: Attempt, afterwards: Afterwards) -> Attempt {
     match afterwards {
         Afterwards::Is(now) => now,
-        Afterwards::HandedAgain | Afterwards::Withdrawn | Afterwards::Gone(_) => is,
+        Afterwards::HandedAgain
+        | Afterwards::Withdrawn
+        | Afterwards::Gone(_)
+        | Afterwards::Stopped => is,
     }
 }
