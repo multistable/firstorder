@@ -26,6 +26,23 @@ mod replay {
     pub use replayed::{Drifted, Replayed, drifted};
 }
 
+/// The plan: a project's brief, its criteria, pieces, milestones and decisions (of a plan), and how it is read. Its files stand in `src/board/plan/`, for the reason that the views' do. Its types are named under its own path, since a plan's piece is a piece in the widened sense, and `wire::board::Piece` is a split's.
+pub mod plan {
+    mod body;
+    mod criterion;
+    mod milestone;
+    mod notes;
+    mod piece;
+    mod reading;
+
+    pub use body::{Plan, Second};
+    pub use criterion::{Criterion, Oracle};
+    pub use milestone::{Milestone, Signer};
+    pub use notes::{Learned, OpenQuestion, PlanDecision};
+    pub use piece::{Id, Piece, PieceHolder, Size};
+    pub use reading::problem;
+}
+
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.
 mod view {
     mod card;
@@ -43,7 +60,7 @@ pub use card::{
     CardClosed, CardCreated, CardEdited, CardReopened, CardSplit, Close, Closing, Create, Edit,
     Piece, Priority, Reopen, Split,
 };
-pub use check::{Check, CheckSet, CheckState, CheckWaived, Stage, Subject, Waive};
+pub use check::{Check, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive};
 pub use command::{Command, PlatformCommand};
 pub use comment::{
     Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,

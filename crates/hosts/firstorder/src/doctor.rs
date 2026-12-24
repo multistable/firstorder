@@ -5,10 +5,11 @@ use board_application::Replay;
 use board_infrastructure::PostgresStore;
 use cli::{DoctorReplay, Refused};
 use pg::{Address, Database, Fit, Timeouts};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use wire::board::{CardId, Replayed};
 
-use crate::refusals::{bug, unaddressed, unopened, unstored, usage};
+use crate::machine::runtime;
+use crate::refusals::{unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "doctor --replay";
@@ -21,11 +22,8 @@ pub(crate) struct Doctor {
 
 impl DoctorReplay for Doctor {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(replayed(database, self.timeouts))
+        runtime(tokio::runtime::Builder::new_current_thread())?
+            .block_on(replayed(database, self.timeouts))
     }
 }
 
@@ -33,12 +31,12 @@ impl DoctorReplay for Doctor {
 ///
 /// # Errors
 ///
-/// `usage` where the address does not read, or where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
+/// `bug` where the address, which the command line read, does not read again; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
 pub(crate) async fn replayed(
     database: &str,
     timeouts: Timeouts,
 ) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-    let address = Address::read(database).map_err(unaddressed)?;
+    let address = crate::database::address(database)?;
     let database = Database::open(&address, timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
@@ -67,7 +65,7 @@ pub(crate) async fn replayed(
         .await
         .map_err(|failure| unstored(failure, &address, "The replay", COMMAND))?;
     let replayed = Replayed::new(cards, lines, newer).ok_or_else(|| {
-        bug("A count of the replay is past 2^53 − 1, which no line's number reaches.")
+        Refused::bug("A count of the replay is past 2^53 − 1, which no line's number reaches.")
     })?;
     Ok((replayed, drifted))
 }
@@ -105,22 +103,17 @@ fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Refused
         }
         [] => "a migration of the board's has not run".to_owned(),
     };
-    let refused = usage(
+    let refused = Refused::usage(
         &format!(
             "The database at `{address}` {}: {migrations} on it.",
             lacking.is
         ),
         lacking.fix,
     );
-    let Refused { refusal, fix } = *refused;
-    let details = Map::from_iter([
-        ("database".to_owned(), Value::from(address.to_string())),
-        ("migrations".to_owned(), Value::from(versions.to_vec())),
-    ]);
-    Box::new(Refused {
-        refusal: refusal.with_details(details),
-        fix,
-    })
+    refused.told([
+        ("database", Value::from(address.to_string())),
+        ("migrations", Value::from(versions.to_vec())),
+    ])
 }
 
 #[cfg(test)]

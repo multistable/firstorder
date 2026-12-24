@@ -5,7 +5,7 @@ use std::num::NonZeroU16;
 
 use board_application::{
     Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, access, act, begin, finish, gate,
-    in_effect, lines, lock, now, platform_moves_open, read_judging,
+    in_effect, lines, lock, now, platform_moves_open, read_judging, still_in_force,
 };
 use flow_domain::{
     Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, fold, next_read, next_step,
@@ -55,6 +55,8 @@ pub enum Advanced {
     Unjudged,
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
+    /// A policy was kept after each of the advance's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither: nothing was kept, and the card stays due as it was, for the next beat.
+    Overtaken,
 }
 
 /// Why the program cannot take a step yet.
@@ -66,7 +68,7 @@ pub enum Unable {
     NoHandOn,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, as the platform's actor `platform`, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that `access` keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step.
+/// Advances `card` for the engine whose lease is numbered `lease`, as the platform's actor `platform`, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that `access` keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat.
 ///
 /// No slot is free for a card while no runner (of a pool) runs, so no card moves into working for `begun`: a step that the program cannot take is left, and answered so.
 ///
@@ -87,8 +89,9 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
     A: access::Store,
 {
-    let judging = read_judging(board, access).await.map_err(Failure::Board)?;
-    let unit = begin(board).await.map_err(Failure::Board)?;
+    let Some((judging, unit)) = judged(board, access).await.map_err(Failure::Board)? else {
+        return Ok(Advanced::Overtaken);
+    };
     let (unit, read) = lock(board, unit, card).await.map_err(Failure::Board)?;
     let unit = match flow.fence(unit, lease).await {
         Ok(unit) => unit,
@@ -168,6 +171,26 @@ enum Locked {
     Card(Box<Card>),
     /// The answer of a card that holds a line of a newer program's.
     Left(Advanced),
+}
+
+/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that the advance acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and the advance acts by neither.
+///
+/// # Errors
+///
+/// The board's store's failure, or access's as the board's store words the same case.
+async fn judged<B: Store, A: access::Store>(
+    board: &B,
+    access: &A,
+) -> Result<Option<(Judging, B::Unit)>, board_application::Failure> {
+    for _ in 0..2 {
+        let judging = read_judging(board, access).await?;
+        let unit = begin(board).await?;
+        let (unit, in_force) = still_in_force(board, unit, &judging).await?;
+        if in_force {
+            return Ok(Some((judging, unit)));
+        }
+    }
+    Ok(None)
 }
 
 /// Returns what the lock of `card` read, `read`: the card, or the answer of a card that holds a line of a newer program's.

@@ -10,8 +10,9 @@ use std::thread;
 use serde_json::json;
 
 use crate::policy::folder;
-use crate::running::WAIT;
-use crate::serve::{LOOPBACK, NOWHERE, VARIABLE, admitted, ended, fresh, on, serve};
+use crate::running::{WAIT, ended};
+use crate::schema::admitted;
+use crate::serve::{LOOPBACK, NOWHERE, SCHEMA, VARIABLE, fresh, on, serve};
 
 /// A database that cannot be reached is refused `away`, named by its socket's folder and its name alone; an address given as an argument stands over the variable.
 ///
@@ -33,7 +34,7 @@ fn a_database_that_cannot_be_reached_is_away() {
     let (exit, answer) = ended(&mut command);
 
     assert_eq!(exit, Some(7), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(
         (&answer["error"]["code"], &answer["error"]["retryable"]),
         (&json!("away"), &json!(true))
@@ -104,7 +105,7 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 
     for ((exit, answer), said) in runs {
         assert_eq!(exit, Some(2), "{answer}");
-        assert!(admitted(&answer), "{answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!(answer["error"]["code"], json!("usage"));
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains(said), "{message}");
@@ -151,7 +152,7 @@ fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
 
     for ((exit, answer), asker, fix) in runs {
         assert_eq!(exit, Some(2), "{answer}");
-        assert!(admitted(&answer), "{answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!(answer["error"]["code"], json!("usage"));
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains("speaks no TLS"), "{message}");
@@ -183,7 +184,7 @@ async fn a_database_that_its_server_refuses_is_usage() {
     let (exit, answer) = ended(&mut command);
 
     assert_eq!(exit, Some(2), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("refused the connection"), "{message}");
     let details = &answer["error"]["details"];
@@ -237,7 +238,7 @@ fn a_server_that_asks_for_a_way_to_sign_in_that_the_driver_lacks_is_usage() {
     let (exit, answer) = ended(&mut command);
 
     assert_eq!(exit, Some(2), "{answer}");
-    assert!(admitted(&answer), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], json!("usage"), "{answer}");
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(
