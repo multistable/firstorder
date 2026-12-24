@@ -3,7 +3,7 @@
 
 use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
 use serde_json::json;
-use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Check, CheckSet, CheckState, CheckWaived, Command, Comment, Role, Split, Subject, Waive,
 };
@@ -11,7 +11,7 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, code_of, engineer, given, id, in_role, now, person, reporter, turn,
+    ada, apply, bug, code_of, engineer, given, grace, id, in_role, now, person, reporter, turn,
 };
 
 /// Returns a `check` of `name` in `state`, said of the card.
@@ -116,12 +116,12 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "the platform",
             platform(),
-            "ok ok never_waivable bad_request not_yours not_yours ok not_yours not_yours",
+            "ok not_yours never_waivable bad_request not_yours not_yours ok not_yours not_yours",
         ),
     ]
 }
 
-/// Returns the bug with the engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
+/// Returns the bug, ada its engineer, with the engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
 fn checked() -> Card {
     let mut seq = 1;
     let said = Command::Comment(Comment {
@@ -154,16 +154,20 @@ fn checked() -> Card {
         now(),
         &mut seq,
     );
-    card.unwrap()
+    Card {
+        engineer: Some(ada()),
+        ..card.unwrap()
+    }
 }
 
 /// One guard judges `check` and `waive` for every sort of caller: no agent sets `ci`, `signoff` or `approval`, no one waives them or says that they are not needed, `check` never waives, and only the actor that first set a check sets its state after.
 ///
-/// Scenario: the bug carries an engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
+/// Scenario: the bug, ada its engineer, carries an engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
 ///
 /// Expected behavior:
 /// - each command meets what the test's table says for its caller;
-/// - an engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
+/// - the card's engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
+/// - the platform is refused `not_yours` on `signoff`, which is the card's engineer's or an owner's alone;
 /// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`;
 /// - everyone is refused `never_waivable` on `ci` not needed, and on a waiver of `ci` where they may waive at all;
 /// - `check` of `lint` as waived is refused `bad_request`, whoever may set a check;
@@ -216,6 +220,63 @@ fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
             reason: "It runs in the nightly job instead.".to_owned(),
             cites: Some(id(30)),
         })])
+    );
+}
+
+/// A change's sign-off, the check `signoff`, is set by the card's engineer or an owner alone, in any state: by no other engineer, and not by the platform.
+///
+/// Scenario: the bug of [`checked`], ada its engineer, meets `signoff` passed and `signoff` pending from ada at the page and at a connector, from an owner, from grace, who is another engineer, and from the platform; then the same bug with no engineer meets `signoff` passed from ada and from the owner.
+///
+/// Expected behavior:
+/// - ada, at the page and at the connector, and the owner set it, in either state;
+/// - grace and the platform are refused `not_yours`, with the sentence that only the card's engineer, or an owner, sets it;
+/// - on the bug with no engineer, ada is refused `not_yours`, and the owner sets it.
+#[test]
+fn a_signoff_is_set_by_the_cards_engineer_or_an_owner_alone() {
+    let card = checked();
+    let owner = person(id(5), PersonRole::Owner);
+    let at_a_connector = Caller::Connector {
+        connector: Connector::Linear,
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let sets = [engineer(), at_a_connector, owner.clone()];
+    let refused = [person(grace(), PersonRole::Engineer), platform()];
+
+    for state in [CheckState::Passed, CheckState::Pending] {
+        let signoff = check("signoff", state);
+        for caller in &sets {
+            assert_eq!(
+                met(&card, &signoff, caller, &given()),
+                Ok(vec![set("signoff", state)]),
+                "{caller:?}"
+            );
+        }
+        for caller in &refused {
+            let refusal = decide(Some(&card), &signoff, caller, &given(), now()).unwrap_err();
+            assert_eq!(
+                (code_of(&refusal), refusal.to_string()),
+                (
+                    Code::NotYours,
+                    "Only the card's engineer, or an owner, sets `signoff`, in any state: a change's sign-off is theirs, and no other engineer's."
+                        .to_owned()
+                ),
+                "{caller:?}"
+            );
+        }
+    }
+    let unassigned = Card {
+        engineer: None,
+        ..card
+    };
+    let signoff = check("signoff", CheckState::Passed);
+    assert_eq!(
+        met(&unassigned, &signoff, &engineer(), &given()),
+        Err("not_yours".to_owned())
+    );
+    assert_eq!(
+        met(&unassigned, &signoff, &owner, &given()),
+        Ok(vec![set("signoff", CheckState::Passed)])
     );
 }
 

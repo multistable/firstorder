@@ -102,6 +102,8 @@ pub enum Missing {
     OwnCard,
     /// A credential whose ceiling holds the permission.
     Ceiling,
+    /// A live attempt: a turn whose attempt has ended acts no more, whatever it asks or cites, but where its command to another card is refused first, as not its own.
+    LiveAttempt,
     /// A person's own act.
     OwnAct,
     /// A grant or a relation that gives the permission.

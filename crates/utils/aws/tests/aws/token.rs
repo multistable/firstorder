@@ -79,7 +79,7 @@ fn a_token_lives_fifteen_minutes() {
     );
 }
 
-/// Another host, port, user, region, time or key gives another token, and the same values give the same one, since the signature covers each.
+/// Another host, port, user, region, time or secret gives another token, and the same values give the same one, since the signature covers each.
 ///
 /// Scenario: a token of made-up values, signed twice; then one token for each value changed alone: the host, the port, the user, the region, the time by one second, and the access key's secret.
 ///
@@ -87,14 +87,14 @@ fn a_token_lives_fifteen_minutes() {
 /// - the same values give the same token;
 /// - each changed value gives a token unlike the first and unlike every other.
 #[test]
-fn another_host_port_user_region_time_or_key_gives_another_token() {
+fn another_host_port_user_region_time_or_secret_gives_another_token() {
     let host = "database.made-up.example";
     let region = Region::read("eu-west-2").unwrap();
     let other = Region::read("eu-west-1").unwrap();
     let at = "2026-01-02T03:04:05Z".parse::<Timestamp>().unwrap();
     let later = at + SignedDuration::from_secs(1);
-    let key = Credentials::new("MADE-UP-KEY-ID".to_owned(), "made-up-secret".to_owned());
-    let other_key = Credentials::new(
+    let credentials = Credentials::new("MADE-UP-KEY-ID".to_owned(), "made-up-secret".to_owned());
+    let other_credentials = Credentials::new(
         "MADE-UP-KEY-ID".to_owned(),
         "another-made-up-secret".to_owned(),
     );
@@ -110,22 +110,32 @@ fn another_host_port_user_region_time_or_key_gives_another_token() {
             .reveal()
             .to_owned()
     };
-    let first = sign(host, 5432, "made-up-user", &region, &key, at);
-    assert_eq!(sign(host, 5432, "made-up-user", &region, &key, at), first);
+    let first = sign(host, 5432, "made-up-user", &region, &credentials, at);
+    assert_eq!(
+        sign(host, 5432, "made-up-user", &region, &credentials, at),
+        first
+    );
     let changed = [
         sign(
             "another.made-up.example",
             5432,
             "made-up-user",
             &region,
-            &key,
+            &credentials,
             at,
         ),
-        sign(host, 5433, "made-up-user", &region, &key, at),
-        sign(host, 5432, "another-made-up-user", &region, &key, at),
-        sign(host, 5432, "made-up-user", &other, &key, at),
-        sign(host, 5432, "made-up-user", &region, &key, later),
-        sign(host, 5432, "made-up-user", &region, &other_key, at),
+        sign(host, 5433, "made-up-user", &region, &credentials, at),
+        sign(
+            host,
+            5432,
+            "another-made-up-user",
+            &region,
+            &credentials,
+            at,
+        ),
+        sign(host, 5432, "made-up-user", &other, &credentials, at),
+        sign(host, 5432, "made-up-user", &region, &credentials, later),
+        sign(host, 5432, "made-up-user", &region, &other_credentials, at),
     ];
     for (index, token) in changed.iter().enumerate() {
         assert_ne!(token, &first, "change {index}");
@@ -157,7 +167,7 @@ fn temporary_credentials_carry_their_session_token() {
     let value = |token: &Token, name: &str| {
         let (_, query) = token.reveal().split_once('?').unwrap();
         form_urlencoded::parse(query.as_bytes())
-            .find(|(key, _)| key == name)
+            .find(|(parameter, _)| parameter == name)
             .map(|(_, value)| value.into_owned())
     };
     assert_eq!(value(&plain, "X-Amz-Security-Token"), None);

@@ -17,12 +17,13 @@ use crate::given::keys_answered_by;
 /// Expected behavior:
 /// - the credentials' `Debug` is `Credentials { .. }`, the chain's `Chain { .. }`, the client's `Https { .. }` and the key service's `Keys { .. }`;
 /// - the token's `Debug` says when it ends, and nothing else;
-/// - no form of any of them, of the login or of a failure holds the key's id, its secret, the session token, or the token's text.
+/// - no form of any of them, of the login or of a failure holds the access key's id, its secret, the session token, or the token's text.
 #[test]
 fn no_form_of_a_value_or_a_failure_writes_a_token_or_a_credential() {
-    let (key_id, secret, session) = ("MADE-UP-KEY-ID", "made-up-secret", "made-up-session-token");
-    let credentials =
-        Credentials::new(key_id.to_owned(), secret.to_owned()).temporary(session.to_owned());
+    let (access_key_id, secret, session_token) =
+        ("MADE-UP-KEY-ID", "made-up-secret", "made-up-session-token");
+    let credentials = Credentials::new(access_key_id.to_owned(), secret.to_owned())
+        .temporary(session_token.to_owned());
     let chain = Chain::given(&credentials);
     let replay = StaticReplayClient::new(Vec::new());
     let https = Https::answered_by(replay.clone());
@@ -77,7 +78,13 @@ fn no_form_of_a_value_or_a_failure_writes_a_token_or_a_credential() {
         forms.extend([format!("{failure:?}"), failure.to_string()]);
     }
     for form in &forms {
-        for secret in [key_id, secret, session, token.reveal(), signature] {
+        for secret in [
+            access_key_id,
+            secret,
+            session_token,
+            token.reveal(),
+            signature,
+        ] {
             assert!(!form.contains(secret), "{form:?} holds {secret:?}");
         }
     }
