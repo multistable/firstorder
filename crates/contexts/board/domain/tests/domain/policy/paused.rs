@@ -4,9 +4,7 @@
 use firstorder_board_domain::policy::problems;
 use wire::Sample;
 use wire::access::Kind;
-use wire::policy::{
-    Hold, Location, PAUSED, Policy, Problem, Setter, Stops, Tag, default_policy,
-};
+use wire::policy::{Hold, Location, PAUSED, Policy, Problem, Setter, Stops, Tag, default_policy};
 
 use super::{BY_ID, BY_PREFIX, tag, twice};
 
