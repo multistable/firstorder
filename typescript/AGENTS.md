@@ -10,11 +10,11 @@ The TypeScript client.
 - **TypeScript only checks here:** Node and vitest strip the types, so a file holds no syntax that cannot be erased. Held by the setting `erasableSyntaxOnly` in `tsconfig.base.json`.
 - **`typescript/firstorder/src/contracts/` is written from the schemas of `contracts/`, a module for each, never by hand,** so that a type cannot drift from what the program publishes. A reference into another contract is an import of that contract's module, so each type is written once. After a change to a contract, run the generator. Held by the check `gen`.
 - **A package has a lock of its own, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in the package's `pnpm-workspace.yaml`.
-- **A test file mirrors what it tests:** `tests/<module>.test.ts` for `src/<module>.ts`, and for `generate.ts`. Held by review.
+- **A test file mirrors what it tests:** `tests/<path>.test.ts` for `src/<path>.ts`, as `tests/contracts/describe.test.ts` for `src/contracts/describe.ts`. The generator's tests are in two files: `tests/generate.test.ts` over the repository's own contracts, and `tests/references.test.ts` over contracts placed in a folder of their own. Held by review.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `typescript/firstorder/package.json`.
 - **Prettier lays out every file under `typescript/`,** but what `.prettierignore` names, which a program writes. Held by the check `layout`.
 - **A file opens with what it is,** in a `//` comment under its licence, **and each export under `src/` says what it is** in a `/** */` comment above it, so that a reader knows a file and a name before their code. Held by STRUCT-008 and STRUCT-009.
-- **What a package throws is a class of its own that extends `Error`,** so that a caller tells failures apart by their class. Held by NAME-006.
+- **What the code under a package's `src/` throws is a class of its own that extends `Error`,** so that a caller tells failures apart by their class. Its tests and its scripts, as `generate.ts`, are no caller's, and may throw the language's own. Held by NAME-006.
 - **The rules of Rust's code hold here too:** a suppression silences one of oxlint's rules on one line and says why, and none of ours is turned off (LINTS-002); a test says its scenario in three parts (TEST-005); a file holds at most 500 lines (STRUCT-001, by oxlint's `max-lines`), and a folder at most 15 files of code, counted with those of Rust (STRUCT-006). The count leaves out a file that opens with the generator's whole header, and the other rules that read code leave out the folder that it writes, which `gen` judges; ast-grep's word is looked for there too.
 
 ## Map
@@ -31,12 +31,12 @@ The TypeScript client.
 Owns:
 
 - **package**: a folder with a `package.json` of its own, which pnpm installs and npm would publish. `firstorder` is the one here.
-- **client**: this package, which holds the types of the contracts and will make the program's calls. It is not the client of `crates/cli/client`, which makes each call of the card commands to the server and reads its answer.
+- **TypeScript client**: this package, which holds the types of the contracts and will make the program's calls. It is not the client of `crates/cli/client`, which makes each call of the card commands to the server and reads its answer.
 - **lock**: a package's `pnpm-lock.yaml`, which names every package that it installs, at one version and by the hash of its bytes.
 
 Reads from [`members.toml`](../members.toml): check.
 
-Never says: workspace, alone, for which it says package; lane; ledger.
+Never says: workspace, alone, for which it says package; client, alone, for which it says TypeScript client; lane; ledger.
 
 ## Commands
 
