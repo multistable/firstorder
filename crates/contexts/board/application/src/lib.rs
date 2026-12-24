@@ -22,7 +22,7 @@ mod view;
 
 /// Access's store, as a door hands it to [`bearer`] and [`judging`]: its port and its failure.
 pub mod access {
-    pub use access_application::{Bearer, Failure, Store, TokenKind};
+    pub use access_application::{Bearer, Failure, Store, TokenType};
 }
 
 pub use act::{Act, Acted, act};

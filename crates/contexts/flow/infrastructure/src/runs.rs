@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use flow_ports::Failure;
-use pg::{Database, Transaction};
+use pg::{Bound, Transaction};
 use uuid::Uuid;
 use wire::Time;
 use wire::board::{CardId, Seq};
@@ -102,7 +102,7 @@ pub(crate) async fn keep(
 ///
 /// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn due(
-    database: &Database,
+    database: &Bound,
     at: Time,
     limit: NonZeroU16,
 ) -> Result<Vec<CardId>, Failure> {

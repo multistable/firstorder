@@ -6,7 +6,7 @@ use cli::Refused;
 use flow_application::{EngineParts, read_code};
 use flow_processes::Told;
 use landing_application::Landing;
-use pg::{Address, Database};
+use pg::{Address, Bound};
 use wire::board::ActorId;
 
 use super::first_token::drawn;
@@ -27,7 +27,7 @@ pub(super) type Engine = EngineParts<
 pub(super) async fn engine(
     board: PostgresStore,
     access: access_infrastructure::PostgresStore,
-    database: &Database,
+    database: &Bound,
     address: &Address,
     landing: Landing,
 ) -> Result<Engine, Box<Refused>> {

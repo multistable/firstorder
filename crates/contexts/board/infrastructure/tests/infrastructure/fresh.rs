@@ -76,7 +76,7 @@ impl Stores for Fresh {
 
     fn fixed(&self, at: Time) -> PostgresStore {
         let micros = Timestamp::from(at).as_microsecond();
-        PostgresStore::new(self.database().fixed(micros))
+        PostgresStore::new(self.empty.bound().fixed(micros))
     }
 
     async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {

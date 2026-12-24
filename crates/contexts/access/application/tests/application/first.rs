@@ -7,7 +7,7 @@ use std::str::FromStr;
 use access_domain::Email;
 use access_infrastructure::testing::Empty;
 use access_ports::Found;
-use firstorder_access_application::{First, Store, Token, TokenKind, first_token};
+use firstorder_access_application::{First, Store, Token, TokenType, first_token};
 use wire::Sample;
 use wire::access::Role;
 use wire::board::ActorId;
@@ -20,7 +20,7 @@ fn actor(n: u8) -> ActorId {
 
 /// Returns the laptop's token whose 32 bytes are each `n`.
 fn token(n: u8) -> Token {
-    Token::made(TokenKind::Laptop, &[n; 32])
+    Token::made(TokenType::Laptop, &[n; 32])
 }
 
 /// Returns the address `text`, as access keeps it.
@@ -59,7 +59,7 @@ async fn kept(empty: &Empty, people: &People, id: u8, n: u8) -> First {
 ///
 /// Expected behavior:
 /// - the first is kept, for Grace, whose address is the actor 1, and the second is not, since Grace holds a live token;
-/// - the token 1 is live, Grace's, of the kind `laptop`, and the token 2 is not kept.
+/// - the token 1 is live, Grace's, of the type `laptop`, and the token 2 is not kept.
 #[tokio::test]
 async fn the_first_token_is_kept_for_the_first_owner_once() {
     let empty = Empty::create().await.unwrap();
@@ -84,7 +84,7 @@ async fn the_first_token_is_kept_for_the_first_owner_once() {
         one,
         Found::Live {
             actor: actor(1),
-            kind: TokenKind::Laptop
+            r#type: TokenType::Laptop
         }
     );
     assert_eq!(two, Found::NotKept);
@@ -105,7 +105,7 @@ async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
     let (unit, _) = store.live(unit, slice::from_ref(&hopper)).await.unwrap();
     let (unit, holder) = store.actor(unit, &hopper, actor(9)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(9).hash(), holder, TokenKind::Laptop)
+        .keep_token(unit, &token(9).hash(), holder, TokenType::Laptop)
         .await
         .unwrap();
     empty.finish(unit).await.unwrap();

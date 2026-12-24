@@ -12,6 +12,8 @@ mod bound;
 #[cfg(test)]
 mod catalogue;
 #[cfg(test)]
+mod characteristics;
+#[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod fits;

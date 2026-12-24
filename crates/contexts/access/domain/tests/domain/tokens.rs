@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use firstorder_access_domain::{NotAToken, Token, TokenKind};
+use firstorder_access_domain::{NotAToken, Token, TokenType};
 
 /// Returns the 32 bytes 0 to 31, which the tests draw in place of random ones.
 fn counted() -> [u8; 32] {
@@ -14,16 +14,16 @@ fn counted() -> [u8; 32] {
     bytes
 }
 
-/// A token is `fo_`, its kind, `_` and 43 characters of the URL-safe alphabet, and a text of any other form is not read as one.
+/// A token is `fo_`, its type, `_` and 43 characters of the URL-safe alphabet, and a text of any other form is not read as one.
 ///
-/// Scenario: a laptop's token is made from the bytes 0 to 31 and read back from its text; then texts that miss a part, have a kind that is none, or have 42 or 44 characters, or one outside the alphabet, are read.
+/// Scenario: a laptop's token is made from the bytes 0 to 31 and read back from its text; then texts that miss a part, have a type that is none, or have 42 or 44 characters, or one outside the alphabet, are read.
 ///
 /// Expected behavior:
-/// - the token is written as `fo_laptop_` and the 43 characters of its bytes, and reads back as the same token, of the kind `laptop`;
+/// - the token is written as `fo_laptop_` and the 43 characters of its bytes, and reads back as the same token, of the type `laptop`;
 /// - each other text is `NotAToken`.
 #[test]
-fn a_token_is_its_kind_and_43_characters() {
-    let token = Token::made(TokenKind::Laptop, &counted());
+fn a_token_is_its_type_and_43_characters() {
+    let token = Token::made(TokenType::Laptop, &counted());
     let characters = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     let read = Token::read(token.written());
     let others = [
@@ -37,7 +37,7 @@ fn a_token_is_its_kind_and_43_characters() {
 
     assert_eq!(token.written(), format!("fo_laptop_{characters}"));
     assert_eq!(read, Ok(token));
-    assert_eq!(read.map(|token| token.kind()), Ok(TokenKind::Laptop));
+    assert_eq!(read.map(|token| token.r#type()), Ok(TokenType::Laptop));
     for other in others {
         assert_eq!(Token::read(&other), Err(NotAToken), "{other}");
     }
@@ -52,8 +52,8 @@ fn a_token_is_its_kind_and_43_characters() {
 /// - the second's hash differs.
 #[test]
 fn a_tokens_hash_is_the_sha256_of_its_text() {
-    let token = Token::made(TokenKind::Laptop, &counted());
-    let other = Token::made(TokenKind::Laptop, &[7; 32]);
+    let token = Token::made(TokenType::Laptop, &counted());
+    let other = Token::made(TokenType::Laptop, &[7; 32]);
     let read = Token::read(token.written()).unwrap();
     let written = hexadecimal(token.hash().bytes());
 
@@ -65,32 +65,32 @@ fn a_tokens_hash_is_the_sha256_of_its_text() {
     assert_ne!(other.hash(), token.hash());
 }
 
-/// A token's `Debug` writes its kind, and none of its characters.
+/// A token's `Debug` writes its type, and none of its characters.
 ///
 /// Scenario: a laptop's token made from the bytes 0 to 31 is written by `Debug`.
 ///
 /// Expected behavior:
 /// - it is `Token(fo_laptop_…)`.
 #[test]
-fn a_tokens_debug_writes_its_kind_alone() {
-    let token = Token::made(TokenKind::Laptop, &counted());
+fn a_tokens_debug_writes_its_type_alone() {
+    let token = Token::made(TokenType::Laptop, &counted());
 
     assert_eq!(format!("{token:?}"), "Token(fo_laptop_…)");
 }
 
-/// A laptop's token lasts 30 days, and each kind reads back from its word.
+/// A laptop's token lasts 30 days, and each type reads back from its word.
 ///
-/// Scenario: each kind's word and life are asked, and a word that is no kind's is read.
+/// Scenario: each type's word and life are asked, and a word that is no type's is read.
 ///
 /// Expected behavior:
-/// - a laptop's word is `laptop`, read back as the kind, and it lasts 2,592,000 seconds;
-/// - `phone` is no kind.
+/// - a laptop's word is `laptop`, read back as the type, and it lasts 2,592,000 seconds;
+/// - `phone` is no type.
 #[test]
 fn a_laptops_token_lasts_30_days() {
-    assert_eq!(TokenKind::Laptop.word(), "laptop");
-    assert_eq!(TokenKind::read("laptop"), Some(TokenKind::Laptop));
-    assert_eq!(TokenKind::Laptop.lasts(), 2_592_000);
-    assert_eq!(TokenKind::read("phone"), None);
+    assert_eq!(TokenType::Laptop.word(), "laptop");
+    assert_eq!(TokenType::read("laptop"), Some(TokenType::Laptop));
+    assert_eq!(TokenType::Laptop.lasts(), 2_592_000);
+    assert_eq!(TokenType::read("phone"), None);
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.
