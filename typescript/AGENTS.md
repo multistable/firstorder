@@ -8,11 +8,14 @@ The TypeScript client.
 - **Every name is typed, with no way round:** the compiler is strict, and oxlint refuses `any` and an assertion that a value is not null. Held by the checks `tsc` and `lint`.
 - **Every exported name states its type,** so that a file's declarations can be written from that file alone. Held by the setting `isolatedDeclarations` in `typescript/firstorder/tsconfig.json`.
 - **TypeScript only checks here:** Node and vitest strip the types, so a file holds no syntax that cannot be erased. Held by the setting `erasableSyntaxOnly` in `tsconfig.base.json`.
-- **`typescript/firstorder/src/contracts/` is written from the schemas of `contracts/`, a module for each, never by hand,** so that a type cannot drift from what the program publishes. After a change to a contract, run the generator. Held by the check `gen`.
+- **`typescript/firstorder/src/contracts/` is written from the schemas of `contracts/`, a module for each, never by hand,** so that a type cannot drift from what the program publishes. A reference into another contract is an import of that contract's module, so each type is written once. After a change to a contract, run the generator. Held by the check `gen`.
 - **A package has a lock of its own, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in the package's `pnpm-workspace.yaml`.
 - **A test file mirrors what it tests:** `tests/<module>.test.ts` for `src/<module>.ts`, and for `generate.ts`. Held by review.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `typescript/firstorder/package.json`.
 - **Prettier lays out every file under `typescript/`,** but what `.prettierignore` names, which a program writes. Held by the check `layout`.
+- **A file opens with what it is,** in a `//` comment under its licence, **and each export under `src/` says what it is** in a `/** */` comment above it, so that a reader knows a file and a name before their code. Held by STRUCT-008 and STRUCT-009.
+- **What a package throws is a class of its own that extends `Error`,** so that a caller tells failures apart by their class. Held by NAME-006.
+- **The rules of Rust's code hold here too:** a suppression silences one of oxlint's rules on one line and says why, and none of ours is turned off (LINTS-002); a test says its scenario in three parts (TEST-005); a file holds at most 500 lines (STRUCT-001, by oxlint's `max-lines`), and a folder at most 15 files of code, counted with those of Rust (STRUCT-006). The count leaves out a file that opens with the generator's whole header, and the other rules that read code leave out the folder that it writes, which `gen` judges; ast-grep's word is looked for there too.
 
 ## Map
 

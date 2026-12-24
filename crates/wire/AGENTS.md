@@ -26,7 +26,7 @@ The row `wire`, which is this one crate, the package `firstorder-wire`, with the
 Owns:
 
 - **published language**: the shapes that leave the program, each stated by a type of this crate and by the schema that the type writes. A **shape** is one of them.
-- **contract**: what the project publishes and keeps; [`contracts/`](../../contracts/describe.json) holds the generated form of each one that the program's types state.
+- **contract**: what firstorder publishes and keeps; [`contracts/`](../../contracts/describe.json) holds the generated form of each one that the program's types state.
 - **envelope**: the one JSON object that every command answers, on one line. It is `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: what an envelope holds as its `error` where the command did not do what was asked: its `code`, its `class`, a `message`, `retryable`, and where they apply `details` and a `reason`.
 - **code**: the one word of a refusal that a caller branches on, from a set that may grow; `Code` gives each its sentence, which the schema publishes.

@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 
-use firstorder_cli::{COMMANDS, DoctorReplay, Effect, Program, Reading, Unserved, run};
+use firstorder_cli::{COMMANDS, DoctorReplay, Effect, Program, Reading, Refused, run};
 use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Refusal};
 
-use crate::stand_ins::{NoCalls, NoDevRead, NoJudgements, NoRules, NoServer, OneKey};
+use firstorder_cli::testing::{Addresses, program};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -33,11 +33,11 @@ impl Finds {
 }
 
 impl DoctorReplay for Finds {
-    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Unserved>> {
+    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         self.asked.borrow_mut().push(database.to_owned());
         match &self.drifted {
             Some(drifted) => Ok((Replayed::new(3, 12, 1).unwrap(), drifted.clone())),
-            None => Err(Box::new(Unserved {
+            None => Err(Box::new(Refused {
                 refusal: Refusal::new(Code::Away, "The database cannot be reached."),
                 fix: "Start the database.".to_owned(),
             })),
@@ -61,17 +61,12 @@ fn answered(
     let mut output = Vec::new();
     let exit = run(
         &Program {
-            version: "1.2.3",
-            rules: &NoRules,
-            judgements: &NoJudgements,
-            serve: &NoServer {
+            database: &Addresses {
                 variable: variable.map(OsString::from),
                 reading,
             },
-            dev_read: &NoDevRead,
             doctor_replay: replay,
-            transport: &NoCalls,
-            keys: &OneKey,
+            ..program()
         },
         &words,
         std::io::empty(),

@@ -6,10 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::testing::Holding;
-use flow_application::{
-    Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
-};
+use flow_application::{Advanced, Engine as _, EngineParts, Reading, Step, Unable, advance};
+use landing_application::Landing;
+use landing_application::testing::Scripted;
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -19,8 +18,9 @@ use wire::board::{
 use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
-use super::super::{Both, line, policy, typed};
-use super::{accepted, investigation, left_first, left_investigation, platform};
+use super::super::{Both, line};
+use super::{UNREAD, accepted, investigation, left_first, left_investigation, platform};
+use crate::policy::{policy, typed};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
 fn into_working(card: CardId) -> Line {
@@ -78,10 +78,10 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     both.written(6, &[line(made, Event::CardDeclined(declined))])
         .await;
 
-    let moved = both.advance(10, lease, made).await.unwrap();
+    let moved = both.advance(10, lease, made, &UNREAD).await.unwrap();
     both.follow(12, lease, 10).await;
     let due = both.due(12).await;
-    let retired = both.advance(13, lease, made).await.unwrap();
+    let retired = both.advance(13, lease, made, &UNREAD).await.unwrap();
 
     assert_eq!(
         moved,
@@ -119,7 +119,7 @@ async fn a_card_that_the_board_reads_closed_in_an_open_role_is_retired() {
         .await;
 
     let read = both.read(made).await;
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
 
     assert_eq!(read.role, Open::Known(Role::Working));
     assert!(read.closed.is_some(), "{read:?}");
@@ -190,7 +190,7 @@ async fn a_card_whose_board_the_policy_no_longer_states_is_unjudged_and_due_at_n
     let due = both.due(8).await;
     both.keep(&elsewhere()).await;
 
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
 
     assert_eq!(due, [made]);
     assert_eq!(advanced, Advanced::Unjudged);
@@ -215,7 +215,7 @@ async fn a_lost_turns_hand_on_is_left_with_its_step_and_why() {
     };
     both.written(6, &investigation(made, Ending::Lost)).await;
 
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
 
     assert_eq!(
         advanced,
@@ -252,8 +252,8 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
     both.follow(8, lease, 10).await;
 
-    let waits = both.advance(10, lease, paused).await.unwrap();
-    let begins = both.advance(10, lease, free).await.unwrap();
+    let waits = both.advance(10, lease, paused, &UNREAD).await.unwrap();
+    let begins = both.advance(10, lease, free, &UNREAD).await.unwrap();
 
     assert_eq!(waits, Advanced::Waits { until: None });
     assert_eq!(begins, left_investigation());
@@ -287,7 +287,7 @@ async fn a_yes_and_the_gate_each_change_the_step() {
     for files in [&gated, &ungated, &untyped] {
         both.keep(files).await;
         for card in [yes, awaited] {
-            answers.push(both.advance(10, lease, card).await.unwrap());
+            answers.push(both.advance(10, lease, card, &UNREAD).await.unwrap());
         }
     }
 
@@ -324,7 +324,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Holding::default()),
+        landing: Landing::new(Scripted::default()),
         actor: platform(),
     };
     let [made] = both.created(5, 1).await[..] else {
@@ -361,7 +361,7 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Holding::default()),
+        landing: Landing::new(Scripted::default()),
         actor: platform(),
     };
     let [first, yes] = both.created(5, 2).await[..] else {

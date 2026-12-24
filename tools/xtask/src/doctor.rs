@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, and git's hook. It names the pinned images, and asks nothing of Docker.
+//! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, git's hook, and the packages that each member's lock names. It names the pinned images, and asks nothing of Docker.
 
 use std::fs;
 use std::io::{self, Write};
@@ -25,6 +25,7 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
         Doctor::Judge => Ok(tools),
         Doctor::Install => install(&root, &tools)
             .and_then(|()| hooked(&root))
+            .and_then(|()| packages(&root))
             .map(|()| tools),
     });
     let tools = match installed {
@@ -192,6 +193,41 @@ const HOOK: &str = "tools/hooks/pre-push";
 fn install(root: &Path, tools: &[Tool]) -> Result<(), Failure> {
     let put = |tool: &Tool| tool.absence(root).map_or(Ok(()), |_| put(root, tool));
     at_once(tools, put).into_iter().collect()
+}
+
+/// The name of a member's check that installs its packages from its lock as it is.
+const PACKAGES: &str = "install";
+
+/// Runs each member's check [`PACKAGES`], with the pinned tools first on `PATH`: so the store of packages holds what each lock names, and a check or a test that installs offline finds it there. Returns the first failure.
+///
+/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` does not read, has no packages to put in place, and `verify` names what is wrong with the file.
+fn packages(root: &Path) -> Result<(), Failure> {
+    let listed = members::chosen(root, None).unwrap_or_default();
+    let installs: Vec<(String, &members::Check)> = listed
+        .iter()
+        .flat_map(|(member, listed)| {
+            let installs = listed.check.iter().filter(|(name, _)| name == PACKAGES);
+            installs.map(move |(name, check)| (format!("{member}/{name}"), check))
+        })
+        .collect();
+    if installs.is_empty() {
+        return Ok(());
+    }
+    let path = pins::path(root)?;
+    for (named, check) in installs {
+        let words: Vec<&str> = check.run.split_whitespace().collect();
+        let Some((program, words)) = words.split_first() else {
+            continue;
+        };
+        let mut command = Command::new(program);
+        command.args(words).current_dir(root).env("PATH", &path);
+        let fix = format!(
+            "run `{}` and read what it says, then {INSTALL} again",
+            check.run
+        );
+        said(&named, &mut command, &fix)?;
+    }
+    Ok(())
 }
 
 /// Puts one tool in its place. It works in a folder of this run's own, and each thing that reads as installed comes to its place in one move: so a run that is cut off leaves nothing half done, and two at once do not meet.

@@ -6,8 +6,10 @@ use std::os::unix::ffi::OsStringExt;
 
 use serde_json::json;
 
-use super::{LOOPBACK, NOWHERE, VARIABLE, admitted, ended, on, serve};
+use super::{LOOPBACK, NOWHERE, SCHEMA, VARIABLE, on, serve};
 use crate::policy::folder;
+use crate::running::ended;
+use crate::schema::admitted;
 
 /// A token that no header may hold, or that is no UTF-8 text, is refused `usage` as `serve` starts, before it connects to anything, so that no forge is asked by it.
 ///
@@ -15,7 +17,8 @@ use crate::policy::folder;
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, and not `away`, since it reads the token before it connects;
-/// - each message names `FIRSTORDER_FORGE_TOKEN`, and holds nothing of the token.
+/// - each message names `FIRSTORDER_FORGE_TOKEN`, and holds nothing of the token;
+/// - each fix is the forge's own, handed on as it came: it says to set `FIRSTORDER_FORGE_TOKEN`.
 #[test]
 fn a_token_that_no_header_may_hold_or_that_is_no_text_is_refused_as_serve_starts() {
     let policy = folder("served refused token", "OPS", "grace@example.com");
@@ -33,10 +36,12 @@ fn a_token_that_no_header_may_hold_or_that_is_no_text_is_refused_as_serve_starts
         let (exit, answer) = ended(&mut command);
 
         assert_eq!(exit, Some(2), "{token:?} {answer}");
-        assert!(admitted(&answer), "{token:?} {answer}");
+        assert!(admitted(SCHEMA, &answer), "{token:?} {answer}");
         assert_eq!(answer["error"]["code"], json!("usage"), "{token:?}");
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
         assert!(!message.contains("made-up"), "{message}");
+        let fix = answer["fix"].as_str().unwrap_or_default();
+        assert!(fix.starts_with("Set `FIRSTORDER_FORGE_TOKEN`"), "{fix}");
     }
 }
