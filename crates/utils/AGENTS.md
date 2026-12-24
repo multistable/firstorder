@@ -1,6 +1,6 @@
 Helpers that decide nothing and know no part of the program. Each crate does one thing.
 
-The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`. This hub speaks for that crate too. Why the driver is sqlx, and why one crate holds what its users share: [the record](../../docs/decisions/2026-12-20-postgres-is-reached-through-sqlx-and-one-crate-of-utils.md).
+The row `utils`: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`, for which this hub speaks too; and `objects/`, a store of objects, in the package `firstorder-objects`, which has a hub of its own. Why the driver is sqlx, and why one crate holds what its users share: [the record](../../docs/decisions/2026-12-20-postgres-is-reached-through-sqlx-and-one-crate-of-utils.md).
 
 ## Rules
 
@@ -11,6 +11,7 @@ The row `utils`, which holds one crate today: `pg/`, the plumbing of Postgres, i
 ## Map
 
 <!-- begin generated map -->
+- [`objects/`](objects/AGENTS.md): A store of objects, each by its key, which decides nothing and knows no part of the program.
 - [`pg/`](pg/): the plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps and their one time, what every connection is set to, the failures that a caller tells apart, the run of a context's migrations under a history of its own and the reading of whether a history fits them, and an empty database for each test.
 <!-- end generated map -->
 - [`pg/src/address.rs`](pg/src/address.rs): `Address`, a database's address, read once. [`pg/src/database.rs`](pg/src/database.rs): `Database`, the connections and their clock, bound to no key. [`pg/src/bound.rs`](pg/src/bound.rs): `Bound`, a database bound to one key. [`pg/src/key.rs`](pg/src/key.rs): `Key`, and `NoKey`, why a text is none. [`pg/src/timeouts.rs`](pg/src/timeouts.rs): `Timeouts`, what every connection is set to.
