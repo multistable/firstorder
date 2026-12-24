@@ -1,4 +1,4 @@
-firstorder, an agent factory: work goes from a request to a merged change, with agents working and people deciding. Nothing in it is released.
+firstorder, a production system for software: agents do the work, and a developer steers it as it runs. Nothing in it is released.
 The root hub: each hub down to the file that you change adds to it.
 
 ## Rules
