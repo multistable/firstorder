@@ -1,6 +1,6 @@
 Closed languages and their readers, which know no word of the program.
 
-The row `mechanisms`, which holds one crate today: `diffs/`, the diffs of git, in the package `firstorder-diffs`. This hub speaks for that crate too.
+The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-diffs`, for which this hub speaks too; and `webhooks/`, webhooks as Standard Webhooks states them, in the package `firstorder-webhooks`, which has a hub of its own.
 
 ## Rules
 
