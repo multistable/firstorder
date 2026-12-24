@@ -60,7 +60,6 @@ pub(crate) fn card() -> Card {
         asks: BTreeMap::new(),
         checks: Vec::new(),
         brief: None,
-        change_signoff: None,
     }
 }
 

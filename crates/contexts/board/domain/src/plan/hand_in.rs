@@ -4,18 +4,17 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Id, Plan, problem};
-use wire::policy::Location;
+use wire::board::plan::{Id, Plan};
 use wire::{Code, Refusal};
 
-use crate::plan::{Place, PlanGiven, circles};
+use crate::plan::{Place, PlanGiven, at, beside, circles};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
-/// The problems come in this order: no aim, nothing said of what keeps the work from users, no criterion; each criterion's number and each id of a piece or a milestone that the plan names a second time; each piece's, in its order: no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold; then each circle, in the order of its first member.
+/// The problems come in this order: a plan not written against its project's newest revision, no aim, nothing said of what keeps the work from users, no criterion, a budget above the policy's ceiling; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
 #[must_use]
 pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
-    let mut found = Vec::new();
+    let mut found: Vec<Refusal> = beside::stale(plan, given).into_iter().collect();
     if plan.aim.trim().is_empty() {
         found.push(at(
             Code::PlanWithoutAim,
@@ -37,16 +36,14 @@ pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
             &["criterion"],
         ));
     }
+    found.extend(beside::budget(plan, given));
+    found.extend(beside::decisions(plan, given));
     found.extend(twice(plan));
+    found.extend(beside::reused(plan, given));
     found.extend(pieces(plan, given));
     found.extend(milestones(plan, given));
     found.extend(circles(plan).iter().map(|circle| circled(plan, circle)));
     found
-}
-
-/// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
-fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
-    problem(code, message, &Location::value(steps))
 }
 
 /// Returns a `plan_shape` for each criterion's number, and each id of a piece or a milestone, that the plan names after naming it once, at the later one.
@@ -88,6 +85,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, piece) in plan.piece.iter().enumerate() {
         let place = index.to_string();
+        found.extend(beside::changed(piece, index, given));
         if piece.proves.is_empty()
             && piece
                 .done_when
@@ -125,6 +123,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                 ));
             }
         }
+        found.extend(beside::card_of(piece, index, given));
     }
     found
 }
@@ -152,6 +151,7 @@ fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                 ));
             }
         }
+        found.extend(beside::signer(milestone, index, given));
     }
     found
 }
