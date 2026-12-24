@@ -159,7 +159,7 @@ pub(crate) fn linking(card: &str) -> NextAction {
 
 /// Returns each role's name, as the published language writes it, in the order of the board's columns.
 pub(crate) fn roles() -> Vec<String> {
-    Role::ALL.into_iter().map(role).collect()
+    Role::ALL.iter().copied().map(role).collect()
 }
 
 /// Returns the name of `role`, as the published language writes it.
