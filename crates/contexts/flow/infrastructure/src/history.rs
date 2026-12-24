@@ -15,7 +15,7 @@ const HISTORY: &str = "flow_migrations";
 ///
 /// [`Failure::Busy`] where the lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, or where the history that the database keeps does not fit the flow's migrations, as one that was run and has since changed.
 pub async fn migrate(database: &Database) -> Result<(), Failure> {
-    pg::migrate(database, HISTORY, sqlx::migrate!())
+    pg::migrate(database, HISTORY, sqlx::migrate!(), &[])
         .await
         .map_err(|unmigrated| match unmigrated {
             Unmigrated::Failed(failure) => read(failure),

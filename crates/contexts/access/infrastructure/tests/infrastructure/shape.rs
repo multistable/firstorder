@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: the server's two roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
@@ -7,8 +7,45 @@ use std::slice;
 use access_domain::TokenKind;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Store};
+use pg::{Failure as Postgres, catalogue};
 
-use crate::fresh::Fresh;
+use crate::fresh::{Fresh, ROLES, Role};
+
+/// Access's migrations leave the server's two roles passing no row rule by, and give neither of them the history of migrations, which the migrations' role alone writes.
+///
+/// Scenario: on a fresh database of access's shape, the catalogue is read for the server's two roles; then the front's role, and on another such database the engine's, each read the history.
+///
+/// Expected behavior:
+/// - the catalogue finds no flaw;
+/// - each read is refused, with the code of a right not held, `42501`.
+#[tokio::test]
+async fn the_servers_roles_pass_no_rule_by_and_read_no_history() {
+    let mut flaws = Vec::new();
+    let mut codes = Vec::new();
+    for role in Role::BOTH {
+        let fresh = Fresh::create_as(role).await;
+        flaws.extend(
+            catalogue(fresh.database(), &[ROLES.front, ROLES.engine])
+                .await
+                .unwrap(),
+        );
+        let mut reading = fresh.served().begin().await.unwrap();
+        let read = sqlx::query("SELECT FROM access_migrations")
+            .execute(reading.connection())
+            .await
+            .err()
+            .map(|error| Postgres::of(&error));
+        drop(reading);
+        fresh.remove().await;
+        codes.push(match read {
+            Some(Postgres::Reported { code, words: _ }) => code,
+            other => Some(format!("{other:?}")),
+        });
+    }
+
+    assert_eq!(flaws, []);
+    assert_eq!(codes, [Some("42501".to_owned()), Some("42501".to_owned())]);
+}
 
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
 ///

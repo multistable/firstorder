@@ -4,7 +4,7 @@
 use std::io;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Reading};
+use firstorder_pg::{Database, Failure, Misfit, Reading, Unfit, Unmigrated};
 
 use crate::{fresh, marks};
 
@@ -243,21 +243,21 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
     );
 }
 
-/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said.
+/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said, and a history that does not fit as corrupt, naming its migration and its history.
 ///
-/// Scenario: each case of a failure, and a database that is not there, are read as a store reads them.
+/// Scenario: each case of a failure, a database that is not there, and a history whose migration 2 failed partway, are read as a store reads them.
 ///
 /// Expected behavior:
 /// - busy and lost are themselves, and a database that is not there is lost;
 /// - a step out of order is misused;
-/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said.
+/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said;
+/// - the history is corrupt, naming the migration 2 of `tests_migrations`, which failed partway.
 #[test]
 fn a_store_reads_each_failure_as_one_of_its_four_cases() {
     let reported = |code: &str| Failure::Reported {
         code: Some(code.to_owned()),
         words: "a value that a statement was given".to_owned(),
     };
-
     let read = [
         Failure::Busy,
         Failure::Lost,
@@ -269,6 +269,11 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
         reported("42P01"),
     ]
     .map(Reading::from);
+    let unfit = Reading::from(Unmigrated::Unfit(Unfit {
+        history: "tests_migrations",
+        version: 2,
+        misfit: Misfit::Partway,
+    }));
 
     assert_eq!(
         read,
@@ -283,5 +288,12 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
             ),
             Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]
+    );
+    assert_eq!(
+        unfit,
+        Reading::Corrupt(
+            "A history of migrations does not fit them: migration 2 of the history `tests_migrations` failed partway."
+                .to_owned()
+        )
     );
 }

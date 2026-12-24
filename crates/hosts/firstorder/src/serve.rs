@@ -246,7 +246,9 @@ async fn beside(
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unserved>> {
-    access_infrastructure::migrate(database)
+    // The server connects as the migrations' role until each part runs as a role of its
+    // own, so access's migrations are told no other, and grant to the role that runs them.
+    access_infrastructure::migrate(database, None)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
     board_infrastructure::migrate(database)

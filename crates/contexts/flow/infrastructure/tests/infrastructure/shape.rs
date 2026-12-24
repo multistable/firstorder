@@ -43,7 +43,7 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
-            "The flow's history of migrations does not fit its migrations: migration 1 was previously applied but has been modified.".to_owned()
+            "The flow's history of migrations does not fit its migrations: migration 1 of the history `flow_migrations` ran and has since changed.".to_owned()
         ))
     );
 }

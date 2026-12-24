@@ -30,7 +30,9 @@ impl Empty {
         let test = TestDatabase::create(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(test.database()).await.map_err(Unmade::Shape)?;
+        migrate(test.database(), None)
+            .await
+            .map_err(Unmade::Shape)?;
         Ok(Self { test })
     }
 

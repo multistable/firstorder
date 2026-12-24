@@ -11,5 +11,5 @@ mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-pub use history::migrate;
+pub use history::{Roles, migrate};
 pub use store::PostgresStore;

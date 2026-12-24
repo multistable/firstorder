@@ -91,7 +91,7 @@ async fn a_history_whose_migration_changed_is_corrupt_as_a_run_reads_it() {
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
-            "The board's history of migrations does not fit its migrations: migration 1 was previously applied but has been modified.".to_owned()
+            "The board's history of migrations does not fit its migrations: migration 1 of the history `board_migrations` ran and has since changed.".to_owned()
         ))
     );
 }

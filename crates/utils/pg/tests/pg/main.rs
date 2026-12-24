@@ -8,6 +8,8 @@ use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 #[cfg(test)]
 mod address;
 #[cfg(test)]
+mod catalogue;
+#[cfg(test)]
 mod failure;
 #[cfg(test)]
 mod fits;
