@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a change reaches, and so what it owes beside the lints, which every change owes whole.
+//! What a change reaches, and so what it owes beside the checks that run no test. No run of CI reads this answer yet: [`super::plan`] says what a run owes.
 //!
-//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A path of no kind owes the lints alone. A change of nothing owes everything, as the plan has it.
+//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
 //!
 //! What this does not see is found by `main`'s whole run, one merge later: a file that a crate reads while it runs, and a path that a crate names in any other way than by a literal.
 
@@ -22,7 +22,7 @@ const LOCK: &str = "Cargo.lock";
 /// The macros whose literal names a file that a crate is built with.
 const INCLUDES: [&str; 2] = ["include_str!", "include_bytes!"];
 
-/// What a changed path is. A path can be more than one, as a file that a crate includes and that a member publishes; a path that is none owes the lints alone.
+/// What a changed path is. A path can be more than one, as a file that a crate includes and that a member publishes; a path that is none owes no member's checks and no crate's tests.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Kind {
     /// A path that the door holds: it owes everything.
@@ -53,7 +53,7 @@ pub(crate) struct Given<'a> {
     pub(crate) locked: &'a BTreeSet<String>,
 }
 
-/// What a change owes beside the lints.
+/// What a change owes beside the checks that run no test.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Owed {
     /// Every check, run whole.

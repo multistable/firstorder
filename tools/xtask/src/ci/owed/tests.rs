@@ -212,16 +212,16 @@ fn a_held_path_owes_everything() {
     }
 }
 
-/// A path of a member's folder that no crate holds owes that member's checks and no crate's tests, and a path of no kind owes the lints alone.
+/// A path of a member's folder that no crate holds owes that member's checks and no crate's tests, and a path of no kind owes no member's checks and no test.
 ///
 /// Scenario: a change to `docs/a.md`; to `crates/AGENTS.md`, which no crate's folder holds; and to `README.md`, which nothing holds, includes or publishes.
 ///
 /// Expected behavior:
 /// - `docs/a.md` owes `docs`;
 /// - `crates/AGENTS.md` owes `crates`' checks and no crate;
-/// - `README.md` is of no kind, and owes nothing beside the lints.
+/// - `README.md` is of no kind, and owes no member's checks and no test.
 #[test]
-fn a_path_of_no_crate_owes_its_member_or_the_lints_alone() {
+fn a_path_of_no_crate_owes_its_member_s_checks_or_no_test() {
     assert_eq!(owing(&["docs/a.md"]).unwrap(), some(&["docs"], &[]));
     assert_eq!(
         owing(&["crates/AGENTS.md"]).unwrap(),

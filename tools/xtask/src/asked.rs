@@ -49,7 +49,7 @@ cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
 cargo xtask ci owed --between <base> <head>
-    prints what the change between the two commits owes beside the lints, read from this checkout, which is the head's: `whole=` whether it owes everything, `members=` the members whose checks it owes, and `crates=` the crates whose tests it owes, with each crate that depends on one of them
+    prints what the change between the two commits owes beside the checks that run no test, read from this checkout, which is the head's: `whole=` whether it owes everything, `members=` the members whose checks it owes, and `crates=` the crates whose tests it owes, with each crate that depends on one of them
     exit 0: read; 2: the change, the members or the crates cannot be read
 cargo xtask ci rules --live <file>
     prints each way in which the rules that GitHub applies to `main`, as its API gives them in the file, differ from `.github/rules.toml`
