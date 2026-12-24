@@ -34,6 +34,24 @@ fn an_id_is_read_from_a_uuid_alone() {
     assert!(serde_json::from_value::<CardId>(json!("card twelve")).is_err());
 }
 
+/// An id goes to its UUID and back as itself, the UUID that its text writes.
+///
+/// Scenario: a card's id is read from a UUID's text; its UUID is taken, and an id is made from that UUID.
+///
+/// Expected behavior:
+/// - the UUID writes the same text;
+/// - the id made from it is the id read.
+#[test]
+fn an_id_goes_to_its_uuid_and_back_as_itself() {
+    let text = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
+    let id = text.parse::<CardId>().unwrap();
+
+    let uuid = id.as_uuid();
+
+    assert_eq!(uuid.to_string(), text);
+    assert_eq!(CardId::from_uuid(uuid), id);
+}
+
 /// A name is any text but the empty one.
 ///
 /// Scenario: a tag's name is read from a text with a colon in it, and from the empty text; then each is read from JSON.

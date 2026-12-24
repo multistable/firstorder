@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use board_application::Failure;
 use cli::{Refused, Serving};
-use flow_application::{Failed, Landing};
 use flow_processes::Told;
+use landing_application::{Failed, Landing};
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;

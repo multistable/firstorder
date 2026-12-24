@@ -3,25 +3,25 @@
 
 use std::future::ready;
 
-use firstorder_landing_application::testing::{Holding, found};
-use landing_ports::suite::{self, Forges, Holds};
+use firstorder_landing_application::testing::{Scripted, found};
+use landing_ports::suite::{self, Forges, Scripts};
 use wire::Time;
 use wire::landing::{PullFound, PullRef, PullState};
 
-/// What the stand-in's tests hand the suite: a stand-in holding what each clause scripts, a pull found open.
+/// What the stand-in's tests hand the suite: a stand-in scripted as each clause says, a pull found open.
 struct Stand;
 
 impl Forges for Stand {
-    type Forge = Holding;
+    type Forge = Scripted;
 
-    fn holding(&self, script: &[(PullRef, Holds)]) -> impl Future<Output = Holding> {
-        ready(Holding::new(script.iter().map(|(pull, holds)| {
-            let answer = match holds {
-                Holds::Found => Ok(PullFound {
+    fn scripted(&self, script: &[(PullRef, Scripts)]) -> impl Future<Output = Scripted> {
+        ready(Scripted::new(script.iter().map(|(pull, scripts)| {
+            let answer = match scripts {
+                Scripts::Found => Ok(PullFound {
                     pull: pull.clone(),
                     ..found(1, PullState::Open)
                 }),
-                Holds::Fails(failure) => Err(failure.clone()),
+                Scripts::Fails(failure) => Err(failure.clone()),
             };
             (pull.clone(), answer)
         })))
