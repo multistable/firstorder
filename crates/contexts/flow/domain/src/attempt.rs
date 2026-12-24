@@ -11,7 +11,7 @@ use crate::turn::Phase;
 /// Where a turn's attempt is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Attempt {
-    /// It is offered, and no pool has claimed it.
+    /// It is offered, and no pool has claimed it: it waits in the queue (of offers).
     Offered,
     /// A pool claimed it, and it has not been heard to run.
     Claimed,
