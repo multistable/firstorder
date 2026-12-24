@@ -66,10 +66,11 @@ impl Serve for NoServer {
         _: Serving,
         _: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Served, Box<Refused>> {
-        Err(Box::new(Refused {
-            refusal: Refusal::new(Code::Bug, "No test of the command line serves."),
-            fix: "Read the policy in a test of the built program.".to_owned(),
-        }))
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line serves.",
+            "Read the policy in a test of the built program.",
+        ))
     }
 }
 
@@ -78,10 +79,11 @@ pub struct NoDevRead;
 
 impl DevRead for NoDevRead {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
-        Err(Box::new(Refused {
-            refusal: Refusal::new(Code::Bug, "No test of the command line asks a forge."),
-            fix: "Ask a stand-in forge of the test of `dev read`.".to_owned(),
-        }))
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line asks a forge.",
+            "Ask a stand-in forge of the test of `dev read`.",
+        ))
     }
 }
 
@@ -105,11 +107,10 @@ pub struct OneKey;
 
 impl Keys for OneKey {
     fn fresh(&self) -> Result<CommandKey, Box<Refused>> {
-        "k1".parse().map_err(|refusal| {
-            Box::new(Refused {
-                refusal,
-                fix: "Make the stand-in's key one that reads as a key.".to_owned(),
-            })
+        "k1".parse().map_err(|refusal: Refusal| {
+            Refused::bug(&format!(
+                "The stand-in's key `k1` does not read as a key: {refusal}"
+            ))
         })
     }
 }
@@ -119,10 +120,11 @@ pub struct NoReplay;
 
 impl DoctorReplay for NoReplay {
     fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        Err(Box::new(Refused {
-            refusal: Refusal::new(Code::Bug, "No test of the command line replays."),
-            fix: "Replay with a stand-in of the test of `doctor --replay`.".to_owned(),
-        }))
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line replays.",
+            "Replay with a stand-in of the test of `doctor --replay`.",
+        ))
     }
 }
 

@@ -19,15 +19,16 @@ use cli::{Refused, Serve, Serving};
 use flow_application::{Landing, RENEW_SECONDS};
 use flow_processes::Every;
 use pg::{Address, Database, Timeouts};
+use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
 use wire::policy::Policy;
-use wire::{Code, Refusal, Saying, Served};
+use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{bug, told, unaddressed, unflowed, unkept, unopened, unstored, usage};
+use crate::refusals::{unaddressed, unflowed, unkept, unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
@@ -107,9 +108,9 @@ where
     let socket = TcpListener::bind(listen)
         .await
         .map_err(|error| unbound(&error, listen))?;
-    let listened = socket
-        .local_addr()
-        .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
+    let listened = socket.local_addr().map_err(|error| {
+        Refused::bug(&format!("The address listened on is not known: {error}."))
+    })?;
     let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
@@ -120,7 +121,7 @@ where
         .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
     if let Some(file) = first_token {
         let people = Policy::read(&files)
-            .map_err(|_| bug("The policy taken, which was judged, does not read."))?
+            .map_err(|_| Refused::bug("The policy taken, which was judged, does not read."))?
             .people;
         let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
@@ -137,7 +138,7 @@ where
         address: listened.to_string(),
     });
     if !said {
-        return Err(bug(
+        return Err(Refused::bug(
             "The line that says where the server listens did not go out, so it does not serve.",
         ));
     }
@@ -196,7 +197,7 @@ async fn beside(
     let mut cut = pin!(cut);
     let ended = loop {
         tokio::select! {
-            ended = &mut server => break ended.map_err(|error| bug(&format!("The server stopped: {error}."))),
+            ended = &mut server => break ended.map_err(|error| Refused::bug(&format!("The server stopped: {error}."))),
             () = &mut cut => break Ok(()),
             Some(()) = stands.recv() => {
                 // A line that did not go out is not said again: the next stand-by says it.
@@ -246,8 +247,9 @@ async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
 ///
 /// `bug` where a signal cannot be taken.
 fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
-    let taken =
-        |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
+    let taken = |kind| {
+        signal(kind).map_err(|error| Refused::bug(&format!("A signal cannot be taken: {error}.")))
+    };
     let (mut interrupt, mut terminate) = (
         taken(SignalKind::interrupt())?,
         taken(SignalKind::terminate())?,
@@ -279,20 +281,18 @@ async fn readyz(State(database): State<Database>) -> StatusCode {
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
 fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Refused> {
     let unbound = if error.kind() == ErrorKind::AddrInUse {
-        Box::new(Refused {
-            refusal: Refusal::new(
-                Code::AddressTaken,
-                &format!("The address to listen on, `{listen}`, is held by another program."),
-            ),
-            fix: "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.".to_owned(),
-        })
+        Refused::new(
+            Code::AddressTaken,
+            &format!("The address to listen on, `{listen}`, is held by another program."),
+            "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.",
+        )
     } else {
-        usage(
+        Refused::usage(
             &format!("The address `{listen}` cannot be listened on: {error}."),
             "Give `--listen` an address of this machine, and a port that its user may take.",
         )
     };
-    told(*unbound, [("listen", listen.to_string())])
+    unbound.told([("listen", Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]

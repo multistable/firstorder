@@ -4,8 +4,6 @@
 use cli::Refused;
 use tokio::runtime::{Builder, Runtime};
 
-use crate::refusals::bug;
-
 /// Returns the runtime that `builder` makes, with every driver that it has.
 ///
 /// # Errors
@@ -15,7 +13,7 @@ pub(crate) fn runtime(mut builder: Builder) -> Result<Runtime, Box<Refused>> {
     builder
         .enable_all()
         .build()
-        .map_err(|error| bug(&format!("The runtime did not start: {error}.")))
+        .map_err(|error| Refused::bug(&format!("The runtime did not start: {error}.")))
 }
 
 /// Returns `N` bytes drawn at random by the system.
@@ -26,6 +24,6 @@ pub(crate) fn runtime(mut builder: Builder) -> Result<Runtime, Box<Refused>> {
 pub(crate) fn random<const N: usize>() -> Result<[u8; N], Box<Refused>> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes)
-        .map_err(|error| bug(&format!("The system gave no random bytes: {error}.")))?;
+        .map_err(|error| Refused::bug(&format!("The system gave no random bytes: {error}.")))?;
     Ok(bytes)
 }

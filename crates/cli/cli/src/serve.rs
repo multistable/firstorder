@@ -160,12 +160,9 @@ fn again(given: &Words<'_>) -> NextAction {
 /// Returns the address to listen on that `--listen` gives, or [`LISTEN`] where it gives none.
 fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Refused>> {
     given.unwrap_or(LISTEN).parse().map_err(|_| {
-        Box::new(Refused {
-            refusal: Refusal::new(
-                Code::Usage,
-                "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
-            ),
-            fix: "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.".to_owned(),
-        })
+        Refused::usage(
+            "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
+            "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.",
+        )
     })
 }

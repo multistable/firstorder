@@ -13,7 +13,6 @@ use wire::Credentials;
 use wire::board::CommandKey;
 
 use crate::machine::random;
-use crate::refusals::bug;
 
 /// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set. A relative `XDG_CONFIG_HOME` is read as unset, as the specification of the base folders says.
 pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
@@ -71,7 +70,7 @@ impl cli::Keys for Fresh {
             .filter_map(|half| char::from_digit(u32::from(half), 16))
             .collect();
         text.parse::<CommandKey>().map_err(|refusal| {
-            bug(&format!(
+            Refused::bug(&format!(
                 "A key drawn at random did not read as a key: {refusal}"
             ))
         })

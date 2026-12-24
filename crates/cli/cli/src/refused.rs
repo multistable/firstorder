@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a part of the host answers when it cannot do what a command asks of it: the refusal, and what to do about it.
+//! What a part of the host answers when it cannot do what a command asks of it: the refusal, and what to do about it, and the one way that the parts and the host make it.
 
-use client::Stop;
-use wire::Refusal;
+use client::{REPORT, Stop};
+use serde_json::{Map, Value};
+use wire::{Code, Refusal};
 
 /// Why a part of the host could not do what a command asked of it, as the command then answers: its refusal, and what to do about it. Each part answers with this one value, so that a command hands it on as it came.
 #[derive(Debug)]
@@ -11,6 +12,43 @@ pub struct Refused {
     pub refusal: Refusal,
     /// What to do about it, as instructions.
     pub fix: String,
+}
+
+impl Refused {
+    /// Returns the refusal `code`, with its `message`, and `fix`, what to do about it: the one way that a part makes the value that it answers, beside [`usage`](Self::usage) and [`bug`](Self::bug).
+    #[must_use]
+    pub fn new(code: Code, message: &str, fix: &str) -> Box<Self> {
+        Box::new(Self {
+            refusal: Refusal::new(code, message),
+            fix: fix.to_owned(),
+        })
+    }
+
+    /// Returns the refusal `usage`, with its `message` and its `fix`: what the caller gave is what is wrong.
+    #[must_use]
+    pub fn usage(message: &str, fix: &str) -> Box<Self> {
+        Self::new(Code::Usage, message, fix)
+    }
+
+    /// Returns the refusal `bug`, with its `message`, whose fix is the one of every bug: to report it.
+    #[must_use]
+    pub fn bug(message: &str) -> Box<Self> {
+        Self::new(Code::Bug, message, REPORT)
+    }
+
+    /// Returns this refusal with `facts` as its details, each under its key, so that a caller reads them there and not out of its message.
+    #[must_use]
+    pub fn told<const N: usize>(self: Box<Self>, facts: [(&str, Value); N]) -> Box<Self> {
+        let details: Map<String, Value> = facts
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect();
+        let Self { refusal, fix } = *self;
+        Box::new(Self {
+            refusal: refusal.with_details(details),
+            fix,
+        })
+    }
 }
 
 impl From<Refused> for Stop {
