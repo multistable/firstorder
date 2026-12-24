@@ -1,6 +1,6 @@
 Closed languages and their readers, which know no word of the program.
 
-The row `mechanisms`, which holds one crate today: `diffs/`, the diffs of git, in the package `firstorder-diffs`. This hub speaks for that crate too.
+The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-diffs`, and `sessions/`, a record of lines in segments and its seal, in the package `firstorder-sessions`, each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
 
 ## Rules
 
@@ -10,22 +10,12 @@ The row `mechanisms`, which holds one crate today: `diffs/`, the diffs of git, i
 ## Map
 
 <!-- begin generated map -->
-- [`diffs/`](diffs/): the diffs of git, read as git reads them. Today, a diff's two patch ids.
+- [`diffs/`](diffs/AGENTS.md): the diffs of git, read as git reads them. Today, a diff's two patch ids.
+- [`sessions/`](sessions/AGENTS.md): A record of lines in segments, and its seal: the rules that redact a line, and a seal's transcript, index and manifest, which nothing overwrites.
 <!-- end generated map -->
-- [`diffs/src/patch_id.rs`](diffs/src/patch_id.rs): `patch_ids`, a diff's two patch ids.
 
 ## Language
 
-Owns:
-
-- **patch id**: git's sum of what a diff changes, apart from where its hunks stand and from the order of its text files, as `git patch-id` prints it. A diff has two, both always computed: **stable**, which `--stable` prints and where whitespace does not count, and **verbatim**, which `--verbatim` prints and where every byte counts. It is another word than landing's **patch**, which is what one pull changes.
-
-Reads from git: diff and hunk, in git's own sense; this row needs no owner for them.
+Owns: no word.
 
 Never says: lane; ledger.
-
-## Commands
-
-```sh
-cargo test --package firstorder-diffs  # the crate's tests
-```
