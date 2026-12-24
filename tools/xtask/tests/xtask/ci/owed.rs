@@ -71,7 +71,7 @@ fn owed(name: &str, file: &str) -> String {
 ///
 /// Expected behavior:
 /// - `a`'s file owes `crates` with `a` and `b`, and not `lone`;
-/// - the contract owes `packaging`, which reads what `crates` publishes, with `a` and `b`;
+/// - the contract owes `packaging`, which reads what `crates` publishes, with `a` and `b`, and so `crates`, which holds them;
 /// - the root's file owes no member's checks and no test;
 /// - the tool owes everything.
 #[test]
@@ -82,7 +82,7 @@ fn a_change_owes_the_crates_that_it_reaches() {
     );
     assert_eq!(
         owed("owed-contract", "contracts/x.json"),
-        "whole=no\nmembers=packaging\ncrates=a b\n"
+        "whole=no\nmembers=crates packaging\ncrates=a b\n"
     );
     assert_eq!(
         owed("owed-root", "README.md"),
@@ -92,6 +92,28 @@ fn a_change_owes_the_crates_that_it_reaches() {
         owed("owed-held", "tools/xtask/a.rs"),
         "whole=yes\nmembers=\ncrates=\n"
     );
+}
+
+/// A change to a crate's manifest owes every crate's tests, read from the workspace's manifests, since one manifest can switch on a feature that another crate is built with.
+///
+/// Scenario: the manifest of `a`, which `lone` does not reach, gains a description.
+///
+/// Expected behavior:
+/// - it owes `crates` with every crate, `lone` among them, and not `packaging`.
+#[test]
+fn a_crate_s_manifest_owes_every_crate() {
+    let tree = repository("owed-manifest");
+    let from = tree.run("git rev-parse HEAD").out.trim().to_owned();
+    tree.write(
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\nversion = \"0.0.0\"\nedition = \"2024\"\ndescription = \"A crate.\"\n",
+    );
+    let to = commit(&tree);
+
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert_eq!(said.out, "whole=no\nmembers=crates\ncrates=a b lone\n");
 }
 
 /// `ci owed` reads a change only between two commits that it is given by their ids.
