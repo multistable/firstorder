@@ -11,6 +11,8 @@ pub struct Situation {
     pub role: Open<Role>,
     /// Who holds the card.
     pub holder: Open<Holder>,
+    /// Whether the card is closed, as the board reads it.
+    pub closed: bool,
     /// Whether a hold of turns stands on the card: a tag in effect on it whose hold stops its turns.
     pub turns_held: bool,
     /// What was decided of the card.
@@ -46,23 +48,6 @@ pub enum Gate {
 }
 
 impl Situation {
-    /// Returns whether the card is closed: in done or dropped. A card in a role that the program does not know is open.
-    pub(crate) const fn closed(&self) -> bool {
-        match &self.role {
-            Open::Known(Role::Done | Role::Dropped) => true,
-            Open::Known(
-                Role::Intake
-                | Role::WaitingForYes
-                | Role::WaitingToStart
-                | Role::Working
-                | Role::NeedsPerson
-                | Role::AwaitingSignoff
-                | Role::Landing,
-            )
-            | Open::Unknown(_) => false,
-        }
-    }
-
     /// Returns whether the program holds the card, so that its agents may work on it. A holder that the program does not know does not.
     pub(crate) const fn program_holds(&self) -> bool {
         match &self.holder {
