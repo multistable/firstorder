@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use pg::Transaction;
 use wire::Time;
 
-use crate::fresh::Fresh;
+use crate::empty::Empty;
 
 /// The rank of a card's lock in the board's store.
 const CARD: u16 = 200;
@@ -27,24 +27,24 @@ const HEAD: u16 = 1000;
 /// - after the time's step and after the head's, the claim, the renewal and the fence are each `Misused`.
 #[tokio::test]
 async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    let number = claimed(&store, fresh.begin(at(0, 0)).await).await;
-    let unit = after(&fresh, CARD).await;
+    let empty = Empty::create().await;
+    let store = empty.store();
+    let number = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let unit = after(&empty, CARD).await;
     let (unit, none) = store.claim(unit).await.unwrap();
     let (unit, until) = store.renew(unit, number).await.unwrap();
     let fenced = store.fence(unit, number).await.map(drop);
 
     let mut met = Vec::new();
     for rank in [TIME, HEAD] {
-        let unit = after(&fresh, rank).await;
+        let unit = after(&empty, rank).await;
         met.push(store.claim(unit).await.err());
-        let unit = after(&fresh, rank).await;
+        let unit = after(&empty, rank).await;
         met.push(store.renew(unit, number).await.err());
-        let unit = after(&fresh, rank).await;
+        let unit = after(&empty, rank).await;
         met.push(store.fence(unit, number).await.err());
     }
-    fresh.remove().await;
+    empty.remove().await;
 
     assert_eq!((none, until, fenced), (None, Some(at(46, 0)), Ok(())));
     for each in met {
@@ -61,32 +61,32 @@ async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head
 /// - the renewal makes it last until 45 s or more after the clock read during its own wait.
 #[tokio::test]
 async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
-    let fresh = Fresh::create().await;
-    let (store, other) = (fresh.store(), fresh.store());
-    let first = claimed(&store, fresh.begin(at(0, 0)).await).await;
+    let empty = Empty::create().await;
+    let (store, other) = (empty.store(), empty.store());
+    let first = claimed(&store, empty.begin(at(0, 0)).await).await;
 
     let fencing = store
-        .fence(fresh.begin(at(50, 0)).await, first)
+        .fence(empty.begin(at(50, 0)).await, first)
         .await
         .unwrap();
-    let waiting = fresh.database().begin().await.unwrap();
-    let (claim, claim_read) = tokio::join!(other.claim(waiting), meanwhile(&fresh, fencing));
+    let waiting = empty.database().begin().await.unwrap();
+    let (claim, claim_read) = tokio::join!(other.claim(waiting), meanwhile(&empty, fencing));
     let (unit, lease) = claim.unwrap();
-    fresh.finish(unit).await;
+    empty.finish(unit).await;
     let lease = lease.unwrap();
 
     let fencing = store
-        .fence(fresh.begin(at(50, 0)).await, lease.number)
+        .fence(empty.begin(at(50, 0)).await, lease.number)
         .await
         .unwrap();
-    let waiting = fresh.database().begin().await.unwrap();
+    let waiting = empty.database().begin().await.unwrap();
     let (renewal, renewal_read) = tokio::join!(
         other.renew(waiting, lease.number),
-        meanwhile(&fresh, fencing)
+        meanwhile(&empty, fencing)
     );
     let (unit, renewed) = renewal.unwrap();
-    fresh.finish(unit).await;
-    fresh.remove().await;
+    empty.finish(unit).await;
+    empty.remove().await;
 
     let lasts = i64::from(LEASE_SECONDS) * 1_000_000;
     assert!(
@@ -108,19 +108,19 @@ async fn claimed(store: &PostgresStore, unit: Transaction) -> LeaseNumber {
 }
 
 /// Begins a unit at 1 s, and takes the board's step of `rank` in it.
-async fn after(fresh: &Fresh, rank: u16) -> Transaction {
-    let mut unit = fresh.begin(at(1, 0)).await;
+async fn after(empty: &Empty, rank: u16) -> Transaction {
+    let mut unit = empty.begin(at(1, 0)).await;
     unit.take(rank, b"a").unwrap();
     unit
 }
 
 /// Waits until a unit waits for a lock, reads the database's clock, keeps `fencing`, and returns what the clock read, in microseconds since the Unix epoch.
-async fn meanwhile(fresh: &Fresh, fencing: Transaction) -> i64 {
-    fresh.waiting().await;
-    let mut clock = fresh.database().begin().await.unwrap();
+async fn meanwhile(empty: &Empty, fencing: Transaction) -> i64 {
+    empty.waiting().await;
+    let mut clock = empty.database().begin().await.unwrap();
     let read = clock.time().await.unwrap();
     drop(clock);
-    fresh.finish(fencing).await;
+    empty.finish(fencing).await;
     read
 }
 
