@@ -186,7 +186,7 @@ export interface Drifted {
    */
   lines: number;
   /**
-   * How many cards it left unfolded, since each holds a line of a newer program.
+   * How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.
    */
   newer: number;
   /**
