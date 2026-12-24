@@ -13,7 +13,7 @@ Status: accepted
 ## Decision
 
 - **One context, `access`, holds who a caller is and what they may do:** members, credentials, sign-in and identities at providers, and permissions, roles, grants and the check. They stay together because the rule that a credential never exceeds its grants would otherwise be split across a boundary.
-- **A permission is one thing that may be done, named once,** as `noun.verb`: `card.accept`, `transcript.read`, `channel.manage`. The list is fixed in the code and published in `contracts/`, and each context declares its own. Every endpoint and every command names exactly one. A permission may be marked `personal` (only a person's own act may use it), `config` (it changes the organisation's configuration) or `relation` (a relation to the resource may give it, or must).
+- **A permission is one thing that may be done, named once,** as `noun.verb`: `card.accept`, `transcript.read`, `channel.manage`. The list is fixed in the code and published in `contracts/`, and each context declares its own. Every endpoint and every command names exactly one. A permission may be marked `personal` (only a person's own act may use it), `configuration` (it changes the organisation's configuration) or `by_relation` (a relation to the resource may give it, or must).
 - **A role is a named set of permissions,** and data of the organisation's policy. The program carries the defaults, and only an admin writes others, so that nobody widens a role that they were given:
 
   | At | Role | May |
