@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A fresh database of access's shape, and what the suite asks of a store's tests, whose store runs as one of access's two database roles.
+//! A fresh database of access's shape, and what the suite asks of a store's tests, whose store runs as one of access's two database roles, or as the migrations' role.
 
 use std::future::Future;
 
@@ -8,6 +8,7 @@ use firstorder_access_infrastructure::{DatabaseRoles, PostgresStore, migrate};
 use jiff::Timestamp;
 use pg::{Database, TestDatabase, Transaction};
 use wire::Time;
+use wire::access::OrganisationId;
 
 /// The names of the tests' callers' database role and platform's, which the test database makes for each name once for the tests' server.
 pub(crate) const ROLES: DatabaseRoles<'static> = DatabaseRoles {
@@ -15,26 +16,27 @@ pub(crate) const ROLES: DatabaseRoles<'static> = DatabaseRoles {
     platform: "firstorder_test_platform",
 };
 
-/// Which of access's two database roles a store runs as.
+/// Which database role a store runs as: one of access's two, or the migrations' role, which owns the tables and makes an organisation.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DatabaseRole {
     /// The callers'.
     Callers,
     /// The platform's.
     Platform,
+    /// The migrations' role, the test database's owner.
+    Migrations,
 }
 
-impl DatabaseRole {
-    /// Returns its name among the tests' [`ROLES`].
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Callers => ROLES.callers,
-            Self::Platform => ROLES.platform,
-        }
+/// Returns `test` as `role` takes it.
+fn taken(test: &TestDatabase, role: DatabaseRole) -> Database {
+    match role {
+        DatabaseRole::Callers => test.as_role(ROLES.callers).unwrap(),
+        DatabaseRole::Platform => test.as_role(ROLES.platform).unwrap(),
+        DatabaseRole::Migrations => test.database().clone(),
     }
 }
 
-/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles.
+/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles, or as the migrations' role.
 pub(crate) struct Fresh {
     /// The database.
     test: TestDatabase,
@@ -55,13 +57,13 @@ impl Fresh {
                 .await
                 .unwrap();
         migrate(test.database(), ROLES).await.unwrap();
-        let served = test.as_role(role.name()).unwrap();
+        let served = taken(&test, role);
         Self { test, served }
     }
 
     /// Returns the database as `role` takes it, whichever the store runs as.
     pub(crate) fn as_role(&self, role: DatabaseRole) -> Database {
-        self.test.as_role(role.name()).unwrap()
+        taken(&self.test, role)
     }
 
     /// Drops the database from the server.
@@ -106,6 +108,22 @@ impl Stores for Fresh {
         assert!(
             waiter.is_some(),
             "No unit of the store came to wait for a lock within the waiter's asks."
+        );
+    }
+
+    /// Marks the organisation removed as the migrations' role, at the database's clock.
+    async fn removed(&self, id: &OrganisationId) {
+        let mut writing = self.database().begin().await.unwrap();
+        let marked = sqlx::query("UPDATE organisations SET removed = now() WHERE id = $1::text")
+            .bind(id.as_str())
+            .execute(writing.connection())
+            .await
+            .unwrap();
+        writing.finish().await.unwrap();
+        assert_eq!(
+            marked.rows_affected(),
+            1,
+            "no organisation `{id}` was marked"
         );
     }
 }

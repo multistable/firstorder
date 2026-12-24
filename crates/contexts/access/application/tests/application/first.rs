@@ -4,28 +4,18 @@
 use std::slice;
 use std::str::FromStr;
 
-use access_domain::Email;
 use access_infrastructure::testing::Empty;
 use access_ports::Found;
 use firstorder_access_application::{First, Store, Token, TokenType, first_token};
 use wire::Sample;
 use wire::access::Role;
-use wire::board::ActorId;
 use wire::policy::{self, People, Person};
 
-/// Returns the actor's id numbered `n`.
-fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
-}
+use crate::given::{actor, address};
 
 /// Returns the laptop's token whose 32 bytes are each `n`.
 fn token(n: u8) -> Token {
     Token::made(TokenType::Laptop, &[n; 32])
-}
-
-/// Returns the address `text`, as access keeps it.
-fn address(text: &str) -> Email {
-    Email::read(&policy::Email::from_str(text).unwrap())
 }
 
 /// Returns the sample people, whose owner is `grace@example.com`, with a second owner, `Hopper@Example.com`, listed last.

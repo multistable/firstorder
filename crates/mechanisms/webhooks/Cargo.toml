@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-webhooks"
+description = "Webhooks as Standard Webhooks states them: a message signed and verified, when its next try is due, and a sender that connects only to an address that it judged."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
