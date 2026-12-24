@@ -133,7 +133,7 @@ fn the_words_choose_which_checks_run() {
 
 /// Words that ask for nothing are refused, and so is a list of members that cannot be read: neither passes as a clean run.
 ///
-/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test asked with the tests alone, or with crates; in a workspace, a crate that it does not have, and no crate, as an empty word, where a member's tests run under nextest; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
+/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test asked with the tests alone, or with crates, some or every crate; in a workspace, a crate that it does not have, and no crate, as an empty word, where a member's tests run under nextest; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
 ///
 /// Expected behavior:
 /// - each of the first exits 2, prints nothing on standard output, and names what is not understood, or says that nothing was checked;
@@ -157,6 +157,7 @@ fn words_that_ask_for_nothing_are_refused() {
     let both = "`verify` takes `--fast` or `--tests`, not both";
     refused("verify --fast --tests", both);
     refused("verify --fast --crates a", both);
+    refused("verify --fast --crates *", both);
     tree.write(
         "Cargo.toml",
         "[workspace]\nresolver = \"3\"\nmembers = [\"c\"]\n",

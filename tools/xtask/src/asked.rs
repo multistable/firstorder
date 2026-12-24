@@ -223,6 +223,8 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
         repository: false,
         form: Form::Text,
     };
+    // `*` asks for every crate's tests, which `--fast` leaves out as it leaves out any.
+    let mut narrowed = false;
     while let Some(word) = words.next() {
         let mut value = || {
             words
@@ -232,10 +234,13 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
         match word {
             "--fast" => asked.fast = true,
             "--tests" => asked.tests = true,
-            "--crates" => match value()? {
-                "*" => asked.crates = None,
-                named => asked.crates = Some(named.split_whitespace().map(str::to_owned).collect()),
-            },
+            "--crates" => {
+                narrowed = true;
+                asked.crates = match value()? {
+                    "*" => None,
+                    named => Some(named.split_whitespace().map(str::to_owned).collect()),
+                };
+            }
             "--member" => asked.member = Some(value()?.to_owned()),
             "--repository" => asked.repository = true,
             "--format" => {
@@ -247,7 +252,7 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
     if asked.repository && asked.member.is_some() {
         return Err("`verify` takes `--member` or `--repository`, not both".to_owned());
     }
-    if asked.fast && (asked.tests || asked.crates.is_some()) {
+    if asked.fast && (asked.tests || narrowed) {
         return Err(
             "`verify` takes `--fast` or `--tests`, not both: `--crates` chooses tests, which `--fast` leaves out"
                 .to_owned(),
