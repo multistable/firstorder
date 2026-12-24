@@ -122,10 +122,10 @@ fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and no registry is asked.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and no registry is asked. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
 ///
 /// Expected behavior:
-/// - the client installs offline, or the test says which store lacks what;
+/// - the client installs offline on the pinned Node, from any shell, or the test says which store lacks what;
 /// - the run exits 1, and no tool fails;
 /// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here;
 /// - a session's stop there, answered by a program built elsewhere, blocks the turn with the findings of the copy's own tool.
@@ -345,11 +345,18 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
         lives("CARGO_HOME", ".cargo"),
         lives("RUSTUP_HOME", ".rustup"),
     );
-    let person = tree.run("pwd").out.trim().to_owned() + "/target/home";
+    let here = tree.run("pwd").out.trim().to_owned();
+    let person = format!("{here}/target/home");
+    // The pinned tools come first, whatever the caller's shell finds. A Node of the machine's own, which refuses, stands next, before the caller's `PATH`: so a run that lost them fails here, on every machine alike.
+    tree.write("target/home/bin/node", "#!/bin/sh\nexit 1\n");
+    tree.run("chmod +x target/home/bin/node");
+    let caller = std::env::var("PATH").unwrap();
+    let path = format!("{here}/target/tools/bin:{here}:{person}/bin:{caller}");
     let places = [
         ("HOME", &*person),
         ("CARGO_HOME", &cargo),
         ("RUSTUP_HOME", &rustup),
+        ("PATH", &path),
     ];
     let fetched = fetched();
     let fetched = fetched
@@ -373,9 +380,13 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
 /// Returns what tells pnpm to take the packages that the checkout's install fetched, from its store and its cache of the registry's answers, and to ask no registry.
 fn fetched() -> [(&'static str, String); 3] {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bin = root.join("target/tools/bin");
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let place = |what: &str| {
-        let said = std::process::Command::new(root.join("target/tools/bin/pnpm"))
+        // pnpm runs on the pinned Node, as the checkout's install did, and not on the caller's.
+        let said = std::process::Command::new(bin.join("pnpm"))
             .args([what, "path"])
+            .env("PATH", &path)
             .current_dir(&root)
             .output()
             .unwrap();

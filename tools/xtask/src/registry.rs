@@ -6,6 +6,8 @@
 use serde::Deserialize;
 use toml::Table;
 
+use crate::finding::Failure;
+
 /// The list's text.
 const RULES: &str = include_str!("../rules.toml");
 
@@ -54,4 +56,17 @@ pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
             Ok((id, entry))
         })
         .collect()
+}
+
+/// Returns the fix that the rule `id` gives, which a check of ours says with each of its findings, or the failure of a list that does not read or holds no such rule.
+pub(crate) fn fix(id: &str) -> Result<String, Failure> {
+    let rules = rules().map_err(|error| {
+        let what = format!("`tools/xtask/rules.toml` does not read: {error}");
+        Failure::new("xtask", &what, "correct it")
+    })?;
+    let entry = rules.into_iter().find(|(named, _)| named == id);
+    entry.map(|(_, entry)| entry.fix).ok_or_else(|| {
+        let what = format!("`tools/xtask/rules.toml` holds no rule `{id}`");
+        Failure::new("xtask", &what, "give it one")
+    })
 }

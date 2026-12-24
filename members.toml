@@ -55,7 +55,6 @@ fix = "Run `cargo doc --workspace --no-deps`, and change the documentation as it
 
 # The rules of ours that read code, which `sgconfig.yml` names. The planted faults are left
 # out of the folders.
-# The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.rules]
 run = "ast-grep scan --json=stream crates tools/xtask/src tools/xtask/tests"
 report = "ast-grep"
@@ -76,7 +75,7 @@ fix = "Keep what was published, and add beside it."
 [member.crates.check.gen]
 run = "xtask gen --check --format json"
 report = "own"
-fix = "Run `cargo xtask gen`, and commit what it writes."
+fix = "Do as `cargo xtask explain gen` says."
 
 # The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.dependencies]

@@ -166,8 +166,8 @@ case = "tools/xtask/tests/xtask/map.rs::an_import_is_held_to_the_map"
 unseen = "A `[patch]` that a cargo setting outside the manifest holds. And whether a test is what imports a layer that `tests_may_import` names: cargo builds a crate's examples, its benchmarks and the examples of its docs with `[dev-dependencies]` as well, as the comment of `crates/map.toml` says, and the check cannot tell them from its tests."
 
 [MAP-002]
-rule = "A crate stands in a folder that `crates/map.toml` gives it, and its package is named for that folder."
-because = "so that its path says what it may do"
+rule = "A crate below `crates/` is a member of the workspace, stands in a folder that `crates/map.toml` gives it, and its package is named for that folder."
+because = "so that every crate is built, tested and held to the map, and its path says what it may do"
 fix = "Move the crate to the folder of its row, or of its context and layer, and name its package `firstorder-` and the words of that folder after the row."
 held = ["tools/xtask/src/checks/map.rs", "crates/map.toml"]
 case = "tools/xtask/tests/xtask/map.rs::a_crate_stands_where_the_map_puts_it"
@@ -367,7 +367,7 @@ case = "tools/xtask/tests/xtask/map.rs::a_map_that_names_what_it_does_not_list_i
 [queries]
 rule = "A crate's `.sqlx/` holds a description of each of its queries, and of nothing else, as sqlx's macros write it against a database that the crate's migrations made."
 because = "so that a query is built against the schema that it runs on, and not against the one before a migration"
-fix = "Write them again: empty the crate's `.sqlx/`, make a database on a Postgres 16 and run in it the crate's migrations, in the order of their versions; then run `cargo clean --package <crate>` and `cargo check --package <crate> --all-targets`, with `SQLX_OFFLINE=false`, `SQLX_OFFLINE_DIR` the whole path of the crate's `.sqlx/` and `DATABASE_URL` the database's address. A doc example holds no checked query: no target that is built compiles it, so no description is written for it, and its doc test, built offline, needs one."
+fix = "Write them again: empty the crate's `.sqlx/`, make a database on a Postgres of the major release that `tools/xtask/tools.toml` pins and run in it the crate's migrations, in the order of their versions; then run `cargo clean --package <crate>` and `cargo check --package <crate> --all-targets`, with `SQLX_OFFLINE=false`, `SQLX_OFFLINE_DIR` the whole path of the crate's `.sqlx/` and `DATABASE_URL` the database's address. A doc example holds no checked query: no target that is built compiles it, so no description is written for it, and its doc test, built offline, needs one."
 held = ["tools/xtask/src/checks/queries.rs", "members.toml"]
 case = "tools/xtask/tests/xtask/verify/queries.rs::a_stale_description_is_refused"
 unseen = "A description in the workspace's own `.sqlx/`, which sqlx's macros read where a crate's lacks one. A migration that `psql`, given it whole as one query, runs, and that the crate's own tests, which migrate by sqlx, refuse. One statement that refuses a transaction block is such a migration, since sqlx runs a migration in a transaction by default. So is one with a `COMMIT` of its own, where the crate runs sqlx's migrations inside a transaction of its own, as the board's store does: the `COMMIT` ends that transaction, and sqlx's release of its savepoint then fails. On a connection of its own, sqlx runs such a migration. A migration that asks to run outside a transaction, sqlx sends whole as one query, as `psql` does. The migrations of another crate, which no crate's queries are described against. And a migration longer than the system's limit on one argument, 128 KiB inside the container, is a failed tool before it runs, since `psql` is given it as one."

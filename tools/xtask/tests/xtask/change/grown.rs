@@ -9,7 +9,7 @@ use super::{KIND, SCHEMA, branch, commit};
 ///
 /// Expected behavior:
 /// - the reference to the same schema is no finding;
-/// - the one without `b` is refused as the same narrowing written inline is, word for word;
+/// - the one without `b` is refused as the same narrowing written inline is, word for word, with the fix that `explain OUT-003` gives;
 /// - each reference that names nothing is one finding, which names the reference.
 #[test]
 fn a_reference_is_compared_as_what_it_names() {
@@ -32,10 +32,19 @@ fn a_reference_is_compared_as_what_it_names() {
     let written = said(&SCHEMA.replace(inline, &narrowed), inline);
     let nowhere = said(&referred("gone.json"), inline);
     let unnamed = said(&referred("#/$defs/Gone"), inline);
+    let explained = branch("explained", &[]).xtask("explain OUT-003").out;
 
     assert_eq!(same, (Some(0), String::new()));
     assert_eq!(fewer.0, Some(1));
     assert_eq!(fewer, written);
+    let fix = |out: &str| {
+        out.lines()
+            .next()?
+            .split_once(" — fix: ")
+            .map(|(_, fix)| fix.to_owned())
+    };
+    assert_eq!(fix(&fewer.1), fix(&explained), "{}", fewer.1);
+    assert!(fix(&explained).is_some(), "{explained}");
     assert!(
         fewer.1.contains("`Kind` no longer knows the value `b`"),
         "{}",
