@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The check of a permission: whether whoever asks may do one thing on one resource, in four steps, answered by a permit that only it makes or by a refusal that names its step; and the judgement of a grant's giving, which a giver passes only for a role that holds nothing they lack at that place.
+
+mod caller;
+mod permit;
+mod resource;
+
+use std::collections::BTreeSet;
+
+use wire::access::{Caller, Permission, Turn};
+use wire::board::{ActorId, BoardId};
+
+pub use caller::{At, CallerGrants, Cited, Grant};
+pub use permit::{Allowed, Denied, Missing, Permit, Step};
+pub use resource::{Board, Card, Resource, Target};
+
+use crate::{DefaultRole, Relation};
+
+/// The acts for which a caller that cites a person's words is checked as that person.
+const CITABLE: &[Permission] = &[
+    Permission::CardAccept,
+    Permission::CardWaive,
+    Permission::CardWithdraw,
+];
+
+/// What a turn may do on its own card's board, as its kind declares, beside its own card: create a card there, and search the board.
+const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardRead];
+
+/// Returns whether `asker` may do `permission` on `resource`: a permit, or the refusal of the first of the four steps that refuses.
+///
+/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest of the desk that it admitted them through; a card, where a grant or a relation that counts gives the caller `card.read` on it. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
+/// 2. Ceiling: the credential holds the permission. A person's, at a page, a desk or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's and an extension's, what each declares; the platform's, none, since what it does is the program's own.
+/// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a desk or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
+/// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search. A turn that cites a person's words is given what that person is given.
+///
+/// # Errors
+///
+/// Returns the refusal of the first step that refuses.
+pub fn check(
+    asker: &CallerGrants,
+    permission: Permission,
+    resource: &Resource,
+) -> Result<Permit, Denied> {
+    let refused = |step, missing, ask| Denied {
+        step,
+        permission,
+        missing,
+        ask,
+    };
+    if asker.organisation != resource.organisation {
+        return Err(refused(Step::Organisation, Missing::Resource, Vec::new()));
+    }
+    sees(asker, resource).map_err(|missing| refused(Step::Organisation, missing, Vec::new()))?;
+    if !ceiling(asker, permission, resource) {
+        return Err(refused(Step::Ceiling, Missing::Ceiling, Vec::new()));
+    }
+    let cited = asker
+        .cited
+        .as_ref()
+        .filter(|_| CITABLE.contains(&permission));
+    if permission.personal() && !own(&asker.caller, cited) {
+        return Err(refused(Step::Personal, Missing::OwnAct, Vec::new()));
+    }
+    let actor = *asker.caller.actor();
+    let is_turn = turn(&asker.caller);
+    let allowed = match (cited, is_turn) {
+        (Some(person), _) => given(person.actor, &person.grants, permission, resource),
+        (None, true) => by_kind(permission, resource),
+        (None, false) => given(actor, &asker.grants, permission, resource),
+    };
+    let ask = if is_turn && cited.is_none() {
+        Vec::new()
+    } else {
+        givers(permission, resource)
+    };
+    let allowed = allowed.ok_or_else(|| refused(Step::Given, Missing::Grant, ask))?;
+    Ok(Permit {
+        actor,
+        cited: cited.map(|person| person.actor),
+        permission,
+        resource: resource.clone(),
+        allowed,
+    })
+}
+
+/// Returns whether `giver` may give a grant of `role` at `place`, the organisation or one of its boards: they must be permitted `grant.give` there, and their grants must give there every permission that the role holds, so that no grant gives more than its giver holds at that place. What the giver's credential may itself do bounds the `grant.give` alone: an extension that holds `admin` gives a role whose permissions include personal acts, which it may not take itself. The permit is the one for `grant.give`.
+///
+/// # Errors
+///
+/// Returns `Place` where the role is not given at `place`, since the organisation's roles are given at the organisation alone and nothing is given at a card or a pool; else `grant.give`'s refusal; else one that names the first permission of the role that the giver's grants do not give there, as `Exceeds`, asking those who could grant it.
+pub fn give(giver: &CallerGrants, role: DefaultRole, place: &Resource) -> Result<Permit, Denied> {
+    let given_there = match &place.target {
+        Target::Organisation => true,
+        Target::Board(_) => !role.organisations(),
+        Target::FirstPool | Target::Card(_) => false,
+    };
+    if !given_there {
+        return Err(Denied {
+            step: Step::Given,
+            permission: Permission::GrantGive,
+            missing: Missing::Place,
+            ask: Vec::new(),
+        });
+    }
+    let permit = check(giver, Permission::GrantGive, place)?;
+    let actor = *giver.caller.actor();
+    let lacked = role
+        .permissions()
+        .into_iter()
+        .find(|permission| given(actor, &giver.grants, *permission, place).is_none());
+    lacked.map_or(Ok(permit), |permission| {
+        Err(Denied {
+            step: Step::Given,
+            permission,
+            missing: Missing::Exceeds,
+            ask: givers(permission, place),
+        })
+    })
+}
+
+/// Returns whether `caller` is a turn.
+const fn turn(caller: &Caller) -> bool {
+    match caller {
+        Caller::Turn(_) => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => false,
+    }
+}
+
+/// Returns what a turn's kind allows of `permission` on `resource`: everything on its own card, which the first step left it alone of, and on its card's board a create and the search; nothing else.
+fn by_kind(permission: Permission, resource: &Resource) -> Option<Allowed> {
+    let allows = match &resource.target {
+        Target::Card(_) => true,
+        Target::Board(_) => ON_ITS_BOARD.contains(&permission),
+        Target::Organisation | Target::FirstPool => false,
+    };
+    allows.then_some(Allowed::Kind)
+}
+
+/// Returns whether `asker` may see `resource` at all, the second half of the first step: nothing where it may, else what is missing.
+fn sees(asker: &CallerGrants, resource: &Resource) -> Result<(), Missing> {
+    let actor = *asker.caller.actor();
+    let sees = match &asker.caller {
+        Caller::Turn(Turn {
+            actor: _,
+            kind: _,
+            card,
+            live: _,
+        }) => {
+            let its_board = |id: &BoardId| asker.board.as_ref() == Some(id);
+            return match &resource.target {
+                Target::Card(on) if on.id == *card => Ok(()),
+                Target::Card(on) if its_board(&on.board.id) => Err(Missing::OwnCard),
+                Target::Board(board) if its_board(&board.id) => Ok(()),
+                Target::Card(_) | Target::Board(_) | Target::Organisation | Target::FirstPool => {
+                    Err(Missing::Resource)
+                }
+            };
+        }
+        Caller::Platform { actor: _ } => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        } => match &resource.target {
+            Target::Organisation | Target::FirstPool => true,
+            Target::Board(_) => asker
+                .grants
+                .iter()
+                .any(|grant| !granted(grant, actor, resource).is_empty()),
+            Target::Card(_) => {
+                given(actor, &asker.grants, Permission::CardRead, resource).is_some()
+            }
+        },
+    };
+    if sees { Ok(()) } else { Err(Missing::Resource) }
+}
+
+/// Returns whether the ceiling of `asker`'s credential holds `permission` on `resource`.
+fn ceiling(asker: &CallerGrants, permission: Permission, resource: &Resource) -> bool {
+    match &asker.caller {
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        } => true,
+        Caller::Laptop { actor: _, role: _ } => {
+            let first_pool = match &resource.target {
+                Target::FirstPool => permission == Permission::PoolManage,
+                Target::Organisation | Target::Board(_) | Target::Card(_) => false,
+            };
+            !(permission.personal() || permission.configuration()) || first_pool
+        }
+        Caller::Turn(_) | Caller::Extension { actor: _ } => asker.declared.contains(&permission),
+        Caller::Platform { actor: _ } => false,
+    }
+}
+
+/// Returns whether an act of `caller` is a person's own: theirs at a page, a desk or their own token, or a turn's that cites the words of `cited` for an act that may be cited.
+const fn own(caller: &Caller, cited: Option<&Cited>) -> bool {
+    match caller {
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        } => true,
+        Caller::Turn(_) => cited.is_some(),
+        Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Platform { actor: _ } => false,
+    }
+}
+
+/// Returns what gives `person`, who holds `grants`, `permission` on `resource`: the first grant that gives it, else the first relation that counts and gives it; none where neither does.
+fn given(
+    person: ActorId,
+    grants: &[Grant],
+    permission: Permission,
+    resource: &Resource,
+) -> Option<Allowed> {
+    let by_grant = grants
+        .iter()
+        .find(|grant| granted(grant, person, resource).contains(&permission));
+    if let Some(grant) = by_grant {
+        return Some(Allowed::Grant(grant.clone()));
+    }
+    let counts = resource.of_board().is_some_and(|board| {
+        grants.iter().any(|grant| {
+            let there = granted(grant, person, &board);
+            there.contains(&Permission::BoardRead)
+                || (grant.role == DefaultRole::Guest && !there.is_empty())
+        })
+    });
+    resource
+        .relations_of(person)
+        .find(|relation| counts && relation.gives().contains(&permission))
+        .map(Allowed::Relation)
+}
+
+/// Returns the permissions that `grant` gives `person` on `resource`. A grant at a board gives nothing on another board, nor on the organisation's own, and one of an organisation's role at a board gives nothing. `admin` gives every permission; the role `member`, the policy's reading where the resource has no board, and a viewer's permissions on a board that is open to the organisation; a guest's role, on a card, only where its person reported the card.
+fn granted(grant: &Grant, person: ActorId, resource: &Resource) -> BTreeSet<Permission> {
+    let applies = match &grant.at {
+        At::Organisation => true,
+        At::Board(id) => {
+            !grant.role.organisations() && resource.board().is_some_and(|board| board.id == *id)
+        }
+    };
+    let gives = applies
+        && match grant.role {
+            DefaultRole::Member => resource.board().is_none_or(|board| board.open),
+            DefaultRole::Guest => match &resource.target {
+                Target::Card(_) => resource
+                    .relations_of(person)
+                    .any(|relation| relation == Relation::Reporter),
+                Target::Organisation | Target::FirstPool | Target::Board(_) => true,
+            },
+            DefaultRole::Admin
+            | DefaultRole::Maintainer
+            | DefaultRole::Engineer
+            | DefaultRole::Reporter
+            | DefaultRole::Viewer => true,
+        };
+    if !gives {
+        BTreeSet::new()
+    } else if grant.role == DefaultRole::Member && resource.board().is_none() {
+        BTreeSet::from([Permission::PolicyRead])
+    } else {
+        grant.role.permissions()
+    }
+}
+
+/// Returns the roles whose holders can give a grant that would allow `permission` on `resource`: `admin`, and before it a board's maintainer where the resource is on a board and some role of a board holds the permission.
+fn givers(permission: Permission, resource: &Resource) -> Vec<DefaultRole> {
+    let a_boards = DefaultRole::ALL
+        .iter()
+        .any(|role| !role.organisations() && role.permissions().contains(&permission));
+    if resource.board().is_some() && a_boards {
+        vec![DefaultRole::Maintainer, DefaultRole::Admin]
+    } else {
+        vec![DefaultRole::Admin]
+    }
+}

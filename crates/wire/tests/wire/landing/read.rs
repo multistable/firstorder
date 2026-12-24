@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pull as the forge was read, written in landing's words and read back.
 
-use firstorder_wire::landing::{Edit, PullFile, PullRead, StatusRun, StatusState};
+use firstorder_wire::landing::{FileEdit, PullFile, PullRead, StatusRun, StatusState};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
@@ -110,7 +110,7 @@ fn an_edit_that_the_program_does_not_know_is_kept_as_it_came() {
     let read: PullFile = serde_json::from_value(file.clone()).unwrap();
     let refused = serde_json::from_value::<PullFile>(empty).unwrap_err();
 
-    assert_eq!(read.edit, Open::<Edit>::Unknown(json!("merged")));
+    assert_eq!(read.edit, Open::<FileEdit>::Unknown(json!("merged")));
     assert_eq!(serde_json::to_value(&read).unwrap(), file);
     assert!(
         refused

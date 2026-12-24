@@ -72,8 +72,7 @@ pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> 
             return Err(refused(&format!("gives `{EXPECT}` more than once")));
         }
         let revision = value
-            .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
-            .and_then(|value| value.parse::<NonZeroU32>().ok())
+            .and_then(wire::endpoints::revision)
             .ok_or_else(|| refused(&format!("gives `{EXPECT}` a value that is no revision")))?;
         expect = Some(revision);
     }
