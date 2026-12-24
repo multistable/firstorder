@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use wire::Open;
 use wire::landing::{Edit, FilePath, PullFile, PullFiles};
 
-pub use known::{KNOWN, Row, Shape};
+pub use known::{KNOWN_PATHS, KnownPath, PathPattern};
 
 /// A touch: one thing of a closed set that a change's files show that it reaches, in the order in which a file's touches are said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,7 +58,7 @@ impl Touched {
 
 /// Returns what an open pull whose files are `files` touches, none where they were not read: each file's touches, in the order of [`Touch`], in the order of the files; then [`Touched::Unlisted`], once, where the files were not read or the forge listed only part of them.
 ///
-/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN`] sorts them. A test file touches [`Touch::Tests`] only where the pull removes it, or renames it to a path that holds no test. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
+/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN_PATHS`] sorts them. A test file touches [`Touch::Tests`] only where the pull removes it, or renames it to a path that holds no test. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
 #[must_use]
 pub fn touches(files: Option<&PullFiles>) -> Vec<Touched> {
     let Some(files) = files else {
@@ -82,10 +82,10 @@ fn shown(file: &PullFile) -> BTreeSet<Touch> {
     let paths = || std::iter::once(&file.path).chain(&file.was);
     let mut found: BTreeSet<Touch> = paths()
         .flat_map(|path| {
-            KNOWN
+            KNOWN_PATHS
                 .iter()
-                .filter(move |row| row.touch != Touch::Tests && row.shape.knows(path))
-                .map(|row| row.touch)
+                .filter(move |known| known.touch != Touch::Tests && known.pattern.knows(path))
+                .map(|known| known.touch)
         })
         .collect();
     let removed_test = match &file.edit {
@@ -109,9 +109,9 @@ fn shown(file: &PullFile) -> BTreeSet<Touch> {
     found
 }
 
-/// Returns whether `path` holds a test, as a row of [`KNOWN`] for [`Touch::Tests`] says.
+/// Returns whether `path` holds a test, as a known path for [`Touch::Tests`] says.
 fn test(path: &FilePath) -> bool {
-    KNOWN
+    KNOWN_PATHS
         .iter()
-        .any(|row| row.touch == Touch::Tests && row.shape.knows(path))
+        .any(|known| known.touch == Touch::Tests && known.pattern.knows(path))
 }

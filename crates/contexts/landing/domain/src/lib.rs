@@ -21,6 +21,6 @@ pub use order::Apply;
 pub use owed::owed;
 pub use pulls::{NamedTwice, Pulls};
 pub use statuses::{BEHIND_MOST, Status, statuses};
-pub use touches::{KNOWN, Row, Shape, Touch, Touched, touches};
+pub use touches::{KNOWN_PATHS, KnownPath, PathPattern, Touch, Touched, touches};
 pub use verdict::{Change, Ended, Kept, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, verdict};
 pub use who_acts::WhoActs;

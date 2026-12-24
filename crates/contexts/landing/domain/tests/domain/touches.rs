@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 14: what an open pull touches, of the paths of its files, of a test that it removes, and of a file whose text the forge did not show. The table of known paths, row by row, is in `known`.
+//! Law 14: what an open pull touches, of the paths of its files, of a test that it removes, and of a file whose text the forge did not show. The known paths, one by one, are in `known`.
 
 use firstorder_landing_domain::{Touch, Touched, touches};
 use serde_json::{Value, json};
@@ -32,15 +32,16 @@ fn at(touch: Touch, path: &str) -> Touched {
     }
 }
 
-/// Each file touches what its path shows, whatever its edit, each touch once and in the law's order, and a path that no row knows touches nothing.
+/// Each file touches what its path shows, whatever its edit, each touch once and in the law's order, and a path that no known path knows touches nothing.
 ///
-/// Scenario: a pull, listed whole, modifies `Cargo.lock`, `crates/x/build.rs`, `.github/workflows/ci.yml`, `.claude/settings.json`, `crates/AGENTS.md`, `assets/logo.png`, `src/lib.rs`, `.github/workflows/logo.png` and `tests/a.rs`, each with its part of the patch shown, and removes `vendor/go.sum`.
+/// Scenario: a pull, listed whole, modifies `Cargo.lock`, `crates/x/build.rs`, `.github/workflows/ci.yml`, `.claude/settings.json`, `crates/AGENTS.md`, `assets/logo.png`, `src/lib.rs`, `.github/workflows/logo.png` and `tests/a.rs`, each with its part of the patch shown, and removes `vendor/go.sum` and `tests/fixtures/logo.png`.
 ///
 /// Expected behavior:
 /// - `Cargo.lock` touches dependencies, `build.rs` the build, the workflow CI, the settings what an agent loads, `AGENTS.md` the guides, and the image a binary file;
 /// - `src/lib.rs` and the modified test touch nothing;
 /// - the image under the workflows touches CI, then a binary file;
 /// - the removed `go.sum` touches dependencies;
+/// - the removed image among the tests touches the tests, then a binary file, in the order of the list of touches;
 /// - the touches come in the order of the files.
 #[test]
 fn each_file_touches_what_its_path_shows() {
@@ -55,6 +56,7 @@ fn each_file_touches_what_its_path_shows() {
         modified(".github/workflows/logo.png"),
         modified("tests/a.rs"),
         {"path": "vendor/go.sum", "edit": "removed", "patch": "@@ -1 +0,0 @@\n-a"},
+        {"path": "tests/fixtures/logo.png", "edit": "removed", "patch": ""},
     ]));
 
     assert_eq!(
@@ -69,6 +71,49 @@ fn each_file_touches_what_its_path_shows() {
             at(Touch::Ci, ".github/workflows/logo.png"),
             at(Touch::Binary, ".github/workflows/logo.png"),
             at(Touch::Dependencies, "vendor/go.sum"),
+            at(Touch::Tests, "tests/fixtures/logo.png"),
+            at(Touch::Binary, "tests/fixtures/logo.png"),
+        ]
+    );
+}
+
+/// Each build file that its tool reads touches the build, or the dependencies for a file of the sources of packages, in each case and at each depth that the tool reads it; and a Gradle build script touches both.
+///
+/// Scenario: a pull, listed whole, modifies `makefile`, `nuget.config`, `src/NuGet.Config`, `Directory.Build.props`, `src/Directory.Build.targets`, `crates/x/.cargo/config.toml`, `build.gradle`, `app/build.gradle.kts` and `settings.gradle.kts`, each with its part of the patch shown.
+///
+/// Expected behavior:
+/// - `makefile`, the two files that .NET's build imports, and Cargo's settings below the root touch the build;
+/// - the two files of package sources touch the dependencies;
+/// - each Gradle build script touches the dependencies, then the build.
+#[test]
+fn each_build_file_that_its_tool_reads_touches_the_build() {
+    let files = whole(&json!([
+        modified("makefile"),
+        modified("nuget.config"),
+        modified("src/NuGet.Config"),
+        modified("Directory.Build.props"),
+        modified("src/Directory.Build.targets"),
+        modified("crates/x/.cargo/config.toml"),
+        modified("build.gradle"),
+        modified("app/build.gradle.kts"),
+        modified("settings.gradle.kts"),
+    ]));
+
+    assert_eq!(
+        touches(Some(&files)),
+        [
+            at(Touch::Build, "makefile"),
+            at(Touch::Dependencies, "nuget.config"),
+            at(Touch::Dependencies, "src/NuGet.Config"),
+            at(Touch::Build, "Directory.Build.props"),
+            at(Touch::Build, "src/Directory.Build.targets"),
+            at(Touch::Build, "crates/x/.cargo/config.toml"),
+            at(Touch::Dependencies, "build.gradle"),
+            at(Touch::Build, "build.gradle"),
+            at(Touch::Dependencies, "app/build.gradle.kts"),
+            at(Touch::Build, "app/build.gradle.kts"),
+            at(Touch::Dependencies, "settings.gradle.kts"),
+            at(Touch::Build, "settings.gradle.kts"),
         ]
     );
 }
