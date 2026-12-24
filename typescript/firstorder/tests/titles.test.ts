@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The generator over contracts placed in a folder of their own: what it refuses of a title below a
-// contract's root.
+// contract's root, and where a title names nothing.
 import { expect, test } from "vitest";
 
 import { written } from "../generate.ts";
-import { placed, SIGHTING } from "./placed.ts";
+import { header, placed, SIGHTING } from "./placed.ts";
 
 /** The two halves of the refusal of a title below a contract's root: why, by what the compiler names, and the fix, which says where a generated contract's title comes from. */
 const DEFINITION = "the definition's type, in place of its key";
@@ -61,4 +61,42 @@ test("a title below a contract's root is refused", async () => {
 
   await Promise.all(refused);
   await expect(written("contracts/e.json", place)).resolves.toContain("export interface V {");
+});
+
+/**
+ * A title under a keyword whose part the compiler reads no type from, such as `not` or `if`, names nothing, and is written.
+ *
+ * Scenario: a contract's field `s` is a string that is `not` a part titled `Never`; and for each keyword of a part that the compiler does not read, a contract beside its field `s` holds a part titled `Never` there: one, a list, or parts by name.
+ *
+ * Expected behavior:
+ * - each is written as its root's interface with its field alone, and names nothing by the title.
+ */
+test("a title where the compiler reads no part is written", async () => {
+  const part = { title: "Never", type: "object", properties: { q: { type: "string" } } };
+  const one = "contains else if not propertyNames then unevaluatedItems unevaluatedProperties";
+  const keywords: [string, unknown][] = [
+    ...one.split(" ").map((key): [string, unknown] => [key, part]),
+    ["prefixItems", [part]],
+    ["dependentSchemas", { s: part }],
+  ];
+  const s = { type: "string" };
+  const schemas: [string, Record<string, unknown>][] = [
+    ["noted", { properties: { s: { ...s, not: part } } }],
+    ...keywords.map(([key, value]): [string, Record<string, unknown>] => [
+      key,
+      { properties: { s }, [key]: value },
+    ]),
+  ];
+  const place = await placed(
+    Object.fromEntries(
+      schemas.map(([name, schema]) => [`${name}.json`, { title: "N", type: "object", ...schema }]),
+    ),
+  );
+
+  const texts = await Promise.all(
+    schemas.map(([name]) => written(`contracts/${name}.json`, place)),
+  );
+
+  const root = "export interface N {\n  s?: string;\n}\n";
+  expect(texts).toEqual(schemas.map(([name]) => `${header(`${name}.json`)}\n${root}`));
 });

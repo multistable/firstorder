@@ -165,17 +165,13 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   return found;
 }
 
-/** The keywords whose value is a schema, a list of schemas, or schemas by name: the parts of a schema, below its root. */
-const ONE = new Set(
-  [
-    "additionalItems additionalProperties contains else extends if items not propertyNames",
-    "then unevaluatedItems unevaluatedProperties",
-  ]
-    .join(" ")
-    .split(" "),
-);
-const LIST = new Set("allOf anyOf extends items oneOf prefixItems".split(" "));
-const NAMED = new Set("$defs definitions dependentSchemas patternProperties properties".split(" "));
+/**
+ * The keywords whose value the compiler reads as parts of a schema, below its root, and may name a
+ * type for: a schema, a list of schemas, or schemas by name. It reads no other, as `not` or `if`.
+ */
+const ONE = new Set("additionalItems additionalProperties extends items".split(" "));
+const LIST = new Set("allOf anyOf extends items oneOf".split(" "));
+const NAMED = new Set("$defs definitions patternProperties properties".split(" "));
 
 /** Returns each part that a keyword's value holds, by its place, a pointer below `at`. */
 function held(key: string, value: unknown, at: string): [string, unknown][] {
@@ -188,7 +184,7 @@ function held(key: string, value: unknown, at: string): [string, unknown][] {
   return ONE.has(key) ? [[at, value]] : [];
 }
 
-/** Returns the place of each part of a schema, below its root, that has a title: one that the compiler would name a type by, and declare nowhere. */
+/** Returns the place of each part of a schema, below its root, that the compiler reads and that has a title, which it would name a type by. */
 function titled(node: JSONSchema, at = "#"): string[] {
   const found: string[] = [];
   for (const [key, value] of Object.entries(node)) {
