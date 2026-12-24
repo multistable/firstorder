@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the tests build their cases from: a pull as read and a repository's entry, each written in landing's words and changed key by key; the names and accounts that they hold; and the verdict on a change, at a time of its landing.
 
-use firstorder_landing_domain::{Change, Pulls, Verdict, verdict};
+use std::collections::BTreeMap;
+
+use firstorder_landing_domain::{Change, Pulls, SignOff, Verdict, verdict};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wire::Time;
@@ -27,7 +29,7 @@ fn changed(mut base: Value, changes: &Value) -> Value {
     base
 }
 
-/// Returns pull 1 of `multistable/firstorder`, open at [`COMMIT`], which the program opened on the main branch, in step with it, with no status, thread or review, changed by `changes`.
+/// Returns pull 1 of `multistable/firstorder`, open at [`COMMIT`], which the program opened on the main branch, in step with it, with no status, thread or review, and whose files the forge listed whole, none of them, so that it touches nothing, changed by `changes`.
 pub(crate) fn open(changes: &Value) -> OpenPull {
     read(changed(
         json!({
@@ -43,6 +45,7 @@ pub(crate) fn open(changes: &Value) -> OpenPull {
             "statuses": [],
             "threads": [],
             "reviews": [],
+            "files": {"listed": [], "whole": true},
         }),
         changes,
     ))
@@ -114,7 +117,7 @@ pub(crate) const PLAIN: Given = Given {
     waited: HOUR,
 };
 
-/// Returns the verdict on the change whose pulls are `reads`, none unread, under `table`, where the program is [`PROGRAM`], with what `given` gives.
+/// Returns the verdict on the change whose pulls are `reads`, none unread, under `table`, where the program is [`PROGRAM`], with what `given` gives, its sign-off not given and nothing lifted.
 pub(crate) fn judge(reads: &[PullRead], table: &Repositories, given: &Given) -> Verdict {
     let change = Change {
         pulls: Pulls::new(reads.to_vec(), Vec::new()).unwrap(),
@@ -124,6 +127,8 @@ pub(crate) fn judge(reads: &[PullRead], table: &Repositories, given: &Given) -> 
             .iter()
             .map(|name| name.parse().unwrap())
             .collect(),
+        sign_off: SignOff::NotGiven,
+        lifts: BTreeMap::new(),
     };
     let began: Time = read(json!("2026-12-20T09:00:00Z"));
     verdict(

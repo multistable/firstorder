@@ -253,7 +253,7 @@ case = "tools/xtask/planted/rust/STRUCT-001"
 shown = ["oxlint/eslint/max-lines"]
 
 [STRUCT-006]
-rule = "A folder holds at most {most} files of code, of every language, that people and agents write: a file that opens with the whole header that `typescript/firstorder/generate.ts` writes is not counted."
+rule = "A folder holds at most {most} files of code of Rust and of TypeScript that people and agents write: a file that opens with the whole header that `typescript/firstorder/generate.ts` writes is not counted."
 most = 15
 because = "so that what it holds is seen at a glance"
 fix = "Part the folder into folders, each for one thing."
@@ -344,11 +344,12 @@ held = ["members.toml", "tools/xtask/src/reports.rs"]
 case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
 
 [layout]
-rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out."
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, and every file of Python under `python/` as ruff lays it out."
 because = "so that a change shows what changed, and nothing else"
-fix = "Run `typescript/firstorder/node_modules/.bin/prettier --write typescript`."
-held = [".prettierrc.yaml", "members.toml"]
+fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does."
+held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml"]
 case = "tools/xtask/planted/typescript/layout"
+shown = ["ruff/unformatted"]
 
 [limit]
 rule = "A check ends within the `limit` that `members.toml` gives it."
