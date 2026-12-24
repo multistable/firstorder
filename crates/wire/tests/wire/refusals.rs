@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod drifted;
 #[cfg(test)]
+mod problems;
+#[cfg(test)]
 mod receipts;
 
 use firstorder_wire::{Class, Code, Open, Refusal, generated};

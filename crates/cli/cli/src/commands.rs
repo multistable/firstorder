@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which reads its words and answers it.
+//! Every command that the program takes, as data: the one list that its answers, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which answers it from what its form read.
 
-use std::ffi::OsString;
 use std::io::{self, BufRead};
 
 use wire::Saying;
+use wire::landing::PullRef;
 
 use crate::answers::{Answer, PROGRAM, Program};
 use crate::card::{create, link, moves, roles, show};
-use crate::words::{Choice, Flag, Form, Place, Places};
+use crate::words::{Choice, Either, Flag, Form, Given, Place, Places, Written};
 use crate::{cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
@@ -22,15 +22,15 @@ pub enum Effect {
     Destroys,
 }
 
-/// How a command is run: with the parts of the program, the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
-    &[OsString],
+    &Given<'_>,
     &mut dyn BufRead,
     &mut dyn FnMut(&Saying) -> bool,
 ) -> io::Result<Answer>;
 
-/// A command: what a caller types and reads of it, and its leaf, which reads the words after its own and answers.
+/// A command: what a caller types and reads of it, and its leaf, which answers from what the command's form read of the words after its own.
 #[derive(Clone, Copy, Debug)]
 pub struct Command {
     /// The words that a caller types after the program's name, parted by a space.
@@ -41,10 +41,8 @@ pub struct Command {
     pub effect: Effect,
     /// What it takes after its words, as the refusal of a line that names no command says it, after the command's words.
     pub(crate) given: &'static str,
-    /// What it takes after its words, as the one reader of words reads them.
+    /// What it takes after its words, as the one reader of words reads them: the program takes a line that the form takes, and refuses any other before the command runs.
     pub(crate) form: Form,
-    /// Whether it takes the words after its own, as its leaf reads them when it runs.
-    pub(crate) takes: fn(&[OsString]) -> bool,
     /// Its run.
     pub(crate) run: Run,
 }
@@ -77,7 +75,6 @@ pub(crate) const DESCRIBE: Command = Command {
     effect: Effect::Reads,
     given: "and nothing after it",
     form: Form::NOTHING,
-    takes: <[OsString]>::is_empty,
     run: |program, _, _, _| Answer::of(&describe::answer(program.version)),
 };
 
@@ -88,8 +85,13 @@ pub(crate) const DEV_CASES: Command = Command {
     effect: Effect::Reads,
     given: "and nothing after it",
     form: Form::NOTHING,
-    takes: <[OsString]>::is_empty,
     run: |program, _, input, _| Answer::of(&cases::answer(program.rules, input)?),
+};
+
+/// A pull, written as the published language reads one, so that what the form holds a word to and what `dev read` reads cannot disagree.
+pub(crate) const PULL: Written = Written {
+    as_written: "owner/name#number",
+    reads: |word| word.parse::<PullRef>().is_ok(),
 };
 
 /// The pulls named, as the forge holds them.
@@ -99,15 +101,15 @@ pub(crate) const DEV_READ: Command = Command {
     effect: Effect::Reads,
     given: "and one or more pulls written `owner/name#number`",
     form: Form {
-        places: Places::OneOrMore(Place::any("pull")),
+        places: Places::OneOrMore(Place::written("pull", PULL)),
         flags: &[],
+        either: None,
     },
-    takes: |words| read::pulls(words).is_some(),
-    run: |program, words, _, _| Answer::of(&read::answer(program.dev_read, words)),
+    run: |program, given, _, _| Answer::of(&read::answer(program.dev_read, given)),
 };
 
-/// The board's log replayed, and each card's fold compared with the card as kept.
-pub(crate) const DOCTOR_REPLAY: Command = Command {
+/// The board's log replayed, and each card's fold compared with the card as kept. The host's replay names it by its words.
+pub const DOCTOR_REPLAY: Command = Command {
     words: "doctor --replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
@@ -115,13 +117,13 @@ pub(crate) const DOCTOR_REPLAY: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[Flag::valued("--database")],
+        either: None,
     },
-    takes: |words| doctor::words(words).is_some(),
-    run: |program, words, _, _| {
+    run: |program, given, _, _| {
         Answer::of(&doctor::answer(
             program.doctor_replay,
             program.database,
-            words,
+            given,
         ))
     },
 };
@@ -135,13 +137,13 @@ pub(crate) const POLICY_CHECK: Command = Command {
     form: Form {
         places: Places::These(&[Place::path("folder")]),
         flags: &[],
+        either: None,
     },
-    takes: |words| policy::folder(words).is_some(),
-    run: |program, words, _, _| Answer::of(&policy::answer(program.judgements, words)),
+    run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it.
-pub(crate) const SERVE: Command = Command {
+/// The API, served until a signal stops it. It is published so that the host's server names it by its words, as its replay names `doctor --replay`.
+pub const SERVE: Command = Command {
     words: "serve",
     says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
@@ -149,19 +151,19 @@ pub(crate) const SERVE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::valued("--policy"),
+            Flag::required("--policy"),
             Flag::valued("--database"),
             Flag::valued("--listen"),
             Flag::valued("--first-token"),
         ],
+        either: None,
     },
-    takes: |words| serve::words(words).is_some(),
-    run: |program, words, _, say| {
+    run: |program, given, _, say| {
         Answer::of(&serve::answer(
             program.database,
             program.serve,
             program.judgements,
-            words,
+            given,
             say,
         ))
     },
@@ -176,14 +178,14 @@ pub(crate) const CARD_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::valued("--title"),
+            Flag::required("--title"),
             Flag::valued("--body"),
             Flag::valued("--board"),
             Flag::valued("--key"),
         ],
+        either: None,
     },
-    takes: |words| create::words(words).is_some(),
-    run: |program, words, _, _| Answer::of(&create::answer(program, words)),
+    run: |program, given, _, _| Answer::of(&create::answer(program, given)),
 };
 
 /// A card, as the server answers it.
@@ -195,9 +197,9 @@ pub(crate) const CARD_SHOW: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[],
+        either: None,
     },
-    takes: |words| show::card(words).is_some(),
-    run: |program, words, _, _| Answer::of(&show::answer(program, words)),
+    run: |program, given, _, _| Answer::of(&show::answer(program, given)),
 };
 
 /// The roles that a card may be moved to: each role of the published language, so that the choice and the move that reads its value cannot disagree.
@@ -216,9 +218,15 @@ pub(crate) const CARD_MOVE: Command = Command {
             Flag::valued("--expect"),
             Flag::valued("--key"),
         ],
+        either: None,
     },
-    takes: |words| moves::words(words).is_some(),
-    run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
+    run: |program, given, _, _| Answer::of(&moves::answer(program, given)),
+};
+
+/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one.
+pub(crate) const LINK_TARGET: Either = Either {
+    one: "--card",
+    other: "--address",
 };
 
 /// A card linked to another card or to a thing outside the board, on the server.
@@ -230,13 +238,13 @@ pub(crate) const CARD_LINK: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::valued("--kind"),
+            Flag::required("--kind"),
             Flag::valued("--card"),
             Flag::valued("--address"),
             Flag::valued("--expect"),
             Flag::valued("--key"),
         ],
+        either: Some(LINK_TARGET),
     },
-    takes: |words| link::words(words).is_some(),
-    run: |program, words, _, _| Answer::of(&link::answer(program, words)),
+    run: |program, given, _, _| Answer::of(&link::answer(program, given)),
 };

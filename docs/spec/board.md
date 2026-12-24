@@ -93,7 +93,7 @@ Owns:
 - **key (of an option)**: the text that names an option among its ask's. `OptionKey`.
 - **hidden (of a board)**: left out of the lists that show every board. A board is shown unless its policy says otherwise.
 - **policy file**: a file of the policy, by its name, from a set that may grow; never a card's **file**. `PolicyFile`.
-- **problem (of a policy)**: one thing wrong with a policy: its policy file, or a name beside them that is none, as `file`; what of the file it is said of, as `location`: `whole`, the file as a whole, `text`, a `line` and a `column` of the file as written, and never the **text** of a note or of an option, or `value`, a value in it, at its `pointer`; and a `message`. `bad_policy` lists them in its `details`, as `problems`.
+- **problem (of a policy)**: a problem, as the published language states one, of a policy: its `file` is always given, a policy file or a name beside them that is none, and its `text`, where it has one, is the file as written, never the **text** of a note or of an option. `bad_policy` lists them in its `details`, as `problems`: the reading's in the order of the policy files, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them.
 - **checked (policy)**: what `policy check` answers of a policy that holds: the policy files `read`, and `disagreeing`, each two `tags` of an open `card` that `policy check` is given, which disagree, with every key that they disagree `over`; a caller sees it empty today, since `policy check` is given no card.
 - **replayed**: what `doctor --replay` answers of a log whose every card folds as kept: how many `cards` it folded, how many `lines` it read, and how many cards it left unfolded, `newer`, since each holds a line of a newer program. `Replayed`.
 - **drifted (of a card)**: kept otherwise than its lines fold: what the store keeps of a card differs from the fold of its lines, as a replay finds it, and the log, which is the truth, says otherwise. `doctor --replay` refuses `drifted`, naming each such card by its id.
@@ -110,7 +110,7 @@ Owns:
 - **acceptance (of a tag)**: the effect that says who may accept a card that carries the tag: an engineer or an owner, as anywhere board judges a role, since whom the ask for a yes is put to is not board's to judge; its creator, where the creator is one of the tag's actors; or no one, until the card is handed over.
 - **requirement (of a tag)**: the effect that holds a stage until a check of the card passes, or a status that landing reads.
 
-Reads from below: from access, actor, caller, role (of a person) with its values, owner among them, relation, its owner alone, token, sign-in, kind (of session) and check (of a permission), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
+Reads from below: from access, actor, platform (an actor), caller, role (of a person) with its values, owner among them, relation, its owner alone, token, sign-in, kind (of session) and check (of a permission), and its answer to who the caller is and what its token may send. Each keeps access's sense, and reaches board in the published language.
 
 Translates at: no place of its own. An outside place's words become commands of the published language in its connector, before they reach board.
 

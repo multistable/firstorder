@@ -8,19 +8,22 @@ use std::os::unix::ffi::OsStringExt;
 use serde_json::{Value, json};
 
 use super::{
-    Choice, Flag, Form, Given, Place, Places, Takes, Unread, Values, closest, read, reading,
+    Choice, Chosen, Either, Flag, Form, Given, Need, Place, Places, Takes, Unread, Values, Written,
+    closest, reading,
 };
 
 /// A form that takes one word by place and then `--key` and `--expect`, each with its value.
 const ONE_AND_TWO_NAMES: Form = Form {
     places: Places::These(&[Place::any("card")]),
     flags: &[Flag::valued("--key"), Flag::valued("--expect")],
+    either: None,
 };
 
 /// A form that takes one or more words by place and then `--key` with its value.
 const SOME_AND_ONE_NAME: Form = Form {
     places: Places::OneOrMore(Place::any("pull")),
     flags: &[Flag::valued("--key")],
+    either: None,
 };
 
 /// A form that takes one word by place, `--yes`, which stands alone, and `--key` with its value.
@@ -30,10 +33,47 @@ const ONE_AND_ALONE: Form = Form {
         Flag {
             name: "--yes",
             takes: Takes::Nothing,
+            need: Need::Optional,
         },
         Flag::valued("--key"),
     ],
+    either: None,
 };
+
+/// The two flags of which [`REQUIRED_AND_EITHER`] takes one.
+const TARGET: Either = Either {
+    one: "--card",
+    other: "--address",
+};
+
+/// A form that takes one word by place, `--kind`, which a line must give, and one of `--card` and `--address`, each with its value.
+const REQUIRED_AND_EITHER: Form = Form {
+    places: Places::These(&[Place::any("card")]),
+    flags: &[
+        Flag::required("--kind"),
+        Flag::valued("--card"),
+        Flag::valued("--address"),
+    ],
+    either: Some(TARGET),
+};
+
+/// A word written as a number of digits, of the test's own.
+const DIGITS: Written = Written {
+    as_written: "digits",
+    reads: |word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit()),
+};
+
+/// A form that takes one or more words by place, each written as digits.
+const WRITTEN: Form = Form {
+    places: Places::OneOrMore(Place::written("number", DIGITS)),
+    flags: &[],
+    either: None,
+};
+
+/// Returns what `form` reads of `words`; none where it does not take them.
+fn read<'a>(form: &Form, words: &'a [OsString]) -> Option<Given<'a>> {
+    reading(form, words).ok()
+}
 
 /// The sizes of a choice of the test's own, `low` and `high`.
 fn sizes() -> Vec<String> {
@@ -49,7 +89,9 @@ const SIZED: Form = Form {
     flags: &[Flag {
         name: "--level",
         takes: Takes::Value(Values::OneOf(SIZE)),
+        need: Need::Optional,
     }],
+    either: None,
 };
 
 /// Returns the words of `line`, parted by a space.
@@ -286,4 +328,85 @@ fn the_closest_are_alike_enough_best_first_and_at_most_three() {
     assert_eq!(best_first, ["--board", "--body"]);
     assert_eq!(bound, ["abxye"]);
     assert_eq!(most, ["aaaa", "aaab", "aaba"]);
+}
+
+/// A flag that the form requires is read where the line gives it, and a line that leaves it out is refused naming it.
+///
+/// Scenario: a form that takes a card, `--kind`, which it requires, and one of `--card` and `--address` reads a line with `--kind` before the card and one without it.
+///
+/// Expected behavior:
+/// - the first gives the card, `--kind`'s value and `--card`'s;
+/// - the second is refused as missing `--kind`, with the flag under `flag`.
+#[test]
+fn a_required_flag_is_read_where_given_and_refused_where_left_out() {
+    let given = words("--kind pull ABC-1 --card XYZ-2");
+    let left_out = why(&REQUIRED_AND_EITHER, &words("ABC-1 --card XYZ-2"));
+
+    let read = read(&REQUIRED_AND_EITHER, &given).unwrap();
+
+    assert_eq!(read.places, ["ABC-1"]);
+    assert_eq!(read.value("--kind"), Some("pull"));
+    assert_eq!(read.either(TARGET), Some(Chosen::One("XYZ-2")));
+    assert_eq!(left_out, Some(Unread::Missing("--kind")));
+    let details = json!({"flag": "--kind"});
+    assert_eq!(Value::Object(Unread::Missing("--kind").details()), details);
+}
+
+/// Of a form's pair of flags, a line gives one: either is read as the one given, and neither and both are refused naming the pair.
+///
+/// Scenario: the form that takes a card, `--kind` and one of `--card` and `--address` reads a line with `--address`, one with neither, and one with both.
+///
+/// Expected behavior:
+/// - the first gives `--address`'s value as the other of the pair;
+/// - neither and both are each refused with their own reason, and the two flags, in the pair's order, under `flags`.
+#[test]
+fn of_a_pair_a_line_gives_one_and_never_neither_nor_both() {
+    let other = words("ABC-1 --kind pull --address example/widgets#12");
+    let neither = why(&REQUIRED_AND_EITHER, &words("ABC-1 --kind pull"));
+    let both = why(
+        &REQUIRED_AND_EITHER,
+        &words("ABC-1 --kind pull --card XYZ-2 --address example/widgets#12"),
+    );
+
+    let read = read(&REQUIRED_AND_EITHER, &other).unwrap();
+
+    assert_eq!(
+        read.either(TARGET),
+        Some(Chosen::Other("example/widgets#12"))
+    );
+    assert_eq!(neither, Some(Unread::Neither(TARGET)));
+    assert_eq!(both, Some(Unread::Both(TARGET)));
+    let details = json!({"flags": ["--card", "--address"]});
+    for reason in [Unread::Neither(TARGET), Unread::Both(TARGET)] {
+        assert_eq!(Value::Object(reason.details()), details, "{reason:?}");
+    }
+}
+
+/// A word held to the way that it is written is taken where it is written so, and refused otherwise, saying how it is written and never the word.
+///
+/// Scenario: a form of one or more numbers, each written as digits, reads `12 34`, then `12 x9`.
+///
+/// Expected behavior:
+/// - the first gives both words;
+/// - the second is refused as a `number` not written `digits`, with the argument and the way under `argument` and `written`, and neither its message nor its details hold `x9`.
+#[test]
+fn a_word_not_written_as_its_form_says_is_refused_with_how_it_is_written() {
+    let taken = words("12 34");
+    let refused = why(&WRITTEN, &words("12 x9")).unwrap();
+
+    assert_eq!(
+        read(&WRITTEN, &taken).map(|given| given.places),
+        Some(vec!["12", "34"])
+    );
+    assert_eq!(
+        refused,
+        Unread::NotWritten {
+            what: "number",
+            written: "digits"
+        }
+    );
+    let details = json!({"argument": "number", "written": "digits"});
+    assert_eq!(Value::Object(refused.details()), details);
+    let said = format!("{} {details}", refused.message("dev planted"));
+    assert!(!said.contains("x9"), "{said}");
 }
