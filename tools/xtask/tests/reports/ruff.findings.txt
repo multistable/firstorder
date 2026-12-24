@@ -1,0 +1,3 @@
+[ruff/T201] python/a (b), c/long.py:2: `print` found. — fix: Remove `print`.
+[ruff/E501] python/long.py:3: Line too long (120 > 100). — fix: See `E501`.
+[ruff/unformatted] python/unformatted/planted.py:5: File would be reformatted. — fix: See `unformatted`.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads GitHub's workflow commands of an error, `::error <properties>::<message>`, as oxlint and vitest print them.
+//! Reads GitHub's workflow commands of an error, `::error <properties>::<message>`, as ruff, oxlint and vitest print them.
 
 use super::Told;
 
@@ -20,7 +20,7 @@ fn plain(text: &str) -> String {
 
 /// Reads the workflow command of an error.
 ///
-/// Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing, and says the place again before the message, which is read after the first `: `. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
+/// Ruff titles it `ruff (<code>)`, and says the place and the code again before the message, and its help after, on a line of its own. Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing, and says the place again before the message, which is read after the first `: `. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
 fn command(line: &str) -> Option<Told> {
     let (properties, text) = line.strip_prefix("::error ")?.split_once("::")?;
     let properties = format!(",{properties}");
@@ -36,15 +36,25 @@ fn command(line: &str) -> Option<Told> {
     let (title, file, text) = (property(",title=")?, property(",file=")?, plain(text));
     let at = Some((file.as_str(), property(",line=")?.parse().ok()?));
     let named = title.strip_suffix(')').and_then(|it| it.split_once('('));
-    let (rule, fix) = match (named, title.as_str()) {
+    let (rule, before) = match (named, title.as_str()) {
+        // Ruff says the code after the place and `: `, and the path may hold the code too, as a folder named for it does.
+        (Some(("ruff ", code)), _) => (format!("ruff/{code}"), format!(": {code}")),
         // The page of the rule, and a suppression, know `react-perf` as `react_perf`.
-        (Some((plugin, rule)), _) if !plugin.contains(' ') => {
-            (format!("oxlint/{}/{rule}", plugin.replace('-', "_")), None)
-        }
-        (None, "oxlint") => (title.clone(), Some(SILENCES_NOTHING)),
+        (Some((plugin, rule)), _) if !plugin.contains(' ') => (
+            format!("oxlint/{}/{rule}", plugin.replace('-', "_")),
+            ": ".to_owned(),
+        ),
+        (None, "oxlint") => (title.clone(), ": ".to_owned()),
         // Any other title is a test's.
         _ => return Some(Told::test(&title, at, text.lines().take(1))),
     };
-    let (_, message) = text.split_once(": ")?;
-    Some(Told::new(Some(rule), at, message, fix))
+    let (_, said) = text.split_once(before.as_str())?;
+    // The help is the last line, where it opens with `help: ` after its indent. Every line before it is the message.
+    let help = said
+        .rsplit_once('\n')
+        .and_then(|(message, last)| Some((message, last.trim_start().strip_prefix("help: ")?)));
+    let (message, help) = help.unzip();
+    let message = message.unwrap_or(said).trim_start_matches([':', ' ']);
+    let help = help.or((rule == "oxlint").then_some(SILENCES_NOTHING));
+    Some(Told::new(Some(rule), at, message, help))
 }
