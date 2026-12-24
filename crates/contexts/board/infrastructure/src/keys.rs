@@ -8,7 +8,7 @@ use wire::Open;
 use wire::board::{ActorId, CardId, Command, CommandKey, Receipt};
 
 use crate::failures::{of, read};
-use crate::lines::{card_id, time, uuid};
+use crate::lines::time;
 use crate::steps::{self, KEY, RECEIPT, TIME};
 
 /// Locks `actor`'s `key`, as the port's `receipt` says, by a lock of the unit's own named by the pair's hash, and returns what an earlier unit kept under it. Two pairs of one hash take turns as one key would, and neither reads the other's row.
@@ -29,7 +29,7 @@ pub(crate) async fn receipt(
                 "`receipt` came after a board's or a card's lock, after the time was read, or after another key.",
             )
         })?;
-    let actor = uuid(&actor)?;
+    let actor = actor.as_uuid();
     sqlx::query!(
         "SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
         step
@@ -62,7 +62,7 @@ pub(crate) async fn receipt(
     Ok((
         unit,
         Some(KeptReceipt {
-            card: card_id(kept.card)?,
+            card: CardId::from_uuid(kept.card),
             command,
             receipt,
             at,
@@ -103,8 +103,8 @@ pub(crate) async fn keep(
     })?;
     let receipt = serde_json::to_string(receipt)
         .map_err(|_| Failure::Corrupt(format!("The receipt of the key `{key}` does not write.")))?;
-    let actor: Uuid = uuid(&actor)?;
-    let card: Uuid = uuid(&card)?;
+    let actor: Uuid = actor.as_uuid();
+    let card: Uuid = card.as_uuid();
     let kept = sqlx::query_scalar!(
         r#"INSERT INTO keys (actor, key, card, command, receipt, at)
         VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 microsecond')
