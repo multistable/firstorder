@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of the cards: the path of each, the headers that each reads, and the most bytes of body that each reads.
+//! The endpoints of the cards: the path of each, the headers that each reads, the name that a command's query may hold, and the most bytes of body that each reads.
 
 use crate::board::{Command, Create};
 
@@ -17,6 +17,9 @@ pub const TOKEN: &str = "authorization";
 
 /// The header that holds a command's key.
 pub const KEY: &str = "idempotency-key";
+
+/// The one name that [`COMMAND`]'s query may hold: the revision of the card that the caller expects, as `?expect=<revision>`, a whole number from 1. A command sent with it is refused `stale` where the card is at another revision.
+pub const EXPECT: &str = "expect";
 
 /// The most bytes of body that [`CREATE`] and [`COMMAND`] read: 256 KiB, more than the longest title and body that a command takes, written as JSON. A body past it is refused unread.
 pub const LIMIT: usize = 256 * 1024;
