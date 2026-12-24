@@ -8,7 +8,7 @@ use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, run, takes};
 use serde_json::{Value, json};
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// Each built command, by its words, with lines that it takes, as its tests and the guides give them: a flag before its place among them.
 const LINES: &[(&str, &[&str])] = &[

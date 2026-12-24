@@ -12,6 +12,10 @@ use serde_json::{Map, Value};
 
 use crate::open::{Grows, Open};
 
+mod class;
+
+pub use class::Class;
+
 /// What kind of failure it was. A caller branches on it, and never on the message. A reader that meets a code that it does not know acts on the refusal's class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
@@ -111,6 +115,24 @@ pub enum Code {
     BadPolicy,
     /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its id, beside the replay's counts.
     Drifted,
+    /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
+    PlanShape,
+    /// The plan says no aim: what will be true when its project is done.
+    PlanWithoutAim,
+    /// The plan names no criterion: nothing that will be proven, and how.
+    PlanWithoutProof,
+    /// The plan says nothing of what keeps unfinished work from users.
+    PlanWithoutBehind,
+    /// A piece proves, or a milestone asks for, a criterion that the plan does not hold.
+    CriterionUnknown,
+    /// A piece neither proves a criterion nor says when it is done.
+    PieceWithoutProof,
+    /// A piece needs an id that is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed.
+    PieceNeedsUnknown,
+    /// Pieces and milestones of the plan need one another in a circle, so none of them can be cut.
+    PieceCycle,
+    /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
+    MilestoneFollowsUnknown,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
@@ -173,6 +195,15 @@ impl Code {
         Self::UnknownRule,
         Self::BadPolicy,
         Self::Drifted,
+        Self::PlanShape,
+        Self::PlanWithoutAim,
+        Self::PlanWithoutProof,
+        Self::PlanWithoutBehind,
+        Self::CriterionUnknown,
+        Self::PieceWithoutProof,
+        Self::PieceNeedsUnknown,
+        Self::PieceCycle,
+        Self::MilestoneFollowsUnknown,
         Self::Busy,
         Self::Invalid,
         Self::Away,
@@ -230,6 +261,15 @@ impl Code {
             | Self::UnknownRule
             | Self::BadPolicy
             | Self::Drifted
+            | Self::PlanShape
+            | Self::PlanWithoutAim
+            | Self::PlanWithoutProof
+            | Self::PlanWithoutBehind
+            | Self::CriterionUnknown
+            | Self::PieceWithoutProof
+            | Self::PieceNeedsUnknown
+            | Self::PieceCycle
+            | Self::MilestoneFollowsUnknown
             | Self::Invalid => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
@@ -250,32 +290,7 @@ impl Code {
     }
 }
 
-/// The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know keeps it as it came, as a case of its own, never as a known class: the command line exits 1 for it, as for a bug, and retries only where `retryable` says so.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[schemars(transform = crate::open::open)]
-#[serde(rename_all = "snake_case")]
-pub enum Class {
-    /// What was named does not exist.
-    NotFound,
-    /// What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds.
-    Conflict,
-    /// The caller may not ask this.
-    Forbidden,
-    /// The caller is not signed in.
-    Unauthenticated,
-    /// What was given, or what the command was given to examine, does not hold: it is malformed, or it breaks a rule that it must keep.
-    Invalid,
-    /// The program cannot answer now, and may later.
-    Transient,
-    /// The program failed.
-    Bug,
-    /// The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again.
-    Usage,
-}
-
 impl Grows for Code {}
-
-impl Grows for Class {}
 
 /// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
 impl PartialEq<Code> for Open<Code> {
@@ -283,52 +298,6 @@ impl PartialEq<Code> for Open<Code> {
         match self {
             Self::Known(known) => known == code,
             Self::Unknown(_) => false,
-        }
-    }
-}
-
-impl Class {
-    /// Returns the status that the program exits with.
-    #[must_use]
-    pub const fn exit(self) -> u8 {
-        match self {
-            Self::Bug => 1,
-            Self::Usage => 2,
-            Self::NotFound => 3,
-            Self::Conflict | Self::Forbidden => 4,
-            Self::Unauthenticated => 5,
-            Self::Invalid => 6,
-            Self::Transient => 7,
-        }
-    }
-
-    /// Returns the HTTP status that a server answers with. `usage`'s, 400, is a wrong command line's, which no endpoint answers: a wrong request that HTTP carries is `bad_request`, of the class of invalid requests.
-    #[must_use]
-    pub const fn status(self) -> u16 {
-        match self {
-            Self::NotFound => 404,
-            Self::Conflict => 409,
-            Self::Forbidden => 403,
-            Self::Unauthenticated => 401,
-            Self::Invalid => 422,
-            Self::Transient => 503,
-            Self::Bug => 500,
-            Self::Usage => 400,
-        }
-    }
-
-    /// Returns whether the same command, run again unchanged, may succeed.
-    #[must_use]
-    pub const fn retryable(self) -> bool {
-        match self {
-            Self::Transient => true,
-            Self::NotFound
-            | Self::Conflict
-            | Self::Forbidden
-            | Self::Unauthenticated
-            | Self::Invalid
-            | Self::Bug
-            | Self::Usage => false,
         }
     }
 }

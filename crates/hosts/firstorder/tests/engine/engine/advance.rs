@@ -23,15 +23,18 @@ use wire::{Open, Sample, Time};
 
 use super::{Both, at, card, line};
 
+/// What an advance reads of a card's pulls where the test reads none.
+const UNREAD: Reading = Reading::Unread { until: None };
+
 impl Both {
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, its pulls not read.
+    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, with `reading`, [`UNREAD`] where the test reads no pull.
     async fn advance(
         &self,
         seconds: u32,
         lease: LeaseNumber,
         card: CardId,
+        reading: &Reading,
     ) -> Result<Advanced, Failure> {
-        let unread = Reading::Unread { until: None };
         advance(
             &self.board(seconds),
             &self.flow(),
@@ -39,7 +42,7 @@ impl Both {
             platform(),
             lease,
             card,
-            &unread,
+            reading,
         )
         .await
     }
@@ -172,7 +175,7 @@ async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
     both.written(6, &[accepted(made)]).await;
     both.follow(8, lease, 10).await;
 
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(
@@ -206,7 +209,7 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
     both.written(6, &[linked]).await;
     both.written(7, &[unlinked]).await;
 
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(advanced, left_investigation());
@@ -233,7 +236,7 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     both.follow(8, lease, 10).await;
     let due = both.due(8).await;
 
-    let advanced = both.advance(10, lease, made).await.unwrap();
+    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(due, [made]);
@@ -264,7 +267,7 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
     both.written(20, &[line(made, Event::CommentAdded(comment))])
         .await;
 
-    let advanced = both.advance(21, lease, made).await.unwrap();
+    let advanced = both.advance(21, lease, made, &UNREAD).await.unwrap();
 
     let until = waits_until(&advanced).unwrap();
     let seconds = seconds(until);
@@ -290,8 +293,8 @@ async fn advancing_twice_leaves_what_once_leaves() {
     };
     both.written(6, &[accepted(made)]).await;
 
-    let first = both.advance(10, lease, made).await.unwrap();
-    let second = both.advance(11, lease, made).await.unwrap();
+    let first = both.advance(10, lease, made, &UNREAD).await.unwrap();
+    let second = both.advance(11, lease, made, &UNREAD).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(
@@ -324,7 +327,7 @@ async fn a_superseded_engine_advances_nothing() {
     both.written(6, &[accepted(made)]).await;
     both.hold(50, None).await.unwrap();
 
-    let advanced = both.advance(51, first, made).await.unwrap();
+    let advanced = both.advance(51, first, made, &UNREAD).await.unwrap();
     let after = both.read(made).await;
 
     assert_eq!(advanced, Advanced::Superseded);
@@ -344,7 +347,7 @@ async fn a_card_that_the_board_does_not_hold_is_an_error() {
     let both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
 
-    let failed = both.advance(10, lease, card(99)).await;
+    let failed = both.advance(10, lease, card(99), &UNREAD).await;
 
     assert_eq!(failed, Err(Failure::NoSuchCard(card(99))));
     both.remove().await;

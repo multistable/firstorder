@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, of every language and but what a program writes, and that each crate takes the workspace's lints.
+//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, of Rust and of TypeScript and but what a program writes, and that each crate takes the workspace's lints.
 //!
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 

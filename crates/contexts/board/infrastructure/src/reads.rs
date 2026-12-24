@@ -10,9 +10,7 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{
-    Readable, Row, card_id, fold, folded, of_card, readable, seq, seq_column, uuid,
-};
+use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq, seq_column};
 use crate::links::{self, KeptLink};
 
 /// A card as the store keeps it beside its lines.
@@ -33,7 +31,7 @@ struct Kept {
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn card(database: &Database, card: CardId) -> Result<Option<Read>, Failure> {
-    let id = uuid(&card)?;
+    let id = card.as_uuid();
     let mut reading = database.begin().await.map_err(read)?;
     let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE id = $1", id)
         .fetch_optional(reading.connection())
@@ -117,7 +115,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
         Readable::Entry(entry) => Ok(Fed::Line(entry)),
         Readable::Newer { kind, v } => Ok(Fed::Newer {
             seq: seq(number)?,
-            card: Some(card_id(card)?),
+            card: Some(CardId::from_uuid(card)),
             kind,
             v,
         }),
@@ -193,7 +191,7 @@ fn compare(
             replayed.cards = replayed.cards.saturating_add(1);
             match kept {
                 Some(kept) => {
-                    uuid(&card.id)? == kept.id
+                    card.id.as_uuid() == kept.id
                         && card.board.as_str() == kept.board
                         && i64::from(card.number.get()) == kept.number
                         && i64::from(card.revision.get()) == kept.revision
@@ -209,7 +207,7 @@ fn compare(
         None => false,
     };
     if !same {
-        replayed.drifted.push(card_id(id)?);
+        replayed.drifted.push(CardId::from_uuid(id));
     }
     Ok(())
 }
