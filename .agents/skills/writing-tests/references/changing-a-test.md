@@ -40,12 +40,13 @@ Test-Change: <path>::<test> <reason>
 
 `<path>` is the test's file from the repository's root, `<test>` the function's name, and the reason a sentence. The finding's fix prints the line with the path and the name filled in. A trailer with no reason admits nothing. Any commit of the change may carry it, and one trailer answers for one test.
 
-`cargo xtask tests` compares each test of the files that the change touches with what it was where the change left `main`, by the test's name. It finds:
+`cargo xtask tests` compares each test of the files that the change touches with what it was where the change left `main`: first with the tests of its name in its own file, where the file holds as many of them as it did, and then, for what is left on each side, by the test's name across files. It finds:
 
 | The change | What it is |
 |---|---|
 | a test's name is gone | a removal. A rename is one too: its trailer names the old name, and its reason says the new one |
-| a test stands in another file, under its name | the same test, and no finding |
+| a test leaves its file and stands in another, under its name | the same test, and no finding |
+| a new test whose name a test of another file holds | a new test, and no finding |
 | a test holds fewer assertions | a loosened test. An assertion is what TEST-017 reads as one: [`form.md`](form.md#it-asserts) |
 | a test's attributes change, its doc apart, or its module gains one | an attribute can skip a test, or let it pass, as `#[should_panic]` does |
 | a planted fault is deleted | a rule that is no longer shown to refuse. Its trailer names the file alone |
