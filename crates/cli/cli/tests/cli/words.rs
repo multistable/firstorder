@@ -5,10 +5,10 @@ use std::cell::Cell;
 use std::ffi::OsString;
 
 use client::{Call, Response, Stop, Transport};
-use firstorder_cli::{COMMANDS, Program, Reading, run, takes};
+use firstorder_cli::{COMMANDS, Program, run, takes};
 use serde_json::{Value, json};
 
-use crate::stand_ins::{NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use crate::stand_ins::program;
 
 /// Each built command, by its words, with lines that it takes, as its tests and the guides give them: a flag before its place among them.
 const LINES: &[(&str, &[&str])] = &[
@@ -90,17 +90,8 @@ fn words(line: &str) -> Vec<OsString> {
 fn answered(line: &str, transport: &Counting) -> (Value, u8) {
     let mut output = Vec::new();
     let program = Program {
-        version: "1.2.3",
-        rules: &NoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
         transport,
-        keys: &OneKey,
+        ..program()
     };
     let exit = run(&program, &words(line), std::io::empty(), &mut output).unwrap();
     (serde_json::from_slice(&output).unwrap(), exit)
@@ -225,13 +216,13 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
     assert_eq!(server.calls.get(), 0);
 }
 
-/// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`.
+/// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`, which only a command that takes a path says.
 ///
 /// Scenario: `policy check --odd` and `card show ABC-1 --brief` are answered by a program whose server counts its calls; then `policy check ./--odd` is asked whether the program takes it.
 ///
 /// Expected behavior:
 /// - `policy check --odd` is refused `usage`, exit 2, as taking no flag `--odd`, none close; its fix says that it takes no flag but its words and one folder, and how to give a path that opens with `--`;
-/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and the same clause;
+/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and nothing of a path, since it takes none;
 /// - `policy check ./--odd` is taken; the server is never called.
 #[test]
 fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
@@ -256,7 +247,7 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     assert_eq!((odd, exit), (refused, 2));
     assert_eq!(
         brief["fix"],
-        "Give `card show` no flag: it takes nothing but its words and one card; give a path that opens with `--` as `./--…`."
+        "Give `card show` no flag: it takes nothing but its words and one card."
     );
     assert!(takes(&words("policy check ./--odd")));
     assert_eq!(server.calls.get(), 0);
