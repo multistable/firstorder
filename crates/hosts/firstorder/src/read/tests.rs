@@ -235,11 +235,20 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         answer["args"],
         json!({"pulls": ["multistable/firstorder#1"]})
     );
-    assert!(
-        jsonschema::validator_for(&schema)
-            .unwrap()
-            .is_valid(&answer),
-        "{answer}"
-    );
+    let shared: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../contracts/refusal.json")).unwrap();
+    let registry = jsonschema::Registry::new()
+        .add(
+            "json-schema:///refusal.json",
+            jsonschema::Resource::from_contents(shared),
+        )
+        .unwrap()
+        .prepare()
+        .unwrap();
+    let validator = jsonschema::options()
+        .with_registry(&registry)
+        .build(&schema)
+        .unwrap();
+    assert!(validator.is_valid(&answer), "{answer}");
     assert_eq!(stand_in.asked(), Vec::<String>::new());
 }

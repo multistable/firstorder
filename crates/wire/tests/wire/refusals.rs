@@ -6,7 +6,7 @@ mod drifted;
 #[cfg(test)]
 mod receipts;
 
-use firstorder_wire::{Class, Code, Open, Refusal};
+use firstorder_wire::{Class, Code, Open, Refusal, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{REFUSAL, schema};
@@ -107,14 +107,14 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
 
 /// The program's list of codes names each code that the schema knows, once, and no other.
 ///
-/// Scenario: each code of `Code::ALL` is written; the codes that the schema of `describe` knows are read.
+/// Scenario: each code of `Code::ALL` is written; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
 /// - no code is listed twice;
 /// - the list holds the schema's codes, and no other.
 #[test]
 fn the_list_of_codes_names_each_known_code_once() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -296,5 +296,57 @@ fn a_refusal_of_a_newer_code_reads_and_is_written_back_as_it_came() {
             .map(|refusal| serde_json::to_value(refusal).unwrap())
             .collect::<Vec<_>>(),
         written
+    );
+}
+
+/// Each contract that holds a refusal refers to the contract of a refusal for the refusal, its code and its class, and holds none of the three itself, so that a code is written in one contract.
+///
+/// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
+///
+/// Expected behavior:
+/// - the nine contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - no other contract holds any of the three.
+#[test]
+fn each_contract_refers_to_the_one_refusal() {
+    let shared = [
+        ("Refusal", json!({"$ref": "refusal.json"})),
+        ("Code", json!({"$ref": "refusal.json#/$defs/Code"})),
+        ("Class", json!({"$ref": "refusal.json#/$defs/Class"})),
+    ];
+    let mut holding = Vec::new();
+
+    for file in generated() {
+        let root = schema(&file.text);
+        let held: Vec<Value> = shared
+            .iter()
+            .filter_map(|(name, _)| root["$defs"].get(*name).cloned())
+            .map(|mut definition| {
+                if let Some(definition) = definition.as_object_mut() {
+                    definition.retain(|key, _| key != "if" && key != "then");
+                }
+                definition
+            })
+            .collect();
+        if held.is_empty() || file.path == "contracts/refusal.json" {
+            continue;
+        }
+
+        let referred: Vec<Value> = shared.iter().map(|(_, to)| to.clone()).collect();
+        assert_eq!(held, referred, "{}", file.path);
+        holding.push(file.path);
+    }
+    assert_eq!(
+        holding,
+        [
+            "contracts/describe.json",
+            "contracts/dev-cases.json",
+            "contracts/dev-read.json",
+            "contracts/policy-check.json",
+            "contracts/receipt.json",
+            "contracts/serve.json",
+            "contracts/card-view.json",
+            "contracts/committed.json",
+            "contracts/doctor-replay.json",
+        ]
     );
 }

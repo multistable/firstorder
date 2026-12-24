@@ -101,7 +101,7 @@ fn checked(folder: &PathBuf) -> (Option<i32>, Value) {
 /// Returns whether the committed schema of `policy check` admits `answer`.
 fn admitted(answer: &Value) -> bool {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
+    crate::validator(&schema).unwrap().is_valid(answer)
 }
 
 /// The problems of a refusal, each as its file and its pointer, or `null` where it has none.

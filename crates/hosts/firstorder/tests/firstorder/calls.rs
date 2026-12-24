@@ -196,5 +196,5 @@ pub(crate) fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) 
 /// Returns whether the committed schema `schema` admits `answer`.
 pub(crate) fn admitted(schema: &str, answer: &Value) -> bool {
     let schema: Value = serde_json::from_str(schema).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
+    crate::validator(&schema).unwrap().is_valid(answer)
 }

@@ -66,7 +66,7 @@ fn each_case_is_answered_by_its_rule() {
         ])
     );
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(crate::validator(&schema).unwrap().is_valid(&said));
 }
 
 /// A value kept apart is refused, since a line carries its values in place.
@@ -251,7 +251,7 @@ fn each_board_rule_answers_a_case_made_by_hand() {
     assert_eq!(exit, Some(0));
     assert_eq!(said["result"], json!(expected));
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(crate::validator(&schema).unwrap().is_valid(&said));
 }
 
 /// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, or that names one pull twice; each refusal names the line and what is wrong.

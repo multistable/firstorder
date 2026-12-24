@@ -28,7 +28,7 @@ fn doctor(empty: &Empty) -> Command {
 /// Returns whether the committed schema of `doctor --replay` admits `answer`, or none where the schema is not one.
 fn admitted(answer: &Value) -> Option<bool> {
     let schema: Value = serde_json::from_str(SCHEMA).ok()?;
-    Some(jsonschema::validator_for(&schema).ok()?.is_valid(answer))
+    Some(crate::validator(&schema)?.is_valid(answer))
 }
 
 /// The program exits 0 where every card folds as kept, and 6 once one does not, so that a caller branches on the status alone; each line is one that the contract admits.

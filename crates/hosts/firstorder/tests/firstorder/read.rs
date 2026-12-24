@@ -43,9 +43,7 @@ fn a_line_that_names_no_pull_is_refused_as_the_contract_says() {
             .contains("owner/name#number")
     );
     assert!(
-        jsonschema::validator_for(&schema)
-            .unwrap()
-            .is_valid(&answer),
+        crate::validator(&schema).unwrap().is_valid(&answer),
         "{answer}"
     );
 }

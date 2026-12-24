@@ -68,7 +68,7 @@ pub(crate) fn admits(schema: &Value, value: &Value) -> bool {
 pub(crate) fn validator(schema: &Value) -> jsonschema::Validator {
     let shared = jsonschema::Resource::from_contents(self::schema(REFUSAL));
     let registry = jsonschema::Registry::new()
-        .add("refusal.json", shared)
+        .add("json-schema:///refusal.json", shared)
         .unwrap()
         .prepare()
         .unwrap();

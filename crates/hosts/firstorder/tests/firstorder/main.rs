@@ -40,6 +40,23 @@ use crate::running::Running;
 /// The schema of `describe`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");
 
+/// The contract of a refusal, which each contract that holds a refusal refers to, as the repository holds it.
+const REFUSAL: &str = include_str!("../../../../../contracts/refusal.json");
+
+/// Returns the validator of `schema`, which reads [`REFUSAL`] where `schema` refers to it, or none where either is no schema.
+fn validator(schema: &Value) -> Option<jsonschema::Validator> {
+    let shared = jsonschema::Resource::from_contents(serde_json::from_str(REFUSAL).ok()?);
+    let registry = jsonschema::Registry::new()
+        .add("json-schema:///refusal.json", shared)
+        .ok()?
+        .prepare()
+        .ok()?;
+    jsonschema::options()
+        .with_registry(&registry)
+        .build(schema)
+        .ok()
+}
+
 /// Runs the program with `words` to its end, within the wait of [`running`].
 fn run(words: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
@@ -64,7 +81,7 @@ fn line(output: &Output) -> Option<Value> {
 /// Returns whether the committed schema admits `answer`, or none where the schema is not one.
 fn admitted(answer: &Value) -> Option<bool> {
     let schema: Value = serde_json::from_str(SCHEMA).ok()?;
-    Some(jsonschema::validator_for(&schema).ok()?.is_valid(answer))
+    Some(crate::validator(&schema)?.is_valid(answer))
 }
 
 /// Returns `answer` with `field` set to `value` in the object that `place` points to, or none where nothing stands there.

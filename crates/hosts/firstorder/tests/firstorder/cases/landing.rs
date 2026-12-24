@@ -137,7 +137,7 @@ fn each_landing_rule_answers_a_case_made_by_hand() {
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(crate::validator(&schema).unwrap().is_valid(&said));
 }
 
 /// The cards that a pull is for answer a case made by hand, in the card lines of a pull's text, as landing's page says.
@@ -167,7 +167,7 @@ fn the_cards_of_a_pull_answer_a_case_made_by_hand() {
         ])
     );
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(crate::validator(&schema).unwrap().is_valid(&said));
 }
 
 /// When the landing of each change of `landing.verdict`'s cases began.
@@ -328,5 +328,5 @@ fn the_verdict_answers_a_case_made_by_hand() {
     assert_eq!(exit, Some(0), "{said}");
     assert_eq!(said["result"], json!(expected));
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&said));
+    assert!(crate::validator(&schema).unwrap().is_valid(&said));
 }

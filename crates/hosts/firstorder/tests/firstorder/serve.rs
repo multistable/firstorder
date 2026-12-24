@@ -84,10 +84,7 @@ pub(crate) fn started(command: &mut Command) -> (Running, SocketAddr) {
         "the program says where it listens in time: {line}"
     );
     let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    assert!(
-        jsonschema::validator_for(&schema).unwrap().is_valid(&said),
-        "{line}"
-    );
+    assert!(crate::validator(&schema).unwrap().is_valid(&said), "{line}");
     let address: SocketAddr = said["address"].as_str().unwrap().parse().unwrap();
     assert!(address.ip().is_loopback(), "{line}");
     (running, address)
@@ -156,10 +153,7 @@ pub(crate) fn stands_by(running: &mut Running) {
     let said: Value = serde_json::from_str(&line).unwrap_or_default();
     assert_eq!(said, json!({"said": "standing_by"}), "{line}");
     let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    assert!(
-        jsonschema::validator_for(&schema).unwrap().is_valid(&said),
-        "{line}"
-    );
+    assert!(crate::validator(&schema).unwrap().is_valid(&said), "{line}");
 }
 
 /// Sends `signal` to the program that `running` runs, as [`stopped`] does, and returns the status that it exits with, its answer, and each line of its standard error, which the caller holds to what may be there.
@@ -189,7 +183,7 @@ pub(crate) fn halted(
         panic!("the program answers on a line after what the test read: {printed}");
     };
     let schema: Value = serde_json::from_str(SAYINGS).unwrap();
-    let sayings_admitted = jsonschema::validator_for(&schema).unwrap();
+    let sayings_admitted = crate::validator(&schema).unwrap();
     let mut said = Vec::new();
     for saying in sayings {
         let saying: Value = serde_json::from_str(saying).unwrap_or_default();
@@ -220,7 +214,7 @@ pub(crate) fn ended(command: &mut Command) -> (Option<i32>, Value) {
 /// Returns whether the committed schema of `serve` admits `answer`.
 pub(crate) fn admitted(answer: &Value) -> bool {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
+    crate::validator(&schema).unwrap().is_valid(answer)
 }
 
 /// `serve` brings its database's tables to the board's, takes its policy, answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened and the policy's number.
