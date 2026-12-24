@@ -11,3 +11,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# `alloc`: a listing, which the library answers as a stream, collected.
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+object_store.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

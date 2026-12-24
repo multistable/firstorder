@@ -9,18 +9,19 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use wire::{Code, Envelope, Refusal, Saying};
 
-use crate::card::{Keys, describe};
+use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command};
 use crate::database::Database;
+use crate::describe::describe;
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
 use crate::words::{Unread, closest, reading};
 
-/// The program's name, as a caller types it.
-const PROGRAM: &str = "firstorder";
+/// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
+pub(crate) const PROGRAM: &str = "firstorder";
 
 /// The parts of the program that the commands are answered with, which its host makes once. A part enters here with the first command that needs it.
 #[derive(Clone, Copy)]
@@ -266,12 +267,7 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
     } else {
         refusal.with_details(details)
     };
-    Envelope::refused(
-        &format!("{PROGRAM} {words}"),
-        refusal,
-        &fix,
-        vec![describe()],
-    )
+    Envelope::refused(&command.line(), refusal, &fix, vec![describe()])
 }
 
 /// Returns each command of `list` with what it takes, as a sentence lists them: commands side by side that take the same are named together, as "`describe` or `dev cases` and nothing after it".

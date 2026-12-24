@@ -1,27 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // The generator over contracts placed in a folder of their own: what it writes for a reference
 // into another contract, and what it refuses.
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { readFile, rm, writeFile } from "node:fs/promises";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { generate, type Place, written } from "../generate.ts";
-
-/** Returns a place in a folder of its own, removed once the test ends, whose `contracts/` holds the schemas given by their file's names, and whose `modules/` is empty. */
-async function placed(schemas: Record<string, unknown>): Promise<Place> {
-  const folder = await mkdtemp(join(tmpdir(), "generate-"));
-  onTestFinished(() => rm(folder, { recursive: true }));
-  const root = pathToFileURL(`${folder}/`);
-  await Promise.all(["contracts/", "modules/"].map((made) => mkdir(new URL(made, root))));
-  const writes = Object.entries(schemas).map(([name, schema]) =>
-    writeFile(new URL(`contracts/${name}`, root), JSON.stringify(schema)),
-  );
-  await Promise.all(writes);
-  return { root, schemas: "contracts/", modules: "modules/" };
-}
+import { header, placed, SIGHTING } from "./placed.ts";
 
 /** Returns the text of a module of a place. */
 function module(place: Place, name: string): Promise<string> {
@@ -94,22 +79,6 @@ export interface Seen {
  */
 export type Code = "lost" | "late";
 `;
-
-/** The header of each module that the generator writes for a contract of a place. */
-function header(file: string): string {
-  return `// SPDX-License-Identifier: Apache-2.0
-// Written from \`contracts/${file}\`, and never by hand, by:
-//     pnpm --dir typescript/firstorder run generate
-`;
-}
-
-/** A contract whose root and note others refine, import, and name again. */
-const SIGHTING = {
-  title: "Seen",
-  type: "object",
-  properties: { p: { type: "number" } },
-  $defs: { Note: { type: "number" } },
-};
 
 /** A contract that refines the sighting's root under the root's own name, and defines a note of its own beside the sighting's. */
 const VERDICT = {
@@ -265,6 +234,35 @@ export type Note = number;
 });
 
 /**
+ * An import whose name is the module's root's goes by its module's namespace, so the root keeps its name.
+ *
+ * Scenario: one contract's root is titled `Seen`, and another's is named `Seen` by its file, `seen.json`; each has a field that is the sighting's root, which is also `Seen`.
+ *
+ * Expected behavior:
+ * - each imports the sighting's module as a namespace, and declares its root `Seen`, whose field is `b.Seen`.
+ */
+test("an import of the name of the module's root goes by its module's namespace", async () => {
+  const field = { type: "object", properties: { t: { $ref: "b.json" } } };
+  const place = await placed({
+    "a.json": { title: "Seen", ...field },
+    "seen.json": field,
+    "b.json": SIGHTING,
+  });
+
+  const texts = await Promise.all(
+    ["a.json", "seen.json"].map((file) => written(`contracts/${file}`, place)),
+  );
+
+  const rest = `import type * as b from "./b.ts";
+
+export interface Seen {
+  t?: b.Seen;
+}
+`;
+  expect(texts).toEqual([`${header("a.json")}\n${rest}`, `${header("seen.json")}\n${rest}`]);
+});
+
+/**
  * Two definitions that are the same reference alone are each a type of the module.
  *
  * Scenario: a contract's `A` and `B` are each the sighting's note alone, and its root reads both.
@@ -301,24 +299,28 @@ export interface W {
 });
 
 /**
- * A title within a contract names a type of its own, so an import by that name goes by its module's namespace.
+ * The definitions that are one reference alone are declared in the order of their names' code units, which no machine's locale changes.
  *
- * Scenario: a contract's field `s` is an inline part titled `Seen`, and its field `t` is the sighting's root, also `Seen`.
+ * Scenario: a contract's `Note`, `ab`, `a-b` and `aC` are each the sighting's note alone, which makes the names `Note`, `Ab`, `AB` and `AC`; a locale that folds case orders the last three `Ab`, `AB`, `AC`.
  *
  * Expected behavior:
- * - the sighting is imported as a namespace, and `t` is `b.Seen`, so `s` is not the sighting.
+ * - the note is imported under `Note`, which is passed on, and the other three are declared as it, in the order `AB`, `AC`, `Ab`.
  */
-test("a title within a contract makes an import of its name go by the namespace", async () => {
-  const part = { title: "Seen", type: "object", properties: { q: { type: "string" } } };
+test("the definitions that are one reference are ordered by code unit", async () => {
+  const note = { $ref: "b.json#/$defs/Note" };
   const place = await placed({
-    "a.json": { title: "U", type: "object", properties: { s: part, t: { $ref: "b.json" } } },
+    "a.json": { title: "W", $defs: { Note: note, ab: note, "a-b": note, aC: note } },
     "b.json": SIGHTING,
   });
 
   const text = await written("contracts/a.json", place);
 
-  expect(text).toContain('import type * as b from "./b.ts";');
-  expect(text).toContain("  s?: Seen;\n  t?: b.Seen;\n");
+  expect(text).toContain(`export type { Note };
+
+export type AB = Note;
+export type AC = Note;
+export type Ab = Note;
+`);
 });
 
 /**

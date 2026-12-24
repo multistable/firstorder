@@ -3,7 +3,7 @@
 
 use board_application::{Card, Read, Store, begin, finish, lines, lock, now};
 use flow_domain::{Run, due_a_read, fold};
-use landing_application::Read as Reached;
+use landing_application::Asking;
 use wire::Time;
 use wire::board::{CardId, LinkAdded, LinkKind};
 
@@ -22,7 +22,7 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reading {
     /// The reading of the links that the look found due a read.
-    Read(Reached),
+    Read(Asking),
     /// The card was not read, and may be read at `until`, the end of the forge's rest, or at once where none: at its look no link of it was due a read, or the beat's reads were spent.
     Unread {
         /// When the card may be read.
