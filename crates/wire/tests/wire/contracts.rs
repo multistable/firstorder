@@ -42,6 +42,9 @@ pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
+/// The schema of a permission, with what each known one is, as the repository holds it.
+pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
+
 /// Returns the schema that the committed `text` holds.
 pub(crate) fn schema(text: &str) -> Value {
     serde_json::from_str(text).unwrap()

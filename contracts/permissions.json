@@ -1,0 +1,523 @@
+{
+  "description": "One thing that may be done, named once as a noun and a verb, as `card.accept`. The program's list is closed, and every check of it is matched in full; it is published as a set that may grow. A reader that meets a permission that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.read`: Read a card, its log and its open words. `card.create`: Create a card on a board. `card.comment`: Comment on a card. `card.edit`: Edit a card's title, type or priority. `card.move`: Move a card from one column to another. A move that means another act asks that act's permission in place of this one: the reporter's move of their own card into dropped, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. `card.take`: Take a card from the program, and hand it back. `card.assign`: Name a card's engineer or its owner. `card.tag`: Add or remove a plain tag. `card.close`: Close a card, done or dropped with its reason. `card.reopen`: Reopen a closed card. `card.own`: Be named a card's owner. `card.answer`: Answer a question put on a card. An answer that settles another sort of ask asks that act's permission in place of this one. `card.split`: Split a card into pieces, each a card of its own. `card.note`: Write a note on a card. `card.link`: Link a card to something outside it, or remove a link. `card.attach`: Attach a file to a card. `card.ask`: Put an ask on a card, or withdraw one. `card.check`: Set a check on a card. `card.restart`: Begin a card's next turn fresh, from its brief. `card.accept`: Accept a card's brief, so that its work may begin. `card.decline`: Decline a card, so that it is not done. `card.waive`: Waive a check, with a reason. `card.raise`: Raise the spending limit of a card or a project. `card.stop`: Stop a card's running turn. `card.pause`: Pause a card or a project, and resume it. `card.redact`: Blank a text everywhere it was copied. `card.tag_guarded`: Add or remove a tag that the policy declares. `card.verdict`: Give a trial's verdict. `card.quarantine`: Quarantine a card. `card.clear`: Clear a card's quarantine. `card.pass`: Send on an agent's words that were held for a member. `card.signoff`: Sign off a card's change. `card.withdraw`: Withdraw a card. `plan.brief`: Write a new revision of a card's brief or of a project's plan. `plan.accept`: Accept a revision of a project's plan. `plan.sign`: Sign a project's milestone. `private.read`: Read a card's private words. `transcript.read`: Read a session's transcript. `lake.read`: Read the lake's tables. `lake.read_fenced`: Read the lake's tables that are fenced. `lake.manage`: Configure the organisation's lake. `board.read`: Read a board and the cards on it. `board.manage`: Configure a board's own object. `channel.manage`: Configure a board's channels. `channel.pause`: Pause a channel, and resume it. `webhook.manage`: Configure a board's webhooks. `grant.give`: Give a grant. `grant.revoke`: Revoke a grant. `policy.read`: Read the organisation's policy. `policy.write`: Write the organisation's policy. `repository.read`: Read the organisation's repositories. `repository.manage`: Configure the organisation's repositories. `pool.read`: Read the organisation's pools. `pool.manage`: Configure the organisation's pools. `installation.read`: Read the organisation's installations. `installation.manage`: Configure the organisation's installations. `extension.read`: Read the organisation's extensions. `extension.manage`: Configure the organisation's extensions. `automation.read`: Read the organisation's automations. `automation.manage`: Configure the organisation's automations. `credential.read`: Read the organisation's model credentials. `credential.manage`: Configure the organisation's model credentials. `secret.read`: Read the organisation's secrets, never their values. `secret.manage`: Configure the organisation's secrets. `member.read`: Read the organisation's members. `member.manage`: Configure the organisation's members. `token.read`: Read the organisation's tokens, never their texts. `token.manage`: Make and revoke the organisation's tokens. `settings.read`: Read the organisation's settings. `settings.manage`: Configure the organisation's settings. `org.pause`: Pause the whole organisation, and resume it. `org.merges`: Say whether the organisation's changes need a person's sign-off to merge. `audit.read`: Read the organisation's audit.",
+  "type": "string",
+  "examples": [
+    "card.read",
+    "card.create",
+    "card.comment",
+    "card.edit",
+    "card.move",
+    "card.take",
+    "card.assign",
+    "card.tag",
+    "card.close",
+    "card.reopen",
+    "card.own",
+    "card.answer",
+    "card.split",
+    "card.note",
+    "card.link",
+    "card.attach",
+    "card.ask",
+    "card.check",
+    "card.restart",
+    "card.accept",
+    "card.decline",
+    "card.waive",
+    "card.raise",
+    "card.stop",
+    "card.pause",
+    "card.redact",
+    "card.tag_guarded",
+    "card.verdict",
+    "card.quarantine",
+    "card.clear",
+    "card.pass",
+    "card.signoff",
+    "card.withdraw",
+    "plan.brief",
+    "plan.accept",
+    "plan.sign",
+    "private.read",
+    "transcript.read",
+    "lake.read",
+    "lake.read_fenced",
+    "lake.manage",
+    "board.read",
+    "board.manage",
+    "channel.manage",
+    "channel.pause",
+    "webhook.manage",
+    "grant.give",
+    "grant.revoke",
+    "policy.read",
+    "policy.write",
+    "repository.read",
+    "repository.manage",
+    "pool.read",
+    "pool.manage",
+    "installation.read",
+    "installation.manage",
+    "extension.read",
+    "extension.manage",
+    "automation.read",
+    "automation.manage",
+    "credential.read",
+    "credential.manage",
+    "secret.read",
+    "secret.manage",
+    "member.read",
+    "member.manage",
+    "token.read",
+    "token.manage",
+    "settings.read",
+    "settings.manage",
+    "org.pause",
+    "org.merges",
+    "audit.read"
+  ],
+  "x-known-values": {
+    "card.read": "Read a card, its log and its open words.",
+    "card.create": "Create a card on a board.",
+    "card.comment": "Comment on a card.",
+    "card.edit": "Edit a card's title, type or priority.",
+    "card.move": "Move a card from one column to another. A move that means another act asks that act's permission in place of this one: the reporter's move of their own card into dropped, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`.",
+    "card.take": "Take a card from the program, and hand it back.",
+    "card.assign": "Name a card's engineer or its owner.",
+    "card.tag": "Add or remove a plain tag.",
+    "card.close": "Close a card, done or dropped with its reason.",
+    "card.reopen": "Reopen a closed card.",
+    "card.own": "Be named a card's owner.",
+    "card.answer": "Answer a question put on a card. An answer that settles another sort of ask asks that act's permission in place of this one.",
+    "card.split": "Split a card into pieces, each a card of its own.",
+    "card.note": "Write a note on a card.",
+    "card.link": "Link a card to something outside it, or remove a link.",
+    "card.attach": "Attach a file to a card.",
+    "card.ask": "Put an ask on a card, or withdraw one.",
+    "card.check": "Set a check on a card.",
+    "card.restart": "Begin a card's next turn fresh, from its brief.",
+    "card.accept": "Accept a card's brief, so that its work may begin.",
+    "card.decline": "Decline a card, so that it is not done.",
+    "card.waive": "Waive a check, with a reason.",
+    "card.raise": "Raise the spending limit of a card or a project.",
+    "card.stop": "Stop a card's running turn.",
+    "card.pause": "Pause a card or a project, and resume it.",
+    "card.redact": "Blank a text everywhere it was copied.",
+    "card.tag_guarded": "Add or remove a tag that the policy declares.",
+    "card.verdict": "Give a trial's verdict.",
+    "card.quarantine": "Quarantine a card.",
+    "card.clear": "Clear a card's quarantine.",
+    "card.pass": "Send on an agent's words that were held for a member.",
+    "card.signoff": "Sign off a card's change.",
+    "card.withdraw": "Withdraw a card.",
+    "plan.brief": "Write a new revision of a card's brief or of a project's plan.",
+    "plan.accept": "Accept a revision of a project's plan.",
+    "plan.sign": "Sign a project's milestone.",
+    "private.read": "Read a card's private words.",
+    "transcript.read": "Read a session's transcript.",
+    "lake.read": "Read the lake's tables.",
+    "lake.read_fenced": "Read the lake's tables that are fenced.",
+    "lake.manage": "Configure the organisation's lake.",
+    "board.read": "Read a board and the cards on it.",
+    "board.manage": "Configure a board's own object.",
+    "channel.manage": "Configure a board's channels.",
+    "channel.pause": "Pause a channel, and resume it.",
+    "webhook.manage": "Configure a board's webhooks.",
+    "grant.give": "Give a grant.",
+    "grant.revoke": "Revoke a grant.",
+    "policy.read": "Read the organisation's policy.",
+    "policy.write": "Write the organisation's policy.",
+    "repository.read": "Read the organisation's repositories.",
+    "repository.manage": "Configure the organisation's repositories.",
+    "pool.read": "Read the organisation's pools.",
+    "pool.manage": "Configure the organisation's pools.",
+    "installation.read": "Read the organisation's installations.",
+    "installation.manage": "Configure the organisation's installations.",
+    "extension.read": "Read the organisation's extensions.",
+    "extension.manage": "Configure the organisation's extensions.",
+    "automation.read": "Read the organisation's automations.",
+    "automation.manage": "Configure the organisation's automations.",
+    "credential.read": "Read the organisation's model credentials.",
+    "credential.manage": "Configure the organisation's model credentials.",
+    "secret.read": "Read the organisation's secrets, never their values.",
+    "secret.manage": "Configure the organisation's secrets.",
+    "member.read": "Read the organisation's members.",
+    "member.manage": "Configure the organisation's members.",
+    "token.read": "Read the organisation's tokens, never their texts.",
+    "token.manage": "Make and revoke the organisation's tokens.",
+    "settings.read": "Read the organisation's settings.",
+    "settings.manage": "Configure the organisation's settings.",
+    "org.pause": "Pause the whole organisation, and resume it.",
+    "org.merges": "Say whether the organisation's changes need a person's sign-off to merge.",
+    "audit.read": "Read the organisation's audit."
+  },
+  "title": "Permission",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-permissions": {
+    "card.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": true
+    },
+    "card.create": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.comment": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": true
+    },
+    "card.edit": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.move": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.take": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.assign": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.tag": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.close": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.reopen": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.own": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.answer": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": true
+    },
+    "card.split": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.note": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.link": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.attach": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.ask": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.check": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.restart": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.accept": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.decline": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.waive": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.raise": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.stop": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.pause": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.redact": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.tag_guarded": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.verdict": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": true
+    },
+    "card.quarantine": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.clear": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.pass": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "card.signoff": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": true
+    },
+    "card.withdraw": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": true
+    },
+    "plan.brief": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "plan.accept": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "plan.sign": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": true
+    },
+    "private.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "transcript.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "lake.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "lake.read_fenced": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "lake.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "board.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "board.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "channel.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "channel.pause": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "webhook.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "grant.give": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "grant.revoke": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "policy.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "policy.write": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "repository.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "repository.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "pool.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "pool.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "installation.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "installation.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "extension.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "extension.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "automation.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "automation.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "credential.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "credential.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "secret.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "secret.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "member.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "member.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "token.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "token.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "settings.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    },
+    "settings.manage": {
+      "personal": false,
+      "configuration": true,
+      "by_relation": false
+    },
+    "org.pause": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "org.merges": {
+      "personal": true,
+      "configuration": false,
+      "by_relation": false
+    },
+    "audit.read": {
+      "personal": false,
+      "configuration": false,
+      "by_relation": false
+    }
+  }
+}
