@@ -295,7 +295,7 @@ jobs:
           mkdir signed
           gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/.github/allowed_signers?ref=main" > signed/signers
           if ! grep -v '^#' signed/signers | grep -q '[^[:space:]]'; then
-            refuse "The signers' file .github/allowed_signers of main holds no key, so nothing can be uploaded. The maintainer adds the line of a key made on a security key, by a change of its own, as the file's comment says."
+            refuse "The signers' file .github/allowed_signers of main holds no key, so nothing can be uploaded. The maintainer adds the line of a key of a security-key type, by a change of its own, as the file's comment says."
           fi
           # grep reads every line, a last one with no line feed too.
           if wrong=$(grep -n -v -E -x '(#.*)?|[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])? namespaces="firstorder-release" sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com [A-Za-z0-9+/]+={0,2}' signed/signers); then

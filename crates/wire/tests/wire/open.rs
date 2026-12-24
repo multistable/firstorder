@@ -59,7 +59,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - `describe` tells 5 such sets, `dev cases` 2, `dev read` 3, a refusal's code and class and a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 5: a refusal's code and class, a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve` and a committed command's answer 2 each, a refusal's code and class, the card view's answer 17, `serve`'s sayings 1, what a line says, `doctor --replay` 2, a refusal's code and class, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; and the plan 2: a criterion's oracle and a piece's holder.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 3 such sets of its own, `dev cases` none, `dev read` 1, a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, a committed command's answer and `doctor --replay` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; and the plan 2: a criterion's oracle and a piece's holder.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -106,22 +106,23 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
     assert_eq!(
         counts,
         [
-            ("contracts/describe.json", 5),
-            ("contracts/dev-cases.json", 2),
-            ("contracts/dev-read.json", 3),
+            ("contracts/describe.json", 3),
+            ("contracts/dev-cases.json", 0),
+            ("contracts/dev-read.json", 1),
             ("contracts/events.json", 19),
             ("contracts/commands.json", 10),
-            ("contracts/policy-check.json", 5),
-            ("contracts/receipt.json", 2),
-            ("contracts/serve.json", 2),
+            ("contracts/policy-check.json", 3),
+            ("contracts/receipt.json", 0),
+            ("contracts/serve.json", 0),
             ("contracts/serve-sayings.json", 1),
-            ("contracts/card-view.json", 17),
-            ("contracts/committed.json", 2),
-            ("contracts/doctor-replay.json", 2),
+            ("contracts/card-view.json", 15),
+            ("contracts/committed.json", 0),
+            ("contracts/doctor-replay.json", 0),
             ("contracts/organisation-id.json", 0),
             ("contracts/permissions.json", 1),
             ("contracts/boards.json", 3),
-            ("contracts/plan.json", 2)
+            ("contracts/plan.json", 2),
+            ("contracts/refusal.json", 2)
         ]
     );
 }

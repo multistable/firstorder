@@ -15,7 +15,7 @@ use crate::registry;
 /// The rule that says how many files of code a folder may hold.
 const FULL: &str = "STRUCT-006";
 
-/// The files of code, in each language that the repository is written in.
+/// The files of code that [`FULL`] counts: Rust's and TypeScript's.
 const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
 
 /// The word of a comment that turns ast-grep off, written so that this file holds none.

@@ -33,7 +33,7 @@ Held by the types of `crates/wire`; by [the census of commands](a-command.md#the
 
 A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
 
-[`contracts/describe.json`](../../../../contracts/describe.json) lists each code under `x-known-values`, with its sentence.
+[`contracts/refusal.json`](../../../../contracts/refusal.json) lists each code under `x-known-values`, with its sentence; each contract that holds a refusal refers to it.
 
 Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; and by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know.
 
