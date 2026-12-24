@@ -14,7 +14,7 @@ workspace = true
 
 [features]
 # The values that stand in for the program's parts, each written once, and the program made
-# of them, for the tests of the command line and of the host above it.
+# of them, for the command line's own tests and its unit tests.
 testing = []
 
 [dependencies]

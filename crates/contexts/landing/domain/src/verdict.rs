@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Time;
-use wire::board::{CheckName, Stage};
+use wire::board::{CheckName, SIGNOFF, Stage};
 use wire::landing::{
     Account, Commit, Login, OpenPull, PullRead, PullRef, RepositoryName, StatusName,
 };
@@ -27,20 +27,20 @@ pub struct Change {
     pub pulls: Pulls,
     /// The requirements of the tags in effect on its card, in the order of the tags and of their requirements.
     pub require: Vec<Requirement>,
-    /// The checks of its card that hold up `merge`, in the order that the board gives them.
+    /// The checks of its card that hold up `merge`, in the order that the board gives them; [`SIGNOFF`] among them is the sign-off, said once.
     pub checks: Vec<CheckName>,
-    /// Whether an engineer gave its sign-off.
+    /// Whether its sign-off was given, as the card's check [`SIGNOFF`] says.
     pub sign_off: SignOff,
     /// The protected touches that each repository's own file lifts, by the repository's name; a repository that it does not name lifts none.
     pub lifts: BTreeMap<RepositoryName, BTreeSet<Touch>>,
 }
 
-/// Whether an engineer gave a change's sign-off: their go for the whole change, as they saw it.
+/// Whether a change's sign-off was given: the go for the whole change, as it was seen, by the addressee of its sign-off ask, who is the card's engineer, or by an admin. It is read from the card's check [`SIGNOFF`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignOff {
-    /// An engineer gave it.
+    /// It was given.
     Given,
-    /// No engineer gave it.
+    /// It was not given.
     NotGiven,
 }
 
@@ -164,7 +164,7 @@ pub struct Unrequired {
 
 /// Returns the verdict on `change`, under `table`, where the program's own account is `program`, its landing began at `began`, and it is now `now`.
 ///
-/// A change with a flaw waits on its flaws alone. Otherwise its landing ended merged where each of its repositories landed. Otherwise the first of its repositories in the table's order that has not landed decides: an open pull there may merge where nothing keeps it; else the change waits on what keeps that pull, or that repository's applies, then on its sign-off where it owes one, then on each check of the card that holds up `merge`. A change that waits ended out of time once [`WAITS_AT_MOST_SECONDS`] passed from `began`.
+/// A change with a flaw waits on its flaws alone. Otherwise its landing ended merged where each of its repositories landed. Otherwise the first of its repositories in the table's order that has not landed decides: an open pull there may merge where nothing keeps it; else the change waits on what keeps that pull, or that repository's applies, then on its sign-off where it owes one, then on each check of the card that holds up `merge`. The check [`SIGNOFF`] is that sign-off: where the change owes it for a touch, or it was given, the check is not said again. A change that waits ended out of time once [`WAITS_AT_MOST_SECONDS`] passed from `began`.
 #[must_use]
 pub fn verdict(
     change: &Change,
@@ -175,9 +175,16 @@ pub fn verdict(
 ) -> Verdict {
     let unrequired = unrequired(&change.pulls, table, &change.require);
     let found = flaws(&change.pulls, table, program);
-    let checks = sign_off(change)
-        .into_iter()
-        .chain(change.checks.iter().cloned().map(Kept::Check));
+    let owing = sign_off(change);
+    let answered = owing.is_some() || given(change.sign_off);
+    let checks = owing.into_iter().chain(
+        change
+            .checks
+            .iter()
+            .filter(move |check| !(answered && check.as_str() == SIGNOFF))
+            .cloned()
+            .map(Kept::Check),
+    );
     let kept: Vec<Kept> = if found.is_empty() {
         match first(&change.pulls, table) {
             None => {
@@ -222,6 +229,14 @@ pub fn verdict(
         }
     } else {
         Verdict::Waits { kept, unrequired }
+    }
+}
+
+/// Returns whether `sign_off` was given.
+const fn given(sign_off: SignOff) -> bool {
+    match sign_off {
+        SignOff::Given => true,
+        SignOff::NotGiven => false,
     }
 }
 

@@ -186,6 +186,14 @@ fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder 
 [member.python]
 holds = "The Python tools, and the packages to come."
 
+# First, as the others need: an install that takes the lock as it is, and changes it never.
+# uv names no fault in a form that a report reads, so a lock that the settings do not match is
+# a failed tool, with uv's own words.
+[member.python.check.install]
+run = "uv sync --directory python --locked"
+report = "files"
+fix = "Run `uv lock --directory python`, and commit the lock that it writes."
+
 [member.python.check.layout]
 run = "uv run --directory python --locked ruff format --check --output-format github"
 report = "github"

@@ -183,7 +183,7 @@ pub struct Turn {
 pub enum Role {
     /// Runs the install: an engineer's part, and the install's own acts.
     Owner,
-    /// Answers for cards' work: accepts, declines, signs off and moves cards anywhere.
+    /// Answers for cards' work: accepts, declines and moves cards anywhere, and may be a card's engineer, the addressee of its sign-off.
     Engineer,
     /// Creates cards, comments, and answers what is asked of them.
     Reporter,

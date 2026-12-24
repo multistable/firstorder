@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The default policy's one tag, `paused`, which every policy declares with a hold of
+# turns. It names no `set_by`, so that only an engineer adds it or removes it.
+
+[tag.paused]
+means = "Paused by a person: a running turn of the card is stopped, and none begins until the tag is removed."
+hold = { what = "turns" }
