@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An empty database of its own for each test.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -161,4 +162,48 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 
     assert_eq!(second_session, first_session);
     assert_ne!(first_session, maker_session);
+}
+
+/// How many pauses of 5 ms a living session sleeps on the server while it is asked whether it has ended: long past the first ask, and well within the asks that [`TestDatabase::ended`] makes.
+const LIVES: u32 = 40;
+
+/// A session reads as ended once the server has ended it, and not while it still lives.
+///
+/// Scenario: a transaction of a test database says its session, which the test then asks whether it has ended. Meanwhile the transaction sleeps [`LIVES`] times 5 ms on the server, still living; once its pauses are over, the test marks that it ends the session, and a second transaction ends it.
+///
+/// Expected behavior:
+/// - the session reads as ended;
+/// - the answer came after the test marked the session's end, and so not while the session lived;
+/// - the server ended the session.
+#[tokio::test]
+async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_lives() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut living = test.database().begin().await.unwrap();
+    let pid = session(&mut living).await.unwrap();
+    let marked = Cell::new(false);
+
+    let asking = async { (test.ended(pid).await, marked.get()) };
+    let lived = async {
+        for _ in 0..LIVES {
+            sqlx::query("SELECT pg_sleep(0.005)")
+                .execute(living.connection())
+                .await
+                .unwrap();
+        }
+        marked.set(true);
+        let mut ending = test.database().begin().await.unwrap();
+        sqlx::query_scalar::<_, bool>("SELECT pg_terminate_backend($1, 3000)")
+            .bind(pid)
+            .fetch_one(ending.connection())
+            .await
+            .unwrap()
+    };
+    let ((ended, after_mark), gone) = tokio::join!(asking, lived);
+    drop(living);
+    test.remove().await.unwrap();
+
+    assert_eq!(ended, Ok(true));
+    assert!(after_mark);
+    assert!(gone);
 }
