@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: the API served on a database, under a policy, until a signal stops it.
 //!
-//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Serve`] that it is handed reads the database's address, the one reader that decides what an address is, and serves.
+//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Database`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -12,8 +12,9 @@ use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
 
 use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
-use crate::database::{self, database};
+use crate::database::{self, Database, database};
 use crate::policy::{self, Judgements, MEND};
+use crate::refused::Refused;
 use crate::shell::quoted;
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
@@ -31,38 +32,8 @@ pub struct Serving {
     pub first_token: Option<PathBuf>,
 }
 
-/// Why `serve` did not start, or stopped serving before a signal, or why `doctor --replay` did not replay: its refusal, and what to do about it.
-pub struct Unserved {
-    /// The refusal.
-    pub refusal: Refusal,
-    /// What to do about it, as instructions.
-    pub fix: String,
-}
-
-/// What the program's reader of a database's address finds in a text, as [`Serve::read`] answers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reading {
-    /// An address that holds no password.
-    Address,
-    /// An address that holds a password, as the driver reads one.
-    Password,
-    /// No address of the forms that the reader takes, which holds nothing of the text.
-    Unread {
-        /// Why, in the reader's sentence.
-        why: String,
-        /// What to do about it, where the reader knows better than `serve`'s fix for an address that does not read, as where TLS is asked for.
-        fix: Option<String>,
-    },
-}
-
 /// How the program serves, which the host fills and hands to [`run`](crate::run), as it hands its judgements.
 pub trait Serve {
-    /// Returns the value of `FIRSTORDER_DATABASE` in the program's environment; none where it is not set.
-    fn variable(&self) -> Option<OsString>;
-
-    /// Reads `text` as a database's address, as the program reads the one that it serves on, and answers what it finds.
-    fn read(&self, text: &str) -> Reading;
-
     /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took. Before it answers, it hands each line that it says to `saying`, which writes it on a line of its own and answers whether it went out: once it serves, that it listens, and where. Where a line did not go out, it ends at once, before it serves, with a refusal that nobody reads, since the one that handed it `saying` knows why.
     ///
     /// # Errors
@@ -72,7 +43,7 @@ pub trait Serve {
         &self,
         serving: Serving,
         saying: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Unserved>>;
+    ) -> Result<Served, Box<Refused>>;
 }
 
 /// The words of `serve` after its own: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
@@ -100,6 +71,7 @@ pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
 
 /// Answers `serve` with `words` after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose words, address or folder are wrong is refused before anything connects.
 pub(crate) fn answer(
+    named: &dyn Database,
     serve: &dyn Serve,
     judgements: &dyn Judgements,
     words: &[OsString],
@@ -132,13 +104,13 @@ pub(crate) fn answer(
         args.insert("first_token".to_owned(), Value::from(file));
     }
     let read = listen(given.listen).and_then(|listen| {
-        let database = database(given.database, serve)?;
+        let database = database(given.database, named)?;
         Ok((listen, database))
     });
     let (listen, database) = match read {
         Ok(read) => read,
-        Err(unserved) => {
-            return Envelope::refused(&command, unserved.refusal, &unserved.fix, describe)
+        Err(refused) => {
+            return Envelope::refused(&command, refused.refusal, &refused.fix, describe)
                 .with_args(args);
         }
     };
@@ -158,13 +130,13 @@ pub(crate) fn answer(
     };
     match serve.serve(serving, saying) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
-        Err(unserved) => {
-            let next = if unserved.refusal.retryable() {
+        Err(refused) => {
+            let next = if refused.refusal.retryable() {
                 [vec![again(&given)], describe].concat()
             } else {
                 describe
             };
-            Envelope::refused(&command, unserved.refusal, &unserved.fix, next).with_args(args)
+            Envelope::refused(&command, refused.refusal, &refused.fix, next).with_args(args)
         }
     }
 }
@@ -186,9 +158,9 @@ fn again(given: &Words<'_>) -> NextAction {
 }
 
 /// Returns the address to listen on that `--listen` gives, or [`LISTEN`] where it gives none.
-fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Unserved>> {
+fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Refused>> {
     given.unwrap_or(LISTEN).parse().map_err(|_| {
-        Box::new(Unserved {
+        Box::new(Refused {
             refusal: Refusal::new(
                 Code::Usage,
                 "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",

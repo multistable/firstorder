@@ -4,8 +4,11 @@
 //! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
 use cli::Ruled;
+use std::collections::BTreeMap;
+
 use landing_domain::{
-    Apply, Change, Ended, Flaw, Kept, Pulls, Status, Unrequired, Verdict, WhoActs,
+    Apply, Change, Ended, Flaw, Kept, Protected, Pulls, SignOff, Status, Touch, Touched,
+    Unrequired, Verdict, WhoActs,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -111,6 +114,8 @@ pub(super) fn verdict(case: &Value) -> Ruled {
             pulls: distinct(args.reads, args.unread)?,
             require: args.require,
             checks: args.checks,
+            sign_off: SignOff::NotGiven,
+            lifts: BTreeMap::new(),
         };
         let table = Repositories {
             repository: args.repositories,
@@ -168,7 +173,7 @@ fn written(verdict: &Verdict) -> Value {
     }
 }
 
-/// Writes one thing that keeps a change: a flaw as [`flaw`] writes it, a status as [`status`] writes it with its pull, an apply with its pull, a person's merge, or a check.
+/// Writes one thing that keeps a change: a flaw as [`flaw`] writes it, a status as [`status`] writes it with its pull, an apply with its pull, a person's merge, the sign-off with the protected touches that owe it, or a check.
 fn keeps(kept: &Kept) -> Value {
     match kept {
         Kept::Flaw(found) => flaw(found),
@@ -199,7 +204,33 @@ fn keeps(kept: &Kept) -> Value {
                 }),
             }
         }
+        Kept::SignOff(owed) => json!({"sign_off": owed.iter().map(protected).collect::<Vec<_>>()}),
         Kept::Check(check) => json!({"check": check}),
+    }
+}
+
+/// Writes what owes a sign-off: a protected touch, with its pull, the touch by its name on landing's page, and the path of the file that shows it; or a pull whose files were not read or were listed only in part, as `"files": "unlisted"`, which no file lifts, apart from the touch `unshown`.
+fn protected(owed: &Protected) -> Value {
+    match &owed.touched {
+        Touched::File { touch, path } => {
+            json!({"pull": owed.pull, "touch": named(*touch), "path": path})
+        }
+        Touched::Unlisted => json!({"pull": owed.pull, "files": "unlisted"}),
+    }
+}
+
+/// Returns the name of `touch` on landing's page.
+const fn named(touch: Touch) -> &'static str {
+    match touch {
+        Touch::Dependencies => "dependencies",
+        Touch::Build => "build",
+        Touch::Ci => "ci",
+        Touch::Agent => "agent",
+        Touch::Guides => "guides",
+        Touch::Tests => "tests",
+        Touch::Binary => "binary",
+        Touch::Hidden => "hidden",
+        Touch::Unshown => "unshown",
     }
 }
 

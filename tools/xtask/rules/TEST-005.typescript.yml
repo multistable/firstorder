@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# A test is a call of vitest's `test` or `it` at the head of a statement, in a file of
+# tests. It follows kinegraph's `test-in-three-parts` at d1a5293.
+id: TEST-005.typescript
+language: tsx
+severity: error
+message: The test does not say its scenario in three parts.
+note: 'Open it with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list, in one `/** */` above it.'
+files: ["**/*.test.ts", "**/*.test.tsx"]
+rule:
+  kind: expression_statement
+  regex: '^(test|it)\b'
+  not:
+    follows:
+      kind: comment
+      regex: '(?s)^/\*\*\n \* \S.*\n \* Scenario: \S.*\n \* Expected behavior:\n \* - '
