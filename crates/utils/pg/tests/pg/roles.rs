@@ -117,15 +117,15 @@ async fn seen(database: &Database) -> Seen {
     .unwrap()
 }
 
-/// Makers of test databases with one named role, all at once, take turns, and each is handed the role; a role that a test database was not made with is not handed out.
+/// Makers of one named role on several test databases at once take turns, and each is handed the role.
 ///
-/// Scenario: twelve test databases are made at once, each with the role `firstorder_test_bound`; each is asked for that role, and for `firstorder_test_other`, which none was made with.
+/// Scenario: twelve test databases are made at once, each with the role `firstorder_test_bound`; each is asked for it.
 ///
 /// Expected behavior:
 /// - every test database is made, and none fails as the row of a role changed under it;
-/// - each hands out the role that it was made with, and not the other.
+/// - each hands out the role.
 #[tokio::test]
-async fn makers_of_one_role_at_once_take_turns_and_hand_out_only_their_own() {
+async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
     let mut making = JoinSet::new();
     for _ in 0..12 {
         making.spawn(fresh_with(
@@ -136,20 +136,48 @@ async fn makers_of_one_role_at_once_take_turns_and_hand_out_only_their_own() {
     }
 
     let mut handed = Vec::new();
-    let mut failures = Vec::new();
     for made in making.join_all().await {
-        match made {
+        let made = match made {
             Ok(test) => {
-                handed.push((
-                    test.as_role(BOUND).is_some(),
-                    test.as_role("firstorder_test_other").is_some(),
-                ));
+                let role = test.as_role(BOUND).is_some();
                 test.remove().await.unwrap();
+                Ok(role)
             }
-            Err(failure) => failures.push(failure),
-        }
+            Err(failure) => Err(failure),
+        };
+        handed.push(made);
     }
 
-    assert_eq!(failures, vec![], "Each test database is made.");
-    assert_eq!(handed, vec![(true, false); 12]);
+    assert_eq!(
+        handed,
+        vec![Ok(true); 12],
+        "Each is made and hands out the role."
+    );
+}
+
+/// A test database hands out no role that it was not made with, whether or not the server holds it, so that a test's grant cannot come before a role that it takes.
+///
+/// Scenario: a test database is made with the role `firstorder_test_bound`, which the server then holds; a second is made with no role; each is asked for that role, and the first for `firstorder_test_other`, which it was not made with.
+///
+/// Expected behavior:
+/// - the first hands out the role that it was made with, and not the other;
+/// - the second hands out none, though the server holds the role.
+#[tokio::test]
+async fn a_role_that_a_test_database_was_not_made_with_is_not_handed_out() {
+    let with = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[BOUND])
+        .await
+        .unwrap();
+    let without = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[])
+        .await
+        .unwrap();
+
+    let handed = [
+        with.as_role(BOUND).is_some(),
+        with.as_role("firstorder_test_other").is_some(),
+        without.as_role(BOUND).is_some(),
+    ];
+    with.remove().await.unwrap();
+    without.remove().await.unwrap();
+
+    assert_eq!(handed, [true, false, false]);
 }
