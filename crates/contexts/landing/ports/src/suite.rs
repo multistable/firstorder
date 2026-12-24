@@ -90,7 +90,7 @@ pub async fn after_the_forges_own_failure_each_later_pull_is_answered_as_the_fai
     }
 }
 
-/// Returns the pull `multistable/firstorder#n`, which every clause asks.
+/// Returns the pull `multistable/firstorder#n`, which every clause asks, and which the stand-in is scripted with.
 ///
 /// # Panics
 ///

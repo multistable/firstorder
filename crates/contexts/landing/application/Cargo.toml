@@ -13,8 +13,9 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The one stand-in for the forge, for the tests of landing and of the parts above it.
-testing = []
+# The one stand-in for the forge, for the tests of landing and of the parts above it, which
+# scripts it with the suite's pulls.
+testing = ["landing-ports/suite"]
 
 [dependencies]
 landing-domain.workspace = true

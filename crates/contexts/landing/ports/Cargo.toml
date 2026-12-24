@@ -13,8 +13,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The suite that every forge is held to. Only tests turn it on: a forge's, and those of
-# the stand-in's.
+# The suite that every forge is held to, and the pull that it asks. Only tests turn it on: a
+# forge's, and the stand-in's, whose feature does.
 suite = []
 
 [dependencies]

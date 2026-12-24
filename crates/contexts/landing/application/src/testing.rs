@@ -7,6 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use landing_ports::{Failed, Forge};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 
+/// The pull `multistable/firstorder#n`, which the suite asks too.
+pub use landing_ports::suite::pull;
+
 /// A stand-in forge: it answers each pull from what it holds, missing where it holds none, and keeps each asking, in order; once it answers a pull with a failure of its own, it answers each pull after it in the call as that pull was, as the port says. A clone keeps the same askings.
 #[derive(Clone, Debug, Default)]
 pub struct Holding {
@@ -73,23 +76,6 @@ impl Forge for Holding {
             })
             .collect();
         std::future::ready(answers)
-    }
-}
-
-/// Returns the pull `multistable/firstorder#n`.
-///
-/// # Panics
-///
-/// Never: each of its names reads.
-#[must_use]
-#[expect(
-    clippy::panic,
-    reason = "a stand-in for tests, whose pulls are written to read"
-)]
-pub fn pull(n: u32) -> PullRef {
-    match format!("multistable/firstorder#{n}").parse() {
-        Ok(pull) => pull,
-        Err(refusal) => panic!("The pull numbered {n} does not read: {refusal:?}"),
     }
 }
 
