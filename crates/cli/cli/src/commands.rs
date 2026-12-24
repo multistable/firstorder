@@ -181,12 +181,12 @@ pub(crate) const CARD_SHOW: Command = Command {
 /// A card moved to a role, on the server.
 pub(crate) const CARD_MOVE: Command = Command {
     words: "card move",
-    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
     effect: Effect::Writes,
     given: "and one card and a role",
     form: Form {
         places: Places::Exactly(2),
-        names: &["--cites", "--key"],
+        names: &["--cites", "--expect", "--key"],
     },
     takes: |words| moves::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&moves::answer(program, words)),
@@ -195,12 +195,12 @@ pub(crate) const CARD_MOVE: Command = Command {
 /// A card linked to another card or to a thing outside the board, on the server.
 pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
     given: "and one card with `--kind` and `--card` or `--address`",
     form: Form {
         places: Places::Exactly(1),
-        names: &["--kind", "--card", "--address", "--key"],
+        names: &["--kind", "--card", "--address", "--expect", "--key"],
     },
     takes: |words| link::words(words).is_some(),
     run: |program, words, _, _| Answer::of(&link::answer(program, words)),

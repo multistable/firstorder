@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, and the revision that a command expects in its query, as `wire::endpoints` publishes them.
 
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::endpoints::{CARD, COMMAND, CREATE, KEY, TOKEN};
+use wire::endpoints::{CARD, COMMAND, CREATE, EXPECT, KEY, TOKEN};
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
@@ -45,11 +45,19 @@ impl Transport for Http {
         let server = self.server.as_ref().map_err(Clone::clone)?;
         let (path, key, body) = match *call {
             Call::Create { create, key } => (CREATE.to_owned(), Some(key), Some(json(create)?)),
-            Call::Send { card, command, key } => {
+            Call::Send {
+                card,
+                command,
+                key,
+                expect,
+            } => {
                 let (name, args) = named(command)?;
-                let path = COMMAND
+                let mut path = COMMAND
                     .replace("{card}", &segment(card))
                     .replace("{command}", &segment(&name));
+                if let Some(expect) = expect {
+                    path = format!("{path}?{EXPECT}={expect}");
+                }
                 (path, Some(key), Some(args))
             }
             Call::Read { card } => (CARD.replace("{card}", &segment(card)), None, None),
@@ -132,7 +140,7 @@ fn whence(server: &Server) -> String {
     }
 }
 
-/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, or an address that does not read; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
+/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
 fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     match error {
         ureq::Error::Io(_)
@@ -170,8 +178,14 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
             )),
             fix: Some(serving(server)),
         },
+        ureq::Error::Http(_) => Stop {
+            refusal: Box::new(Refusal::new(
+                Code::Usage,
+                &format!("The line names what no request of HTTP can carry, so nothing was sent: {error}."),
+            )),
+            fix: Some("Name the card by its id or its key, as its card view gives them, and give the token as it was written for you.".to_owned()),
+        },
         ureq::Error::StatusCode(_)
-        | ureq::Error::Http(_)
         | ureq::Error::RedirectFailed
         | ureq::Error::InvalidProxyUrl
         | ureq::Error::BodyExceedsLimit(_)
