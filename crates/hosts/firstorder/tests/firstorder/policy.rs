@@ -72,7 +72,7 @@ accept = {{ by = "creator", actors = ["night"] }}
     )
 }
 
-/// Returns a folder of the test's own, named `name`, holding a made-up policy whose second board has `prefix` and whose tag leads to `lead`.
+/// Returns a folder of the test's own, named `name`, holding the made-up policy that the built program's tests serve, whose second board has `prefix` and whose tag leads to `lead`. The engine's tests and `serve`'s own take the other, in `tests/shared/policy.rs`.
 pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-policy-check")

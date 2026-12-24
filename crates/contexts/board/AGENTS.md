@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
+The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its port, `Store`, is earned by reason 3 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its callers' tests [stand on `Twisted`](../../../docs/decisions/2026-12-23-postgres-is-the-one-store-on-every-machine.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 

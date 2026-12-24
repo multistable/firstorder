@@ -1,30 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
-use std::process::Command;
-
 use board_infrastructure::testing::{Empty, TIMEOUTS};
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
-use cli::Refused;
 use serde_json::json;
+use wire::Code;
 use wire::board::{CardId, Replayed};
-use wire::{Code, Open};
 
 use super::replayed;
-
-/// An address of a database whose socket's folder does not exist, which no server answers at once.
-const NOWHERE: &str = "postgres:///firstorder?host=/firstorder-no-such-folder&user=nobody";
-
-/// Returns the whole address of `empty`, as `hand_to` gives it to a program's environment.
-fn address(empty: &Empty) -> String {
-    let mut command = Command::new("firstorder");
-    empty.hand_to(&mut command, "FIRSTORDER_DATABASE");
-    let given = command
-        .get_envs()
-        .find_map(|(name, value)| (name == "FIRSTORDER_DATABASE").then_some(value));
-    given.flatten().unwrap().to_str().unwrap().to_owned()
-}
+use crate::handed::address;
+use crate::refused::parts;
+use crate::unreached::NOWHERE;
 
 /// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each.
 async fn two_cards() -> Empty {
@@ -47,17 +34,6 @@ async fn two_cards() -> Empty {
         store.finish(unit).await.unwrap();
     }
     empty
-}
-
-/// Returns the code, the message, the fix and the details of `refused`.
-fn parts(refused: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
-    let written = serde_json::to_value(&refused.refusal).unwrap();
-    (
-        refused.refusal.code(),
-        refused.refusal.to_string(),
-        &refused.fix,
-        written["details"].clone(),
-    )
 }
 
 /// A log whose every card folds as kept answers how much it folded, and names no card.
