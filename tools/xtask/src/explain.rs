@@ -37,7 +37,7 @@ const TOOLS: [(&str, &str); 14] = [
     ),
     (
         "ruff/unformatted",
-        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format <file>` lays it out as the settings of `python/pyproject.toml` ask",
+        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask",
     ),
     (
         "ruff/",
