@@ -1,6 +1,6 @@
 Who is asking, and what they may do.
 
-The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, its rules: a token, its kind and its hash, an address, the owners, the default roles and the relations; `ports/`, its store's port and suite, and what an organisation is made from; `infrastructure/`, its store on Postgres; and `application/`, its use cases: the first token, and a token's bearer. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): it writes in a unit of the board's store, for which a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/access.md`](../../../docs/spec/access.md).
+The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, its rules: a token, its kind and its hash, an address, the owners, the default roles and the relations, and the check of a permission and of a grant's giving, pure, which only it permits; `ports/`, its store's port and suite, and what an organisation is made from; `infrastructure/`, its store on Postgres; and `application/`, its use cases: the first token and a token's bearer. This hub speaks for each. Its port, `Store`, is earned by reason 2 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): it writes in a unit of the board's store, for which a second store [is planned](../../../docs/decisions/2026-12-21-a-store-on-one-file.md). Its words and laws are its page's: [`docs/spec/access.md`](../../../docs/spec/access.md).
 
 ## Rules
 
@@ -29,7 +29,7 @@ Reads from flow's page: engine, as [`docs/spec/flow.md`](../../../docs/spec/flow
 
 Reads from access's page: every word that access uses, first token and kind (of a token) among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
 
-Never says: session, for a person signed in; lane; ledger.
+Never says: session, for a person signed in; lane; ledger; check, resource or step without its qualifier.
 
 ## Commands
 

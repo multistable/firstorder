@@ -4,9 +4,10 @@
 mod steps;
 
 use board_ports::Line;
-use flow_application::testing::{Holding, found, pull};
-use flow_application::{Advanced, EngineParts, Landing, LeaseNumber, Read, Reading, advance, look};
+use flow_application::{Advanced, EngineParts, LeaseNumber, Reading, advance, look};
 use flow_processes::beat;
+use landing_application::testing::{Scripted, found, pull};
+use landing_application::{Landing, Read};
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
@@ -19,14 +20,14 @@ use super::{engine_line, platform};
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 
-/// Returns landing's stand-in for the forge holding `answers`, each of the pull numbered as given.
-fn holding(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Holding {
-    Holding::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
+/// Returns landing's stand-in for the forge scripted with `answers`, each of the pull numbered as given.
+fn scripted(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Scripted {
+    Scripted::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
 }
 
 impl Both {
     /// Looks at `card` at `seconds`, and reads the pulls that the look finds due a read from `forge`.
-    async fn reading(&self, seconds: u32, card: CardId, forge: &Holding) -> Read {
+    async fn reading(&self, seconds: u32, card: CardId, forge: &Scripted) -> Read {
         let looked = look(&self.board(seconds), card).await.unwrap();
         Landing::new(forge.clone()).read(&looked.links).await
     }
@@ -135,7 +136,7 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
     };
     both.written(6, &[linked(made, 1), linked(made, 2), linked(made, 3)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Merged { commit: merge() }))),
     ]);
@@ -173,7 +174,7 @@ async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card
         panic!("one card")
     };
     both.written(6, &[linked(made, 1), linked(made, 2)]).await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Open))),
     ]);
@@ -214,7 +215,7 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
 
     let looked = look(&both.board(8), made).await.unwrap();
     both.written(9, &[unlinked(made, 2)]).await;
-    let read = Reading::Read(Landing::new(Holding::default()).read(&[]).await);
+    let read = Reading::Read(Landing::new(Scripted::default()).read(&[]).await);
     both.advance_reading(10, lease, made, &read).await;
 
     let links: Vec<LinkId> = looked.links.iter().map(|added| added.link).collect();
@@ -269,7 +270,7 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     };
     both.written(6, &[linked(away, 1), linked(limited, 2)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Err(ForgeFailure::Limited { until: at(2_000) })),
     ]);
@@ -301,7 +302,7 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
     };
     both.written(6, &[linked(away, 1), linked(waiting, 2)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
