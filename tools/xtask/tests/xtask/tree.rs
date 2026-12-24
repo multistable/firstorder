@@ -93,6 +93,21 @@ impl Tree {
         self.run(&format!("{} {line}", env!("CARGO_BIN_EXE_xtask")))
     }
 
+    /// Asserts that each line of `out` that opens with `opening`, a finding's, says what `cargo xtask explain <rule>` says to do, and that `out` holds one such line.
+    pub(crate) fn says_explained(&self, out: &str, opening: &str, rule: &str) {
+        let explained = self.xtask(&format!("explain {rule}")).out;
+        let fix = |line: &str| line.split_once(" — fix: ").map(|(_, fix)| fix.to_owned());
+        let explained = explained.lines().next().and_then(fix);
+        let found: Vec<&str> = out
+            .lines()
+            .filter(|line| line.starts_with(opening))
+            .collect();
+        assert!(!found.is_empty() && explained.is_some(), "{out}");
+        for line in found {
+            assert_eq!(fix(line), explained, "{line}");
+        }
+    }
+
     /// Runs the words of `line` here. Programs that stand in the repository's root are found before any other, and git reads no settings but the repository's and those of the file `global`.
     pub(crate) fn run(&self, line: &str) -> Said {
         self.run_with(line, &[])

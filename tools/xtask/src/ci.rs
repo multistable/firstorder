@@ -17,7 +17,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::finding::{Failure, Finding, Form};
-use crate::{members, pins};
+use crate::{members, pins, registry};
 
 /// The workflow whose jobs these commands serve, from the root.
 pub(crate) const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -101,8 +101,8 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             let fails =
                 |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
             let named = read(&root.join(rules::FILE)).map_err(fails)?;
-            let found =
-                rules::judge(&named, &read(Path::new(live)).map_err(fails)?).map_err(fails)?;
+            let live = read(Path::new(live)).map_err(fails)?;
+            let found = rules::judge(&named, &live, &registry::fix(rules::RULE)?).map_err(fails)?;
             printed(&found)
         }
         Ci::Verdict { due, jobs } => {

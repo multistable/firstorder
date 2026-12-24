@@ -26,6 +26,7 @@ use tokio::sync::{mpsc, oneshot};
 use wire::policy::Policy;
 use wire::{Code, Refusal, Saying, Served};
 
+use crate::machine::runtime;
 use crate::read::OnGitHub;
 use crate::refusals::{bug, told, unaddressed, unflowed, unkept, unopened, unstored, usage};
 
@@ -66,11 +67,7 @@ impl Serve for Server<'_> {
         serving: Serving,
         saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Served, Box<Refused>> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(async {
+        runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
             let forge = self.forge.forge()?;
             let landing = Landing::new(forge);
             served(

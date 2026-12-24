@@ -2,7 +2,7 @@
 //! What the tests of the endpoints call: a program that serves with its first token, a token that has ended, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -141,6 +141,29 @@ pub(crate) fn request(method: &str, path: &str, headers: &[(&str, &str)], body: 
 pub(crate) fn answer(stream: &mut TcpStream) -> (u16, Value) {
     let mut text = String::new();
     stream.read_to_string(&mut text).unwrap();
+    parsed(&text)
+}
+
+/// Reads the whole answer on `stream` of a server that answered before it read all that was sent, and closed: up to the connection's end or its reset, whichever comes.
+///
+/// A socket closed with bytes that it never read ends in a reset, not an end, and the reset may come before or after the test reads the answer that went ahead of it: so a reset ends the reading as an end does, and the answer must still be whole, its JSON read to its last byte.
+pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
+    let mut bytes = Vec::new();
+    let mut buffer = [0; 8192];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => bytes.extend_from_slice(&buffer[..read]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == ErrorKind::ConnectionReset => break,
+            Err(error) => panic!("The answer was not read: {error}."),
+        }
+    }
+    parsed(&String::from_utf8(bytes).unwrap())
+}
+
+/// Returns the status and the JSON of the answer `text`, which must be whole.
+fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (_, body) = text.split_once("\r\n\r\n").unwrap();
     (status, serde_json::from_str(body).unwrap())
@@ -191,10 +214,4 @@ pub(crate) fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) 
         &pairs(&by(token, None)),
         "",
     )
-}
-
-/// Returns whether the committed schema `schema` admits `answer`.
-pub(crate) fn admitted(schema: &str, answer: &Value) -> bool {
-    let schema: Value = serde_json::from_str(schema).unwrap();
-    jsonschema::validator_for(&schema).unwrap().is_valid(answer)
 }

@@ -9,6 +9,8 @@ use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
 
+use crate::machine::runtime;
+
 /// The forge, with what the program's environment and its composition gave it.
 pub(crate) struct OnGitHub<'a> {
     /// The address of GitHub's REST API: `ADDRESS` in the program, a stand-in's in a test.
@@ -54,17 +56,7 @@ impl DevRead for OnGitHub<'_> {
         &self,
         pulls: &[PullRef],
     ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| {
-                unasked(
-                    Code::Bug,
-                    &format!("The runtime did not start: {error}."),
-                    "Run it again; where it fails again, report it.",
-                )
-            })?;
-        runtime.block_on(async {
+        runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
             let landing = Landing::new(self.forge()?);
             Ok(landing.ask(pulls).await)
         })

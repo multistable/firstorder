@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Refusal};
 
-use crate::stand_ins::{Addresses, program};
+use firstorder_cli::testing::{Addresses, program};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";

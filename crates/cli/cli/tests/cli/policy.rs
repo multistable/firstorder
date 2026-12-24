@@ -4,7 +4,7 @@
 use firstorder_cli::run;
 use serde_json::Value;
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
