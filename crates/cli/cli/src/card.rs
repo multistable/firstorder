@@ -30,6 +30,16 @@ pub trait Keys {
     fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
 }
 
+/// Returns what turns a refusal of the command line's own into its stop, with `fix`.
+pub(crate) fn stop(fix: &'static str) -> impl Fn(Refusal) -> Box<Stop> {
+    move |refusal| {
+        Box::new(Stop {
+            refusal: Box::new(refusal),
+            fix: Some(fix.to_owned()),
+        })
+    }
+}
+
 /// What to do about a key that `--key` gives and that is no key.
 const KEY: &str =
     "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
@@ -41,12 +51,7 @@ const KEY: &str =
 /// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
 pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
     match given {
-        Some(given) => given.parse().map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some(KEY.to_owned()),
-            })
-        }),
+        Some(given) => given.parse().map_err(stop(KEY)),
         None => keys
             .fresh()
             .map_err(|refused| Box::new(Stop::from(*refused))),
@@ -70,13 +75,10 @@ pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop
         .and_then(|given| given.parse::<NonZeroU32>().ok())
         .map(Some)
         .ok_or_else(|| {
-            Box::new(Stop {
-                refusal: Box::new(Refusal::new(
-                    wire::Code::Usage,
-                    &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-                )),
-                fix: Some(EXPECT.to_owned()),
-            })
+            stop(EXPECT)(Refusal::new(
+                wire::Code::Usage,
+                &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
+            ))
         })
 }
 
