@@ -3,7 +3,7 @@
 A change ends on `main`, landed from a pull request that someone else has read: never at a commit, and never at a push.
 
 - **Whose name your commit carries, and what it ends with:** the row of the project's agents in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#who-answers-for-a-contribution).
-- **`cargo xtask verify` exits 0 before a push.** Once `cargo xtask doctor --install` has set git's hook, a push of the commit that is checked out runs it: [`tools/hooks/pre-push`](../../tools/hooks/pre-push) says what it does not judge. On the pull request, CI runs the checks that the change owes, and `ci-ok` answers for the whole run: CI-001.
+- **`cargo xtask verify --fast` exits 0 before a push.** Once `cargo xtask doctor --install` has set git's hook, a push of the commit that is checked out runs it, and no test: [`tools/hooks/pre-push`](../../tools/hooks/pre-push) says what it does not judge. On the pull request, CI runs the checks that the change owes, its tests among them, and `ci-ok` answers for the whole run: CI-001.
 - **The description fills each section of [the template](../../.github/pull_request_template.md).**
 - **Someone who did not write the change reads it,** says what it found in the pull request's conversation, by `gh pr comment`, and leaves the record of the review: [`REVIEW.md`](../../REVIEW.md).
 - **A session lands a change by `cargo xtask land <number>`, and by nothing else.** Run from `main` as GitHub has it, it merges by squash at the head that it judged, or prints each refusal with the move that clears it: LAND-001. With `--check` it says what the change still owes, and merges nothing.

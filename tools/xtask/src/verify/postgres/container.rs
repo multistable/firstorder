@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The container of a throwaway Postgres, by Docker's client: its image's pull, its start with a password made for the run, its address, the wait until its server answers, and its removal.
+//! The container of a throwaway Postgres, by Docker's client: its image's pull, its start with a password made for the run and the labels that name its checkout and where the run saw it from, its address, the wait until its server answers, and its removal; and the containers that runs left behind, with the checkouts and the hosts that they name.
 //!
 //! From <https://github.com/multistable/munus> at 360605d77cbefd7af2b0ad92eb6a412a4a1fc672, its `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs`, by The munus Authors.
 
@@ -7,14 +7,17 @@ use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{DATABASE, FIX, HOPELESS, IMAGE, Limits, PAUSE, PORT, PULLS, SLOW, USER};
+use super::left::{host, labels};
+use super::{
+    CHECKOUT, DATABASE, FIX, HOPELESS, HOST, IMAGE, Limits, NAMED, PAUSE, PORT, PULLS, SLOW, USER,
+};
 use crate::finding::Failure;
 use crate::pins;
 use crate::tool::{self, Unanswered, asked, asked_with};
 
-/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and waits until it answers, each call within its limit of `limits`. Returns the image, the address that the tests take, and the password, which the address holds.
+/// Pulls the pinned image, removes a container of an earlier run by the name `name`, starts the server with a password made for the run and the labels of [`labels`], which name the checkout and its host, and waits until it answers, each call within its limit of `limits`. Returns the image, the address that the tests take, and the password, which the address holds.
 pub(super) fn up(
     place: (&Path, &OsStr),
     name: &str,
@@ -34,28 +37,30 @@ pub(super) fn up(
         return Err(outlasted(&left, limit));
     }
     tool::contained(name);
-    let run = [
-        "docker",
-        "run",
-        "--detach",
-        "--rm",
-        "--name",
-        name,
+    let (user, database) = (
+        format!("POSTGRES_USER={USER}"),
+        format!("POSTGRES_DB={DATABASE}"),
+    );
+    let labels = labels(place.0, host().as_deref());
+    let labelled = labels.iter().flat_map(|label| ["--label", label.as_str()]);
+    let starts = ["docker", "run", "--detach", "--rm", "--name", name];
+    let rest = [
         "--publish",
         "127.0.0.1::5432",
         "--env",
         "POSTGRES_PASSWORD",
         "--env",
-        &format!("POSTGRES_USER={USER}"),
+        &user,
         "--env",
-        &format!("POSTGRES_DB={DATABASE}"),
+        &database,
         "--tmpfs",
         "/var/lib/postgresql/data",
         &image,
     ];
+    let run: Vec<&str> = starts.into_iter().chain(labelled).chain(rest).collect();
     // Docker's client takes the password from its own variables, so no program's arguments hold it.
     let secret = [("POSTGRES_PASSWORD", password.as_str())];
-    let ran = asked_with(place, "postgres-run", (&run, &secret), limits.run);
+    let ran = asked_with(place, "postgres-run", (run.as_slice(), &secret), limits.run);
     said(ran, &run)?;
     let port = ["docker", "port", name, PORT];
     let published = said(asked(place, "postgres-port", &port, limits.port), &port)?;
@@ -130,6 +135,25 @@ fn answered(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failur
         ),
     };
     Err(Failure::new("docker", &what, fix))
+}
+
+/// Returns each container whose name begins as the door's do and that carries the label [`CHECKOUT`], with the folder that the label names and the host that [`HOST`] names, empty where it carries none, whether it runs or not, within `limit` seconds.
+pub(super) fn labelled(
+    place: (&Path, &OsStr),
+    limit: u64,
+) -> Result<Vec<(String, PathBuf, String)>, Failure> {
+    let (name, label) = (format!("name={NAMED}"), format!("label={CHECKOUT}"));
+    let form = format!("{{{{.Names}}}}\t{{{{.Label \"{CHECKOUT}\"}}}}\t{{{{.Label \"{HOST}\"}}}}");
+    let words = [
+        "docker", "ps", "--all", "--filter", &name, "--filter", &label, "--format", &form,
+    ];
+    let listed = said(asked(place, "postgres-labelled", &words, limit), &words)?;
+    let lines = listed.lines().filter_map(|line| {
+        let (name, labels) = line.split_once('\t')?;
+        let (folder, host) = labels.split_once('\t')?;
+        Some((name.to_owned(), PathBuf::from(folder), host.to_owned()))
+    });
+    Ok(lines.collect())
 }
 
 /// Removes the container `name`, within `limit` seconds, and no longer removes it where the run is told to end.

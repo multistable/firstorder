@@ -16,8 +16,8 @@ A member that holds Markdown alone. No code depends on it; the code and the hubs
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`spec/contexts.md`](spec/contexts.md): the four contexts, their order, and the words whose meaning changes from one to the next.
-- [`spec/flow.md`](spec/flow.md), [`spec/landing.md`](spec/landing.md), [`spec/board.md`](spec/board.md) and [`spec/access.md`](spec/access.md): a page for each context, with its words.
+- [`spec/contexts.md`](spec/contexts.md): the five contexts, their order, and the words whose meaning changes from one to the next.
+- [`spec/flow.md`](spec/flow.md), [`spec/landing.md`](spec/landing.md), [`spec/board.md`](spec/board.md) and [`spec/access.md`](spec/access.md): a page for each of the four contexts of the work, with its words.
 - [`decisions/`](decisions/README.md): the records of decisions, each named for the day it was proposed and for what it decides.
 
 ## Language
@@ -40,7 +40,7 @@ cargo test --package firstorder-wire the_answer_and_the_map_agree  # the program
 
 ## Pointers
 
-- [`spec/contexts.md`](spec/contexts.md), the page of the contexts: the four, their order and the words that change meaning
+- [`spec/contexts.md`](spec/contexts.md), the page of the contexts: the five, their order and the words that change meaning
 - [`decisions/README.md`](decisions/README.md), the form of a record
 - [`../crates/map.toml`](../crates/map.toml), what each row, context and layer may import
 - [`../GOVERNANCE.md`](../GOVERNANCE.md), who decides what
