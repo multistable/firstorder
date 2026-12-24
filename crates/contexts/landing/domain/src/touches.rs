@@ -39,6 +39,24 @@ pub enum Touch {
     Unshown,
 }
 
+impl Touch {
+    /// Returns whether it is protected: whether a change that it touches waits for an engineer's sign-off, unless its repository's own file lifts it, as law 16 says. Every touch is but a binary file.
+    #[must_use]
+    pub const fn protected(self) -> bool {
+        match self {
+            Self::Dependencies
+            | Self::Build
+            | Self::Ci
+            | Self::Agent
+            | Self::Guides
+            | Self::Tests
+            | Self::Hidden
+            | Self::Unshown => true,
+            Self::Binary => false,
+        }
+    }
+}
+
 /// A touch, said with what shows it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Touched {
