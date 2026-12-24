@@ -4,7 +4,7 @@
 use std::io;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure};
+use firstorder_pg::{Database, Failure, Reading};
 
 use crate::{fresh, kept, marks};
 
@@ -247,6 +247,49 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
         [
             "Postgres failed with `22P02`.",
             "The driver failed, and Postgres gave no code."
+        ]
+    );
+}
+
+/// A store reads each failure as one of its four cases, with a sentence that never holds what Postgres said.
+///
+/// Scenario: each case of a failure, and a database that is not there, are read as a store reads them.
+///
+/// Expected behavior:
+/// - busy and lost are themselves, and a database that is not there is lost;
+/// - a step out of order is misused;
+/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said.
+#[test]
+fn a_store_reads_each_failure_as_one_of_its_four_cases() {
+    let reported = |code: &str| Failure::Reported {
+        code: Some(code.to_owned()),
+        words: "a value that a statement was given".to_owned(),
+    };
+
+    let read = [
+        Failure::Busy,
+        Failure::Lost,
+        reported("3D000"),
+        Failure::OutOfOrder,
+        Failure::Unique {
+            constraint: Some("tokens_pkey".to_owned()),
+        },
+        reported("42P01"),
+    ]
+    .map(Reading::from);
+
+    assert_eq!(
+        read,
+        [
+            Reading::Busy,
+            Reading::Lost,
+            Reading::Lost,
+            Reading::Misused("A step of the unit came before the last one that it took."),
+            Reading::Corrupt(
+                "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
+                    .to_owned()
+            ),
+            Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]
     );
 }

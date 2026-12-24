@@ -12,7 +12,6 @@ use wire::board::{CardId, LinkAdded, Target};
 use wire::log::Event;
 
 use crate::failures::{of, read};
-use crate::lines::{card_id, uuid};
 
 /// A link as the table keeps it: its id, its target's form and its target's locator.
 pub(crate) type KeptLink = (Uuid, String, String);
@@ -23,7 +22,7 @@ pub(crate) type KeptLink = (Uuid, String, String);
 ///
 /// [`Failure::Corrupt`] where the link's target would be written with no form or no locator; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Failure> {
-    let card = uuid(&line.card)?;
+    let card = line.card.as_uuid();
     if let Event::LinkAdded(added) = &line.event {
         let (id, form, locator) = row(added)?;
         sqlx::query!(
@@ -42,7 +41,7 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
         sqlx::query!(
             "DELETE FROM links WHERE card = $1 AND link = $2",
             card,
-            uuid(&removed.link)?
+            removed.link.as_uuid()
         )
         .execute(unit.connection())
         .await
@@ -69,7 +68,7 @@ pub(crate) async fn linked(database: &Database, address: &str) -> Result<Vec<Car
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let cards: BTreeSet<Uuid> = rows.into_iter().collect();
-    cards.into_iter().map(card_id).collect()
+    Ok(cards.into_iter().map(CardId::from_uuid).collect())
 }
 
 /// Returns the rows that the links of a card's fold, `links`, would be kept as.
@@ -86,7 +85,7 @@ pub(crate) fn rows<'a>(
 /// Returns the row that `added` is kept as.
 fn row(added: &LinkAdded) -> Result<KeptLink, Failure> {
     let (form, locator) = target(&added.target)?;
-    Ok((uuid(&added.link)?, form, locator))
+    Ok((added.link.as_uuid(), form, locator))
 }
 
 /// Returns `target`'s form and its locator as a line writes them: the locator as the text of its JSON, whatever its form, so that every address is kept, a null character as its escape, and no locator reads as another form's.
