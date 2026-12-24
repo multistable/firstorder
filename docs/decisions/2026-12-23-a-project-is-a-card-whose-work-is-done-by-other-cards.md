@@ -38,4 +38,4 @@ A **project** is a card whose type produces cards. Its brief is its **plan**, an
 - A project's plan stays short, however long it runs: it details the pieces up to its next two milestones, and what lies beyond is a paragraph.
 - A project of many pieces is never folded from many logs: a line on a piece's card makes its project due, and the project gains one line of its own for each piece that has moved.
 - A project's spend is kept as a running total, which the log rebuilds.
-- Not built yet. The change that brings the project writes the cut, the plan's parts and its law into the board's page ([`docs/spec/board.md`](../spec/board.md)), and the kind `plan` into access's page, and each points here.
+- Its home is the board's page, [`docs/spec/board.md`](../spec/board.md).
