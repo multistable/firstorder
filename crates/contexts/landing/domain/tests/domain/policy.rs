@@ -3,8 +3,8 @@
 
 use firstorder_landing_domain::policy::problems;
 use serde_json::json;
-use wire::Sample;
-use wire::policy::{Location, Policy, Problem};
+use wire::policy::Policy;
+use wire::{Location, Problem, Sample};
 
 use crate::fixtures::read;
 
