@@ -10,11 +10,13 @@
 //
 // A reference into another contract, `<file>.json` or `<file>.json#/$defs/<Name>`, is written as an
 // import of that contract's type from its module, so the client holds each type once, as the
-// contracts do. A definition that is such a reference alone is passed on by its own name; an
-// import whose name a type of the module holds already goes by its module's namespace, as
-// `refusal.Refusal`. Two contracts that refer to one another import from one another, which
-// TypeScript resolves, since an import of types is erased; two definitions that are each a
-// reference to the other alone name no type, and fail.
+// contracts do. A definition that is such a reference alone is passed on by its own name, and
+// another that is the same reference is declared as the first; an import whose name the module
+// holds already, by a definition, its root or a title within it, goes by its module's namespace,
+// as `refusal.Refusal`, so a contract's name must make one, and no two contracts that a module
+// imports from may make the same. Two contracts that refer to one another import from one
+// another, which TypeScript resolves, since an import of types is erased; two definitions that
+// are each a reference to the other alone name no type, and fail.
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 
@@ -114,6 +116,7 @@ function declarations(text: string): Map<string, string> {
  */
 interface Imported {
   reference: string;
+  contract: string;
   module: string;
   space: string;
   name: string;
@@ -122,6 +125,21 @@ interface Imported {
 
 /** The two forms of a reference into another contract, which stands in the same folder. */
 const ELSEWHERE = /^(?<file>[\w.-]+\.json)(?:#\/\$defs\/(?<key>[^/]+))?$/u;
+
+/** A name that TypeScript takes for a namespace, as far as its letters go. */
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
+
+/** The words that TypeScript reserves, which no namespace may be named. */
+const RESERVED = new Set(
+  [
+    "await break case catch class const continue debugger default delete do else enum export",
+    "extends false finally for function if implements import in instanceof interface let new null",
+    "package private protected public return static super switch this throw true try typeof var",
+    "void while with yield",
+  ]
+    .join(" ")
+    .split(" "),
+);
 
 /** Returns whether a schema is a reference into another contract, and nothing beside it. */
 function isElsewhere(node: unknown): node is { $ref: string } {
@@ -140,6 +158,19 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   } else if (Array.isArray(node) || isSchema(node)) {
     for (const value of Object.values(node)) {
       elsewhere(value, found);
+    }
+  }
+  return found;
+}
+
+/** Returns the name of each type that a schema's title names, at its root or within it, which the compiler names a part by. */
+function titles(node: unknown, found: Set<string> = new Set()): Set<string> {
+  if (isSchema(node) && typeof node.title === "string") {
+    found.add(named(node.title));
+  }
+  if (Array.isArray(node) || isSchema(node)) {
+    for (const value of Object.values(node)) {
+      titles(value, found);
     }
   }
   return found;
@@ -194,7 +225,9 @@ async function resolved(
   const read: unknown = JSON.parse(await readFile(at, "utf8"));
   const key = form?.["key"];
   const all: unknown = isSchema(read) ? read["$defs"] : undefined;
-  const definition: unknown = key === undefined ? read : isSchema(all) ? all[key] : undefined;
+  // A definition is one of the contract's own keys, and never a name that every object answers to, as `constructor`.
+  const defined = isSchema(all) && key !== undefined && Object.hasOwn(all, key);
+  const definition: unknown = key === undefined ? read : defined ? all[key] : undefined;
   if (!isSchema(read) || definition === undefined) {
     throw fails(`\`${target}\` defines no \`${key ?? "root"}\``);
   }
@@ -208,44 +241,72 @@ async function resolved(
   const name = key === undefined ? rooted(read, target) : named(key);
   const base = file.replace(/\.json$/u, "");
   const space = named(base).replace(/^./u, (first) => first.toLowerCase());
-  return { reference, module: `./${base}.ts`, space, name, local: name };
+  if (!IDENTIFIER.test(space) || RESERVED.has(space)) {
+    throw fails(
+      `the name of \`${target}\` gives its module the namespace \`${space}\`, which TypeScript takes for no name: rename the contract`,
+    );
+  }
+  return { reference, contract: target, module: `./${base}.ts`, space, name, local: name };
+}
+
+/** Fails where two contracts that a schema imports from would go by one namespace, as `card-x.json` and `card_x.json` both would by `cardX`, naming both. */
+function apart(schema: string, found: Imported[]): void {
+  for (const one of found) {
+    const other = found.find((it) => it.space === one.space && it.contract !== one.contract);
+    if (other !== undefined) {
+      const both = `\`${one.contract}\` and \`${other.contract}\``;
+      throw new Error(
+        `\`${schema}\` refers to \`${one.reference}\` and \`${other.reference}\`: ${both} would both be imported as \`${one.space}\`: rename one of them`,
+      );
+    }
+  }
 }
 
 /**
- * Returns what a schema imports from other contracts, each by the name that it goes by here, and
- * the definitions that are such a reference alone, which its module passes on by their own names.
+ * What a schema takes from other contracts: what it imports, each by the name that it goes by
+ * here; the definitions that are such a reference alone, which its module passes on by their own
+ * names; and each other definition that is the same reference alone, by the name that it passes on.
  */
-async function borrowed(
-  place: Place,
-  schema: string,
-  read: JSONSchema,
-): Promise<{ imports: Imported[]; passed: string[] }> {
+interface Borrowed {
+  imports: Imported[];
+  passed: string[];
+  same: [string, string][];
+}
+
+/** Returns what a schema takes from other contracts. A name of its own, by a definition, its root or a title within it, makes an import of that name go by its module's namespace. */
+async function borrowed(place: Place, schema: string, read: JSONSchema): Promise<Borrowed> {
   const all: unknown = read["$defs"];
   const entries = Object.entries(isSchema(all) ? all : {});
-  const aliases = new Map<string, string>();
+  // Each reference by the definitions that are it alone, in the schema's order.
+  const aliases = new Map<string, string[]>();
   for (const [key, value] of entries) {
     if (isElsewhere(value)) {
-      aliases.set(value.$ref, named(key));
+      aliases.set(value.$ref, [...(aliases.get(value.$ref) ?? []), named(key)]);
     }
   }
   const own = entries.filter(([, value]) => !isElsewhere(value)).map(([key]) => named(key));
   const found = await Promise.all(
     [...elsewhere(read)].map((reference) => resolved(place, schema, reference)),
   );
-  const wanted = found.map((one) => aliases.get(one.reference) ?? one.name);
-  const taken = new Set([...own, rooted(read, schema), ...aliases.values()]);
+  apart(schema, found);
+  const wanted = found.map((one) => aliases.get(one.reference)?.[0] ?? one.name);
+  const lists = [...aliases.values()];
+  const taken = new Set([...own, rooted(read, schema), ...lists.flat(), ...titles(read)]);
   const imports = found.map((one, at) => {
-    const alias = aliases.get(one.reference);
+    const alias = aliases.get(one.reference)?.[0];
     const shared = wanted.filter((name) => name === one.name).length > 1;
     const plain = alias === undefined && (taken.has(one.name) || shared);
     const local = plain ? `${one.space}.${one.name}` : (alias ?? wanted[at] ?? one.name);
     return Object.assign(one, { local });
   });
-  return { imports, passed: [...aliases.values()] };
+  const same = lists.flatMap(([first = "", ...others]) =>
+    others.map((other): [string, string] => [other, first]),
+  );
+  return { imports, passed: lists.map(([first = ""]) => first), same };
 }
 
 /** Returns the lines that import the types of other contracts and pass on those that it defines by them, or none. */
-function headed(imports: Imported[], passed: string[]): string[] {
+function headed({ imports, passed, same }: Borrowed): string[] {
   const modules = [...new Set(imports.map(({ module }) => module))].toSorted();
   const lines: string[] = [];
   for (const module of modules) {
@@ -262,7 +323,10 @@ function headed(imports: Imported[], passed: string[]): string[] {
   }
   const head = lines.length > 0 ? [lines.join("\n")] : [];
   const on = passed.length > 0 ? [`export type { ${passed.toSorted().join(", ")} };`] : [];
-  return [...head, ...on];
+  const also = same
+    .map(([other, first]) => `export type ${other} = ${first};`)
+    .toSorted((one, other) => one.localeCompare(other));
+  return [...head, ...on, ...(also.length > 0 ? [also.join("\n")] : [])];
 }
 
 /**
@@ -299,7 +363,8 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   if (!isSchema(raw)) {
     throw new TypeError(`\`${schema}\` is no schema`);
   }
-  const { imports, passed } = await borrowed(place, schema, raw);
+  const taken = await borrowed(place, schema, raw);
+  const { imports } = taken;
   const read = imported(raw, new Map(imports.map(({ reference, local }) => [reference, local])));
   const all: unknown = isSchema(read) ? read["$defs"] : undefined;
   const given: unknown = raw["$defs"];
@@ -336,7 +401,7 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   const banner = `// SPDX-License-Identifier: Apache-2.0
 // Written from \`${schema}\`, and never by hand, by:
 //     ${COMMAND}`;
-  return `${[banner, ...headed(imports, passed), ...kept.values()].join("\n\n")}\n`;
+  return `${[banner, ...headed(taken), ...kept.values()].join("\n\n")}\n`;
 }
 
 /** Returns whether the committed text, or none where the file does not exist, is not what its schema says now. */
