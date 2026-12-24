@@ -195,10 +195,10 @@ sha256 = "1b27412c9d86763b5722a6e563c34f894e9ddcfa8f613d8778a476633b4e4402"
 program = "pnpm"
 program_sha256 = "95bf6454f13c4189fcfa4a6f58ec05a39cd916f909874d0669e34dca4f863044"
 
-# Of 6 October 2026, as its configuration says. Postgres 16, for the tests of the store,
+# Of 5 November 2026, as its configuration says. Postgres 17, for the tests of the store,
 # from AWS's copy of Docker's official image, since Docker Hub limits the pulls of CI's
 # machines that are not signed in.
 [[image]]
 name = "postgres"
-version = "16.15"
-reference = "public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
+version = "17.11"
+reference = "public.ecr.aws/docker/library/postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
