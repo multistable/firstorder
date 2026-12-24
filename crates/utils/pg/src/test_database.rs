@@ -41,7 +41,7 @@ const ASKS: u32 = 400;
 
 /// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, which the migrations' role owns, and which a role that a test names reaches, by [`TestDatabase::as_role`]. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
 ///
-/// The roles are made once for the server and never dropped, so that a store whose database was removed meets a database that is gone, as a deployment's would, and not a role that is gone. They take the password of the server's address, which every process of the tests reads, so that each reaches the roles that another made. In each test database, each role, and the tests' superuser, waits for a lock and lets a transaction sit idle as its own settings there say, which the server keeps and no connection sends. No role but the superuser is a superuser or may pass a row rule by, and a role that a test names owns nothing and is a member of no role. The migrations' role owns each test database, and may set `session_replication_role` and read every session's activity, which the tests that write past the tables' references or wait for another process's session take of it until they take the superuser's handle.
+/// The roles are made once for the server and never dropped, so that a store whose database was removed meets a database that is gone, as a deployment's would, and not a role that is gone. They take the password of the server's address, which every process of the tests reads, so that each reaches the roles that another made. In each test database, each role, and the tests' superuser, waits for a lock and lets a transaction sit idle as its own settings there say, which the server keeps and no connection sends. The migrations' role is no superuser and may not pass a row rule by. A role that a test names, where the server holds none, is made so that it is neither, owns nothing and is a member of no role; a role that the server already holds is taken as it is, and who it stands for is the caller's to say. The migrations' role owns each test database, and may set `session_replication_role` and read every session's activity, which the tests that write past the tables' references or wait for another process's session take of it until they take the superuser's handle.
 pub struct TestDatabase {
     /// The database, as the migrations' role takes it.
     owner: Database,
@@ -136,7 +136,7 @@ impl TestDatabase {
         &self.owner
     }
 
-    /// Returns the database as the role `role` takes it, which the caller names, and which owns nothing and is a member of no role: makes the role for the tests' server where it holds none, as a role that may log in, with the server's password, and never drops it; and sets its waits in this database as the test database's own. Each call connects again, a connection at its first use.
+    /// Returns the database as the role `role` takes it, which the caller names: makes the role for the tests' server where it holds none, as a role that may log in, with the server's password, that is no superuser, may not pass a row rule by, owns nothing and is a member of no role, and never drops it; takes a role that the server already holds as it is, since who it stands for is the caller's to say; and sets its waits in this database as the test database's own. Each call connects again, a connection at its first use.
     ///
     /// # Errors
     ///

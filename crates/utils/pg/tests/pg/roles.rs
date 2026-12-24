@@ -57,7 +57,7 @@ async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
 
 /// The waiter is the session that waits for a lock, whichever role it runs as.
 ///
-/// Scenario: the migrations' role holds the table `marks`'s lock that every other lock waits for; a transaction of a named role, which may read the table, asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
+/// Scenario: a named role is made; the migrations' role makes the table `marks`, lets that role read it, and holds the lock that every other lock waits for; a transaction of the named role asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
 ///
 /// Expected behavior:
 /// - the waiter is the named role's session;
@@ -67,6 +67,7 @@ async fn the_waiter_is_the_session_that_waits_whichever_role_it_runs_as() {
     let test = fresh(Duration::from_secs(5), Duration::from_secs(10))
         .await
         .unwrap();
+    let bound = test.as_role(BOUND).await.unwrap();
     test.kept(
         "CREATE TABLE marks (n integer);
         GRANT SELECT ON marks TO firstorder_test_bound",
@@ -78,7 +79,6 @@ async fn the_waiter_is_the_session_that_waits_whichever_role_it_runs_as() {
         .execute(holding.connection())
         .await
         .unwrap();
-    let bound = test.as_role(BOUND).await.unwrap();
     let mut waiting = bound.begin().await.unwrap();
     let session: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(waiting.connection())
