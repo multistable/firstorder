@@ -50,7 +50,9 @@ pub mod landing {
 pub mod endpoints {
     mod cards;
 
-    pub use cards::{CARD, COMMAND, CREATE, EXPECT, KEY, LIMIT, TOKEN, commands, create, read};
+    pub use cards::{
+        CARD, COMMAND, CREATE, EXPECT, KEY, LIMIT, TOKEN, commands, create, read, revision,
+    };
 }
 
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.

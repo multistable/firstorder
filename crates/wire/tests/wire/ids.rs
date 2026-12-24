@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names, a card's key, a board's prefix and the priority, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
+//! The ids, the names, a card's key, a board's prefix, the priority and the revision that a command expects, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read.
 
 use std::collections::HashSet;
 use std::num::NonZeroU32;
@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 use firstorder_wire::board::{
     CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
 };
+use firstorder_wire::endpoints::revision;
 use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
 use firstorder_wire::{Code, Refusal};
 use serde_json::{Value, json};
@@ -126,6 +127,25 @@ fn a_priority_is_from_0_to_4() {
         assert_eq!(serde_json::to_value(priority).unwrap(), json!(n));
     }
     assert!(serde_json::from_value::<Priority>(json!(5)).is_err());
+}
+
+/// The revision that a command expects is read from decimal digits alone, as a whole number from 1 that 32 bits hold, by the one reader that the command line and the endpoint both call.
+///
+/// Scenario: texts at each bound of a revision and past them, with a sign, with a space, with a digit of another script, and empty.
+///
+/// Expected behavior:
+/// - `1`, `03` and `4294967295` are the revisions 1, 3 and 4294967295;
+/// - `0`, `4294967296`, `+3`, ` 3`, `3 `, `٣` and the empty text are none.
+#[test]
+fn a_revision_is_read_from_decimal_digits_alone() {
+    let read = |text| revision(text).map(NonZeroU32::get);
+
+    assert_eq!(read("1"), Some(1));
+    assert_eq!(read("03"), Some(3));
+    assert_eq!(read("4294967295"), Some(u32::MAX));
+    for text in ["0", "4294967296", "+3", " 3", "3 ", "\u{663}", ""] {
+        assert_eq!(read(text), None, "{text:?}");
+    }
 }
 
 /// Each name's and the priority's published definition refuses what the type refuses, and admits what it reads.
