@@ -12,11 +12,13 @@ use access_application::{First, Token, TokenKind};
 use board_application::{Store, Unkept};
 use cli::Refused;
 use pg::Address;
+use serde_json::Value;
 use wire::board::ActorId;
 use wire::policy::People;
-use wire::{Code, Credentials, Refusal};
+use wire::{Code, Credentials};
 
-use crate::refusals::{bug, told, unstored, usage};
+use crate::machine::random;
+use crate::refusals::unstored;
 
 #[cfg(test)]
 mod tests;
@@ -50,7 +52,7 @@ where
         Ok(First::Held) => removed(file),
         Ok(First::NoOwner) => {
             removed(file)?;
-            Err(usage(
+            Err(Refused::usage(
                 "The policy names no owner, whom the first token is for.",
                 "Name an owner in the policy's `people.toml`, or run `serve` without `--first-token`.",
             ))
@@ -71,18 +73,16 @@ where
 /// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
 fn unknown(file: &Path, address: &Address) -> Box<Refused> {
     let shown = file.display();
-    let unknown = Refused {
-        refusal: Refusal::new(
-            Code::Away,
-            &format!(
-                "The database at `{address}` went as the first token was being kept, so it is not known whether it was kept, and the file `{shown}` that holds it is left."
-            ),
+    Refused::new(
+        Code::Away,
+        &format!(
+            "The database at `{address}` went as the first token was being kept, so it is not known whether it was kept, and the file `{shown}` that holds it is left."
         ),
-        fix: format!(
+        &format!(
             "Use the token in `{shown}`: where it is refused, remove the file and run `serve --first-token` again."
         ),
-    };
-    told(unknown, [("database", address.to_string())])
+    )
+    .told([("database", Value::from(address.to_string()))])
 }
 
 /// Removes `file`, whose token was not kept.
@@ -92,7 +92,7 @@ fn unknown(file: &Path, address: &Address) -> Box<Refused> {
 /// `bug` where it is not removed.
 fn removed(file: &Path) -> Result<(), Box<Refused>> {
     fs::remove_file(file).map_err(|error| {
-        bug(&format!(
+        Refused::bug(&format!(
             "The file `{}` holds a token that was not kept, and was not removed: {error}.",
             file.display()
         ))
@@ -110,19 +110,7 @@ pub(super) fn drawn() -> Result<ActorId, Box<Refused>> {
             .into_uuid()
             .to_string(),
     )
-    .map_err(|_| bug("A random id did not read as an actor's."))
-}
-
-/// Returns `N` bytes drawn at random by the system.
-///
-/// # Errors
-///
-/// `bug` where the system gives none.
-fn random<const N: usize>() -> Result<[u8; N], Box<Refused>> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| bug(&format!("The system gave no random bytes: {error}.")))?;
-    Ok(bytes)
+    .map_err(|_| Refused::bug("A random id did not read as an actor's."))
 }
 
 /// Returns the folder that holds `file`: its parent, or the working folder where the path names none.
@@ -140,8 +128,9 @@ fn folder(file: &Path) -> &Path {
 /// `usage` where `file` exists or cannot be made, or where its folder cannot be opened or synced, as a folder that this user may write in and not read, the file then being removed; `bug` where it was made and not written, and it is then removed.
 fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
     let shown = file.display();
-    let text = toml::to_string(credentials)
-        .map_err(|error| bug(&format!("The credentials did not write as TOML: {error}.")))?;
+    let text = toml::to_string(credentials).map_err(|error| {
+        Refused::bug(&format!("The credentials did not write as TOML: {error}."))
+    })?;
     let mut made = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -149,12 +138,12 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
         .open(file)
         .map_err(|error| {
             if error.kind() == ErrorKind::AlreadyExists {
-                return usage(
+                return Refused::usage(
                     &format!("The file `{shown}` exists already, and the first token goes to a new file alone. An earlier `serve` may have written a first token there and kept it, and its answer been lost."),
                     "Run `serve` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
                 );
             }
-            usage(
+            Refused::usage(
                 &format!("The file `{shown}` cannot be made: {error}."),
                 "Give `--first-token` a new file in a folder that exists and that this user may write in.",
             )
@@ -163,7 +152,7 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
         .and_then(|()| made.sync_all())
         .map_err(|error| {
             let _ = fs::remove_file(file);
-            bug(&format!(
+            Refused::bug(&format!(
                 "The first token was not written to `{shown}`: {error}."
             ))
         })?;
@@ -172,7 +161,7 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
         .and_then(|opened| opened.sync_all())
         .map_err(|error| {
             let _ = fs::remove_file(file);
-            usage(
+            Refused::usage(
                 &format!(
                     "The first token was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no token is kept.",
                     folder.display()

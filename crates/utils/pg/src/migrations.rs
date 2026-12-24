@@ -2,21 +2,76 @@
 //! A context's history of migrations: each context runs its own through one function, and keeps their history in a table of its own, so that each numbers its migrations from 1.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use sqlx::migrate::{Migrate, MigrateError, Migrator};
 
-use crate::{Database, Failure, Transaction};
+use crate::{Database, Failure, Reading, Transaction};
+
+/// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
+pub const TOLD: &str = "firstorder.";
 
 /// Why a context's migrations did not run, or why [`fits`] could not say whether they fit, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unmigrated {
-    /// Postgres failed, as [`Failure`] tells its cases apart: a migration's statement, the lock that a run takes first, or the connection.
+    /// Postgres failed, as [`Failure`] tells its cases apart: a migration's statement, the lock that a run takes first, or the connection. A failure of the driver's own that is none of [`Unfit`]'s is [`Failure::Reported`], with no code.
     Failed(Failure),
-    /// The history that the database keeps does not fit the migrations: one of them ran and has since changed, in the driver's words. A history that holds later migrations than these, which a newer release ran, fits them.
-    Unfit(String),
+    /// The history that the database keeps does not fit the migrations: one of them ran and has since changed, or failed partway. A history that holds later migrations than these, which a newer release ran, fits them.
+    Unfit(Unfit),
 }
 
-/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`.
+/// A history that does not fit a context's migrations: which history, which of its migrations, and how.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unfit {
+    /// The history's table.
+    pub history: &'static str,
+    /// The migration's version.
+    pub version: i64,
+    /// How the history does not fit it.
+    pub misfit: Misfit,
+}
+
+/// How a history does not fit one of a context's migrations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Misfit {
+    /// The migration ran, and has changed since: the checksum that the history keeps of it is not its own.
+    Changed,
+    /// The migration failed partway, as the history marks it.
+    Partway,
+}
+
+impl fmt::Display for Unfit {
+    /// Writes which migration of which history does not fit, and how: that the migration 2 of the history `access_migrations` ran and has since changed, say.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            history,
+            version,
+            misfit,
+        } = self;
+        let how = match misfit {
+            Misfit::Changed => "ran and has since changed",
+            Misfit::Partway => "failed partway",
+        };
+        write!(
+            formatter,
+            "migration {version} of the history `{history}` {how}"
+        )
+    }
+}
+
+impl From<Unmigrated> for Reading {
+    /// Reads a run that did not end well as a store reads it: a failure of Postgres as [`Reading`] reads one, and a history that does not fit as [`Reading::Corrupt`], with a sentence that says which migration of which history.
+    fn from(unmigrated: Unmigrated) -> Self {
+        match unmigrated {
+            Unmigrated::Failed(failure) => Self::from(failure),
+            Unmigrated::Unfit(unfit) => Self::Corrupt(format!(
+                "A history of migrations does not fit them: {unfit}."
+            )),
+        }
+    }
+}
+
+/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`. The transaction is told the roles of `told`, each a key of the caller's and a role's name, as the setting `firstorder.` and the key, for itself alone, so that a migration reads a name with Postgres's `current_setting` and writes its policies and its grants for that role with `format('%I', …)`. No migration makes a role: the roles, the database and the right to connect to it are the administrator's.
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///
@@ -26,11 +81,12 @@ pub enum Unmigrated {
 ///
 /// # Errors
 ///
-/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where the history that the database keeps does not fit `migrations`: one of them ran and has since changed.
+/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where the history that the database keeps does not fit `migrations`: one of them ran and has since changed, or failed partway.
 pub async fn migrate(
     database: &Database,
     history: &'static str,
     mut migrations: Migrator,
+    told: &[(&str, &str)],
 ) -> Result<(), Unmigrated> {
     // The call is dangerous where a database keeps its history under the name that the
     // call replaces: the history would read as empty, and each migration would run again.
@@ -49,10 +105,20 @@ pub async fn migrate(
     lock(&mut transaction, history)
         .await
         .map_err(Unmigrated::Failed)?;
+    let (keys, names): (Vec<String>, Vec<&str>) = told
+        .iter()
+        .map(|&(key, name)| (format!("{TOLD}{key}"), name))
+        .unzip();
+    sqlx::query("SELECT set_config(key, name, true) FROM unnest($1::text[], $2::text[]) AS told (key, name)")
+        .bind(keys)
+        .bind(names)
+        .execute(transaction.connection())
+        .await
+        .map_err(|error| Unmigrated::Failed(Failure::of(&error)))?;
     migrations
         .run(transaction.connection())
         .await
-        .map_err(|error| unmigrated(&error))?;
+        .map_err(|error| unmigrated(history, &error))?;
     transaction.finish().await.map_err(Unmigrated::Failed)
 }
 
@@ -79,7 +145,7 @@ pub enum Fit {
 ///
 /// # Errors
 ///
-/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where one of `migrations` ran and has since changed, or failed partway, in the driver's words.
+/// [`Unmigrated::Failed`] where Postgres fails, and [`Unmigrated::Unfit`] where one of `migrations` ran and has since changed, or failed partway.
 pub async fn fits(
     database: &Database,
     history: &'static str,
@@ -102,14 +168,14 @@ pub async fn fits(
         let dirty = connection
             .dirty_version(history)
             .await
-            .map_err(|error| unmigrated(&error))?;
+            .map_err(|error| unmigrated(history, &error))?;
         if let Some(version) = dirty {
-            return Err(unmigrated(&MigrateError::Dirty(version)));
+            return Err(unfit(history, version, Misfit::Partway));
         }
         for ran in connection
             .list_applied_migrations(history)
             .await
-            .map_err(|error| unmigrated(&error))?
+            .map_err(|error| unmigrated(history, &error))?
         {
             applied.insert(ran.version, ran.checksum);
         }
@@ -123,9 +189,7 @@ pub async fn fits(
         }
         match applied.get(&migration.version) {
             Some(checksum) if *checksum != migration.checksum => {
-                return Err(unmigrated(&MigrateError::VersionMismatch(
-                    migration.version,
-                )));
+                return Err(unfit(history, migration.version, Misfit::Changed));
             }
             Some(_) => {}
             None => versions.push(migration.version),
@@ -154,10 +218,37 @@ pub(crate) async fn lock(transaction: &mut Transaction, history: &str) -> Result
         .map_err(|error| Failure::of(&error))
 }
 
-/// Reads why the migrations did not run: a failure of Postgres, or a history that does not fit them.
-fn unmigrated(error: &MigrateError) -> Unmigrated {
-    if let MigrateError::Execute(failure) | MigrateError::ExecuteMigration(failure, _) = error {
-        return Unmigrated::Failed(Failure::of(failure));
+/// Reads why the migrations of `history` did not run: a failure of Postgres; a history that does not fit them, as the driver finds it; or a failure of the driver's own, which none of these migrations meets, as one that it reports with no code.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the driver's set is not closed, and every case past these is read alike"
+)]
+fn unmigrated(history: &'static str, error: &MigrateError) -> Unmigrated {
+    match error {
+        MigrateError::Execute(failure) | MigrateError::ExecuteMigration(failure, _) => {
+            Unmigrated::Failed(Failure::of(failure))
+        }
+        MigrateError::VersionMismatch(version) => unfit(history, *version, Misfit::Changed),
+        MigrateError::Dirty(version) => unfit(history, *version, Misfit::Partway),
+        // The rest are the driver's own: no run of these migrations meets one, and a later
+        // driver may add more.
+        other => driven(other),
     }
-    Unmigrated::Unfit(error.to_string())
+}
+
+/// Returns the driver's own failure `error`, which Postgres gave no code for.
+fn driven(error: &MigrateError) -> Unmigrated {
+    Unmigrated::Failed(Failure::Reported {
+        code: None,
+        words: error.to_string(),
+    })
+}
+
+/// Returns that the migration `version` of `history` does not fit, as `misfit` says.
+const fn unfit(history: &'static str, version: i64, misfit: Misfit) -> Unmigrated {
+    Unmigrated::Unfit(Unfit {
+        history,
+        version,
+        misfit,
+    })
 }

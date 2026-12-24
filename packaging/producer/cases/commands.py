@@ -154,7 +154,13 @@ def workflow_cases(release: Release) -> Cases:
         programs = wheels(release, Path(folder) / "wheels", notices)
         platform, architecture = linux(release)[0]
         out = Path(folder) / "out" / PROGRAM
-        ran = command("program", "--wheel", str(Path(folder) / "wheels" / release.wheel_name(platform)), "--out", str(out))
+        ran = command(
+            "program",
+            "--wheel",
+            str(Path(folder) / "wheels" / release.wheel_name(platform)),
+            "--out",
+            str(out),
+        )
         results.append(
             (
                 "`program` writes the program that a wheel carries, byte for byte, ready to run",

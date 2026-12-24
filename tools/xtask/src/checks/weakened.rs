@@ -16,7 +16,7 @@ use crate::pins;
 use crate::tool::{self, Scratch};
 
 /// The trailer that says why a test is weakened.
-const TRAILER: &str = "Test-Change";
+pub(crate) const TRAILER: &str = "Test-Change";
 
 /// The files that hold tests: every Rust file but the planted faults.
 const TESTS: [&str; 2] = ["*.rs", ":!tools/xtask/planted"];

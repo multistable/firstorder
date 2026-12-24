@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
-use crate::stand_ins::program;
+use firstorder_cli::testing::program;
 
 /// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
 struct Recording {
@@ -161,24 +161,39 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
 ///
 /// Expected behavior:
 /// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
+/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows;
+/// - the key and each revision offer `describe` alone to run next, and never the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     let server = recording(Vec::new());
+    let key = "Give `--key` a key that an earlier run printed";
+    let expect = "Give `--expect` the revision of the card that you read";
     let lines = [
-        ("card move ABC-1 sideways", "usage", 2),
-        ("card move ABC-1 working --key café", "bad_key", 6),
-        ("card show", "usage", 2),
-        ("card link ABC-1 --kind pull", "usage", 2),
-        ("card move ABC-1 working --expect 0", "usage", 2),
+        ("card move ABC-1 sideways", "usage", 2, None),
+        (
+            "card move ABC-1 working --key café",
+            "bad_key",
+            6,
+            Some(key),
+        ),
+        ("card show", "usage", 2, None),
+        ("card link ABC-1 --kind pull", "usage", 2, None),
+        (
+            "card move ABC-1 working --expect 0",
+            "usage",
+            2,
+            Some(expect),
+        ),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
             "usage",
             2,
+            Some(expect),
         ),
     ];
 
-    for (line, code, status) in lines {
+    for (line, code, status, fix) in lines {
         let (exit, said) = answered(line, &server);
 
         assert_eq!(
@@ -186,6 +201,17 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             (status, Some(code)),
             "{line}"
         );
+        if let Some(fix) = fix {
+            let given = said["fix"].as_str().unwrap_or_default();
+            assert!(given.starts_with(fix), "{line}: {given}");
+            let next: Vec<&str> = said["next_actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action["command"].as_str().unwrap())
+                .collect();
+            assert_eq!(next, ["firstorder describe"], "{line}");
+        }
     }
     assert!(server.calls.borrow().is_empty());
 }
