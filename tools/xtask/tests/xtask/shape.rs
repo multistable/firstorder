@@ -75,3 +75,27 @@ fn the_shape_is_read_from_what_is_there() {
         shape.err
     );
 }
+
+/// The shape is a check of the repository, which every change owes: it counts the files of code of every member, so a change to one member's alone, as to TypeScript's, runs it.
+///
+/// Scenario: the repository's `members.toml` is read.
+///
+/// Expected behavior:
+/// - `xtask shape` is a check of `[repository]`, and of no member.
+#[test]
+fn the_shape_is_owed_by_every_change() {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(here.join("../../members.toml")).unwrap();
+    let listed: toml::Table = toml::from_str(&text).unwrap();
+    let runs = |checks: &toml::Value| {
+        let checks = checks.as_table().into_iter().flatten();
+        let runs = checks.filter_map(|(_, check)| check.get("run")?.as_str());
+        runs.any(|run| run.starts_with("xtask shape"))
+    };
+    let members = listed["member"].as_table().unwrap();
+    let owners = members.iter().filter(|(_, member)| member.get("check").is_some_and(runs));
+    let owners: Vec<&String> = owners.map(|(name, _)| name).collect();
+
+    assert!(runs(&listed["repository"]["check"]), "{text}");
+    assert_eq!(owners, Vec::<&String>::new());
+}

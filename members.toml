@@ -55,11 +55,6 @@ fix = "Run `cargo doc --workspace --no-deps`, and change the documentation as it
 
 # The rules of ours that read code, which `sgconfig.yml` names. The planted faults are left
 # out of the folders.
-[member.crates.check.shape]
-run = "xtask shape --format json"
-report = "own"
-fix = "Part the folder, or take the workspace's lints."
-
 # The advisories need the network and change without a commit, so CI asks for them.
 [member.crates.check.rules]
 run = "ast-grep scan --json=stream crates tools/xtask/src tools/xtask/tests"
@@ -197,6 +192,13 @@ holds = "The public prose: the specification's pages and the records of decision
 run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
+
+# The tree's shape: how many files of code a folder holds, in every language, and whose
+# lints each crate takes. It counts the files of every member, so it is no member's.
+[repository.check.shape]
+run = "xtask shape --format json"
+report = "own"
+fix = "Part the folder, or take the workspace's lints."
 
 [repository.check.guides]
 run = "xtask guides --format json"
