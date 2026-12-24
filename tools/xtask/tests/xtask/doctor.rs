@@ -346,7 +346,8 @@ fn the_install_puts_each_members_packages_in_place() {
 ///
 /// Scenario: a repository of git's that pins no tool is installed, first with a `members.toml` that is empty, then with one that does not read.
 ///
-/// Expected behavior: both installs exit 0.
+/// Expected behavior:
+/// - both installs exit 0.
 #[test]
 fn an_install_with_no_packages_to_put_asks_for_no_tool() {
     let tree = Tree::new("no-packages", "");
