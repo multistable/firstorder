@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
 
-use access_domain::TokenKind;
+use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::{PostgresStore, migrate};
@@ -179,7 +179,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
     let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(1).hash(), kept, TokenKind::Laptop)
+        .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
         .await
         .unwrap();
     fresh.finish(unit).await;
@@ -234,6 +234,40 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
     assert_eq!(kind, "person");
 }
 
+/// A token's row takes a type's word alone, in the column that keeps its first name, `kind`.
+///
+/// Scenario: on a database of this release's tables, an actor is kept, and a token's row is inserted for it by hand with the type `phone`, which is no type's word, in the column `kind`.
+///
+/// Expected behavior:
+/// - the insert is refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`.
+#[tokio::test]
+async fn a_tokens_row_takes_a_types_word_alone() {
+    let fresh = Fresh::create().await;
+    let mut writing = fresh.database().begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO actors (id, kind, email)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'person', 'grace@example.com')",
+    )
+    .execute(writing.connection())
+    .await
+    .unwrap();
+    let refused = sqlx::query(
+        "INSERT INTO tokens (hash, actor, kind, made, ends)
+        VALUES (sha256('t'), '00000000-0000-0000-0000-000000000001', 'phone', now(), now() + interval '1 day')",
+    )
+    .execute(writing.connection())
+    .await
+    .unwrap_err();
+    drop(writing);
+    fresh.remove().await;
+
+    let refused = refused.as_database_error().unwrap();
+    assert_eq!(
+        (refused.code().as_deref(), refused.constraint()),
+        (Some("23514"), Some("tokens_kind_check"))
+    );
+}
+
 /// An id or a token given again is corrupt with access's own sentence, which says that another row holds it, and not with the common reading's, which says that the rows break their bounds.
 ///
 /// Scenario: a unit keeps Grace's actor as the id 1 and her token 1; a later unit asks for Alan's actor with the id 1; another keeps Ada's actor as the id 2 and the token 1 for her.
@@ -251,7 +285,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let (unit, _) = store.live(unit, slice::from_ref(&grace)).await.unwrap();
     let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(1).hash(), kept, TokenKind::Laptop)
+        .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
         .await
         .unwrap();
     fresh.finish(unit).await;
@@ -265,7 +299,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let (unit, _) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
     let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
     let again = store
-        .keep_token(unit, &token(1).hash(), holder, TokenKind::Laptop)
+        .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
         .await
         .err();
     fresh.remove().await;

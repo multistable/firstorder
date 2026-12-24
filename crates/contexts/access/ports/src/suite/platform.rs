@@ -3,7 +3,7 @@
 
 use std::slice;
 
-use access_domain::TokenKind;
+use access_domain::TokenType;
 
 use crate::suite::Stores;
 use crate::suite::given::{actor, at, case, email, sure, token};
@@ -60,7 +60,7 @@ pub async fn a_token_kept_for_the_platforms_actor_is_corrupt<S: Stores>(stores: 
     let unit = stores.begin(at(1, 0)).await;
     let (unit, _) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
     let kept = store
-        .keep_token(unit, &token(1).hash(), platform, TokenKind::Laptop)
+        .keep_token(unit, &token(1).hash(), platform, TokenType::Laptop)
         .await
         .err();
     let found = sure(store.token(&token(1).hash()).await, "token");
