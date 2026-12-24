@@ -323,9 +323,8 @@ function headed({ imports, passed, same }: Borrowed): string[] {
   }
   const head = lines.length > 0 ? [lines.join("\n")] : [];
   const on = passed.length > 0 ? [`export type { ${passed.toSorted().join(", ")} };`] : [];
-  const also = same
-    .map(([other, first]) => `export type ${other} = ${first};`)
-    .toSorted((one, other) => one.localeCompare(other));
+  // By code unit, as every list here is sorted, so that no machine's locale orders them otherwise.
+  const also = same.map(([other, first]) => `export type ${other} = ${first};`).toSorted();
   return [...head, ...on, ...(also.length > 0 ? [also.join("\n")] : [])];
 }
 

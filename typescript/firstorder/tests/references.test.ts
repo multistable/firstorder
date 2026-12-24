@@ -301,6 +301,31 @@ export interface W {
 });
 
 /**
+ * The definitions that are one reference alone are declared in the order of their names' code units, which no machine's locale changes.
+ *
+ * Scenario: a contract's `Note`, `ab`, `a-b` and `aC` are each the sighting's note alone, which makes the names `Note`, `Ab`, `AB` and `AC`; a locale that folds case orders the last three `Ab`, `AB`, `AC`.
+ *
+ * Expected behavior:
+ * - the note is imported under `Note`, which is passed on, and the other three are declared as it, in the order `AB`, `AC`, `Ab`.
+ */
+test("the definitions that are one reference are ordered by code unit", async () => {
+  const note = { $ref: "b.json#/$defs/Note" };
+  const place = await placed({
+    "a.json": { title: "W", $defs: { Note: note, ab: note, "a-b": note, aC: note } },
+    "b.json": SIGHTING,
+  });
+
+  const text = await written("contracts/a.json", place);
+
+  expect(text).toContain(`export type { Note };
+
+export type AB = Note;
+export type AC = Note;
+export type Ab = Note;
+`);
+});
+
+/**
  * A title within a contract names a type of its own, so an import by that name goes by its module's namespace.
  *
  * Scenario: a contract's field `s` is an inline part titled `Seen`, and its field `t` is the sighting's root, also `Seen`.
