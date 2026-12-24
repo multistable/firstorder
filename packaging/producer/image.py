@@ -281,7 +281,9 @@ def image(
             build(release, written[0].parent, layout)
             builds.append(packed(layout, holds))
     if builds[0] != builds[1]:
-        refuse("two builds of the image differ, and an image is the same bytes from the same wheels")
+        refuse(
+            "two builds of the image differ, and an image is the same bytes from the same wheels"
+        )
     archive, index = out / release.image_archive(), out / release.image_index()
     write_bytes(archive, builds[0][0])
     write_bytes(index, builds[0][1])
