@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `card link`: a card tied to another card or to a thing outside the board, under the run's key, expecting the card's revision where it is given, as the server answers it.
 
-use std::ffi::OsString;
-
 use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{CardId, Command, Committed, Link, LinkKind, Target};
 use wire::{Envelope, NextAction};
 
 use crate::Refused;
-use crate::answers::Program;
-use crate::card::{answered, expect, key, refusing, show, unmade, unread};
-use crate::commands::CARD_LINK;
+use crate::answers::{Program, misread};
+use crate::card::{answered, expect, key, refusing, show, unmade};
+use crate::commands::{CARD_LINK, LINK_TARGET};
 use crate::shell::quoted;
-use crate::words::read;
+use crate::words::{Chosen, Given, Unread};
 
 /// What a link points at, as the words give it.
 enum Pointed<'a> {
@@ -23,8 +21,8 @@ enum Pointed<'a> {
     Address(&'a str),
 }
 
-/// The words of `card link` after its own.
-pub(crate) struct Words<'a> {
+/// The words of `card link` after its own, as its form read them.
+struct Words<'a> {
     /// The card, by its id or its key.
     card: &'a str,
     /// The value of `--kind`.
@@ -37,35 +35,26 @@ pub(crate) struct Words<'a> {
     key: Option<&'a str>,
 }
 
-/// Returns the words of `card link` that `words`, those after its own, give: the card, then `--kind` and either `--card` or `--address`, and `--expect` and `--key` where they are given, each once with its value; none where they give anything else.
-pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let given = read(&CARD_LINK.form, words)?;
-    let [card] = given.places.as_slice() else {
-        return None;
-    };
-    let target = match (given.named.get("--card"), given.named.get("--address")) {
-        (Some(card), None) => Pointed::Card(card),
-        (None, Some(address)) => Pointed::Address(address),
-        (Some(_), Some(_)) | (None, None) => return None,
-    };
-    Some(Words {
-        card,
-        kind: given.named.get("--kind").copied()?,
-        target,
-        expect: given.named.get("--expect").copied(),
-        key: given.named.get("--key").copied(),
-    })
-}
-
-/// Answers `card link` with `words` after its own: what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
-pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
+/// Answers `card link` with what its form read of the words after its own: the card, `--kind`, one of `--card` and `--address`, and `--expect` and `--key` where they are given. It answers what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
+pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let command = CARD_LINK.line();
-    let Some(given) = self::words(words) else {
-        return unread(
-            &command,
-            "`card link` takes a card, then `--kind` and its kind, either `--card` and a card's id or `--address` and an address, and `--expect` and `--key` each at most once with its value, and this line gives it something else.",
-            "Give `card link` the card's id or its key, `--kind <kind>`, `--card <card>` or `--address <address>`, and `--expect <revision>` or `--key <key>` where they are wanted.",
-        );
+    let &[card] = given.places.as_slice() else {
+        return misread(&CARD_LINK, &Unread::Places(given.places.len()));
+    };
+    let Some(kind) = given.value("--kind") else {
+        return misread(&CARD_LINK, &Unread::Missing("--kind"));
+    };
+    let target = match given.either(LINK_TARGET) {
+        Some(Chosen::One(card)) => Pointed::Card(card),
+        Some(Chosen::Other(address)) => Pointed::Address(address),
+        None => return misread(&CARD_LINK, &Unread::Neither(LINK_TARGET)),
+    };
+    let given = Words {
+        card,
+        kind,
+        target,
+        expect: given.value("--expect"),
+        key: given.value("--key"),
     };
     let mut args = Map::from_iter([
         ("card".to_owned(), Value::from(given.card)),
