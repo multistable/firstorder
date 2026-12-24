@@ -50,9 +50,10 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | mark | the context landing, on [`landing.md`](landing.md) | **mark**, said where another might say hold |
 | session | the context flow, on [`flow.md`](flow.md) | **session** |
 | sign-in | the context access, on [`access.md`](access.md) | **sign-in**, said where another might say session |
-| kind | the context access, on [`access.md`](access.md) | **kind (of session)** and **kind (of a token)** |
+| kind | the context access, on [`access.md`](access.md) | **kind (of session)** |
 | kind | the context board, on [`board.md`](board.md) | **kind (of an entry, an ask or a link)** |
 | type | the context board, on [`board.md`](board.md) | **type (of a card)**, said where another might say kind |
+| type | the context access, on [`access.md`](access.md) | **type (of a token)** |
 | rule | the repository's tools, in [`tools/AGENTS.md`](../../tools/AGENTS.md) | **rule** |
 | rule | the commands, in [`crates/cli/cli/AGENTS.md`](../../crates/cli/cli/AGENTS.md) | **rule** |
 | driver | the context flow, on [`flow.md`](flow.md) | **driver (of the engine)** |
@@ -65,10 +66,10 @@ The table is an aid to a reader and claims no completeness. Each part states its
 | reporter | the context board, on [`board.md`](board.md) | **reporter (of a card)** |
 | reason | the published language, in [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md) | **reason (of a refusal)** |
 | reason | the context board, on [`board.md`](board.md) | **reason (in words)** |
-| line | the context flow, on [`flow.md`](flow.md) | **line** |
+| queue | the context flow, on [`flow.md`](flow.md) | **queue (of offers)** |
 | line | the context board, on [`board.md`](board.md) | **line (of the log)** |
 
-Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the cards that wait for a slot are flow's line. **ledger** is not said for the record of what happened, which is the log, and board's.
+Two words are said by no context. **lane** reads as a group of cards to one reader and as a branch of development to the next; the offers that wait for a slot are flow's queue. **ledger** is not said for the record of what happened, which is the log, and board's.
 
 ## 5. What this page does not state
 

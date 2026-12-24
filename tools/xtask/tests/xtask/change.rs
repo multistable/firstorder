@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::tree::Tree;
 
 mod grown;
+mod namesakes;
 mod repeated;
 mod unfollowed;
 
