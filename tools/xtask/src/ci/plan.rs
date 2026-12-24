@@ -283,7 +283,11 @@ fn checked(root: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Failure>
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
     let (mut checked, mut tested) = (BTreeSet::new(), BTreeSet::new());
     for (name, member) in all {
-        if member.check.iter().any(|(_, check)| check.kind == Kind::Test) {
+        if member
+            .check
+            .iter()
+            .any(|(_, check)| check.kind == Kind::Test)
+        {
             tested.insert(name.clone());
         }
         if !member.check.is_empty() {

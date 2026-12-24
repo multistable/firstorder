@@ -37,8 +37,9 @@ fn nextest_runs_the_tests_of_the_crates_given_alone() {
 
 /// Returns the member `name` with one check of the test kind, which runs `run`.
 fn testing(name: &str, run: &str) -> Result<(String, Member), toml::de::Error> {
-    let text =
-        format!("holds = \"\"\n[check.t]\nrun = \"{run}\"\nkind = \"test\"\nreport = \"cargo\"\nfix = \"x\"\n");
+    let text = format!(
+        "holds = \"\"\n[check.t]\nrun = \"{run}\"\nkind = \"test\"\nreport = \"cargo\"\nfix = \"x\"\n"
+    );
     Ok((name.to_owned(), toml::from_str(&text)?))
 }
 

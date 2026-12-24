@@ -49,17 +49,15 @@ struct Ended {
 /// Runs the checks that are asked for, writes what they found, and returns the exit: 2 for any tool that failed, else 1 for any finding, else 0.
 pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
     let read = members::root().and_then(|root| {
+        let members = chosen(&root, asked)?;
         let crates = asked.crates.as_deref();
-        let crates = crates.map(|names| Chosen::of(&root, names)).transpose()?;
-        Ok((chosen(&root, asked)?, crates, root))
+        let crates = crates.map(|names| Chosen::of(&root, names, &members));
+        Ok((members, crates.transpose()?, root))
     });
     let (mut members, chosen, root) = match read {
         Ok(read) => read,
         Err(refused) => return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED),
     };
-    if let Some(refused) = chosen.as_ref().and_then(|chosen| chosen.none_for(&members)) {
-        return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED);
-    }
     // A member that owes none of these checks is not said to have been checked.
     members.retain(|(_, of)| !owed(of, asked, chosen.as_ref()).is_empty());
     if members.is_empty() {
@@ -205,8 +203,8 @@ fn keep(root: &Path, findings: &[Finding]) -> io::Result<()> {
 struct Chosen(Vec<String>);
 
 impl Chosen {
-    /// Returns the crates `names`, or why they cannot be read: the workspace cannot be listed, or has no crate of a name.
-    fn of(root: &Path, names: &[String]) -> Result<Self, String> {
+    /// Returns the crates `names` for a run of `members`, or why they cannot be read: the workspace cannot be listed, or has no crate of a name, or they are none where a member runs nextest ([`Self::none_for`]).
+    fn of(root: &Path, names: &[String], members: &[(String, Member)]) -> Result<Self, String> {
         let crates = workspace::crates(root).map_err(|failure| failure.print(Form::Text))?;
         if let Some(stray) = names
             .iter()
@@ -216,7 +214,11 @@ impl Chosen {
                 "`--crates` names `{stray}`, which is no crate of the workspace"
             ));
         }
-        Ok(Self(names.to_vec()))
+        let chosen = Self(names.to_vec());
+        match chosen.none_for(members) {
+            Some(refused) => Err(refused),
+            None => Ok(chosen),
+        }
     }
 
     /// Returns why these crates are refused to `members`, where they are none and a member runs nextest's tests, which would then run none: a list of crates that was lost on its way must not pass as a run.
@@ -227,9 +229,9 @@ impl Chosen {
         let nextest = |check: &Check| {
             check.kind == Kind::Test && check.run.split_whitespace().next() == Some(NEXTEST)
         };
-        let mut running = members.iter().filter(|(_, of)| {
-            of.check.iter().any(|(_, check)| nextest(check))
-        });
+        let mut running = members
+            .iter()
+            .filter(|(_, of)| of.check.iter().any(|(_, check)| nextest(check)));
         let (name, _) = running.next()?;
         Some(format!(
             "`--crates` names no crate, so the tests of `{name}`, which nextest runs, would run none: name each crate whose tests are owed, as `ci plan` prints them, or `*` for every crate's"
