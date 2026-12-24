@@ -319,9 +319,8 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         let fix = "use nothing from that address before you know what changed there";
         return Err(Failure::new(name, &what, fix));
     }
-    // The program alone is taken out, to the path that `program` names in `files`: no other
-    // entry of the archive is written, whatever path the archive gives it. A zip is read by
-    // `unzip`, and any other archive by `tar`, as gzip's.
+    // The program alone is taken out, as `tools.toml` says, to the path that `program` names in
+    // `files`: no other entry of the archive is written, whatever path the archive gives it.
     let placed = files.join(program);
     let unwritten = |error| unwritable(name, &error);
     let made = placed.parent().map_or(Ok(()), fs::create_dir_all);
