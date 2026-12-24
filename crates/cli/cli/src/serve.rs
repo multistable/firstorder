@@ -12,8 +12,9 @@ use serde_json::{Map, Value};
 use wire::policy::People;
 use wire::{Code, Envelope, NextAction, Refusal, Saying, Served};
 
-use crate::commands::{DESCRIBE, POLICY_CHECK, SERVE};
+use crate::commands::{POLICY_CHECK, SERVE};
 use crate::database::{self, Database, database};
+use crate::describe::describe;
 use crate::policy::{self, Judgements, MEND};
 use crate::refused::Refused;
 use crate::shell::quoted;
@@ -80,11 +81,8 @@ pub(crate) fn answer(
     words: &[OsString],
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Served> {
-    let command = format!("firstorder {}", SERVE.words);
-    let describe = vec![NextAction::literal(
-        &format!("firstorder {}", DESCRIBE.words),
-        DESCRIBE.says,
-    )];
+    let command = SERVE.line();
+    let describe = vec![describe()];
     let Some(given) = self::words(words) else {
         return Envelope::refused(
             &command,
@@ -120,7 +118,7 @@ pub(crate) fn answer(
     let (policy, read) = match policy::held(judgements, given.policy) {
         Ok(held) => held,
         Err(refused) => {
-            let check = format!("firstorder {} {}", POLICY_CHECK.words, quoted(given.policy));
+            let check = format!("{} {}", POLICY_CHECK.line(), quoted(given.policy));
             let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
             return Envelope::refused(&command, *refused, MEND, next).with_args(args);
         }
@@ -147,11 +145,7 @@ pub(crate) fn answer(
 
 /// Returns `serve` as `given` ran it, `--first-token` among it, to be run again, its database as [`database::again`] gives it.
 fn again(given: &Words<'_>) -> NextAction {
-    let mut line = format!(
-        "firstorder {} --policy {}",
-        SERVE.words,
-        quoted(given.policy)
-    );
+    let mut line = format!("{} --policy {}", SERVE.line(), quoted(given.policy));
     if let Some(listen) = given.listen {
         line = format!("{line} --listen {}", quoted(listen));
     }

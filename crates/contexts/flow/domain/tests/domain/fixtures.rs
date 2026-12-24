@@ -12,10 +12,11 @@ use wire::board::{
     Seq, Spot, Via, Why,
 };
 use wire::flow::{
-    AttemptLost, AttemptNumber, Ending, Loss, Occasion, SessionNumber, Spend, TurnEnded,
-    TurnNumber, TurnStarted, TurnStopping, UsdMicros,
+    AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, Ending, Loss, Occasion, RunnerId,
+    SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
 };
 use wire::log::{Entry, Event};
+use wire::object::Id;
 use wire::{Open, Time};
 
 /// Returns the turn numbered `n`.
@@ -72,6 +73,24 @@ pub(crate) fn lost_spending(n: u32, a: u32, how: Loss, usd_micros: u64) -> Event
         spend: Some(Spend {
             usd_micros: UsdMicros::new(usd_micros).unwrap(),
         }),
+    })
+}
+
+/// Returns the claim of attempt `a` of turn `n` by the pool `default`, through its runner (of a pool) `runner-1`.
+pub(crate) fn claimed(n: u32, a: u32) -> Event {
+    Event::AttemptClaimed(AttemptClaimed {
+        turn: turn(n),
+        attempt: attempt(a),
+        pool: Id::try_from("default".to_owned()).unwrap(),
+        runner: "runner-1".parse::<RunnerId>().unwrap(),
+    })
+}
+
+/// Returns that attempt `a` of turn `n` was heard to run.
+pub(crate) fn heard(n: u32, a: u32) -> Event {
+    Event::AttemptStarted(AttemptStarted {
+        turn: turn(n),
+        attempt: attempt(a),
     })
 }
 

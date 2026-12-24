@@ -72,7 +72,9 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::CardHandedOn(_)
         | Event::PullOpened(_)
         | Event::PullMerged(_)
-        | Event::PullClosed(_) => None,
+        | Event::PullClosed(_)
+        | Event::AttemptClaimed(_)
+        | Event::AttemptStarted(_) => None,
     }
 }
 
