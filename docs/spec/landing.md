@@ -45,7 +45,7 @@ Owns:
 - **flaw (of a change)**: what keeps the pulls of a card from being one change that may merge: no pull; a pull that is unread, or in a repository that the policy does not name; an open pull that is a draft, merges into another branch than its repository's main one, stands in a fork, or that a bot other than the program opened; a pull closed without merging, where no other pull of the change in its repository is open, merged or unread; or several pulls open in one repository. `Flaw`.
 - **who acts**: who must act before a status, a flaw, an apply or a person's pull keeps the change no more: nobody, while it waits for the forge; the pull's author; the thread's opener; or a person who may write to the repository. `WhoActs`.
 
-Reads from below: from board, card, key (of a card), tag, requirement (of a tag), check, stage, ask, addressee, policy, link, log and line (of the log); from access, actor, role (of a person) and default role, `admin` among them. Each keeps its owner's sense, and reaches landing in the published language.
+Reads from below: from board, card, key (of a card), tag, requirement (of a tag), check, stage, ask, addressee, policy, link, log and line (of the log); from access, actor, role (of a person), default role, `admin` among them, and relation, engineer (of a card) among them. Each keeps its owner's sense, and reaches landing in the published language.
 
 Translates at: its infrastructure layer, where the forge's answer is read: what the forge calls a check becomes a status, its states of a pull request become a pull's, and its body becomes a pull's text.
 
