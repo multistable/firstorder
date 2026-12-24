@@ -13,36 +13,37 @@ use wire::log::Event;
 
 use crate::fixtures::{ended, folded, lost, started, stopping};
 
-/// Where an attempt is, in the order of the table's rows.
-const ROWS: [Attempt; 4] = [
-    Attempt::Offered,
-    Attempt::Claimed,
-    Attempt::Started,
-    Attempt::Leaving,
+/// Where an attempt is, with its turn's phase, in the order of the table's rows.
+const ROWS: [(Attempt, Phase); 5] = [
+    (Attempt::Offered, Phase::Going),
+    (Attempt::Claimed, Phase::Going),
+    (Attempt::Started, Phase::Going),
+    (Attempt::Leaving, Phase::Going),
+    (Attempt::Leaving, Phase::Stopping),
 ];
 
-/// Returns what each of the table's seven columns makes of `attempt`, in its order: a claim; that it started; a stop; a lapse; a return, crashed; a call that does not name it, where none listed it; and one where a call listed it.
-fn columns(attempt: Attempt) -> [Afterwards; 7] {
+/// Returns what each of the table's seven columns makes of `attempt`, while its turn is in `phase`, in its order: a claim; that it started; a stop; a lapse; a return, crashed; a call that does not name it, where none listed it; and one where a call listed it.
+fn columns((attempt, phase): (Attempt, Phase)) -> [Afterwards; 7] {
     [
         attempt.claimed(),
         attempt.started(),
         attempt.stopped(),
         attempt.lapsed(),
         attempt.returned(Loss::Crashed),
-        attempt.not_named(Listing::Unlisted),
-        attempt.not_named(Listing::Listed),
+        attempt.not_named(Listing::Unlisted, phase),
+        attempt.not_named(Listing::Listed, phase),
     ]
 }
 
 /// Each place of an attempt meets each thing that the program learns of it as the table of an attempt says.
 ///
-/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, is given in turn a claim, that it started, a stop, the lapse of its claim, a return by its runner (of a pool) as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
+/// Scenario: an attempt in each of the four places, offered, claimed, started and leaving, the last both while its turn goes on and while it is stopping, is given in turn a claim, that it started, a stop, the lapse of its claim, a return by its runner (of a pool) as crashed, and a call of its pool that does not name it, once where no call listed it and once where one did.
 ///
 /// Expected behavior:
 /// - an attempt still offered is claimed, started or withdrawn (of an offer), and nothing else changes it;
 /// - a claimed attempt is started, asked to leave by a stop or a lapse, gone as returned, handed out again where never listed, and gone, vanished, where listed;
 /// - a started attempt is moved as a claimed one is, but stays started when it is heard to run again;
-/// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed.
+/// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed, while its turn goes on, and ends its turn, stopped, while it is stopping.
 #[test]
 fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
     let is = Afterwards::Is;
@@ -83,6 +84,15 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
             Afterwards::Gone(Loss::Lapsed),
             Afterwards::Gone(Loss::Lapsed),
         ],
+        [
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            is(Attempt::Leaving),
+            Afterwards::Gone(Loss::Crashed),
+            Afterwards::Stopped,
+            Afterwards::Stopped,
+        ],
     ];
 
     for (row, cells) in ROWS.into_iter().zip(expected) {
@@ -90,20 +100,16 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
     }
 }
 
-/// Whether the answer to a call of the runner (of a pool) reaches it.
-#[derive(Clone, Copy, Debug)]
-enum Answer {
-    /// It reaches the runner (of a pool).
-    Reaches,
-    /// It is lost on the way.
-    Lost,
-}
+/// What the answer to a call asks of the pool: the attempt whose Job is to go, where one is, and the attempts handed out, whose Jobs it starts after.
+type Asks = (Option<u32>, Vec<u32>);
 
 /// One thing that happens, in the program or in the pool, to the one turn of a model.
 #[derive(Clone, Copy, Debug)]
 enum Happens {
-    /// The runner (of a pool) calls: it names every attempt whose Job stands, and its answer reaches it or is lost.
-    Call(Answer),
+    /// A runner (of a pool) calls: it names every attempt whose Job stands, and the answer to the pool's call before, where it has not reached the pool, never will.
+    Call,
+    /// The answer to the pool's last call reaches it.
+    Arrives,
     /// The attempt that runs is heard to run, where its pod lives.
     Heard,
     /// The program finds the claim of its attempt lapsed.
@@ -119,8 +125,8 @@ enum Happens {
 /// Returns any one thing that happens.
 fn happens() -> impl Strategy<Value = Happens> {
     prop_oneof![
-        Just(Happens::Call(Answer::Reaches)),
-        Just(Happens::Call(Answer::Lost)),
+        Just(Happens::Call),
+        Just(Happens::Arrives),
         Just(Happens::Heard),
         Just(Happens::Lapses),
         Just(Happens::Stops),
@@ -135,7 +141,7 @@ fn happens() -> impl Strategy<Value = Happens> {
     ]
 }
 
-/// A model of one turn: the program's side, by the flow's rules, and a pool whose runner (of a pool) keeps its protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed.
+/// A model of one turn: the program's side, by the flow's rules, and a pool that keeps its protocol, whose Jobs are named by their attempt, each with a pod that lives until its Job is removed. The answer to a call reaches the pool at any moment before the pool's next call, or never.
 struct Model {
     /// The turn's log, as the program wrote it.
     log: Vec<Event>,
@@ -147,6 +153,8 @@ struct Model {
     handed: Vec<u32>,
     /// The attempts whose Job stands in the pool, its pod living.
     jobs: BTreeSet<u32>,
+    /// What the answer to the pool's last call asks of it, until it reaches the pool.
+    answer: Option<Asks>,
 }
 
 impl Model {
@@ -158,6 +166,7 @@ impl Model {
             is: Some((Attempt::Offered, Listing::Unlisted)),
             handed: Vec::new(),
             jobs: BTreeSet::new(),
+            answer: None,
         }
     }
 
@@ -175,7 +184,7 @@ impl Model {
         match afterwards {
             Afterwards::Is(attempt) => self.is = Some((attempt, listing)),
             Afterwards::HandedAgain => self.handed.push(self.a),
-            Afterwards::Withdrawn => self.end(),
+            Afterwards::Withdrawn | Afterwards::Stopped => self.end(),
             Afterwards::Gone(how) => match judge_loss(&self.running(), how) {
                 AfterLoss::GoesOn => {
                     self.log.push(lost(1, self.a, how));
@@ -204,7 +213,15 @@ impl Model {
     fn play(&mut self, happens: Happens) {
         let runs = self.is.is_some();
         match happens {
-            Happens::Call(answer) => self.call(answer),
+            Happens::Call => self.call(),
+            Happens::Arrives => {
+                if let Some((leaving, handed)) = self.answer.take() {
+                    if let Some(a) = leaving {
+                        self.jobs.remove(&a);
+                    }
+                    self.jobs.extend(handed);
+                }
+            }
             Happens::Heard => {
                 if runs && self.jobs.contains(&self.a) {
                     self.with(Attempt::started);
@@ -230,14 +247,16 @@ impl Model {
         }
     }
 
-    /// Plays one call of the runner (of a pool): it names the Jobs that stand; the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go; and, where the answer reaches the runner (of a pool), it removes what is to go before it starts what was handed out.
-    fn call(&mut self, answer: Answer) {
+    /// Plays one call of a runner (of a pool): the answer to the call before, where it has not reached the pool, never will; the call names the Jobs that stand; and the program takes what the naming says, hands out what it offers, and asks a leaving attempt to go, in an answer that the pool has yet to get.
+    fn call(&mut self) {
+        self.answer = None;
         self.handed.clear();
         if let Some((attempt, listing)) = self.is {
             if self.jobs.contains(&self.a) {
                 self.is = Some((attempt, Listing::Listed));
             } else {
-                self.take(attempt.not_named(listing));
+                let phase = self.running().phase;
+                self.take(attempt.not_named(listing, phase));
             }
         }
         let mut leaving = None;
@@ -251,22 +270,14 @@ impl Model {
                 Attempt::Claimed | Attempt::Started => {}
             }
         }
-        match answer {
-            Answer::Reaches => {
-                if let Some(a) = leaving {
-                    self.jobs.remove(&a);
-                }
-                self.jobs.extend(self.handed.iter().copied());
-            }
-            Answer::Lost => {}
-        }
+        self.answer = Some((leaving, self.handed.clone()));
     }
 }
 
 proptest! {
-    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops.
+    /// Two attempts of one turn never run at once, whatever the order of claims, answers lost, lapses, returns, calls and stops, where each answer reaches the pool before the pool's next call or never, as a pool keeps.
     ///
-    /// Scenario: a turn starts; then up to 60 things happen in any order: the runner (of a pool) calls, its answer reaching it or not; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
+    /// Scenario: a turn starts; then up to 60 things happen in any order: a runner (of a pool) calls; the answer to the pool's last call reaches it, at any moment before the pool's next call, or never; the attempt is heard to run; its claim lapses; the turn is stopped; the attempt's pod ends, never started, crashed, preempted or unable to reach the program, and is returned; or its Job goes with no word. The program offers the turn's next attempt only once the one before is gone.
     ///
     /// Expected behavior:
     /// - after each thing that happens, at most one pod of the turn lives.
