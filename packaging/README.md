@@ -6,7 +6,7 @@ What packs the built program for each place that it is installed from. Nothing i
 |---|---|
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. Each is published already, and no workflow publishes one again: [`release.yml`](../.github/workflows/release.yml) builds and checks them in its dry run. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, of each one's wheel tags, and of the image's base and builder. |
-| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold. Its own cases are in [`producer/cases/`](producer/cases/). |
+| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold; builds the container image from the Linux wheels' programs; and gives a merge's version. Its own cases are in [`producer/cases/`](producer/cases/). |
 | [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 | [`image/`](image/) | The Containerfile of the container image of the Linux programs. |
@@ -72,7 +72,7 @@ The container image `firstorder` holds, for Linux on x86-64 and on arm64, the st
 
 `package.py image` builds it with `docker buildx`, for both platforms, twice, each with no cache and from a build context whose files are a day later than the other's. The commit's time, as `SOURCE_DATE_EPOCH`, is the time of what the build adds: the image's configuration, the history of its own steps, and every file of the layer that it writes, which BuildKit's `rewrite-timestamp` brings back to the commit's time wherever it is later. The base's layers and the history of its steps are the base's own, with the base's times, which its digest pins. Each OCI layout that a build writes is held to one index of the two platforms, each image run as 65532 from `/firstorder`, holding its wheel's program and licence files, once; and it is packed as one tar, the same bytes on any machine. The image is refused unless both builds pack alike. It writes the tar, `firstorder-<version>-image.oci.tar`, and the image's index, `firstorder-<version>-image-index.json`, whose SHA-256 is the image's digest. The producer's own cases build it with a stand-in, with no container.
 
-[`dev-build.yml`](../.github/workflows/dev-build.yml) builds it on a runner of each Linux platform from the wheels of the run, runs `describe` in that platform's image and compares what it says with what the wheel's program says, and holds the two runners' images to the same bytes. It pushes the image to no registry but one on the runner.
+[`build.yml`](../.github/workflows/build.yml), which [`dev-build.yml`](../.github/workflows/dev-build.yml) and [`image.yml`](../.github/workflows/image.yml) both call, builds it on a runner of each Linux platform from the wheels of the run, runs `describe` in that platform's image and compares what it says with what the wheel's program says, and holds the two runners' images to the same bytes. It hands the image on, as the run's artifact `image`, with its `SHA256SUMS`, and pushes it to no registry but one on the runner. `image.yml` pushes it ([below](#the-image-of-each-merge)).
 
 To build it here, with the run's wheels in `wheels/` and its notices in `notices/`, with a builder on the pinned BuildKit:
 
@@ -81,6 +81,26 @@ docker buildx create --name firstorder --driver docker-container \
   --driver-opt "image=$(uv run --no-project packaging/package.py image-pin buildkit)"
 BUILDX_BUILDER=firstorder uv run --no-project packaging/package.py image \
   --wheels wheels --notices notices --out target/image
+```
+
+An image built here is labelled with the commit that the checkout stands at, whatever the working tree holds.
+
+### The image of each merge
+
+[`image.yml`](../.github/workflows/image.yml) runs at each merge to `main`. It builds the image of that commit, pushes it to `ghcr.io/multistable/firstorder` by its digest, under the merge's version, and attests it there. The job that pushes builds nothing and checks out nothing: it holds the image's files to their `SHA256SUMS`, refuses a merge's version that the registry holds already as another image, pushes the files byte for byte, and is refused unless the registry holds the index of those bytes. The run's summary names the digest; a chart or a cluster pins that, and not the tag. Started by hand, from any ref, it is a dry run, which builds the image and pushes nothing:
+
+```sh
+gh workflow run image.yml --ref <branch>   # a dry run
+```
+
+**The merge's version.** It is the workspace's version, a dot, and the count of commits on `main`'s first-parent line since the first commit that set that version: `0.1.0-alpha.1.17` is the seventeenth merge after the commit that moved the version to `0.1.0-alpha.1`. The order is among versions, as the registries order them, and not among the development builds `dev-<commit>`, each of which carries the workspace's version whatever its commit. A version goes to PyPI from the commit that moves it ([one version, one upload](#on-pypi)), so a merge's version sorts after the version that it counts from, after every merge's version before it, and before the version that the line moves to next: `0.1.0-alpha.1 < 0.1.0-alpha.1.17 < 0.1.0-alpha.2`. The order holds only while the workspace's version moves forward and stays an alpha, a beta or a release candidate: `package.py merge-version` is refused on a stable version, whose merge's version would sort before the release itself. Where a move of the version is reverted, the count goes on from the first commit that set the version that comes back, so no merge's version is given twice; such a merge's version sorts before the version that was reverted. It needs the whole history, and is refused on a shallow one.
+
+**Checking an image.** The attestation names `image.yml`, `refs/heads/main` and the commit, and only a merge's run signs one; a check names all three:
+
+```sh
+gh attestation verify oci://ghcr.io/multistable/firstorder@<digest> --repo multistable/firstorder \
+  --signer-workflow multistable/firstorder/.github/workflows/image.yml \
+  --source-ref refs/heads/main --source-digest <commit>
 ```
 
 ## A development build
@@ -93,7 +113,7 @@ gh workflow run dev-build.yml --ref main -f publish=pre-release   # the pre-rele
 ```
 
 - **A development build is of the commit that `main` stands at when the run starts.** No other commit can be chosen: the attestation names the commit that the workflow ran at, and `pre-release` is refused on any other ref.
-- **A dry run** runs the producer's cases, writes the notices, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. The wheels and `SHA256SUMS` are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
+- **A dry run** runs the producer's cases, writes the notices, builds the program on a runner of each platform, packs each wheel, installs it by `uv` and by `pip` and compares what the installed command says with what the program says, and sums the wheels. It builds the image too, and runs `describe` in it ([above](#the-image)). The wheels, `SHA256SUMS` and the image with its own sums are the run's artifacts for a day. It makes no tag, no release and no attestation. It may start from another ref (`--ref <branch>`): it then builds that ref's head, which tries a change to the build on every platform before it merges.
 - **A pre-release** adds the attestation and the release. The repository's releases are immutable, so a published one cannot be changed and a commit is built once: a run that would publish a commit whose tag stands is refused before it builds anything. The attestation is checked against each wheel before the release is made.
   - **One release under the tag.** The run reads the list of the repository's releases, drafts among them. With none under its tag it makes a draft. With more than one it stops, and names each. A call to GitHub that fails stops the run: nothing but GitHub's own answer says that there is none.
   - **The draft that it holds.** One draft that the run finds is used only if it is a draft, marked a pre-release, of the run's commit, and holds no file that the run does not make. Any other draft is refused, and the run says to delete it and start again. From there the run speaks to that release by its number, and never finds it anew by its tag.
