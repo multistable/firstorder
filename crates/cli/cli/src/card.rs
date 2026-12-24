@@ -17,7 +17,8 @@ use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
-use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
+use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW};
+use crate::describe::describe;
 use crate::shell::quoted;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
@@ -115,15 +116,10 @@ pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> 
     )
 }
 
-/// Returns `describe`, as a next action.
-pub(crate) fn describe() -> NextAction {
-    NextAction::literal(&format!("firstorder {}", DESCRIBE.words), DESCRIBE.says)
-}
-
 /// Returns `card show` of `card`, as a next action.
 pub(crate) fn show(card: &str) -> NextAction {
     NextAction::literal(
-        &format!("firstorder {} {}", CARD_SHOW.words, quoted(card)),
+        &format!("{} {}", CARD_SHOW.line(), quoted(card)),
         CARD_SHOW.says,
     )
 }
@@ -138,7 +134,7 @@ pub(crate) fn moving(card: &str) -> NextAction {
     NextAction {
         params: Some(BTreeMap::from([("role".to_owned(), role)])),
         ..NextAction::literal(
-            &format!("firstorder {} {} <role>", CARD_MOVE.words, quoted(card)),
+            &format!("{} {} <role>", CARD_MOVE.line(), quoted(card)),
             CARD_MOVE.says,
         )
     }
@@ -154,8 +150,8 @@ pub(crate) fn linking(card: &str) -> NextAction {
         params: Some(BTreeMap::from([("address".to_owned(), address)])),
         ..NextAction::literal(
             &format!(
-                "firstorder {} {} --kind pull --address <address>",
-                CARD_LINK.words,
+                "{} {} --kind pull --address <address>",
+                CARD_LINK.line(),
                 quoted(card)
             ),
             CARD_LINK.says,
