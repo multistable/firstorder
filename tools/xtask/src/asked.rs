@@ -10,9 +10,11 @@ use crate::hook::Hook;
 pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
-cargo xtask verify [--fast] [--member <name> | --repository] [--format text|json|github]
+cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --repository] [--format text|json|github]
     runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings
     --fast     leaves out the checks that run tests
+    --tests    runs the checks that run tests alone
+    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: a check that names `--workspace` names each by `--package` in its place, the tool's own takes the same words after its own, and another runs as it is; a check of the workspace's examples leaves out a crate that has no library, and a check that is left no crate does not run
     --member   runs one member's checks
     --repository  runs the checks that read the whole repository, which every change owes
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
@@ -33,18 +35,20 @@ cargo xtask tests [--format text|json|github]
 cargo xtask schemas [--format text|json|github]
     prints each way in which a schema of `contracts/` no longer says what it did at `origin/main`
     exit 0: none; 1: at least one; 2: git cannot say the change
-cargo xtask queries [--format text|json|github]
+cargo xtask queries [--package <name>]... [--format text|json|github]
     prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
+    --package  holds the descriptions of this crate alone, where it has them; each that is named is held, and with none, every crate's
     exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
-cargo xtask programs [--format text|json|github]
+cargo xtask programs [--package <name>]... [--format text|json|github]
     runs once each program that the tests start, before any test is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
+    --package  lists, and so builds, the tests of this crate alone, and runs the programs that it names; each that is named is listed
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
-    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and `members=` the members whose checks it runs where it does not
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and where it does not, beside every check that runs no test, `members=` the members whose tests it runs, and `crates=` the crates whose tests those run, or `*` for every crate's
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
@@ -100,10 +104,10 @@ pub(crate) enum Asked {
     Tests(Form),
     /// The change, held to the published shapes.
     Schemas(Form),
-    /// The stored descriptions of the crates' queries.
-    Queries(Form),
-    /// The programs that the tests start, each run once.
-    Programs(Form),
+    /// The stored descriptions of the crates' queries, of these crates alone where any is named.
+    Queries(Form, Vec<String>),
+    /// The programs that the tests start, each run once, of these crates' tests alone where any is named.
+    Programs(Form, Vec<String>),
     /// The generated files.
     Gen(Gen),
     /// The files, scanned for secrets.
@@ -144,6 +148,10 @@ pub(crate) enum Gen {
 pub(crate) struct Verify {
     /// Whether the checks that run tests are left out.
     pub(crate) fast: bool,
+    /// Whether the checks that run tests are run alone.
+    pub(crate) tests: bool,
+    /// The crates whose tests are run, by their packages' names, or none for every crate's.
+    pub(crate) crates: Option<Vec<String>>,
     /// The one member to check, or none for every one.
     pub(crate) member: Option<String>,
     /// Whether to run the repository's checks alone.
@@ -164,8 +172,12 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("guides") => return form("guides", words).map(Asked::Guides),
         Some("tests") => return form("tests", words).map(Asked::Tests),
         Some("schemas") => return form("schemas", words).map(Asked::Schemas),
-        Some("queries") => return form("queries", words).map(Asked::Queries),
-        Some("programs") => return form("programs", words).map(Asked::Programs),
+        Some("queries") => {
+            return packaged("queries", words).map(|(form, names)| Asked::Queries(form, names));
+        }
+        Some("programs") => {
+            return packaged("programs", words).map(|(form, names)| Asked::Programs(form, names));
+        }
         Some("gen") => {
             return match words.next() {
                 None => Ok(Asked::Gen(Gen::Write)),
@@ -204,8 +216,15 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         }
         Some(other) => return Err(format!("`{other}` is no command")),
     }
+    verified(words).map(Asked::Verify)
+}
+
+/// Returns which checks the words after `verify` ask for.
+fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, String> {
     let mut asked = Verify {
         fast: false,
+        tests: false,
+        crates: None,
         member: None,
         repository: false,
         form: Form::Text,
@@ -218,6 +237,11 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         };
         match word {
             "--fast" => asked.fast = true,
+            "--tests" => asked.tests = true,
+            "--crates" => match value()? {
+                "*" => asked.crates = None,
+                named => asked.crates = Some(named.split_whitespace().map(str::to_owned).collect()),
+            },
             "--member" => asked.member = Some(value()?.to_owned()),
             "--repository" => asked.repository = true,
             "--format" => {
@@ -229,7 +253,13 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
     if asked.repository && asked.member.is_some() {
         return Err("`verify` takes `--member` or `--repository`, not both".to_owned());
     }
-    Ok(Asked::Verify(asked))
+    if asked.fast && (asked.tests || asked.crates.is_some()) {
+        return Err(
+            "`verify` takes `--fast` or `--tests`, not both: `--crates` chooses tests, which `--fast` leaves out"
+                .to_owned(),
+        );
+    }
+    Ok(asked)
 }
 
 /// Returns what the words after `ci` ask for.
@@ -334,6 +364,23 @@ fn doctor<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Doctor, String
             Err(format!("`doctor` takes no `{other}`"))
         }
     }
+}
+
+/// Returns the form and the crates that the words after `command` ask for, in any order: each `--package` with its crate's name, and `--format` once.
+fn packaged<'a>(
+    command: &str,
+    mut words: impl Iterator<Item = &'a str>,
+) -> Result<(Form, Vec<String>), String> {
+    let (mut form, mut names) = (None, Vec::new());
+    while let Some(word) = words.next() {
+        match (word, words.next()) {
+            ("--package", Some(name)) => names.push(name.to_owned()),
+            ("--format", Some(name)) if form.is_none() => form = Some(named(name)?),
+            ("--package" | "--format", None) => return Err(format!("`{word}` takes a value")),
+            _ => return Err(format!("`{command}` takes no `{word}`")),
+        }
+    }
+    Ok((form.unwrap_or(Form::Text), names))
 }
 
 /// Returns the form that the words after `command` ask for, which takes no others.

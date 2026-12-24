@@ -66,6 +66,36 @@ fn each_program_that_the_listing_names_runs_once() {
     assert_eq!(run, "words=0 none\n");
 }
 
+/// Crates that are named are listed alone, each in the place of the workspace, and their programs run as the workspace's do.
+///
+/// Scenario: the command runs for the crates `one` and `two`, with its form after them.
+///
+/// Expected behavior:
+/// - it exits 0, and prints nothing;
+/// - nextest is given its listing of `one` and `two`, each by `--package`, where it names the workspace otherwise;
+/// - the program runs once.
+#[test]
+fn named_crates_are_listed_alone() {
+    let tree = listed("programs-named", LISTING);
+
+    let said = tree.xtask("programs --package one --package two --format json");
+    let given = tree.run("cat nextest.log").out;
+
+    assert_eq!(
+        (said.exit, said.out.as_str()),
+        (Some(0), ""),
+        "{}",
+        said.err
+    );
+    assert!(
+        given.starts_with(
+            "nextest list --locked --package one --package two --message-format json "
+        ),
+        "{given}"
+    );
+    assert_eq!(tree.run("cat one.ran").out, "words=0 none\n");
+}
+
 /// A build that fails runs nothing, and is left to the tests' check to say; a listing that cannot be read is a failed tool.
 ///
 /// Scenario: the command runs where the build fails; and where nextest prints a line that is no listing.

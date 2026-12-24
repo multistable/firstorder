@@ -103,11 +103,11 @@ fn a_fault_is_one_line_in_each_form() {
 
 /// The words choose which checks run, and a tool that is content finds nothing, whatever it prints.
 ///
-/// Scenario: the member whose tools are content is checked alone, whole and then fast.
+/// Scenario: the member whose tools are content is checked alone, whole, then fast, then its tests alone.
 ///
 /// Expected behavior:
-/// - both runs exit 0 and print nothing on standard output;
-/// - the first says that it ran both checks, and the second that it ran the one that is no test.
+/// - each run exits 0 and prints nothing on standard output;
+/// - the first says that it ran both checks, the second that it ran the one that is no test, and the third the one that is.
 #[test]
 fn the_words_choose_which_checks_run() {
     let tree = Tree::new("chosen", MEMBERS);
@@ -117,6 +117,10 @@ fn the_words_choose_which_checks_run() {
         (
             "verify --fast --member ant",
             "in 1 command, the lints of ant, ",
+        ),
+        (
+            "verify --tests --member ant",
+            "in 1 command, the checks of ant, ",
         ),
     ];
     for (line, sum) in sums {
@@ -129,7 +133,7 @@ fn the_words_choose_which_checks_run() {
 
 /// Words that ask for nothing are refused, and so is a list of members that cannot be read: neither passes as a clean run.
 ///
-/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
+/// Scenario: an unknown command, option, form and member, and an option without its value; the checks that are no test asked with the tests alone, or with crates; in a workspace, a crate that it does not have; the checks that are no test, where each is one; a member that owes none; then a `members.toml` with a key that is none; then no word at all.
 ///
 /// Expected behavior:
 /// - each of the first exits 2, prints nothing on standard output, and names what is not understood, or says that nothing was checked;
@@ -150,6 +154,22 @@ fn words_that_ask_for_nothing_are_refused() {
         "`bee` is no member: the members are `zebra`, `ant`",
     );
     refused("verify --member", "`--member` takes a value");
+    let both = "`verify` takes `--fast` or `--tests`, not both";
+    refused("verify --fast --tests", both);
+    refused("verify --fast --crates a", both);
+    tree.write(
+        "Cargo.toml",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"c\"]\n",
+    );
+    tree.write(
+        "c/Cargo.toml",
+        "[package]\nname = \"c\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    );
+    tree.write("c/src/lib.rs", "//! A crate.\n");
+    refused(
+        "verify --tests --crates d",
+        "`--crates` names `d`, which is no crate of the workspace",
+    );
     let tests = MEMBERS.replace("kind = \"test\"\n", "");
     let tests = tests.replace("report =", "kind = \"test\"\nreport =");
     tree.write("members.toml", &tests);

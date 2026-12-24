@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::finding::{Failure, Finding};
 use crate::tool::inside;
 
-/// The words of nextest's listing, after the program: the build of the tests' check, `test` in `members.toml`, whose other words change what it prints and not what it builds.
+/// The words of nextest's listing, after the program: the build of the tests' check, `test` in `members.toml`, whose other words change what it prints and not what it builds. Where crates are named, each `--package` stands in the place of `--workspace`.
 const LISTING: [&str; 6] = [
     "nextest",
     "list",
@@ -26,13 +26,20 @@ const LISTING: [&str; 6] = [
 /// What to do where the listing cannot be run or read.
 const FIX: &str = "Run it as `cargo xtask verify` runs it, with the pinned tools on `PATH`, which `cargo xtask doctor --install` puts in place";
 
-/// Runs once each program that the tests start, and returns no finding. A build that fails is the tests' check's to say, as it builds the same; where the listing cannot be run, or what it printed cannot be read, the failure says so.
-pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
-    let line = format!("cargo-nextest {}", LISTING.join(" "));
+/// Runs once each program that the tests of the crates `named` start, or of every crate where none is named, and returns no finding. A build that fails is the tests' check's to say, as it builds the same; where the listing cannot be run, or what it printed cannot be read, the failure says so.
+pub(crate) fn check(root: &Path, named: &[String]) -> Result<Vec<Finding>, Failure> {
+    let packages = named.iter().flat_map(|name| ["--package", name.as_str()]);
+    let packages: Vec<&str> = packages.collect();
+    let words = LISTING.iter().flat_map(|word| match *word {
+        "--workspace" if !packages.is_empty() => packages.clone(),
+        _ => vec![*word],
+    });
+    let words: Vec<&str> = words.collect();
+    let line = format!("cargo-nextest {}", words.join(" "));
     let mut nextest = Command::new("cargo-nextest");
     inside(&mut nextest, root);
     let listed = nextest
-        .args(LISTING)
+        .args(&words)
         .current_dir(root)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

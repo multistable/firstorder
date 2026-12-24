@@ -21,6 +21,8 @@ pub(crate) struct Crate {
     pub(crate) manifest: String,
     /// What it imports by a path, for its code, its build and its tests.
     pub(crate) imports: Vec<Import>,
+    /// Whether it has a library, whose examples of its documentation `cargo test --doc` runs: a crate of programs alone has none, and that command refuses it.
+    pub(crate) library: bool,
 }
 
 /// One import of a crate by another.
@@ -54,6 +56,9 @@ impl Part {
         }
     }
 }
+
+/// The kinds of a target that make a library whose documentation's examples run.
+const LIBRARIES: [&str; 4] = ["lib", "rlib", "dylib", "proc-macro"];
 
 /// Returns each crate of the workspace, by its folder.
 pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
@@ -120,6 +125,16 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
                     imports
                 },
                 named_at: line(&manifest, |table| table == "package", "name"),
+                library: package["targets"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|target| {
+                        let kinds = target["kind"].as_array().into_iter().flatten();
+                        kinds
+                            .filter_map(Value::as_str)
+                            .any(|kind| LIBRARIES.contains(&kind))
+                    }),
                 name,
                 manifest,
             }

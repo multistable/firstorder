@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs the members' checks, and says what they found.
 //!
-//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone. Only a whole run judges the list of known findings. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
+//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone; `--fast` leaves out the checks that run tests, and `--tests` runs them alone. Only a whole run judges the list of known findings.
+//!
+//! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): a check that names `--workspace` names each crate by `--package` in its place, the tool's own check takes the same words after its own, and any other check runs as it is. Cargo's run of the examples, `--doc`, refuses a crate that has no library, so it is not given one; a check that is left no crate does not run. The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!
 //! A run whose tests need a Postgres starts one beside the checks ([`postgres`]).
 
@@ -15,6 +17,7 @@ use std::time::Instant;
 
 use crate::UNJUDGED;
 use crate::asked::Verify;
+use crate::checks::workspace;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::known::{self, Run};
 use crate::members::{self, Check, Kind, Member};
@@ -42,15 +45,17 @@ struct Ended {
 
 /// Runs the checks that are asked for, writes what they found, and returns the exit: 2 for any tool that failed, else 1 for any finding, else 0.
 pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
-    let chosen = members::root()
-        .and_then(|root| Ok((chosen(&root, asked)?, root)))
-        .map(|(members, root)| (root, members));
-    let (root, mut members) = match chosen {
-        Ok(chosen) => chosen,
+    let read = members::root().and_then(|root| {
+        let crates = asked.crates.as_deref();
+        let crates = crates.map(|names| Chosen::of(&root, names)).transpose()?;
+        Ok((chosen(&root, asked)?, crates, root))
+    });
+    let (mut members, chosen, root) = match read {
+        Ok(read) => read,
         Err(refused) => return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED),
     };
     // A member that owes none of these checks is not said to have been checked.
-    members.retain(|(_, of)| owed(of, asked).next().is_some());
+    members.retain(|(_, of)| !owed(of, asked, chosen.as_ref()).is_empty());
     if members.is_empty() {
         let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
@@ -62,14 +67,15 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
     let testing = members.iter().filter(|(_, of)| {
-        let mut checks = owed(of, asked);
-        checks.any(|(_, check)| check.kind == Kind::Test)
+        let checks = owed(of, asked, chosen.as_ref());
+        checks.iter().any(|(_, check, _)| check.kind == Kind::Test)
     });
     let testing: Vec<String> = testing.map(|(name, _)| name.clone()).collect();
     let ((ended, (server, removal)), took) = timed(|| {
         let starting = postgres::Starting::new((&root, &path), &testing);
         let run = |(name, of): &(String, Member)| {
-            commands((&root, &path, &own), (name, of), asked, &starting)
+            let checks = owed(of, asked, chosen.as_ref());
+            commands((&root, &path, &own), name, &checks, &starting)
         };
         let ended = tool::at_once(&members, run).into_iter().flatten();
         (ended.collect::<Vec<_>>(), starting.ended((&root, &path)))
@@ -83,7 +89,8 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     // The checks that a server that could not be had keeps from running fail as one tool.
     let mut seen = BTreeSet::new();
     failures.retain(|failure| seen.insert(failure.print(Form::Text)));
-    let whole = !asked.fast && asked.member.is_none() && !asked.repository && failures.is_empty();
+    let all = !asked.fast && !asked.tests && asked.crates.is_none();
+    let whole = all && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
     if let Err(failure) = known::settle(&root, &mut findings, run) {
         failures.push(failure);
@@ -188,22 +195,92 @@ fn keep(root: &Path, findings: &[Finding]) -> io::Result<()> {
     std::fs::write(root.join(FINDINGS), lines)
 }
 
-/// Returns the checks of a member that are asked for.
-fn owed<'a>(of: &'a Member, asked: &Verify) -> impl Iterator<Item = &'a (String, Check)> {
-    let fast = asked.fast;
-    let checks = of.check.iter();
-    checks.filter(move |(_, check)| !fast || check.kind == Kind::Lint)
+/// The crates whose tests a run is given, read against the workspace.
+struct Chosen {
+    /// Their packages' names.
+    names: Vec<String>,
+    /// The names of those of them that have a library.
+    libraries: BTreeSet<String>,
 }
 
-/// Runs the commands of one member, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.
+impl Chosen {
+    /// Returns the crates `names`, or why they cannot be read: the workspace cannot be listed, or has no crate of a name.
+    fn of(root: &Path, names: &[String]) -> Result<Self, String> {
+        let crates = workspace::crates(root).map_err(|failure| failure.print(Form::Text))?;
+        if let Some(stray) = names
+            .iter()
+            .find(|name| crates.iter().all(|one| one.name != **name))
+        {
+            return Err(format!(
+                "`--crates` names `{stray}`, which is no crate of the workspace"
+            ));
+        }
+        let libraries = crates.into_iter().filter(|one| one.library);
+        Ok(Self {
+            names: names.to_vec(),
+            libraries: libraries.map(|one| one.name).collect(),
+        })
+    }
+}
+
+/// Returns the checks of a member that are asked for, each with its words as this run runs them.
+fn owed<'a>(
+    of: &'a Member,
+    asked: &Verify,
+    chosen: Option<&Chosen>,
+) -> Vec<(&'a str, &'a Check, String)> {
+    let kinds = |check: &Check| match check.kind {
+        Kind::Lint => !asked.tests,
+        Kind::Test => !asked.fast,
+    };
+    let checks = of.check.iter().filter(|(_, check)| kinds(check));
+    let worded = checks.filter_map(|(name, check)| {
+        let run = match (check.kind, chosen) {
+            (Kind::Test, Some(chosen)) => narrowed(&check.run, chosen)?,
+            (Kind::Test | Kind::Lint, _) => check.run.clone(),
+        };
+        Some((name.as_str(), check, run))
+    });
+    worded.collect()
+}
+
+/// Returns the words of the test check `run` for the crates `chosen` alone, or none where it is left no crate. `--workspace` gives its place to each crate's `--package`; the tool's own command takes the same words after its own; another check runs as it is. Cargo's run of the examples, `--doc`, is given only the crates that have a library, since it refuses one that has none.
+fn narrowed(run: &str, chosen: &Chosen) -> Option<String> {
+    let words: Vec<&str> = run.split_whitespace().collect();
+    let examples = words.contains(&"--doc");
+    let names = chosen.names.iter();
+    let names = names.filter(|name| !examples || chosen.libraries.contains(*name));
+    let packages: Vec<&str> = names.flat_map(|name| ["--package", name]).collect();
+    let workspace = words.contains(&"--workspace");
+    if !workspace && words.first() != Some(&"xtask") {
+        return Some(run.to_owned());
+    }
+    if packages.is_empty() {
+        return None;
+    }
+    let packages = packages.join(" ");
+    if !workspace {
+        return Some(format!("{run} {packages}"));
+    }
+    let placed = words.iter().map(|word| {
+        if *word == "--workspace" {
+            packages.as_str()
+        } else {
+            word
+        }
+    });
+    Some(placed.collect::<Vec<_>>().join(" "))
+}
+
+/// Runs the commands `checks` of the member `member`, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.
 fn commands(
     place: (&Path, &OsStr, &Path),
-    (member, of): (&str, &Member),
-    asked: &Verify,
+    member: &str,
+    checks: &[(&str, &Check, String)],
     starting: &postgres::Starting,
 ) -> Vec<Ended> {
     let mut all = Vec::new();
-    for (own, check) in owed(of, asked) {
+    for (own, check, run) in checks {
         let name = format!("{member}/{own}");
         let (judged, took) = timed(|| {
             let given = match check.kind {
@@ -212,14 +289,14 @@ fn commands(
             };
             let hidden = starting.hidden();
             let ran = given.and_then(|given| {
-                tool::run_with(place, &name, (&check.run, &given, &hidden), check.limit)
+                tool::run_with(place, &name, (run, &given, &hidden), check.limit)
             });
             let printed = match ran {
                 Err(failure) => return (Vec::new(), Some(failure)),
                 Ok(Ran::Content) => return (Vec::new(), None),
                 Ok(Ran::Printed(printed)) => printed,
                 Ok(Ran::Stopped(limit, last)) => {
-                    let found = stopped((member, own), &check.run, (limit, &last));
+                    let found = stopped((member, own), run, (limit, &last));
                     return (vec![found], None);
                 }
             };
@@ -344,3 +421,6 @@ fn timed<T>(work: impl FnOnce() -> T) -> (T, f64) {
     let done = work();
     (done, start.elapsed().as_secs_f64())
 }
+
+#[cfg(test)]
+mod tests;
