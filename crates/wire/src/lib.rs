@@ -53,6 +53,22 @@ pub mod endpoints {
     pub use cards::{CARD, COMMAND, CREATE, EXPECT, KEY, LIMIT, TOKEN, commands, create, read};
 }
 
+/// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; and a board as an object, the first collection. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
+pub mod object {
+    mod board;
+    mod shape;
+    mod write;
+
+    pub use board::BoardSpec;
+    pub use shape::{
+        Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object,
+        Source, Status,
+    };
+    pub use write::{Expect, Problem, Problems, Write, judged};
+
+    pub(crate) use shape::{Ending, slug};
+}
+
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
