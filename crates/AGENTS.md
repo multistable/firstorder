@@ -13,7 +13,7 @@ The crates of the program: the program itself, its commands and the published la
 
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the commands, and the typed client.
-- [`contexts/`](contexts/): the four contexts: the parts that decide, each with its own words.
+- [`contexts/`](contexts/): the five contexts: the parts that decide, each with its own words.
 - [`contexts/access/`](contexts/access/AGENTS.md): who is asking, and what they may do.
 - [`contexts/board/`](contexts/board/AGENTS.md): what the work is, and what people decided about it.
 - [`contexts/flow/`](contexts/flow/AGENTS.md): what happens next to a piece of work.
@@ -35,9 +35,11 @@ Owns:
 - **layer**: a level inside a context, which the map lists from `api` down to `domain`, and its folder of that context once it has code.
 - **crate**: one Cargo package of the workspace, in the folder that names it.
 - **host**: a crate of the row `hosts`: a program that somebody runs.
+- **provider**: an outside system where a board's people are met, which the program hears and tells. Each has one crate of the row `desks`.
+- **desk**: a place outside the program where a board's people are met, such as a channel of a chat tool or a team of a tracker, reached through its provider. The row `desks` is named for what its crates serve.
 - **driver (of an outside system)**: a library from outside the workspace that speaks to one. Only the crates that its line of [`deny.toml`](../deny.toml) lists may name it: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
 
-Reads from the specification: context, one of the four parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
+Reads from the specification: context, one of the five parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
 
 Never says: lane; ledger.
 
