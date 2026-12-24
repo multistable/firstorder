@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate; and the policy that judges an advance and the platform's command that it sends, the one that the store kept last, though it was kept after the engine's value was built.
+//! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate, and a card that the board reads closed in an open role; and the policy that judges an advance and the platform's command that it sends, the one that the store kept last, though it was kept after the engine's value was built.
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -9,9 +9,12 @@ use board_ports::suite::{Twist, Twisted};
 use flow_application::{
     Advanced, Engine as _, EngineParts, Landing, Reading, Step, Unable, advance,
 };
+use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why};
+use wire::board::{
+    CardClosed, CardDeclined, CardId, CardMoved, Grounds, Role, TagAdded, TagName, Why,
+};
 use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
@@ -89,6 +92,38 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     );
     assert_eq!(due, [made]);
     assert_eq!(retired, Advanced::Retired);
+    assert_eq!(both.due(1_000).await, []);
+    both.remove().await;
+}
+
+/// The engine fills a card's situation with whether it is closed as the board reads the card, and not from its role: a close in a way that the program does not know leaves the card in its role, closed, and its run is retired as a closed card's.
+///
+/// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; a person moves it into working at 6 s, and closes it at 7 s in a way that a newer program knows and this one does not; the engine advances it at 10 s.
+///
+/// Expected behavior:
+/// - the board reads the card in working, and closed;
+/// - the advance retires the card's run, since the card is closed and owes no telling, and the card is due at no time.
+#[tokio::test]
+async fn a_card_that_the_board_reads_closed_in_an_open_role_is_retired() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    let closed = CardClosed {
+        how: Open::Unknown(json!("newer")),
+        words: None,
+    };
+    both.written(6, &[into_working(made)]).await;
+    both.written(7, &[line(made, Event::CardClosed(closed))])
+        .await;
+
+    let read = both.read(made).await;
+    let advanced = both.advance(10, lease, made).await.unwrap();
+
+    assert_eq!(read.role, Open::Known(Role::Working));
+    assert!(read.closed.is_some(), "{read:?}");
+    assert_eq!(advanced, Advanced::Retired);
     assert_eq!(both.due(1_000).await, []);
     both.remove().await;
 }
