@@ -168,13 +168,13 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
 /** The keywords whose value is a schema, a list of schemas, or schemas by name: the parts of a schema, below its root. */
 const ONE = new Set(
   [
-    "additionalItems additionalProperties contains else if items not propertyNames then",
-    "unevaluatedItems unevaluatedProperties",
+    "additionalItems additionalProperties contains else extends if items not propertyNames",
+    "then unevaluatedItems unevaluatedProperties",
   ]
     .join(" ")
     .split(" "),
 );
-const LIST = new Set("allOf anyOf items oneOf prefixItems".split(" "));
+const LIST = new Set("allOf anyOf extends items oneOf prefixItems".split(" "));
 const NAMED = new Set("$defs definitions dependentSchemas patternProperties properties".split(" "));
 
 /** Returns each part that a keyword's value holds, by its place, a pointer below `at`. */
