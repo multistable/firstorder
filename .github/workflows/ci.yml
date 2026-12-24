@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The one workflow: `plan` says what the run owes, `verify` runs the checks of
-# the members it owes, `advisories` reads the advisories about the
-# dependencies, `rules` holds the rules of `main` to `.github/rules.toml`, and `ci-ok`, the one check that the repository requires,
-# answers for the run.
+# the members it owes, `program` builds the program as a release builds it and
+# runs it, `advisories` reads the advisories about the dependencies, `rules`
+# holds the rules of `main` to `.github/rules.toml`, and `ci-ok`, the one check
+# that the repository requires, answers for the run.
 #
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
 # request the planner of the base is asked about the same change, from the
@@ -130,9 +131,9 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # The build that `main` kept, the program built and run, the pinned tools, then
-  # `verify`: whole, or the repository's checks, the scan for secrets among them, and
-  # each member's that the run owes; then, on `main`, the build kept for later runs.
+  # The build that `main` kept, the pinned tools, then `verify`: whole, or the
+  # repository's checks, the scan for secrets among them, and each member's that
+  # the run owes; then, on `main`, the build kept for later runs.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
@@ -168,10 +169,6 @@ jobs:
             target
           key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'clippy.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'tools/xtask/tools.toml') }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('build-{0}-{1}-', runner.os, hashFiles('rust-toolchain.toml', 'clippy.toml')) || '' }}
-      - name: Build the program, and run it
-        run: |
-          cargo build --release --locked
-          target/release/firstorder describe
       - name: The pinned tools that the checks run
         run: cargo xtask doctor --install
       # The image of the tests' Postgres, as a run of `main` kept it, so that a run asks
@@ -276,6 +273,28 @@ jobs:
           path: ~/.cache/postgres-image
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
+  # The program, built with the release's profile, and run: `describe` answers from
+  # the built program, so the profile builds and the program starts. It is its own
+  # job, beside `verify`, since no check reads what it builds: `verify` builds and
+  # runs the tests' own programs, and nothing under `target/release`.
+  program:
+    needs: plan
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' program ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+      - name: Build the program, and run it
+        run: |
+          cargo build --release --locked
+          target/release/firstorder describe
+
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a manifest or the policy.
   advisories:
@@ -335,7 +354,7 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
 
   ci-ok:
-    needs: [plan, verify, advisories, rules]
+    needs: [plan, verify, program, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

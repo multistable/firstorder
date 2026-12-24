@@ -42,7 +42,7 @@ holds = "Notes."
 "#;
 
 /// What a run that owes everything prints.
-const EVERYTHING: &str = "due=verify advisories\nwhole=yes\nmembers=\n";
+const EVERYTHING: &str = "due=verify program advisories\nwhole=yes\nmembers=\n";
 
 /// Returns a repository of the members with one commit, and the files that judge a change: one of them in the folder of `crates`.
 fn repository(name: &str) -> Tree {
@@ -111,18 +111,18 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
 fn a_change_owes_what_it_touches_and_what_reads_it() {
     assert_eq!(
         planned("ci-docs", "docs/a.md", None),
-        "due=verify\nwhole=no\nmembers=book docs site\n"
+        "due=verify program\nwhole=no\nmembers=book docs site\n"
     );
     for file in ["Cargo.toml", "Cargo.lock", "deny.toml"] {
         let said = planned(&format!("ci-{file}"), &format!("crates/{file}"), None);
         assert_eq!(
-            said, "due=verify advisories\nwhole=no\nmembers=crates\n",
+            said, "due=verify program advisories\nwhole=no\nmembers=crates\n",
             "{file}"
         );
     }
     assert_eq!(
         planned("ci-notes", "notes/a.md", None),
-        "due=verify\nwhole=no\nmembers=\n"
+        "due=verify program\nwhole=no\nmembers=\n"
     );
     assert_eq!(planned("ci-prefix", "docsx/a.md", None), EVERYTHING);
     let moved = planned_by(
@@ -134,7 +134,7 @@ fn a_change_owes_what_it_touches_and_what_reads_it() {
     );
     assert_eq!(
         moved,
-        "due=verify\nwhole=no\nmembers=book crates docs site\n"
+        "due=verify program\nwhole=no\nmembers=book crates docs site\n"
     );
 }
 
@@ -185,7 +185,7 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
         "ci plan --event pull_request --between {base} {head}"
     ));
     assert_eq!(
-        said.out, "due=verify\nwhole=no\nmembers=book docs site\n",
+        said.out, "due=verify program\nwhole=no\nmembers=book docs site\n",
         "{}",
         said.err
     );
@@ -207,7 +207,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         said,
-        "due=verify advisories\nwhole=no\nmembers=book crates docs site\n"
+        "due=verify program advisories\nwhole=no\nmembers=book crates docs site\n"
     );
     for (name, base) in [
         ("ci-whole", EVERYTHING),
@@ -256,7 +256,7 @@ fn a_change_to_every_member_runs_whole() {
         },
         None,
     );
-    assert_eq!(said, "due=verify\nwhole=yes\nmembers=\n");
+    assert_eq!(said, "due=verify program\nwhole=yes\nmembers=\n");
 }
 
 /// A run on `main`, on the schedule or by hand owes everything, and what cannot be planned is refused.
@@ -274,7 +274,7 @@ fn every_other_run_owes_everything() {
         ("schedule", " rules"),
         ("workflow_dispatch", " rules"),
     ] {
-        let owed = format!("due=verify advisories{rules}\nwhole=yes\nmembers=\n");
+        let owed = format!("due=verify program advisories{rules}\nwhole=yes\nmembers=\n");
         assert_eq!(
             tree.xtask(&format!("ci plan --event {event}")).out,
             owed,

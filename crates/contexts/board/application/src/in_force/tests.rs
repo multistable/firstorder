@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A declared tag as the policy in force gives it: its hold, as the policy writes it.
+//! A declared tag as the policy in force gives it: its hold, as the policy writes it. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 

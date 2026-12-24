@@ -17,7 +17,7 @@ The program's first reader is another program: an agent that runs a command in a
 4. **Refuse whole:** a code, a message, a fix, and a command to run next. Add no code where one of the published language says what happened: [`refusals-and-exits.md`](references/refusals-and-exits.md).
 5. **Print nothing, and choose no exit status.** The command returns its answer, the program's `main` writes it, and the code gives the status.
 6. **Write the tests of what the command alone does,** as [`writing-tests`](../writing-tests/SKILL.md) says. The census, a test that reads the list of commands, holds what every command owes.
-7. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
+7. **Run `cargo xtask gen`, then `pnpm --dir typescript/firstorder run generate` where a schema changed, and then `cargo xtask verify`.**
 
 ```sh
 cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
