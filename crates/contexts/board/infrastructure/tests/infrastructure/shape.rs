@@ -40,7 +40,7 @@ async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
-            "The board's history of migrations does not fit its migrations: migration 1 of the history `board_migrations` ran and has since changed.".to_owned()
+            "A history of migrations does not fit them: migration 1 of the history `board_migrations` ran and has since changed.".to_owned()
         ))
     );
 }

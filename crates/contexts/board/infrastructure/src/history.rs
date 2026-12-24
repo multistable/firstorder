@@ -2,9 +2,9 @@
 //! The board's history of migrations, which brings a database to the shape that the store's queries were described against.
 
 use board_ports::Failure;
-use pg::{Database, Fit, Unmigrated};
+use pg::{Database, Fit};
 
-use crate::failures::read;
+use crate::failures::unmigrated;
 
 /// The table that keeps which of the board's migrations a database has run: the board's own, so that it numbers its migrations from 1, and named so since its first migration.
 const HISTORY: &str = "board_migrations";
@@ -29,14 +29,4 @@ pub async fn fits(database: &Database) -> Result<Fit, Failure> {
     pg::fits(database, HISTORY, sqlx::migrate!())
         .await
         .map_err(unmigrated)
-}
-
-/// Reads why the board's migrations did not run, or why whether they fit could not be read, as the store's failure.
-fn unmigrated(unmigrated: Unmigrated) -> Failure {
-    match unmigrated {
-        Unmigrated::Failed(failure) => read(failure),
-        Unmigrated::Unfit(words) => Failure::Corrupt(format!(
-            "The board's history of migrations does not fit its migrations: {words}."
-        )),
-    }
 }
