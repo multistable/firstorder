@@ -46,7 +46,7 @@ Test-Change: <path>::<test> <reason>
 |---|---|
 | a test's name is gone | a removal. A rename is one too: its trailer names the old name, and its reason says the new one |
 | a test leaves its file and stands in another, under its name | the same test, and no finding |
-| a new test whose name a test of another file holds | a new test, and no finding |
+| a new test whose name a test of another file holds | a new test, and no finding, where each file that held a test of its name holds as many of them as it did. Where one of them moves to another file in the same change, or its file is renamed, the new test is counted with the moved one, and the check finds the moved one changed |
 | a test holds fewer assertions | a loosened test. An assertion is what TEST-017 reads as one: [`form.md`](form.md#it-asserts) |
 | a test's attributes change, its doc apart, or its module gains one | an attribute can skip a test, or let it pass, as `#[should_panic]` does |
 | a planted fault is deleted | a rule that is no longer shown to refuse. Its trailer names the file alone |
@@ -55,7 +55,7 @@ It judges the change against `origin/main` as this clone last fetched it: run `g
 
 **The check is a net, and no guard.** A test that asserts as often and asks for less passes it. So does an assertion that a branch now passes by, and one that is made weaker in place, as an exact value that becomes a range. `cargo xtask explain TEST-016` says all that it does not see. What it does not see is held by review: the reader of a change reads every test that the change touches, and asks of each expected value that moved what stated the new one.
 
-Held by TEST-016, in the check `weakened`: `a_weakened_test_is_a_finding_until_a_commit_says_why` and `a_test_that_is_commented_out_gated_or_unplanted_is_found`, in [`tools/xtask/tests/xtask/change.rs`](../../../../tools/xtask/tests/xtask/change.rs).
+Held by TEST-016, in the check `weakened`: `a_weakened_test_is_a_finding_until_a_commit_says_why` and `a_test_that_is_commented_out_gated_or_unplanted_is_found`, in [`tools/xtask/tests/xtask/change.rs`](../../../../tools/xtask/tests/xtask/change.rs), and the four tests of [`change/namesakes.rs`](../../../../tools/xtask/tests/xtask/change/namesakes.rs) beside it.
 
 ## A finding that is let stand says why
 
