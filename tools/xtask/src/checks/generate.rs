@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::finding::{Failure, Finding};
+use crate::registry;
 use crate::tool::inside;
 
 /// The programs that write the files, each by its words after `cargo`. With `--check`, each prints `stale <path>: <what to do>` and writes nothing.
@@ -23,6 +24,7 @@ pub(crate) fn write(root: &Path) -> Result<String, Failure> {
 
 /// Returns a finding for each generated file that is stale.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
+    let fix = registry::fix("gen")?;
     let mut findings = Vec::new();
     for words in GENERATORS {
         let said = run(root, words, &["--", "--check"])?;
@@ -34,7 +36,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             line: 1,
             rule: "gen".to_owned(),
             message: "The file is not what its source writes now.".to_owned(),
-            fix: "Change the source and not the file, run `cargo xtask gen`, and commit what it writes.".to_owned(),
+            fix: fix.clone(),
         }));
     }
     Ok(findings)

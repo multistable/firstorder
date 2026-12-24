@@ -1,10 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::{Program, run};
+use firstorder_cli::testing::program;
+use firstorder_cli::{Program, Ruled, Rules, run};
 use serde_json::{Value, json};
+use wire::{Outcome, Raised};
 
-use crate::stand_ins::{EchoRules, program};
+/// Rules that stand in for the program's: `echo` answers its case's `value`, `refuses` raises, and no other rule exists.
+struct EchoRules;
+
+impl Rules for EchoRules {
+    fn answer(&self, rule: &str, case: &Value) -> Ruled {
+        match rule {
+            "echo" => case.get("value").map_or_else(
+                || Ruled::Unreadable("gives no value.".to_owned()),
+                |value| Ruled::Outcome(Outcome::Ok(value.clone())),
+            ),
+            "refuses" => Ruled::Outcome(Outcome::Raised(Raised {
+                error: "Refused".to_owned(),
+                message: "no".to_owned(),
+            })),
+            _ => Ruled::NoSuchRule,
+        }
+    }
+}
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {

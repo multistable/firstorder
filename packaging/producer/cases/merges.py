@@ -14,9 +14,18 @@ def commit(root: Path, files: dict[str, str], message: str) -> None:
     """Writes `files` into the repository at `root`, and commits them."""
     for name, text in files.items():
         (root / name).write_text(text, encoding="utf-8")
-    words = ["-c", "user.name=case", "-c", "user.email=case@example.invalid", "-c", "commit.gpgsign=false"]
+    words = [
+        "-c",
+        "user.name=case",
+        "-c",
+        "user.email=case@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+    ]
     for line in (["add", "--all"], [*words, "commit", "--quiet", "--no-verify", "-m", message]):
-        subprocess.run(["git", "-C", str(root), *line], check=True, capture_output=True, env=alone())
+        subprocess.run(
+            ["git", "-C", str(root), *line], check=True, capture_output=True, env=alone()
+        )
 
 
 def manifest(version: str, more: str = "") -> str:
@@ -27,6 +36,7 @@ def manifest(version: str, more: str = "") -> str:
 def precedes(lower: str, higher: str) -> bool:
     """Whether `lower` comes before `higher` in SemVer's order, for versions
     of the form `X.Y.Z-<identifiers>` with one core."""
+
     def key(version: str) -> list[tuple[int, int | str]]:
         identifiers = version.partition("-")[2].split(".")
         return [(0, int(part)) if part.isdigit() else (1, part) for part in identifiers]
@@ -50,12 +60,27 @@ def merge_cases() -> Cases:
         subprocess.run(["git", "init", "--quiet", "-b", "main", str(root)], check=True, env=alone())
         commit(root, {"Cargo.toml": manifest("0.1.0-alpha.0")}, "start")
         commit(root, {"README.md": "a\n"}, "a page")
-        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1")}, "move the version to the next alpha")
+        commit(
+            root, {"Cargo.toml": manifest("0.1.0-alpha.1")}, "move the version to the next alpha"
+        )
         at_cut = merge_version(root)
-        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1", "[workspace.dependencies]\nserde = { version = \"1\" }\n")}, "a dependency")
+        commit(
+            root,
+            {
+                "Cargo.toml": manifest(
+                    "0.1.0-alpha.1", '[workspace.dependencies]\nserde = { version = "1" }\n'
+                )
+            },
+            "a dependency",
+        )
         commit(root, {"README.md": "b\n"}, "another page")
         later = merge_version(root)
-        results.append(("a merge's version counts 0 at the commit that moves the version", at_cut == "0.1.0-alpha.1.0"))
+        results.append(
+            (
+                "a merge's version counts 0 at the commit that moves the version",
+                at_cut == "0.1.0-alpha.1.0",
+            )
+        )
         results.append(
             (
                 "a merge's version counts every commit since the version moved, one that changes "
@@ -81,11 +106,24 @@ def merge_cases() -> Cases:
             env=alone(),
         )
         said = refusal(lambda: merge_version(shallow))
-        results.append(("a merge's version is refused on a shallow history", "the checkout's history is shallow" in said))
+        results.append(
+            (
+                "a merge's version is refused on a shallow history",
+                "the checkout's history is shallow" in said,
+            )
+        )
         given = [at_cut, "0.1.0-alpha.1.1", later]
         commit(root, {"Cargo.toml": manifest("0.1.0-alpha.2")}, "move the version")
         given.append(merge_version(root))
-        commit(root, {"Cargo.toml": manifest("0.1.0-alpha.1", "[workspace.dependencies]\nserde = { version = \"1\" }\n")}, "revert the move")
+        commit(
+            root,
+            {
+                "Cargo.toml": manifest(
+                    "0.1.0-alpha.1", '[workspace.dependencies]\nserde = { version = "1" }\n'
+                )
+            },
+            "revert the move",
+        )
         given.append(merge_version(root))
         commit(root, {"README.md": "c\n"}, "a page after the revert")
         given.append(merge_version(root))

@@ -53,6 +53,9 @@ impl Call<'_> {
     }
 }
 
+/// What to do about a refusal `bug`, a fault that the program met in itself, wherever the program words it: the client and the host alike.
+pub const REPORT: &str = "Report the refusal, with the line that ran it.";
+
 /// Why the command line did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stop {

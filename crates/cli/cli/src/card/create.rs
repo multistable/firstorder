@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
-use client::{Client, Read, Stop};
+use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{BoardId, Committed, Create};
-use wire::{Envelope, NextAction, Param, Refusal};
+use wire::{Envelope, NextAction, Param};
 
 use crate::answers::Program;
-use crate::card::{answered, key, moving, show, unread};
+use crate::card::{answered, key, moving, show, stop, unread};
 use crate::commands::CARD_CREATE;
 use crate::shell::quoted;
 use crate::words::read;
@@ -50,15 +50,9 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let board = given.board.map(str::parse::<BoardId>).transpose();
-        let board = board.map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some(
-                    "Give `--board` a board's id, or leave it out where the install has one board."
-                        .to_owned(),
-                ),
-            })
-        })?;
+        let board = board.map_err(stop(
+            "Give `--board` a board's id, or leave it out where the install has one board.",
+        ))?;
         Ok((key, board))
     });
     let (key, board) = match made {
