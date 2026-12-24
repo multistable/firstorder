@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its routes: its value, which holds the program's stores and the platform's actor, and the lines that it tells. It takes no policy: each advance reads the one in force.
+//! The engine that `serve` runs beside its endpoints: its value, which holds the program's stores and the platform's actor, and the lines that it tells. It takes no policy: each advance reads the one in force.
 
 use board_infrastructure::PostgresStore;
 use cli::Refused;

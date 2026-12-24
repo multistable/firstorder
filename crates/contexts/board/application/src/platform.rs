@@ -10,7 +10,7 @@ use crate::in_force::access_failed;
 ///
 /// # Errors
 ///
-/// The store's failure, as [`Store::begin`] and [`Store::finish`] say, and access's read as the board's case of the same name; the unit is then dropped, and keeps nothing.
+/// The store's failure, as [`Store::begin`] and [`Store::finish`] say, and access's read as the board's case of the same name; the unit is then dropped, and keeps nothing, but where its connection went as it was being kept, as above.
 pub async fn platform<S, A>(board: &S, access: &A, id: ActorId) -> Result<ActorId, Failure>
 where
     S: Store,
