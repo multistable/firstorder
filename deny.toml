@@ -30,8 +30,9 @@ include-dev = false
 #     { crate = "<driver>", wrappers = ["<a crate>", "<another>"], reason = "<the system>: <which crates may name its driver>" },
 deny = [
     { crate = "aws-config", reason = "AWS, where a workload finds its credentials: only the one crate of utils for AWS names its driver" },
+    { crate = "aws-runtime", reason = "the AWS SDK's runtime, through which every service crate of the SDK reaches the signer: only the service crates that the one crate of utils for AWS takes name it, so that a service crate named anywhere else is refused here" },
     { crate = "aws-sdk-kms", reason = "AWS's key service: only the one crate of utils for AWS names its driver" },
-    { crate = "aws-sigv4", wrappers = ["firstorder-aws"], reason ="AWS's signer of requests: only the one crate of utils for AWS, and the SDK's own runtime, name it" },
+    { crate = "aws-sigv4", wrappers = ["firstorder-aws"], reason = "AWS's signer of requests: only the one crate of utils for AWS, and the SDK's own runtime, name it" },
     { crate = "aws-smithy-http-client", reason = "the AWS SDK's client of HTTP: only the one crate of utils for AWS, and the SDK's own runtime, name it" },
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
     { crate = "object_store", wrappers = ["firstorder-objects"], reason = "an object store: its one crate of utils, and the lake's infrastructure, which hands a store to the engine of its queries, name its driver" },
