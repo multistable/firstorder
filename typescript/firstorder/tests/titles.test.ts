@@ -115,6 +115,9 @@ test("a reference within a contract to neither its root nor a definition is refu
     "defined.json": { ...u, properties: { d: { $ref: "#/$defs/D" } }, $defs: { D: part } },
   });
 
+  const texts = await Promise.all(
+    ["rooted.json", "defined.json"].map((file) => written(`contracts/${file}`, place)),
+  );
   const refused = [
     ["not.json", "#/not"],
     ["dependent.json", "#/dependentSchemas/x"],
@@ -127,9 +130,6 @@ test("a reference within a contract to neither its root nor a definition is refu
     expect(written(`contracts/${file}`, place)).rejects.toThrow(
       `\`contracts/${file}\` refers to \`${reference}\`: ${WITHIN}`,
     ),
-  );
-  const texts = await Promise.all(
-    ["rooted.json", "defined.json"].map((file) => written(`contracts/${file}`, place)),
   );
 
   await Promise.all(refused);
