@@ -10,6 +10,14 @@ slow-timeout = { period = "4s", terminate-after = 1 }
 filter = "package(xtask)"
 slow-timeout = { period = "60s", terminate-after = 5 }
 
+# The test that kills the served program and starts it again, kill after kill, waits
+# for each start, each call and each `doctor --replay` by the bound below, and runs
+# many of them in a row: its own time, so that a loaded machine does not end it while
+# every wait is within its bound. Nextest takes the first override that matches.
+[[profile.default.overrides]]
+filter = "binary_id(firstorder::firstorder) and test(/^killed::/)"
+slow-timeout = { period = "60s", terminate-after = 5 }
+
 # The tests of the program's own binary are given more: those that start a program wait
 # for it by one bound, `WAIT` in their `running.rs`, which says whether it answers at all,
 # not how fast. The runner gives each of these tests more than that bound, so that a

@@ -169,10 +169,10 @@ fn a_call_that_cannot_be_read_is_refused() {
 
 /// A session that can ask nobody does not write the files that judge a change.
 ///
-/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, a file of a crate and a card of guidance are edited, by a session that asks nobody and by each of the four whose edits of those files go ahead.
+/// Scenario: a file of the tool, one that is not there yet, one reached by way of another folder, the session's two settings files, the page of the contexts, the root manifest, a file of a crate, a context's own page and a card of guidance are edited, by a session that asks nobody and by each of the four whose edits of those files go ahead.
 ///
 /// Expected behavior:
-/// - the first five are refused to the first session;
+/// - the first seven are refused to the first session;
 /// - nothing is refused to a session of `default`, `plan`, `acceptEdits` or `auto`; a session of a mode that is not known, or of none, is refused as the first.
 #[test]
 fn the_files_that_judge_a_change_are_written_with_leave() {
@@ -183,8 +183,14 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
         "tools/../members.toml",
         ".claude/settings.json",
         ".claude/settings.local.json",
+        "docs/spec/contexts.md",
+        "Cargo.toml",
     ];
-    let free = ["crates/wire/src/lib.rs", ".claude/rules/card.md"];
+    let free = [
+        "crates/wire/src/lib.rs",
+        "docs/spec/board.md",
+        ".claude/rules/card.md",
+    ];
     for file in held.into_iter().chain(free) {
         let says = |mode: &str| refused(&tree, "edit", mode, &json!({ "file_path": file }));
         assert_eq!(
@@ -312,13 +318,13 @@ fn a_hook_with_no_program_lets_no_push_through() {
     assert!(refusal(&hook("shell", push)).contains("pushes to `main`"));
 }
 
-/// Git's hook runs the clone's own first, with git's words and lines, and then the checks, in every worktree of the clone.
+/// Git's hook runs the clone's own first, with git's words and lines, and then the checks that run no test, in every worktree of the clone.
 ///
-/// Scenario: `doctor` sets the hook in a clone whose folder holds `pre-push.local`; a worktree of it pushes its branch, whose commits are scanned for secrets and then judged; then with a file that is not committed; then the clone's own hook refuses, and then cannot be run.
+/// Scenario: `doctor` sets the hook in a clone whose folder holds `pre-push.local`; a worktree of it pushes its branch, whose commits are scanned for secrets and then judged; then the checks find a fault; then with a file that is not committed; then the clone's own hook refuses, and then cannot be run.
 ///
 /// Expected behavior:
-/// - the first push hands the clone's own hook the remote and git's line, runs the checks with no variable that names a repository, and arrives;
-/// - none of the others arrives, and the checks do not run for them.
+/// - the first push hands the clone's own hook the remote and git's line, runs the checks that run no test, with no variable that names a repository, and arrives: no test is started;
+/// - none of the others arrives, and the checks do not run where the clone's own hook or the checkout stops the push.
 #[test]
 fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
     let tree = repository("pushes", "main", "");
@@ -353,8 +359,21 @@ fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
     let none = "0".repeat(40);
     let line = format!("refs/heads/work {head} refs/heads/work {none}");
     let scan = format!("checks: xtask secrets --pushed origin {head} {root}/.git/worktrees/beside");
-    let all = format!("own: origin {root}/target/far\n{line}\n{scan}\nchecks: xtask verify none\n");
+    let all = format!(
+        "own: origin {root}/target/far\n{line}\n{scan}\nchecks: xtask verify --fast none\n"
+    );
     assert_eq!(push(), (true, all));
+
+    // The checks find a fault: the push does not arrive.
+    let checks = tree.read("cargo");
+    tree.write(
+        "cargo",
+        &(checks.clone() + "case $* in *verify*) exit 1 ;; esac\n"),
+    );
+    more();
+    let (arrived, said) = push();
+    assert!(!arrived && said.contains("xtask verify --fast"), "{said}");
+    tree.write("cargo", &checks);
 
     more();
     tree.write("target/beside/more", "");
