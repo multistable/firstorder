@@ -1,4 +1,4 @@
-# A budget stands at every level, from the organisation to a turn, and a turn's cap is enforced in silence
+# A budget stands at every level, from the organisation to a card, and a turn's cap is enforced in silence
 
 Status: accepted
 
@@ -11,7 +11,7 @@ Status: accepted
 
 ## Decision
 
-- **A budget at six levels:** the organisation (money a month), a board (money a month, under the organisation's), a channel (money a month for the work that came through it, and cards a day), a project (its plan's budget), a card (its spending limit, raised by a person), and a turn (its share, and its time).
+- **A budget at five levels:** the organisation, a board, a channel, a project and a card. Below them a turn has its share, and its time.
 - **A turn is given a share before it begins.** At each level above it, the share is what is left there, less what is already promised to turns that have begun and not ended, divided by the number of those turns and one. The smallest of these is the turn's cap, and the line that offers the turn carries it. So what is promised at a level is a fold of the log, and money is never promised twice.
 - **Promised out is not at the budget.** Where a level's money is all promised to turns under way, a new turn waits and is judged again later, and nobody is asked. Where what was spent has reached the limit, the program writes that once, and the people who answer for that level are told or asked. A raise of the limit makes the waiting cards due.
 - **The cap is enforced in three places,** each catching what the one before cannot: before a turn begins, by its share; in the run, by the caps that the turn's host sets on the agent's run and by the host itself, which stops the agent at the cap even where it cannot reach the control plane; and at the model's vendor, by the organisation's own limit there.
