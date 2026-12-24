@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The one workflow: `plan` says what the run owes, `verify` runs the checks of
-# the members it owes, `program` builds the program as a release builds it and
-# runs it, `advisories` reads the advisories about the dependencies, `rules`
-# holds the rules of `main` to `.github/rules.toml`, and `ci-ok`, the one check
-# that the repository requires, answers for the run.
+# The one workflow: `plan` says what the run owes, `verify` runs every check
+# that runs no test and the tests it owes, `program` builds the program as a
+# release builds it and runs it, `advisories` reads the advisories about the
+# dependencies, `rules` holds the rules of `main` to `.github/rules.toml`, and
+# `ci-ok`, the one check that the repository requires, answers for the run.
 #
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`). On a pull
 # request the planner of the base is asked about the same change, from the
