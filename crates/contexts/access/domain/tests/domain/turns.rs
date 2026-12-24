@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create and the search on its card's board as its kind declares, and the words of a person that it cites. Each kind's table is board's table of commands, as `docs/spec/board.md` states it, handed in as data.
 
-use firstorder_access_domain::DefaultRole;
 use firstorder_access_domain::check::{
     Allowed, CallerGrants, Card, Cited, Missing, Resource, Step, Target, check,
 };
+use firstorder_access_domain::{DefaultRole, Relation};
 use wire::access::{Caller, Kind, Permission, Turn};
 use wire::board::CardId;
 
@@ -209,4 +209,39 @@ fn a_turn_acts_as_the_person_it_cites() {
         )),
         Some((Step::Given, Missing::Grant))
     );
+}
+
+/// Citing counts for an acceptance, a waiver and a withdrawal alone: a turn that cites a person's words for any other personal act is refused it.
+///
+/// Scenario: a turn on card 1 of `main` that declares every permission cites a person who holds an engineer's grant at `main` and reported card 1, and asks `card.accept`, `card.waive` and `card.withdraw` on card 1; then `card.stop` and `card.raise`, personal acts that may not be cited.
+///
+/// Expected behavior:
+/// - each of the three is permitted, naming the cited person: the acceptance and the waiver by the engineer's grant, the withdrawal by the reporter's relation;
+/// - `card.stop` and `card.raise` are refused at Personal, though the cited engineer holds both.
+#[test]
+fn a_turn_cites_a_persons_words_for_three_acts_alone() {
+    let reported = card(open("main"), vec![(actor(2), Relation::Reporter)]);
+    let citing = CallerGrants {
+        cited: Some(Cited {
+            actor: actor(2),
+            grants: vec![at_board(DefaultRole::Engineer, "main")],
+        }),
+        ..turn(Kind::Build, Permission::ALL)
+    };
+
+    for permission in [
+        Permission::CardAccept,
+        Permission::CardWaive,
+        Permission::CardWithdraw,
+    ] {
+        let permit = check(&citing, permission, &reported);
+        assert_eq!(permit.unwrap().cited(), Some(actor(2)), "{permission:?}");
+    }
+    for permission in [Permission::CardStop, Permission::CardRaise] {
+        assert_eq!(
+            refused(&check(&citing, permission, &reported)),
+            Some((Step::Personal, Missing::OwnAct)),
+            "{permission:?}"
+        );
+    }
 }
