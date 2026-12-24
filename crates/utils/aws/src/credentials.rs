@@ -7,7 +7,7 @@ use std::fmt::{self, Debug, Formatter};
 #[derive(Clone)]
 pub struct Credentials {
     /// The access key's id.
-    key_id: String,
+    access_key_id: String,
     /// The access key's secret.
     secret: String,
     /// The session token of temporary credentials.
@@ -15,11 +15,11 @@ pub struct Credentials {
 }
 
 impl Credentials {
-    /// Returns the credentials of the access key `key_id` with its `secret`.
+    /// Returns the credentials of the access key whose id is `access_key_id`, with its `secret`.
     #[must_use]
-    pub const fn new(key_id: String, secret: String) -> Self {
+    pub const fn new(access_key_id: String, secret: String) -> Self {
         Self {
-            key_id,
+            access_key_id,
             secret,
             session_token: None,
         }
@@ -37,7 +37,7 @@ impl Credentials {
     /// Returns them as the SDK's signer takes them.
     pub(crate) fn sdk(&self) -> aws_credential_types::Credentials {
         aws_credential_types::Credentials::new(
-            &self.key_id,
+            &self.access_key_id,
             &self.secret,
             self.session_token.clone(),
             None,
