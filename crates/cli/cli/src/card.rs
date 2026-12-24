@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the four card commands share: the key that each run makes or is given, the answer of a call, whole whether the server did what was asked or refused it, and what each offers to run next.
+//! What the four card commands share: the key that each run makes or is given, the revision of its card that `card move` and `card link` may expect, the answer of a call, whole whether the server did what was asked or refused it, and what each offers to run next.
 //!
 //! Each leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
 
@@ -9,6 +9,7 @@ pub(crate) mod moves;
 pub(crate) mod show;
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use client::Stop;
 use serde_json::{Map, Value};
@@ -47,6 +48,33 @@ pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Bo
         }),
         None => keys.fresh(),
     }
+}
+
+/// What to do about a value of `--expect` that is no revision.
+const EXPECT: &str = "Give `--expect` the revision of the card that you read, a whole number from 1, as its card view shows it under `revision`, or leave it out.";
+
+/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given: a whole number from 1, in decimal digits alone, as the endpoint reads it.
+///
+/// # Errors
+///
+/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
+pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop>> {
+    let Some(given) = given else {
+        return Ok(None);
+    };
+    Some(given)
+        .filter(|given| given.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|given| given.parse::<NonZeroU32>().ok())
+        .map(Some)
+        .ok_or_else(|| {
+            Box::new(Stop {
+                refusal: Box::new(Refusal::new(
+                    wire::Code::Usage,
+                    &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
+                )),
+                fix: Some(EXPECT.to_owned()),
+            })
+        })
 }
 
 /// Returns the envelope of `command`, which ran with `args`, as the server answered it: `result`, with `next`; or the refusal whole, with `again`, the same line, first where running it again may mend it, and then `describe`.
