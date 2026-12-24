@@ -8,6 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::OrganisationId;
+use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
@@ -89,6 +90,10 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/organisation-id.json",
             text: written(schema::<OrganisationId>()),
         },
+        Generated {
+            path: "contracts/plan.json",
+            text: written(plan()),
+        },
     ]
 }
 
@@ -114,6 +119,13 @@ fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
+    root.values_mut().for_each(bounded);
+    said(root, REFUSED)
+}
+
+/// Returns the schema of a plan, which a command hands in: every whole number bounded, and a value of a set that the program does not know refused, as a command's is.
+fn plan() -> Map<String, Value> {
+    let mut root = schema::<Plan>();
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
 }

@@ -107,6 +107,24 @@ pub enum Code {
     BadPolicy,
     /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its id, beside the replay's counts.
     Drifted,
+    /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
+    PlanShape,
+    /// The plan says no aim: what will be true when its project is done.
+    PlanWithoutAim,
+    /// The plan names no criterion: nothing that will be proven, and how.
+    PlanWithoutProof,
+    /// The plan says nothing of what keeps unfinished work from users.
+    PlanWithoutBehind,
+    /// A piece proves, or a milestone asks for, a criterion that the plan does not hold.
+    CriterionUnknown,
+    /// A piece neither proves a criterion nor says when it is done.
+    PieceWithoutProof,
+    /// A piece needs an id that is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed.
+    PieceNeedsUnknown,
+    /// Pieces and milestones of the plan need one another in a circle, so none of them can be cut.
+    PieceCycle,
+    /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
+    MilestoneFollowsUnknown,
     /// The store could not answer this time: a lock or a connection was not given in time, or the connection went. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
@@ -165,7 +183,16 @@ impl Code {
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy
-            | Self::Drifted => Class::Invalid,
+            | Self::Drifted
+            | Self::PlanShape
+            | Self::PlanWithoutAim
+            | Self::PlanWithoutProof
+            | Self::PlanWithoutBehind
+            | Self::CriterionUnknown
+            | Self::PieceWithoutProof
+            | Self::PieceNeedsUnknown
+            | Self::PieceCycle
+            | Self::MilestoneFollowsUnknown => Class::Invalid,
             Self::Busy | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,

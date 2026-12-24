@@ -1,0 +1,411 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "$ref": "#/$defs/Second",
+      "description": "The shape of a brief's body that it is written in."
+    },
+    "on": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The revision of the plan that it was written against. Absent from a project's first plan."
+    },
+    "aim": {
+      "type": "string",
+      "description": "What will be true when the project is done, in a paragraph. A plan without one is refused.",
+      "default": ""
+    },
+    "behind": {
+      "type": "string",
+      "description": "What keeps unfinished work from users, in a sentence: a flag, a place that nobody is sent to, or that there are no users yet. A plan without one is refused.",
+      "default": ""
+    },
+    "budget": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "What the project may spend, in whole US dollars; accepting the plan accepts it. Absent where only its cards' own limits and the organisation's bind it."
+    },
+    "context": {
+      "type": "string",
+      "description": "What a fresh session must know to work under the plan. Absent where the plan says nothing more."
+    },
+    "not_doing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What is out of the project's scope. Absent where the plan names nothing."
+    },
+    "stops_when": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "When work under the project halts and a person is asked, beyond its budget and its milestones. Absent where the plan names nothing."
+    },
+    "criterion": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Criterion"
+      },
+      "description": "What will be proven: one criterion at least, or the plan is refused.",
+      "default": []
+    },
+    "decision": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlanDecision"
+      },
+      "description": "The decisions (of a plan) that it rests on. Absent where it rests on none."
+    },
+    "piece": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Piece"
+      },
+      "description": "Its pieces that have not landed, in order. Absent where it lists none."
+    },
+    "milestone": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Milestone"
+      },
+      "description": "Its milestones. Absent where it names none."
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OpenQuestion"
+      },
+      "description": "What is not yet known. Absent where the plan says nothing is."
+    },
+    "learned": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Learned"
+      },
+      "description": "What the work taught that changed the plan. Absent where it taught nothing yet."
+    }
+  },
+  "required": [
+    "v",
+    "aim",
+    "behind",
+    "criterion"
+  ],
+  "description": "A plan: a project's brief, handed in and accepted revision by revision. Its pieces become cards one at a time, as what each needs lands.",
+  "title": "Plan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Second": {
+      "description": "The second shape of a brief's body, which a plan is written in: the number 2, since a card's own brief is the first.",
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 2,
+      "const": 2
+    },
+    "Criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Its number, by which the plan's pieces and milestones name it."
+        },
+        "says": {
+          "type": "string",
+          "description": "What will be true, in a sentence."
+        },
+        "oracle": {
+          "$ref": "#/$defs/Oracle",
+          "description": "How it will be known."
+        },
+        "by": {
+          "type": "string",
+          "description": "Who will know it, and where, for a trial. Absent where the oracle says enough."
+        }
+      },
+      "required": [
+        "id",
+        "says",
+        "oracle"
+      ],
+      "description": "One criterion of a plan: a numbered statement of what will be proven, and how it will be known. A piece and a milestone name it by its number, so that what is to be proven is said once."
+    },
+    "Oracle": {
+      "description": "The oracle of a criterion: how it will be known, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `reference`: A reference that the outcome is compared with. `cases`: Recorded cases that the outcome is run against. `hidden_scenarios`: Scenarios that run as a check of a repository that no build is given, so that a build sees their answer and never their text. `trial`: A trial by a named person in a named place.",
+      "type": "string",
+      "examples": [
+        "reference",
+        "cases",
+        "hidden_scenarios",
+        "trial"
+      ],
+      "x-known-values": {
+        "reference": "A reference that the outcome is compared with.",
+        "cases": "Recorded cases that the outcome is run against.",
+        "hidden_scenarios": "Scenarios that run as a check of a repository that no build is given, so that a build sees their answer and never their text.",
+        "trial": "A trial by a named person in a named place."
+      }
+    },
+    "PlanDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ask": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The ask's number on the project's card."
+        },
+        "reverses": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "description": "The numbers of the asks of the earlier decisions that it reverses. Absent where it reverses none."
+        }
+      },
+      "required": [
+        "ask"
+      ],
+      "description": "A decision (of a plan): an answered ask of the project's card that the plan rests on, by the ask's number among the card's asks, with the earlier decisions that it replaces."
+    },
+    "Piece": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Its id."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its title, which its card takes."
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "The pieces that must land, and the milestones that must pass, before it is cut, by their ids. Absent where it needs nothing."
+        },
+        "type": {
+          "$ref": "#/$defs/CardType",
+          "description": "Its card's type, one of its board's: `change` where the plan says none.",
+          "default": "change"
+        },
+        "size": {
+          "$ref": "#/$defs/Size",
+          "description": "How large it is. Absent where the plan does not say."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RepositoryName"
+          },
+          "description": "The repositories that its card's change reaches. Absent where it names none."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          },
+          "description": "The tags that its card will carry, none of the project's among them unless named here. Absent where it names none."
+        },
+        "holder": {
+          "$ref": "#/$defs/PieceHolder",
+          "description": "Who will hold its card: the program where the plan says none.",
+          "default": "program"
+        },
+        "proves": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "description": "The numbers of the criteria that it proves. Absent where it proves none, and then `done_when` says when it is done."
+        },
+        "done_when": {
+          "type": "string",
+          "description": "When it is done, in a sentence, where it proves no criterion. Absent where it proves one."
+        },
+        "undo": {
+          "type": "string",
+          "description": "How to take it back, where it is risky. Absent where the plan does not say."
+        },
+        "brief": {
+          "type": "string",
+          "description": "Its brief, which its card takes when it is cut. Absent while it is coarse."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type",
+        "holder"
+      ],
+      "description": "One piece of a plan: a part of the project's work that becomes a card of its own. A piece with no brief is coarse, and is not cut."
+    },
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The id of a piece or of a milestone, which stays the same across a plan's revisions. A piece's `needs` names pieces and milestones alike, so one id never names both."
+    },
+    "CardType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The name of a type of card, which a board's policy declares."
+    },
+    "Size": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "s",
+          "description": "Small."
+        },
+        {
+          "type": "string",
+          "const": "m",
+          "description": "Middling."
+        },
+        {
+          "type": "string",
+          "const": "l",
+          "description": "Large."
+        }
+      ],
+      "description": "The size of a piece."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "TagName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A tag's name."
+    },
+    "PieceHolder": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "program",
+          "description": "The program, whose agents work its card."
+        },
+        {
+          "type": "string",
+          "const": "person",
+          "description": "A person: the project's engineer holds its card, and no agent works it."
+        }
+      ],
+      "description": "The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer."
+    },
+    "Milestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Its id, in the same set as the pieces' ids."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its title."
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "The pieces whose landing makes it due, by their ids. Absent where it follows none."
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "description": "The numbers of the criteria that must be met by then. Absent where it asks none."
+        },
+        "evidence": {
+          "type": "string",
+          "description": "What its signer is shown, in a sentence. Absent where the plan does not say."
+        },
+        "signs": {
+          "$ref": "#/$defs/Signer",
+          "description": "Its signer: the project's owner where the plan says none.",
+          "default": "owner"
+        },
+        "try": {
+          "type": "string",
+          "description": "What to try there, in a sentence; where is found out, never written. Absent where the plan does not say."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "signs"
+      ],
+      "description": "One milestone of a plan: a point where evidence is gathered and a person signs before the pieces that name it are cut."
+    },
+    "Signer": {
+      "type": "string",
+      "description": "The signer of a milestone: always a person, written `owner` or as a member's id. The project's engineer may sign too, whoever is named."
+    },
+    "OpenQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "The question."
+        },
+        "found_by": {
+          "$ref": "#/$defs/Id",
+          "description": "The piece that will find out, by its id. Absent where none is planned yet."
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "description": "A question that the plan cannot answer yet, and the piece that will find out."
+    },
+    "Learned": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Id",
+          "description": "The piece that taught it, by its id."
+        },
+        "says": {
+          "type": "string",
+          "description": "What it taught, in a sentence."
+        }
+      },
+      "required": [
+        "from",
+        "says"
+      ],
+      "description": "What the work taught that changed the plan, with the piece that it came from."
+    }
+  }
+}
