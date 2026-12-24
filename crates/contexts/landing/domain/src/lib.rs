@@ -14,6 +14,7 @@ mod statuses;
 mod touches;
 mod verdict;
 mod who_acts;
+mod whose;
 
 pub use cards::cards;
 pub use flaws::{Flaw, flaws};
@@ -29,3 +30,4 @@ pub use verdict::{
     Change, Ended, Kept, Protected, SignOff, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, verdict,
 };
 pub use who_acts::WhoActs;
+pub use whose::{ClaimState, Footing, Linking, Pointer, Stray, Way, Whose, whose};
