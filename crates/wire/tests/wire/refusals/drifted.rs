@@ -7,11 +7,6 @@ use serde_json::{Value, json};
 
 use crate::contracts::{DOCTOR_REPLAY, admits, schema};
 
-/// Returns the card whose id is `n`, written as a UUID.
-fn card(n: u8) -> CardId {
-    serde_json::from_value(json!(format!("00000000-0000-0000-0000-{n:012}"))).unwrap()
-}
-
 /// A replay that found no card that drifted refuses nothing, and one that did names each card by its id, beside its counts.
 ///
 /// Scenario: the refusal is asked of a replay that folded 3 cards of 12 lines and left 1 unfolded, with no card that drifted, with one, and with two.
@@ -24,8 +19,10 @@ fn card(n: u8) -> CardId {
 fn a_replay_that_drifted_is_refused_with_each_card_by_its_id() {
     let replayed = Replayed::new(3, 12, 1).unwrap();
 
-    let one = serde_json::to_value(drifted(replayed, &[card(1)]).unwrap()).unwrap();
-    let two = serde_json::to_value(drifted(replayed, &[card(1), card(2)]).unwrap()).unwrap();
+    let (first, second) = (CardId::numbered(1), CardId::numbered(2));
+
+    let one = serde_json::to_value(drifted(replayed, &[first]).unwrap()).unwrap();
+    let two = serde_json::to_value(drifted(replayed, &[first, second]).unwrap()).unwrap();
 
     assert_eq!(drifted(replayed, &[]), None);
     assert_eq!(
@@ -96,7 +93,7 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         "firstorder describe",
         "Say what the program is.",
     )];
-    let refusal = drifted(replayed, &[card(1), card(2)]).unwrap();
+    let refusal = drifted(replayed, &[CardId::numbered(1), CardId::numbered(2)]).unwrap();
     let refused = serde_json::to_value(Envelope::<Replayed>::refused(
         command,
         refusal,

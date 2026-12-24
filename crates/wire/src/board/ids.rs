@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{Code, Refusal};
 
-/// Declares an id: a UUID of one sort, which `parse` reads, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
+/// Declares an id: a UUID of one sort, which `parse` reads, `numbered` makes from a number for the samples and the tests, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident, $sort:literal) => {
         $(#[$doc])*
@@ -21,8 +21,9 @@ macro_rules! id {
         pub struct $name(Uuid);
 
         impl $name {
-            /// Returns the id whose UUID is the number `n`, for the samples.
-            pub(crate) const fn numbered(n: u128) -> Self {
+            /// Returns the id whose UUID is the number `n`, its 16 bytes most significant first, so that `numbered(0x2a)` is written `00000000-0000-0000-0000-00000000002a`: the one way that the samples and the tests of every part make an id from a number.
+            #[must_use]
+            pub const fn numbered(n: u128) -> Self {
                 Self(Uuid::from_u128(n))
             }
 

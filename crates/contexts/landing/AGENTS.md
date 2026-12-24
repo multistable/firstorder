@@ -20,6 +20,14 @@ The context `landing`, which holds four crates today, each in the package `first
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
 <!-- end generated map -->
 
+## Language
+
+Owns: no word.
+
+Reads from landing's page: every word that landing uses, change, pull, status and forge among them, as [`docs/spec/landing.md`](../../../docs/spec/landing.md) states it; each keeps the page's sense.
+
+Never says: what landing's page never says, as its `Never says` lists it.
+
 ## Commands
 
 ```sh
