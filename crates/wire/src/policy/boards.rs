@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::board::{BoardId, CardType, Prefix, Role};
 use crate::sample::Sample;
@@ -36,7 +37,7 @@ pub struct Board {
 }
 
 /// A column of a board: the name that the install gives it, and what it means to the program.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Column {
     /// The column's name, which only people read.
@@ -46,7 +47,7 @@ pub struct Column {
 }
 
 /// What a board says of a type of card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Type {
     /// Whether a card of the type waits for a person's yes before its work begins.
