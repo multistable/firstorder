@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/boards.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+/**
+ * An object of a collection: its id, which state of it this is, who manages it, what a client wrote of it, the values in force beside that, and what the server observed of it.
+ */
+export interface Board {
+  /**
+   * Its id, which its maker chose.
+   */
+  id: Id;
+  /**
+   * Which state of it this is, for a write to send back.
+   */
+  etag: Etag;
+  /**
+   * How many writes to its spec it has had.
+   */
+  generation: Generation;
+  /**
+   * Who manages it. Absent while it is managed by hand.
+   */
+  managed_by?: ManagedBy;
+  /**
+   * What a client wrote of it, and only that.
+   */
+  spec: BoardSpec;
+  /**
+   * Each value in force that its spec leaves out, by the field's name, with where it comes from.
+   */
+  defaults: {
+    [k: string]: InForce;
+  };
+  /**
+   * What the server observed of it.
+   */
+  status: Status;
+}
+
+/**
+ * An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most.
+ */
+export type Id = string;
+
+/**
+ * What a client sends back to say which state of an object it read. It is opaque: a client compares it and never reads into it.
+ */
+export type Etag = string;
+
+/**
+ * How many writes to its spec an object has had, from 1, at most 2^53 − 1. It rises on a write to the spec alone.
+ */
+export type Generation = number;
+
+/**
+ * The manager of an object that one manages, and that manager's own id.
+ */
+export interface ManagedBy {
+  /**
+   * Which manager it is.
+   */
+  manager: Manager;
+  /**
+   * The manager's own id.
+   */
+  id: ManagerId;
+}
+
+/**
+ * Who manages an object, from a set that may grow: a manager that writes it with no person at hand. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `files`: A folder's applier, which writes the objects of a folder of files. `terraform`: A Terraform workspace.
+ */
+export type Manager = string;
+
+/**
+ * A manager's own id: which folder's applier, or which Terraform workspace.
+ */
+export type ManagerId = string;
+
+/**
+ * What a client writes of a board: each field that it gives, and none that it leaves out.
+ */
+export interface BoardSpec {
+  /**
+   * The letters that open the keys of the board's cards, one or more capitals from A to Z; set when the board is made, and never changed. Absent where it is the id's letters, in capitals.
+   */
+  prefix?: string;
+  /**
+   * Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
+   */
+  hidden?: boolean;
+  /**
+   * The board's columns, each with its name and its role (of a column). Absent where the default board's hold.
+   */
+  columns?: Column[];
+  /**
+   * The types of card that the board takes, each with what the board says of it. Absent where the default board's hold.
+   */
+  types?: {
+    [k: string]: Type;
+  };
+  /**
+   * How many whole days after its close a card may be taken back into work; a day is 24 hours. Absent where the default board's holds.
+   */
+  reopen_within_days?: number;
+}
+
+/**
+ * A column of a board: the name that the install gives it, and what it means to the program.
+ */
+export interface Column {
+  /**
+   * The column's name, which only people read.
+   */
+  name: string;
+  /**
+   * What the column means to the program.
+   */
+  role: Role;
+}
+
+/**
+ * What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.
+ */
+export type Role = string;
+
+/**
+ * What a board says of a type of card.
+ */
+export interface Type {
+  /**
+   * Whether a card of the type waits for a person's yes before its work begins.
+   */
+  gated: boolean;
+}
+
+/**
+ * A value in force that a spec leaves out, and where it comes from.
+ */
+export interface InForce {
+  /**
+   * The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed.
+   */
+  value?: {
+    [k: string]: unknown;
+  };
+  /**
+   * Where it comes from.
+   */
+  from: Source;
+}
+
+/**
+ * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
+ */
+export type Source = string;
+
+/**
+ * An object's status: the server's alone, which no write sets.
+ */
+export interface Status {
+  /**
+   * The generation that the server last acted on.
+   */
+  observed: Generation;
+  /**
+   * What the object is waiting on or failing at; none where it waits on nothing.
+   */
+  conditions: Condition[];
+}
+
+/**
+ * What an object is waiting on or failing at, said where one word of state would say too little.
+ */
+export interface Condition {
+  /**
+   * What the condition is about, as one word: `Removing` is an object whose removal has begun.
+   */
+  type: string;
+  /**
+   * Whether it holds.
+   */
+  holds: Holds;
+  /**
+   * Why it holds as it does, as one word.
+   */
+  reason: string;
+  /**
+   * Why it holds as it does, in a sentence.
+   */
+  message: string;
+  /**
+   * Since when it has held as it does.
+   */
+  since: Time;
+}
+
+/**
+ * Whether a condition holds: one of three, a closed set.
+ */
+export type Holds = "true" | "false" | "unknown";
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
