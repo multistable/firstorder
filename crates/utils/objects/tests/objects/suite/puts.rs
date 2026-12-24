@@ -39,8 +39,12 @@ pub(crate) async fn a_create_of_a_key_that_holds_an_object_changes_nothing_and_s
     assert_eq!(objects.get(&at).await.unwrap(), Some(b"first".to_vec()));
 }
 
-/// How many times two creates race for a key of their own: enough that a create which looks for its key and then writes is caught at every run, since most rounds of two threads that start together meet in that gap, and few enough that a folder runs them well within a test's time.
-const ROUNDS: usize = 200;
+/// How many times two creates race for a key of their own, unless a store's test says fewer: enough to catch a create that looks for its key and then writes, few enough for any store that answers in a moment.
+///
+/// Such a create was caught in at least 24 of 32 rounds, and 167 of 200, in memory, where its look and its write are closest, and in every round on a folder. So each round misses it with a chance of about one in four, and 32 rounds with a chance below 10⁻¹⁹; were that rate halved, below one in a million.
+///
+/// A store whose calls take tens of milliseconds, as one over a network does, may pass 16, so that its test ends within its time. Its look and its write are further apart than in memory, while the two threads start as close, so its rounds catch the create at least as often, and 16 miss it with a chance below one in a billion. Fewer rounds make the clause no weaker in kind: a round that two creates both win, or both lose, fails it whenever it comes.
+pub(crate) const ROUNDS: usize = 32;
 
 /// One thread's count into the rounds of a race, which it shares with the other thread.
 struct Arrivals<'a> {
@@ -103,7 +107,7 @@ fn joined<T>(thread: ScopedJoinHandle<'_, T>) -> T {
 
 /// Of two creates of one key at once, exactly one writes, and a get reads its bytes.
 ///
-/// Scenario: an empty store is asked, on two threads at once, to create `manifests/0` with `one` and with `two`, then `manifests/1`, and so on for each of the clause's rounds, the two threads starting each round together. The caller's thread waits for them.
+/// Scenario: an empty store is asked, on two threads at once, to create `manifests/0` with `one` and with `two`, then `manifests/1`, and so on for each of `rounds`, the two threads starting each round together. The caller's thread waits for them. A store's test passes [`ROUNDS`], or fewer where its doc says so.
 ///
 /// Expected behavior:
 /// - no create fails;
@@ -113,8 +117,11 @@ fn joined<T>(thread: ScopedJoinHandle<'_, T>) -> T {
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does, once both threads have ended: a create that fails is named with its round and its words, and a store that panics on one thread lets the other end too.
-pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sync>(objects: &O) {
-    let keys: Vec<Key> = (0..ROUNDS)
+pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sync>(
+    objects: &O,
+    rounds: usize,
+) {
+    let keys: Vec<Key> = (0..rounds)
         .map(|round| key(&format!("manifests/{round}")))
         .collect();
     let arrived = AtomicUsize::new(0);
@@ -139,7 +146,7 @@ pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sy
     assert_eq!(
         failed.first(),
         None,
-        "of {ROUNDS} rounds, {} had a create that failed",
+        "of {rounds} rounds, {} had a create that failed",
         failed.len(),
     );
     let ones: Vec<Put> = ones.into_iter().map(Result::unwrap).collect();
@@ -153,12 +160,12 @@ pub(crate) async fn of_two_creates_of_one_key_at_once_one_writes<O: Objects + Sy
             (Put::Written, Put::Written) | (Put::Present, Put::Present) => None,
         })
         .collect();
-    let lost: Vec<usize> = (0..ROUNDS)
+    let lost: Vec<usize> = (0..rounds)
         .filter(|&round| winners[round].is_none())
         .collect();
     assert!(
         lost.is_empty(),
-        "of {ROUNDS} rounds, {} did not have one create written and the other present, the first being round {:?}",
+        "of {rounds} rounds, {} did not have one create written and the other present, the first being round {:?}",
         lost.len(),
         lost.first(),
     );
