@@ -31,7 +31,7 @@ fn the_one_request(replay: &StaticReplayClient) -> (String, String, String, Stri
 ///
 /// Expected behavior:
 /// - one request is sent, a `POST` to the service's address in the region, its target `TrentService.Sign`;
-/// - it is signed with the made-up key's id, for the key service of the region;
+/// - it is signed with the made-up access key's id, for the key service of the region;
 /// - its body names the key, the digest in base64, that it is a digest, and ECDSA with SHA-256;
 /// - the signature is the one that the service gave, and its fixed form is the published r, then s.
 #[tokio::test]
@@ -98,12 +98,12 @@ async fn a_keys_public_key_is_read_in_one_call() {
         .to_string(),
     )]);
     let keys = keys_answered_by(&replay, &Chain::given(&made_up_credentials()));
-    let key = keys.public_key(&made_up_key()).await.unwrap();
+    let public_key = keys.public_key(&made_up_key()).await.unwrap();
     let (_, _, target, _, body) = the_one_request(&replay);
     assert_eq!(target, "TrentService.GetPublicKey");
     assert_eq!(body, json!({ "KeyId": "alias/made-up-key" }));
-    assert_eq!(key.x().as_slice(), bytes(RFC_6979_X));
-    assert_eq!(key.y().as_slice(), bytes(RFC_6979_Y));
+    assert_eq!(public_key.x().as_slice(), bytes(RFC_6979_X));
+    assert_eq!(public_key.y().as_slice(), bytes(RFC_6979_Y));
 }
 
 /// A call that fails is not made again, so that a failed signature is never paid for twice.

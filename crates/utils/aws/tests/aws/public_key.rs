@@ -14,9 +14,9 @@ use crate::given::{RFC_6979_X, RFC_6979_Y, bytes, rfc_6979_public_key};
 /// - its y is the published y.
 #[test]
 fn a_public_key_of_p256_reads_as_its_point() {
-    let key = PublicKey::read(&rfc_6979_public_key()).unwrap();
-    assert_eq!(key.x().as_slice(), bytes(RFC_6979_X));
-    assert_eq!(key.y().as_slice(), bytes(RFC_6979_Y));
+    let public_key = PublicKey::read(&rfc_6979_public_key()).unwrap();
+    assert_eq!(public_key.x().as_slice(), bytes(RFC_6979_X));
+    assert_eq!(public_key.y().as_slice(), bytes(RFC_6979_Y));
 }
 
 /// Bytes that are not a public key of P-256, its point uncompressed, are none.
