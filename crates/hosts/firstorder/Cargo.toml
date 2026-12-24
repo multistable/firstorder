@@ -58,6 +58,9 @@ access-ports.workspace = true
 # and the engine a board's store whose lock reads a newer program's line, as the
 # suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
+# The engine's tests read cards' pulls through landing, over landing's stand-in for
+# the forge, which the flow's use cases give under `testing`.
+flow-application = { workspace = true, features = ["testing"] }
 # The engine's tests run its use cases on an empty database of the board's shape, which
 # the board's store gives under `testing`, holding the flow's store too.
 board-infrastructure = { workspace = true, features = ["testing"] }

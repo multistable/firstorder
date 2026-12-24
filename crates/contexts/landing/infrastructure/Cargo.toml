@@ -32,6 +32,8 @@ serde_json.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
+# The suite that the adapter is held to, as every forge is.
+landing-ports = { workspace = true, features = ["suite"] }
 # A test's runtime; and a server that answers a body shorter than it said, which the
 # stand-in cannot.
 tokio = { workspace = true, features = ["io-util", "net"] }

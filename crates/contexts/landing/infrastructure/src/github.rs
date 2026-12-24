@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use http::{HeaderName, HeaderValue};
 use http_body_util::BodyExt;
-use landing_ports::Forge;
+use landing_ports::{Failed, Forge};
 use octocrab::Octocrab;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
@@ -113,15 +113,11 @@ impl Forge for GitHub {
                     .await
                     .map_err(|unanswered| unanswered.failure()),
             };
-            failed = match &answer {
-                Ok(_) | Err(ForgeFailure::Missing) => failed,
-                Err(
-                    failure @ (ForgeFailure::Refused
-                    | ForgeFailure::Limited { until: _ }
-                    | ForgeFailure::Unreachable
-                    | ForgeFailure::Unreadable),
-                ) => Some(failure.clone()),
-            };
+            if let Err(failure) = &answer
+                && Failed::of(failure).is_some()
+            {
+                failed = Some(failure.clone());
+            }
             found.push(answer);
         }
         found
