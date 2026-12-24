@@ -6,6 +6,7 @@ use std::io::{BufRead, ErrorKind, Write};
 
 use client::Transport;
 use serde::Serialize;
+use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Refusal, Saying};
 
 use crate::card::Keys;
@@ -15,6 +16,7 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
+use crate::words::{Unread, closest, reading};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
@@ -171,7 +173,7 @@ pub fn takes(words: &[OsString]) -> bool {
     taken(COMMANDS, words)
 }
 
-/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, with `input`, and with `say`, which writes a line that it says before its answer; or, where they name none, the refusal that says each command of `list` and what it takes.
+/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, with `input`, and with `say`, which writes a line that it says before its answer; or, where they name none, the refusal that says each command of `list` and what it takes, and the closest; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs.
 ///
 /// # Errors
 ///
@@ -184,8 +186,11 @@ pub(crate) fn answered(
     say: &mut dyn FnMut(&Saying) -> bool,
 ) -> std::io::Result<Answer> {
     match named(list, words) {
-        Some((command, rest)) => (command.run)(program, rest, input, say),
-        None => Answer::of(&unnamed(list)),
+        Some((command, rest)) => match reading(&command.form, rest) {
+            Ok(_) => (command.run)(program, rest, input, say),
+            Err(unread) => Answer::of(&misread(&command, &unread)),
+        },
+        None => Answer::of(&unnamed(list, words)),
     }
 }
 
@@ -240,18 +245,90 @@ fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
     written(&serde_json::to_string(saying)?, 0, output).map(|_| ())
 }
 
-/// Returns the refusal of a line that names no command of `list`, whose fix gives each command and what it takes, read from the list.
-fn unnamed(list: &[Command]) -> Envelope<()> {
-    let describe = format!("{PROGRAM} {}", DESCRIBE.words);
+/// Returns the refusal of the line `words`, which names no command of `list`, whose fix gives each command and what it takes, read from the list, and whose details give the commands closest to the line under `closest`, best first. None of them is offered to run: a caller takes a guess that it is offered for a confirmation.
+fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
+    let line: Vec<&str> = words.iter().filter_map(|word| word.to_str()).collect();
+    let opening = |command: &Command| {
+        let count = command.words.split(' ').count();
+        line.get(..count).unwrap_or(&line).join(" ")
+    };
+    let openings: Vec<(&str, String)> = list
+        .iter()
+        .map(|command| (command.words, opening(command)))
+        .collect();
+    let close = closest(
+        openings
+            .iter()
+            .filter(|(_, given)| !given.is_empty())
+            .map(|(command, given)| (*command, given.as_str())),
+    );
     Envelope::refused(
         PROGRAM,
         Refusal::new(
             Code::Usage,
             "This line names no command, or gives one more than it takes.",
-        ),
+        )
+        .with_details(Map::from_iter([("closest".to_owned(), Value::from(close))])),
         &format!("Give {}.", each(list)),
-        vec![NextAction::literal(&describe, DESCRIBE.says)],
+        vec![describe()],
     )
+}
+
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`.
+fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
+    let words = command.words;
+    let fix = match unread {
+        Unread::NotText | Unread::Places(_) => format!("Give `{words}` {}.", command.given),
+        Unread::NoSuchFlag {
+            given: _,
+            closest: _,
+        } => {
+            let flags: Vec<String> = command
+                .form
+                .flags
+                .iter()
+                .map(|flag| format!("`{}`", flag.name))
+                .collect();
+            match flags.split_last() {
+                None => format!("Give `{words}` no flag, and {}.", command.given),
+                Some((last, [])) => format!("Give `{words}` no flag but {last}."),
+                Some((last, others)) => {
+                    format!(
+                        "Give `{words}` no flag but {} or {last}.",
+                        others.join(", ")
+                    )
+                }
+            }
+        }
+        Unread::Twice(flag) => format!("Give `{words}` `{flag}` once."),
+        Unread::NoValue(flag) => format!("Give `{words}` a value after `{flag}`."),
+        Unread::NotOneOf {
+            what,
+            given: _,
+            valid: _,
+        } => format!(
+            "Give `{words}` one of the values of `{what}` that the refusal's details list under `valid`."
+        ),
+    };
+    let details = unread.details();
+    let refusal = Refusal::new(Code::Usage, &unread.message(words));
+    let refusal = if details.is_empty() {
+        refusal
+    } else {
+        refusal.with_details(details)
+    };
+    Envelope::refused(
+        &format!("{PROGRAM} {words}"),
+        refusal,
+        &fix,
+        vec![describe()],
+    )
+}
+
+/// Returns `describe`, as a next action.
+fn describe() -> NextAction {
+    let describe = format!("{PROGRAM} {}", DESCRIBE.words);
+    NextAction::literal(&describe, DESCRIBE.says)
 }
 
 /// Returns each command of `list` with what it takes, as a sentence lists them: commands side by side that take the same are named together, as "`describe` or `dev cases` and nothing after it".

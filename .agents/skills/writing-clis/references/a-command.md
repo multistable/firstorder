@@ -14,7 +14,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `says` | what running the command does, in one sentence |
 | `effect` | what the command does to what it reaches |
 | `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder` |
-| `form` | what it takes after its words, as the one reader of words reads them: how many words by place, then the closed list of its `--name value` pairs, each once |
+| `form` | what it takes after its words, as the one reader of words reads them: its words by place, and the closed list of its flags, each once, with a value or alone, in any order; a word by place or a value may be held to a declared choice |
 | `takes` | whether it takes the words after its own, as its leaf reads them when it runs |
 | `run` | its leaf's answer, given the program's parts, the words after its own, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
 
