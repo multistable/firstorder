@@ -252,6 +252,32 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
     empty.remove().await;
 }
 
+/// Each organisation keeps a platform's actor of its own, by the store's own statements, as the migrations' role reads them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_organisation_keeps_a_platform_of_its_own_by_the_owner() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await;
+    suite::each_organisation_keeps_a_platform_of_its_own(&empty).await;
+    empty.remove().await;
+}
+
+/// A token is refused for an organisation's platform by that organisation's own actor alone, by the store's own statements, as the migrations' role reads them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_is_refused_for_the_platform_of_its_own_organisation_by_the_owner() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await;
+    suite::a_token_is_refused_for_the_platform_of_its_own_organisation(&empty).await;
+    empty.remove().await;
+}
+
 /// One organisation's tokens' lock keeps no unit of another waiting.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.

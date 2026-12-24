@@ -2,7 +2,7 @@
 //! The clauses of the organisations: each made once, by its own store, in a unit bound to none that the store binds, and never again where it was removed; and their members, kept in a unit bound to their organisation.
 
 use crate::suite::Stores;
-use crate::suite::given::{ORGANISATION, OTHER, actor, case, email, organisation, sure};
+use crate::suite::given::{ORGANISATION, OTHER, actor, at, case, email, organisation, sure};
 use crate::{Organisation, Store};
 
 /// Makes the suite's organisation, `acme`, in a unit bound to none, with Grace, the actor 1, as its member, and keeps the unit; returns what the store kept of it.
@@ -85,12 +85,12 @@ pub async fn a_removed_organisation_is_never_made_again<S: Stores>(stores: &S) {
 
 /// A unit makes one organisation, a store makes its own alone, and a member is kept only in a unit bound to their organisation.
 ///
-/// Scenario: in a unit bound to none, `acme`'s store keeps the actor 1 as a member; in another, it asks to make `beta`; in a third, it makes `acme`, then asks to make `beta`.
+/// Scenario: in a unit bound to none, `acme`'s store keeps the actor 1 as a member; in another, it asks to make `beta`; in a third, it makes `acme`, then, in the same unit, which is now bound to `acme`, asks to make `acme` again, its own id, so that only the unit's binding refuses it; last, it asks to make `acme` in a unit bound to `acme` from its start.
 ///
 /// Expected behavior:
 /// - the member is `Misused`;
 /// - `beta`, asked of `acme`'s store, is `Misused`;
-/// - `acme` is made, and `beta` after it is `Misused`.
+/// - `acme` is made, and `acme` again in the unit that made it is `Misused`, and so is `acme` in a unit bound to it from its start.
 ///
 /// # Panics
 ///
@@ -107,12 +107,21 @@ pub async fn a_unit_makes_one_organisation_and_keeps_members_in_it_alone<S: Stor
         store.organisation(unit, &organisation(ORGANISATION)).await,
         "organisation",
     );
-    let second = store.organisation(unit, &organisation(OTHER)).await.err();
+    let second = store
+        .organisation(unit, &organisation(ORGANISATION))
+        .await
+        .err();
+    let unit = stores.begin(at(0, 0)).await;
+    let bound = store
+        .organisation(unit, &organisation(ORGANISATION))
+        .await
+        .err();
 
     assert_eq!(case(member.as_ref()), Some("Misused"));
     assert_eq!(case(another.as_ref()), Some("Misused"));
     assert_eq!(first, Organisation::New);
     assert_eq!(case(second.as_ref()), Some("Misused"));
+    assert_eq!(case(bound.as_ref()), Some("Misused"));
 }
 
 /// Of two units that make one organisation at once, the second waits until the first ends, and finds it kept.

@@ -51,7 +51,7 @@ impl PostgresStore {
     }
 }
 
-/// Begins, on `database`, which is bound to no organisation, the unit in which [`Store::organisation`] makes one, as a cell makes an organisation; [`Store::finish`] keeps it.
+/// Begins, on `database`, which is bound to no organisation, the unit in which [`Store::organisation`] makes one, as the program makes the organisation that it serves; [`Store::finish`] keeps it, once [`Store::organisation`] has bound it to the organisation that it made.
 ///
 /// # Errors
 ///
@@ -64,6 +64,7 @@ impl Store for PostgresStore {
     type Unit = Transaction;
 
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
+        self.ours(&unit)?;
         unit.finish().await.map_err(read)
     }
 
