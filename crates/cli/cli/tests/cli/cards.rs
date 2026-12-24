@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{Program, Reading, run, takes};
+use firstorder_cli::{Program, run, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
-use crate::stand_ins::{NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use crate::stand_ins::program;
 
 /// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
 struct Recording {
@@ -66,17 +66,8 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
     let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
     let mut output = Vec::new();
     let program = Program {
-        version: "1.2.3",
-        rules: &NoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
         transport: server,
-        keys: &OneKey,
+        ..program()
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     (exit, serde_json::from_slice(&output).unwrap())
