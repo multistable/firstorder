@@ -18,8 +18,9 @@
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
 # `verify` restores the build of the dependencies and the pinned tools that a
-# run of `main` kept, and only a run of `main` keeps one: what a pull request
-# builds is never restored by `main`, nor by any other workflow.
+# run of `main` kept, and the image of the tests' Postgres, and only a run of
+# `main` keeps either: what a pull request builds or pulls is never restored by
+# `main`, nor by any other workflow.
 
 name: ci
 
@@ -173,6 +174,48 @@ jobs:
           target/release/firstorder describe
       - name: The pinned tools that the checks run
         run: cargo xtask doctor --install
+      # The image of the tests' Postgres, as a run of `main` kept it, so that a run asks
+      # the registry for it only where none was kept. The pin names the image by its
+      # digest. Docker's classic store loads an image without that digest, so the tests
+      # would pull it again; the containerd store loads it as the content of that digest,
+      # which a tag then names. Where any of this fails, the tests pull the image
+      # themselves, as they do where none was kept.
+      - name: Docker's containerd image store, and the pinned image of the tests' Postgres
+        id: image
+        run: |
+          reference=$(awk '/^\[/ { image = ($0 == "[[image]]"); name = "" }
+            image && $1 == "name" { name = $3 }
+            image && name == "\"postgres\"" && $1 == "reference" { gsub(/"/, "", $3); print $3 }' tools/xtask/tools.toml)
+          echo "reference=$reference" | tee -a "$GITHUB_OUTPUT"
+          # Docker's own settings are kept, with the store added to them.
+          config=/etc/docker/daemon.json
+          { sudo cat "$config" 2> /dev/null || true; } |
+            jq --slurp '(.[0] // {}) | .features["containerd-snapshotter"] = true' > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$config"
+          sudo systemctl restart docker
+          if [[ "$(docker info --format '{{.DriverStatus}}')" == *io.containerd.snapshotter.v1* ]]; then
+            echo "store=containerd" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Docker kept its classic store: the tests pull their image"
+          fi
+      - name: Restore the image that main kept
+        id: kept
+        if: ${{ steps.image.outputs.store == 'containerd' && steps.image.outputs.reference != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/postgres-image
+          key: postgres-${{ runner.os }}-${{ steps.image.outputs.reference }}
+      # The tag is made from the digest of the pin, so it names the loaded image only
+      # where that image is the pinned one.
+      - name: Load the image that main kept
+        if: ${{ steps.kept.outputs.cache-hit == 'true' }}
+        env:
+          REFERENCE: ${{ steps.image.outputs.reference }}
+        run: |
+          if ! docker load --quiet --input ~/.cache/postgres-image/postgres.tar ||
+            ! docker tag "${REFERENCE##*@}" "${REFERENCE%@*}"; then
+            echo "::warning::The kept image is not the pinned one: the tests pull it"
+          fi
       # A run that owes everything runs `verify` whole, once, as a person does, so
       # that the list of known findings is judged whole; another runs the checks of
       # the repository's and each member's that it owes, which judge no entry of that list.
@@ -211,6 +254,25 @@ jobs:
         with:
           path: *built
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      # The image that the tests pulled, by the pin's own name, for later runs.
+      - name: Save the tests' image
+        id: saved
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.image.outputs.store == 'containerd' && steps.image.outputs.reference != '' && steps.kept.outputs.cache-hit != 'true' }}
+        env:
+          REFERENCE: ${{ steps.image.outputs.reference }}
+        run: |
+          mkdir -p ~/.cache/postgres-image
+          if docker save --output ~/.cache/postgres-image/postgres.tar "$REFERENCE"; then
+            echo "saved=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The tests' image could not be saved: later runs pull it"
+          fi
+      - name: Keep the tests' image for later runs
+        if: ${{ success() && steps.saved.outputs.saved == 'yes' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/postgres-image
+          key: ${{ steps.kept.outputs.cache-primary-key }}
 
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a manifest or the policy.
