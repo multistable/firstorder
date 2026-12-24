@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-pg"
-description = "The plumbing of Postgres: a database and its address, its transactions, how long a connection waits, the failures that a caller tells apart, and an empty database for each test, which the migrations' role owns and a role that the test names reaches."
+description = "The plumbing of Postgres: a database and its address, its transactions, how long a connection waits, the failures that a caller tells apart and the one reading of them as a store's, and an empty database for each test, which the migrations' role owns and a role that the test names reaches."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

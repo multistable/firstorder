@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` asks, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` asks through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
 
 use std::ffi::OsString;
 
-use cli::{DevRead, FORGE_TOKEN_VARIABLE, Unasked};
+use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
+use landing_application::Landing;
 use landing_infrastructure::{GitHub, Unbuilt};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Refusal};
@@ -22,7 +23,7 @@ impl OnGitHub<'_> {
     /// # Errors
     ///
     /// `usage` where the token is no UTF-8 text, or holds a character that no header may hold; `bug` where the client finds no roots of trust on this machine.
-    pub(crate) fn forge(&self) -> Result<GitHub, Box<Unasked>> {
+    pub(crate) fn forge(&self) -> Result<GitHub, Box<Refused>> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
             Some(token) => Some(token.into_string().map_err(|_| {
@@ -52,7 +53,7 @@ impl DevRead for OnGitHub<'_> {
     fn read(
         &self,
         pulls: &[PullRef],
-    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -64,15 +65,15 @@ impl DevRead for OnGitHub<'_> {
                 )
             })?;
         runtime.block_on(async {
-            let forge = self.forge()?;
-            Ok(landing_ports::Forge::read(&forge, pulls).await)
+            let landing = Landing::new(self.forge()?);
+            Ok(landing.ask(pulls).await)
         })
     }
 }
 
 /// Returns why the forge was not asked.
-fn unasked(code: Code, message: &str, fix: &str) -> Box<Unasked> {
-    Box::new(Unasked {
+fn unasked(code: Code, message: &str, fix: &str) -> Box<Refused> {
+    Box::new(Refused {
         refusal: Refusal::new(code, message),
         fix: fix.to_owned(),
     })

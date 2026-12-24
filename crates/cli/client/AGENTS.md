@@ -28,6 +28,7 @@ Owns:
 - **call**: one asking of the server, `Call`: a create, a send or a read, at its endpoint, with what it carries; a send carries the revision that its caller expects, where it gives one.
 - **response**: what answered a call, `Response`: its body as it came, and what the client says where that body is no envelope.
 - **transport**: what carries one call to the server once, `Transport`, and says what answered it where that is no envelope; `Http` is the one. Another sense than `api`'s transport, which an endpoint adapts.
+- **stop (of a call)**: why the command line did not get what it asked, `Stop`: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none, so its fix may be absent. It is the client's sense of the command line's **refused (by a part)**, whose fix a part always gives.
 - **id from a key**: the id of the card that `card create` makes, or of the link that `card link` makes: a UUID of version 8, the name-based form over SHA-256 that RFC 9562 shows, over the namespace of URLs and the name `card <key>` or `link <key>`. It is the command line's rule, not wire's.
 
 Reads from below: from `wire`, envelope, refusal, code and credentials (file); from the board's page, card view, committed (of a command), key (of a command), key (of a card), expect (of a command) and revision, each of which `wire` publishes. Each keeps its owner's sense.

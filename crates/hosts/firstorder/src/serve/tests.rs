@@ -13,9 +13,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::Failure;
-use cli::{Serving, Unserved};
-use flow_application::{Failed, Landing};
+use cli::{Refused, Serving};
 use flow_processes::Told;
+use landing_application::{Failed, Landing};
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
@@ -125,7 +125,7 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
 }
 
 /// Returns the refusal of `unserved`, its code, its message and its fix.
-fn refused(unserved: &Unserved) -> (Open<Code>, String, &str) {
+fn refused(unserved: &Refused) -> (Open<Code>, String, &str) {
     (
         unserved.refusal.code(),
         unserved.refusal.to_string(),

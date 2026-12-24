@@ -68,8 +68,9 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
     })
 }
 
-/// Returns access's failure as the board's store words the same case.
-pub(crate) fn access_failed(failure: access_application::Failure) -> Failure {
+/// Returns access's failure as the board's store words the same case: busy, lost, misused and corrupt, each with its own sentence. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
+#[must_use]
+pub fn access_failed(failure: access_application::Failure) -> Failure {
     match failure {
         access_application::Failure::Busy => Failure::Busy,
         access_application::Failure::Lost => Failure::Lost,
