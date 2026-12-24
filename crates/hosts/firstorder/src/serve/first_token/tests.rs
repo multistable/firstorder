@@ -101,7 +101,7 @@ fn refused(answer: Result<(), Box<Refused>>) -> (Open<Code>, String, String) {
 ///
 /// Expected behavior:
 /// - the refusal is `away`, says that it is not known whether the token was kept and names the file as left, and its fix says to use the token and, where it is refused, to remove the file;
-/// - the file holds the server's address and the token, which the store finds live, of the kind `laptop`.
+/// - the file holds the server's address and the token, which the store finds live, of the type `laptop`.
 #[tokio::test]
 async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
     let asked = asked(&people(), Ends::KeptThenLost).await;
@@ -200,7 +200,7 @@ async fn a_policy_that_names_no_owner_leaves_no_file() {
 /// Scenario: the first token is asked for twice, each on an empty database of its own, where the board's store keeps the unit and then answers that the connection went, so that each file is left.
 ///
 /// Expected behavior:
-/// - both files are left, each with a token of the kind `laptop`;
+/// - both files are left, each with a token of the type `laptop`;
 /// - the two tokens differ.
 #[tokio::test]
 async fn two_first_tokens_drawn_differ() {

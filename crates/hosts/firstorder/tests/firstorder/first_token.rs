@@ -56,7 +56,7 @@ fn grace() -> Email {
 /// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, with `--first-token` naming a new file, and is stopped once ready; then it serves again with `--first-token` naming another new file.
 ///
 /// Expected behavior:
-/// - the first file is readable and writable by the user that it belongs to alone, and holds the address that the server said and a laptop's token, whose hash the store finds live, of the kind `laptop`, for the owner's actor;
+/// - the first file is readable and writable by the user that it belongs to alone, and holds the address that the server said and a laptop's token, whose hash the store finds live, of the type `laptop`, for the owner's actor;
 /// - the first answer's arguments name the file;
 /// - the second file is not made, and both runs exit 0.
 #[tokio::test]
