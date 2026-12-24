@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{COMMANDS, Effect, Program, Reading, run};
+use firstorder_cli::{COMMANDS, DATABASE_VARIABLE, Effect, Program, Reading, run};
 use serde_json::{Value, json};
 
 use firstorder_cli::testing::{Addresses, program};
@@ -169,6 +169,31 @@ fn a_line_that_names_no_database_is_refused() {
     );
     assert_eq!(messages[0], messages[1]);
     assert!(messages[2].contains("no UTF-8 text"), "{}", messages[2]);
+}
+
+/// Each published sentence that names `--database` names the variable that the program reads the database's address from beside it, by its one constant, so that a caller who does as it says is read.
+///
+/// Scenario: the sentence of each command of the list that names `--database`.
+///
+/// Expected behavior:
+/// - they are the sentences of `doctor --replay` and `serve`;
+/// - each names `DATABASE_VARIABLE`'s value, between backticks.
+#[test]
+fn each_sentence_that_names_the_database_names_the_variable_that_the_program_reads() {
+    let naming: Vec<_> = COMMANDS
+        .iter()
+        .filter(|command| command.says.contains("`--database`"))
+        .collect();
+
+    let words: Vec<_> = naming.iter().map(|command| command.words).collect();
+    assert_eq!(words, ["doctor --replay", "serve"]);
+    for command in naming {
+        assert!(
+            command.says.contains(&format!("`{DATABASE_VARIABLE}`")),
+            "{}",
+            command.says
+        );
+    }
 }
 
 /// A line that gives `serve` words that it does not take is refused as a wrong command line.

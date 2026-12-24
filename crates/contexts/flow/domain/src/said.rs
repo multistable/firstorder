@@ -50,6 +50,8 @@ impl<'a> Said<'a> {
             Event::AttemptLost(lost) => Self::Turn(TurnEvent::Lost(lost)),
             Event::TurnStopping(stopping) => Self::Turn(TurnEvent::Stopping(stopping)),
             Event::TurnEnded(ended) => Self::Turn(TurnEvent::Ended(ended)),
+            Event::AttemptClaimed(claimed) => Self::Turn(TurnEvent::Claimed(claimed)),
+            Event::AttemptStarted(heard) => Self::Turn(TurnEvent::Heard(heard)),
             Event::CardAccepted(_) => Self::Accepted,
             Event::CardDeclined(_) => Self::Declined,
             Event::LinkAdded(added) if added.kind == LinkKind::duplicate() => Self::Duplicate,

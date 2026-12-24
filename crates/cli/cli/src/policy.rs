@@ -12,7 +12,8 @@ use serde_json::{Map, Value};
 use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
 use wire::{Code, Envelope, NextAction, Refusal};
 
-use crate::commands::{DESCRIBE, POLICY_CHECK};
+use crate::commands::POLICY_CHECK;
+use crate::describe::describe;
 use crate::shell::quoted;
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
@@ -37,7 +38,7 @@ pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
 
 /// Answers `policy check` with `words` after its own: the files read, where the policy holds, or the refusal that says each of its problems. A line that names no one folder is refused before anything is read.
 pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelope<Checked> {
-    let command = format!("firstorder {}", POLICY_CHECK.words);
+    let command = POLICY_CHECK.line();
     let Some(folder) = folder(words) else {
         return Envelope::refused(
             &command,
@@ -46,10 +47,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelop
                 "`policy check` takes one folder, and this line gives it none, more than one, or one that is no UTF-8 text.",
             ),
             "Give `policy check` the one folder that holds `board.toml`, `people.toml` and `tags.toml`.",
-            vec![NextAction::literal(
-                &format!("firstorder {}", DESCRIBE.words),
-                DESCRIBE.says,
-            )],
+            vec![describe()],
         );
     };
     let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);

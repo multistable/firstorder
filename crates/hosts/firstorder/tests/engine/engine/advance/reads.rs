@@ -7,7 +7,7 @@ use board_ports::Line;
 use flow_application::{EngineParts, Reading, look};
 use flow_processes::beat;
 use landing_application::testing::{Scripted, found, pull};
-use landing_application::{Landing, Read};
+use landing_application::{Asking, Landing};
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
@@ -27,7 +27,7 @@ fn scripted(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Scripted {
 
 impl Both {
     /// Looks at `card` at `seconds`, and reads the pulls that the look finds due a read from `forge`.
-    async fn reading(&self, seconds: u32, card: CardId, forge: &Scripted) -> Read {
+    async fn reading(&self, seconds: u32, card: CardId, forge: &Scripted) -> Asking {
         let looked = look(&self.board(seconds), card).await.unwrap();
         Landing::new(forge.clone()).read(&looked.links).await
     }
