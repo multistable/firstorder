@@ -37,10 +37,12 @@ pub mod landing {
 
     pub use found::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullState};
     pub use names::{
-        BranchName, Commit, Login, PullNumber, PullRef, RepositoryName, StatusBeginning, StatusName,
+        BranchName, Commit, FilePath, Login, PullNumber, PullRef, RepositoryName, StatusBeginning,
+        StatusName,
     };
     pub use read::{
-        Account, Dismissal, OpenPull, PullRead, Review, Rights, StatusRun, StatusState, Thread, Was,
+        Account, Dismissal, Edit, OpenPull, PullFile, PullFiles, PullRead, Review, Rights,
+        StatusRun, StatusState, Thread, Was,
     };
 }
 

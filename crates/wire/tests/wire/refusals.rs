@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::contracts::{DESCRIBE, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
-const CODES: [(Code, &str, &str); 52] = [
+const CODES: &[(Code, &str, &str)] = &[
     (Code::NoCard, "no_card", "not_found"),
     (Code::NoComment, "no_comment", "not_found"),
     (Code::NoAsk, "no_ask", "not_found"),
@@ -68,7 +68,7 @@ const CODES: [(Code, &str, &str); 52] = [
 ];
 
 /// Each class, as it is written, with the exit status, the HTTP status and whether to retry that the brief's table gives it.
-const CLASSES: [(Class, &str, u8, u16, bool); 8] = [
+const CLASSES: &[(Class, &str, u8, u16, bool)] = &[
     (Class::NotFound, "not_found", 3, 404, false),
     (Class::Conflict, "conflict", 4, 409, false),
     (Class::Forbidden, "forbidden", 4, 403, false),
@@ -99,13 +99,48 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
     known.sort_unstable();
     codes.sort_unstable();
 
-    for (code, written, class) in CODES {
+    for &(code, written, class) in CODES {
         let refusal = serde_json::to_value(Refusal::new(code, "Refused.")).unwrap();
 
         assert_eq!(refusal["code"], written, "{written}");
         assert_eq!(refusal["class"], class, "{written}");
     }
     assert_eq!(known, codes);
+}
+
+/// The program's list of codes names each code that the schema knows, once, and no other.
+///
+/// Scenario: each code of `Code::ALL` is written; the codes that the schema of `describe` knows are read.
+///
+/// Expected behavior:
+/// - no code is listed twice;
+/// - the list holds the schema's codes, and no other.
+#[test]
+fn the_list_of_codes_names_each_known_code_once() {
+    let root = schema(DESCRIBE);
+    let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut listed: Vec<String> = Code::ALL
+        .iter()
+        .map(|code| {
+            serde_json::to_value(code)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    known.sort_unstable();
+    listed.sort_unstable();
+    let written = listed.len();
+    listed.dedup();
+
+    assert_eq!(listed.len(), written);
+    assert_eq!(listed, known);
 }
 
 /// Each class gives the exit status, the HTTP status and the answer to whether to retry that the brief gives it, and so does each code of it.
@@ -126,7 +161,7 @@ fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
         .map(String::as_str)
         .collect();
 
-    for (class, written, exit, status, retryable) in CLASSES {
+    for &(class, written, exit, status, retryable) in CLASSES {
         assert_eq!(serde_json::to_value(class).unwrap(), written);
         assert_eq!(
             (class.exit(), class.status(), class.retryable()),
@@ -134,7 +169,7 @@ fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
             "{written}"
         );
     }
-    for (code, written, _) in CODES {
+    for &(code, written, _) in CODES {
         let class = code.class();
         assert_eq!(
             (
