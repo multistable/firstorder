@@ -14,7 +14,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `says` | what running the command does, in one sentence |
 | `effect` | what the command does to what it reaches |
 | `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder` |
-| `form` | what it takes after its words, as the one reader of words reads them: how many words by place, then the closed list of its `--name value` pairs, each once |
+| `form` | what it takes after its words, as the one reader of words reads them: its words by place, and the closed list of its flags, each once, with a value or alone, in any order; a word by place or a value may be held to a declared choice |
 | `takes` | whether it takes the words after its own, as its leaf reads them when it runs |
 | `run` | its leaf's answer, given the program's parts, the words after its own, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
 
@@ -58,12 +58,12 @@ Held by the tests `each_command_answers_as_every_command_must` and `a_planted_an
 2. **Give its result a type,** in `crates/wire`: [`the-answer.md`](the-answer.md#the-result-is-a-type-of-the-published-language).
 3. **List it:** one entry of `COMMANDS`, with its words, its sentence, its effect, what it takes and its leaf.
 4. **Answer it in its leaf's file:** where it takes words after its own, read them through the one reader, `crate::words::read`, by the entry's form; where it takes none, its form is `Form::NOTHING`, which refuses a line that gives it more before it runs. Return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md).
-5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says. The census holds the rest.
+5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says; and its row of lines that it takes in `LINES`, in `tests/cli/words.rs`, in the list's order. The census holds the rest.
 6. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
 
 Exemplar: `POLICY_CHECK`, in the same file as the list, and its leaf, [`policy.rs`](../../../../crates/cli/cli/src/policy.rs).
 
-**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
+**A new command adds its entry, its leaf, the leaf's `mod` line in the crate's root, its word in the hub's `## Language` and its lines in the table `LINES` of `tests/cli/words.rs`, which the reader's tests hold each command to, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and hand it the words after its own, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, which the host's `main` fills: that is the one other place, and only then.
 
 Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants commands in a list of its own, naming none of the program's, and sees the planted one run, taken and told.
 

@@ -54,7 +54,7 @@ impl Server {
         let unset = || {
             let what = format!("no Postgres is named: `{VARIABLE}` is not set");
             let fix = format!(
-                "run `cargo xtask verify`, which starts one, or set `{VARIABLE}` to the address of a Postgres 16 whose user may make databases"
+                "run `cargo xtask verify`, which starts one, or set `{VARIABLE}` to the address of a Postgres 17 whose user is a superuser"
             );
             Failure::new("xtask", &what, &fix)
         };

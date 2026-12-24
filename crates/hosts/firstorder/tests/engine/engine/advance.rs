@@ -122,12 +122,12 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
     ]
 }
 
-/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner runs.
+/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner (of a pool) runs.
 fn left_investigation() -> Advanced {
     left_first(Kind::Investigate)
 }
 
-/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner runs.
+/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner (of a pool) runs.
 fn left_first(kind: Kind) -> Advanced {
     let one = NonZeroU32::MIN;
     Advanced::Left {
@@ -137,7 +137,7 @@ fn left_first(kind: Kind) -> Advanced {
             kind,
             occasion: Occasion::First,
         }),
-        why: Unable::NoRunner,
+        why: Unable::NoPoolRunner,
     }
 }
 
@@ -192,7 +192,7 @@ async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; a person links it as a duplicate at 6 s and removes the link at 7 s; the engine advances it at 10 s.
 ///
 /// Expected behavior:
-/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner runs;
+/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner (of a pool) runs;
 /// - the card stays in intake, with its three lines.
 #[tokio::test]
 async fn a_move_that_the_board_does_not_offer_is_not_sent() {
@@ -220,7 +220,7 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
 ///
 /// Expected behavior:
 /// - before the advance, the card is due by 8 s;
-/// - the advance leaves the beginning of the card's investigation, since no runner runs;
+/// - the advance leaves the beginning of the card's investigation, since no runner (of a pool) runs;
 /// - the card stays in intake, with its one line, and is due at no time.
 #[tokio::test]
 async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
