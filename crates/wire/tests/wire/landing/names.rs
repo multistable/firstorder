@@ -5,7 +5,7 @@ use firstorder_wire::Code;
 use firstorder_wire::landing::{Commit, PullNumber, RepositoryName};
 use serde_json::json;
 
-use crate::contracts::{DEV_READ, EVENTS, admits, definition, schema};
+use crate::contracts::{DEV_READ, EVENTS, admits, definition, schema, validator};
 
 /// A repository is named `owner/name`: two parts, neither empty, with no space and no other `/`; a pull's number is never 0.
 ///
@@ -126,9 +126,7 @@ fn the_published_schema_of_a_commit_admits_the_commits_that_are_read() {
 /// - U+FEFF, U+0085 and U+00A0 are refused by both, and `own-er/firstorder` is read by both.
 #[test]
 fn a_repositorys_name_is_refused_alike_by_its_type_and_its_contract() {
-    let repository = jsonschema::options()
-        .build(&definition(&schema(DEV_READ), "RepositoryName"))
-        .unwrap();
+    let repository = validator(&definition(&schema(DEV_READ), "RepositoryName"));
     let both = |letter: char| {
         let name = format!("own{letter}er/firstorder");
         (
