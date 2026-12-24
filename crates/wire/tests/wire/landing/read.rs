@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pull as the forge was read, written in landing's words and read back.
 
-use firstorder_wire::landing::{PullRead, StatusRun, StatusState};
+use firstorder_wire::landing::{Edit, PullFile, PullRead, StatusRun, StatusState};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
 /// A pull as read is written in landing's words: its repository and number, its state beside them, and of an open pull each field that a law reads; each sample reads back as it was written.
 ///
-/// Scenario: the samples of a pull as read are written, and read back: an open one whose statuses have each state, with a thread and a dismissed request for changes; one whose dismissal the forge did not say; a merged one whose merge's commit reported one status; and a closed one.
+/// Scenario: the samples of a pull as read are written, and read back: an open one whose statuses have each state, with a thread, a dismissed request for changes, and its files, a modified one, a removed one, a renamed one with nothing to show and an added one whose text the forge left out; one whose dismissal the forge did not say, and whose files were not read; a merged one whose merge's commit reported one status; and a closed one.
 ///
 /// Expected behavior:
-/// - the open one is written as the JSON below, its latest commit by its id, a run that has not finished with no time;
-/// - the one whose dismissal is unsaid writes no `dismissal`, the merged one is its pull, `"state": "merged"` and the statuses of its merge's commit, and the closed one `"state": "closed"`;
+/// - the open one is written as the JSON below, its latest commit by its id, a run that has not finished with no time, a file that was not renamed with no `was`, and the file whose text was left out with no `patch`;
+/// - the one whose dismissal is unsaid writes no `dismissal`, and no `files`; the merged one is its pull, `"state": "merged"` and the statuses of its merge's commit, and the closed one `"state": "closed"`;
 /// - each reads back as the same sample.
 #[test]
 fn a_pull_as_read_is_written_in_landings_words() {
@@ -48,12 +48,22 @@ fn a_pull_as_read_is_written_in_landings_words() {
                 {"by": ada, "said": "changes_asked"},
                 {"by": ada, "said": "dismissed", "dismissal": {"was": "changes_asked", "by": ada, "rights": "write"}},
             ],
+            "files": {
+                "listed": [
+                    {"path": "src/lib.rs", "edit": "modified", "patch": "@@ -1 +1 @@\n-old\n+new"},
+                    {"path": "tests/old.rs", "edit": "removed", "patch": "@@ -1 +0,0 @@\n-old"},
+                    {"path": "src/new.rs", "was": "src/old.rs", "edit": "renamed", "patch": ""},
+                    {"path": "logo.png", "edit": "added"},
+                ],
+                "whole": true,
+            },
         })
     );
     assert_eq!(
         written[1]["reviews"],
         json!([{"by": ada, "said": "dismissed"}])
     );
+    assert_eq!(written[1].get("files"), None);
     assert_eq!(
         written[2],
         json!({
@@ -85,6 +95,31 @@ fn a_state_that_the_program_does_not_know_is_kept_as_it_came() {
     assert_eq!(serde_json::to_value(&read).unwrap(), run);
 }
 
+/// An edit (of a file) that the program does not know is kept as it came, and written back the same; a file's path is never empty.
+///
+/// Scenario: a file `src/lib.rs` whose edit is `merged` is read, and written; then a file whose path is empty is read.
+///
+/// Expected behavior:
+/// - the first file's edit is unknown, holding `merged`, and the file is written back as it came;
+/// - the second is refused, saying that a file's path is never empty.
+#[test]
+fn an_edit_that_the_program_does_not_know_is_kept_as_it_came() {
+    let file = json!({"path": "src/lib.rs", "edit": "merged", "patch": ""});
+    let empty = json!({"path": "", "edit": "added"});
+
+    let read: PullFile = serde_json::from_value(file.clone()).unwrap();
+    let refused = serde_json::from_value::<PullFile>(empty).unwrap_err();
+
+    assert_eq!(read.edit, Open::<Edit>::Unknown(json!("merged")));
+    assert_eq!(serde_json::to_value(&read).unwrap(), file);
+    assert!(
+        refused
+            .to_string()
+            .contains("A file's path is never empty."),
+        "{refused}"
+    );
+}
+
 /// Returns the JSON pointer of each object at or below `value`, which is at `at`.
 fn objects(value: &Value, at: &str) -> Vec<String> {
     match value {
@@ -106,11 +141,11 @@ fn objects(value: &Value, at: &str) -> Vec<String> {
 
 /// Each shape of a pull as read refuses a key that it does not know, so that a misspelt key, as a run's time written under another name, never reads as one left out.
 ///
-/// Scenario: in each object of each sample of a pull as read, written, the key `planted` is put in turn, and the pull is read: the read itself, its pull's name, each account, each run, the thread, each review and the dismissal.
+/// Scenario: in each object of each sample of a pull as read, written, the key `planted` is put in turn, and the pull is read: the read itself, its pull's name, each account, each run, the thread, each review, the dismissal, the list of files and each file.
 ///
 /// Expected behavior:
 /// - each planting is refused;
-/// - the four samples hold 16, 12, 3 and 2 such objects.
+/// - the four samples hold 21, 12, 3 and 2 such objects.
 #[test]
 fn each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know() {
     let mut counted = Vec::new();
@@ -134,7 +169,7 @@ fn each_shape_of_a_pull_as_read_refuses_a_key_that_it_does_not_know() {
         counted.push(found.len());
     }
 
-    assert_eq!(counted, [16, 12, 3, 2]);
+    assert_eq!(counted, [21, 12, 3, 2]);
 }
 
 /// An open pull's latest commit and a merged pull's statuses are never left out, so that a read from a reader that did not say them is refused rather than read as a commit unknown or as no status reported.
