@@ -35,13 +35,3 @@ async fn marks(database: &Database) -> Result<Vec<i32>, Failure> {
         .await
         .map_err(|error| Failure::of(&error))
 }
-
-/// Runs `statements` in one transaction of `database`, and keeps it.
-async fn kept(database: &Database, statements: &'static str) -> Result<(), Failure> {
-    let mut transaction = database.begin().await?;
-    sqlx::raw_sql(statements)
-        .execute(transaction.connection())
-        .await
-        .map_err(|error| Failure::of(&error))?;
-    transaction.finish().await
-}

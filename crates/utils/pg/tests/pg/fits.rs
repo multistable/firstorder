@@ -8,7 +8,7 @@ use firstorder_pg::{Failure, Fit, TestDatabase, Timeouts, Unmigrated, fits, migr
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
-use crate::{fresh, kept};
+use crate::fresh;
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -67,8 +67,7 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     let ran = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
     let read = test.tables().await.unwrap();
-    kept(
-        database,
+    test.kept(
         "CREATE TABLE third (n integer);
         INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
         VALUES (3, 'third', true, '\\x03', 0)",
@@ -96,7 +95,7 @@ async fn a_history_that_lacks_a_migration_is_behind_it() {
     let test = empty().await;
     let database = test.database();
     migrate(database, HISTORY, migrations()).await.unwrap();
-    kept(database, "DELETE FROM tests_migrations WHERE version = 2")
+    test.kept("DELETE FROM tests_migrations WHERE version = 2")
         .await
         .unwrap();
 
@@ -122,18 +121,14 @@ async fn a_history_whose_migration_changed_or_failed_partway_is_unfit() {
     migrate(failed.database(), HISTORY, migrations())
         .await
         .unwrap();
-    kept(
-        changed.database(),
-        "UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1",
-    )
-    .await
-    .unwrap();
-    kept(
-        failed.database(),
-        "UPDATE tests_migrations SET success = false WHERE version = 2",
-    )
-    .await
-    .unwrap();
+    changed
+        .kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
+        .await
+        .unwrap();
+    failed
+        .kept("UPDATE tests_migrations SET success = false WHERE version = 2")
+        .await
+        .unwrap();
 
     let changed_fit = fits(changed.database(), HISTORY, migrations()).await;
     let run = migrate(changed.database(), HISTORY, migrations()).await;
@@ -162,9 +157,7 @@ async fn a_history_whose_migration_changed_or_failed_partway_is_unfit() {
 #[tokio::test]
 async fn a_relation_of_the_historys_name_that_is_no_history_is_failed_with_its_code() {
     let test = empty().await;
-    kept(test.database(), "CREATE SEQUENCE tests_migrations")
-        .await
-        .unwrap();
+    test.kept("CREATE SEQUENCE tests_migrations").await.unwrap();
 
     let fit = fits(test.database(), HISTORY, migrations()).await;
     test.remove().await.unwrap();
@@ -199,8 +192,7 @@ fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
 #[tokio::test]
 async fn a_history_whose_reading_would_write_is_refused_and_nothing_moves() {
     let test = empty().await;
-    kept(
-        test.database(),
+    test.kept(
         "CREATE SEQUENCE moved;
         CREATE VIEW tests_migrations AS
         SELECT 1::bigint AS version, true AS success, '\\x00'::bytea AS checksum
