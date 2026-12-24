@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
+mod database;
 mod doctor;
 mod policy;
 mod read;
@@ -17,8 +18,10 @@ use std::process::ExitCode;
 )]
 fn main() -> std::io::Result<ExitCode> {
     let words: Vec<_> = std::env::args_os().skip(1).collect();
-    let server = serve::Server {
+    let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
+    };
+    let server = serve::Server {
         forge: read::OnGitHub {
             address: landing_infrastructure::ADDRESS,
             token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
@@ -38,25 +41,37 @@ fn main() -> std::io::Result<ExitCode> {
         ),
         client::CALL,
     );
-    let program = cli::Program {
-        version: env!("CARGO_PKG_VERSION"),
-        rules: &cases::Recorded,
-        judgements: &policy::Contexts,
-        serve: &server,
-        dev_read: &server.forge,
-        doctor_replay: &doctor::Doctor {
-            timeouts: serve::SETTINGS.timeouts,
-        },
-        transport: &called,
-        keys: &card::Fresh,
-    };
     let exit = cli::run(
-        &program,
+        &program(&database, &server, &called),
         &words,
         std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?;
     Ok(ExitCode::from(exit))
+}
+
+/// What `doctor --replay` replays with: the database's connections set as `serve`'s are.
+const DOCTOR: doctor::Doctor = doctor::Doctor {
+    timeouts: serve::SETTINGS.timeouts,
+};
+
+/// Returns the program, its parts made of `database`, `server`, the server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+pub(crate) fn program<'a>(
+    database: &'a database::Reader,
+    server: &'a serve::Server<'a>,
+    transport: &'a dyn client::Transport,
+) -> cli::Program<'a> {
+    cli::Program {
+        version: env!("CARGO_PKG_VERSION"),
+        rules: &cases::Recorded,
+        judgements: &policy::Contexts,
+        database,
+        serve: server,
+        dev_read: &server.forge,
+        doctor_replay: &DOCTOR,
+        transport,
+        keys: &card::Fresh,
+    }
 }
 
 /// Writes `line` to the program's standard error, as one line; a line that cannot be written is lost, since nothing else would read why.
