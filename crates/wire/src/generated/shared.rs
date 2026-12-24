@@ -71,3 +71,6 @@ pub(super) fn shared(root: &mut Map<String, Value>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
