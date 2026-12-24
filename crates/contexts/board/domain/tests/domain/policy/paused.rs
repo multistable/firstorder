@@ -2,9 +2,9 @@
 //! Law 18's clause on the tag `paused`: a policy declares it, with a hold of turns, no kind of session sets it, and it declares no group and no effect but its hold; and the default policy that the program carries has no problem of the board's.
 
 use firstorder_board_domain::policy::problems;
-use wire::Sample;
 use wire::access::Kind;
-use wire::policy::{Hold, Location, PAUSED, Policy, Problem, Setter, Stops, Tag, default_policy};
+use wire::policy::{Hold, PAUSED, Policy, Setter, Stops, Tag, default_policy};
+use wire::{Location, Problem, Sample};
 
 use super::{BY_ID, BY_PREFIX, tag, twice};
 

@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 
 use wire::board::Stage;
 use wire::landing::RepositoryName;
-use wire::policy::{Location, Policy, PolicyFile, Problem, Requirement};
+use wire::policy::{Policy, PolicyFile, Requirement};
+use wire::{Location, Problem};
 
 /// Returns what landing refuses in `policy`, as its problems: first those of `tags.toml`, in the order of the tags and of their requirements, each requirement's of its repository before its stage's; then a repository whose name an earlier entry of `repositories.toml` has, at the later entry's name, in the order of the entries. Empty where landing refuses nothing.
 #[must_use]
