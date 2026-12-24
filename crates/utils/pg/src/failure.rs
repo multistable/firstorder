@@ -114,7 +114,7 @@ pub enum Reading {
     Lost,
     /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
-    /// Every other failure, with a sentence that gives its case and its code, and never the words that Postgres said: a row of a unique key already kept, which only a store whose rows break its own bounds meets; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
+    /// Every other failure, with a sentence that gives its case, and its code where Postgres gave one, and never the words that Postgres said: a row of a unique key already kept, which only a store whose rows break its own bounds meets; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
     Corrupt(String),
 }
 
