@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a plan is read: from TOML, as a person writes one, and from JSON, as the program keeps one.
+//! How a plan is read: from TOML, as a person writes one, and from JSON, in the shape that `contracts/plan.json` publishes.
 //!
 //! The reading refuses what the shape alone shows to be wrong, as `plan_shape`, at the line and the column where it stopped: a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, and a shape of a brief other than the second. What the values mean is the board's to judge.
 
