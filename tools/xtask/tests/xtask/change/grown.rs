@@ -9,7 +9,7 @@ use super::{KIND, SCHEMA, branch, commit};
 ///
 /// Expected behavior:
 /// - the reference to the same schema is no finding;
-/// - the one without `b` is refused as the same narrowing written inline is, word for word;
+/// - the one without `b` is refused as the same narrowing written inline is, word for word, with the fix that `explain OUT-003` gives;
 /// - each reference that names nothing is one finding, which names the reference.
 #[test]
 fn a_reference_is_compared_as_what_it_names() {
@@ -32,10 +32,12 @@ fn a_reference_is_compared_as_what_it_names() {
     let written = said(&SCHEMA.replace(inline, &narrowed), inline);
     let nowhere = said(&referred("gone.json"), inline);
     let unnamed = said(&referred("#/$defs/Gone"), inline);
+    let explained = branch("explained", &[]);
 
     assert_eq!(same, (Some(0), String::new()));
     assert_eq!(fewer.0, Some(1));
     assert_eq!(fewer, written);
+    explained.says_explained(&fewer.1, "[OUT-003]", "OUT-003");
     assert!(
         fewer.1.contains("`Kind` no longer knows the value `b`"),
         "{}",
@@ -332,7 +334,7 @@ fn a_reference_to_another_contract_is_judged_under_the_file_that_makes_it() {
     }
 }
 
-/// A place that the check cannot follow is refused by the change that writes it, and by no change after it, so that a run on `main` judges nothing.
+/// A newer place that the check cannot follow is refused, unless the older side holds the same place, equal, and could not follow it either, so that a run on `main` judges nothing.
 ///
 /// Scenario: a contract whose field refers to another contract with an `anyOf` beside the reference, whose reference names no file, is added by a change; then the same contract stands on `main`, and a change writes only a source file.
 ///
@@ -407,5 +409,52 @@ fn each_keyword_read_deeper_is_refused_beside_a_reference_to_another_contract() 
             said.out
         );
         assert!(said.out.contains(&named), "{keyword}: {}", said.out);
+    }
+}
+
+/// The published permissions are compared one by one, as known values are, so that a permission added is growth.
+///
+/// Scenario: each change starts from the workspace's own `contracts/permissions.json`. `card.fly` is added, to its known values and to `x-permissions`; then `card.read` is taken from `x-permissions` alone; then what it says of `card.read` changes.
+///
+/// Expected behavior:
+/// - the permission added is no finding;
+/// - the one taken away and the one changed are each one finding, which names the permission.
+#[test]
+fn a_permission_added_is_growth_and_one_taken_or_changed_is_refused() {
+    let path = "contracts/permissions.json";
+    let published = include_str!("../../../../../contracts/permissions.json");
+    let said = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let mut schema: serde_json::Value = serde_json::from_str(published).unwrap();
+        change(&mut schema);
+        let tree = branch(name, &[(path, published)]);
+        tree.write(path, &format!("{schema:#}\n"));
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+    let facts =
+        serde_json::json!({ "personal": false, "configuration": false, "by_relation": false });
+
+    let added = said("permission-added", &|schema| {
+        schema["x-known-values"]["card.fly"] = "Fly a card.".into();
+        schema["x-permissions"]["card.fly"] = facts.clone();
+    });
+    let taken = said("permission-taken", &|schema| {
+        schema["x-permissions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("card.read");
+    });
+    let changed = said("permission-changed", &|schema| {
+        schema["x-permissions"]["card.read"]["personal"] = true.into();
+    });
+
+    assert_eq!(added, (Some(0), String::new()));
+    let named = [
+        (taken, "no longer publishes the permission `card.read`"),
+        (changed, "said of the permission `card.read`"),
+    ];
+    for ((exit, out), named) in named {
+        assert_eq!((exit, out.lines().count()), (Some(1), 1), "{out}");
+        assert!(out.contains(named), "{out}");
     }
 }

@@ -13,11 +13,12 @@ use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, R
 use wire::log::Entry;
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, fold, number, of_card, readable, time, uuid};
+use crate::lines::{Readable, fold, number, of_card, readable, time};
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, links, log, policies, reads};
 
-/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database.
+/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database. A clone is the same store: it takes its connections from the same database.
+#[derive(Clone)]
 pub struct PostgresStore {
     /// The database, whose connections the units take, and whose clock gives each unit its time.
     database: Database,
@@ -91,7 +92,7 @@ impl Store for PostgresStore {
                 "`lock` came after a card of a greater id, after the time was read, or after the head.",
             )
         })?;
-        let id = uuid(&card)?;
+        let id = card.as_uuid();
         let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE id = $1 FOR UPDATE", id)
             .fetch_optional(unit.connection())
             .await
@@ -116,7 +117,7 @@ impl Store for PostgresStore {
                 "`lines` came for a card that the unit has not locked.",
             ));
         }
-        let rows = of_card(&mut unit, uuid(&card)?).await?;
+        let rows = of_card(&mut unit, card.as_uuid()).await?;
         let mut entries = Vec::with_capacity(rows.len());
         for row in rows {
             match readable(row)? {

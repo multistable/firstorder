@@ -13,7 +13,7 @@ use access_application::{Store as _, Token, TokenKind};
 use access_domain::Email;
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
-use cli::Unserved;
+use cli::Refused;
 use pg::{Address, TestDatabase, Timeouts};
 use wire::access::Role;
 use wire::policy::{self, People};
@@ -26,7 +26,7 @@ use crate::serve::migrated;
 /// What a test found once the first token was asked for.
 struct Asked {
     /// The step's answer.
-    answer: Result<(), Box<Unserved>>,
+    answer: Result<(), Box<Refused>>,
     /// The file's credentials, where it is left.
     file: Option<Credentials>,
     /// Whether the owner, `grace@example.com`, holds a live token.
@@ -86,12 +86,12 @@ fn people() -> People {
 }
 
 /// Returns the refusal of `answer`, its code, its message and its fix.
-fn refused(answer: Result<(), Box<Unserved>>) -> (Open<Code>, String, String) {
-    let unserved = answer.err().unwrap();
+fn refused(answer: Result<(), Box<Refused>>) -> (Open<Code>, String, String) {
+    let refused = answer.err().unwrap();
     (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        unserved.fix,
+        refused.refusal.code(),
+        refused.refusal.to_string(),
+        refused.fix,
     )
 }
 

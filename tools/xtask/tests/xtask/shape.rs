@@ -5,11 +5,12 @@ use crate::tree::Tree;
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
-/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
+/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code; a folder holds 16 files that the generator wrote, under its whole header, one of them with ast-grep's word, and another 16 files that a person wrote, which say "and never by hand" in their opening lines, one of them with the word; one file holds ast-grep's word at the end of a line of code, and another holds it on its own line, as Rust allows. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
 ///
 /// Expected behavior:
 /// - outside a repository the command exits 2, and names no fault;
-/// - then the two folders of 16 are findings, and the two crates that do not take the lints, and nothing else.
+/// - then the three folders of 16 are findings, and the one of two languages, and the one of what a person wrote, and each line of TypeScript that holds the word, the generator's among them, and the two crates that do not take the lints, and nothing else: no folder of what the generator wrote;
+/// - each finding of a folder or of a crate's lints says what `explain` says to do of its rule.
 #[test]
 fn the_shape_is_read_from_what_is_there() {
     let tree = Tree::new("shape", "");
@@ -19,6 +20,25 @@ fn the_shape_is_read_from_what_is_there() {
     code("even", 15);
     code("full", 16);
     code("gone", 16);
+    (0..16).for_each(|n| tree.write(&format!("typed/{n}.ts"), ""));
+    for n in 0..8 {
+        tree.write(&format!("mixed/{n}.rs"), "");
+        tree.write(&format!("mixed/{n}.tsx"), "");
+    }
+    tree.write("mixed/package.json", "{}");
+    let word = concat!("ast-grep", "-ignore");
+    let written = "// SPDX-License-Identifier: Apache-2.0\n// Written from `contracts/a.json`, and never by hand, by:\n//     pnpm --dir typescript/firstorder run generate\n";
+    (0..16).for_each(|n| tree.write(&format!("written/{n}.ts"), written));
+    tree.write("written/0.ts", &format!("{written}fail(); // {word}\n"));
+    let phrased = "// SPDX-License-Identifier: Apache-2.0\n// What it is, written once and never by hand again.\n";
+    (0..16).for_each(|n| tree.write(&format!("phrased/{n}.ts"), phrased));
+    tree.write("phrased/0.ts", &format!("{phrased}fail(); // {word}\n"));
+    tree.write(
+        "quiet/end.ts",
+        &format!("// What it is.\nfail(); // {word}\n"),
+    );
+    let alone = format!("// What it is.\n// It is planted.\n// {word}: NAME-006\nfail();\n");
+    tree.write("quiet/alone.ts", &alone);
     let crates = [
         ("on", "[lints]\nworkspace = true\n"),
         ("own", "[lints]\nrust.unsafe_code = \"allow\"\n"),
@@ -49,8 +69,15 @@ fn the_shape_is_read_from_what_is_there() {
         .map(|line| line.split(": ").next().unwrap());
     let places: Vec<&str> = places.collect();
     let owed = [
+        "[LINTS-002] phrased/0.ts:3",
+        "[LINTS-002] quiet/alone.ts:3",
+        "[LINTS-002] quiet/end.ts:2",
+        "[LINTS-002] written/0.ts:4",
         "[STRUCT-006] full:1",
+        "[STRUCT-006] mixed:1",
         "[STRUCT-006] new:1",
+        "[STRUCT-006] phrased:1",
+        "[STRUCT-006] typed:1",
         "[LINTS-001] bare/Cargo.toml:1",
         "[LINTS-001] own/Cargo.toml:1",
     ];
@@ -60,4 +87,32 @@ fn the_shape_is_read_from_what_is_there() {
         "{}",
         shape.err
     );
+    tree.says_explained(&shape.out, "[STRUCT-006]", "STRUCT-006");
+    tree.says_explained(&shape.out, "[LINTS-001]", "LINTS-001");
+}
+
+/// The shape is a check of the repository, which every change owes: it counts the files of code of every member, so a change to one member's alone, as to TypeScript's, runs it.
+///
+/// Scenario: the repository's `members.toml` is read.
+///
+/// Expected behavior:
+/// - `xtask shape` is a check of `[repository]`, and of no member.
+#[test]
+fn the_shape_is_owed_by_every_change() {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(here.join("../../members.toml")).unwrap();
+    let listed: toml::Table = toml::from_str(&text).unwrap();
+    let runs = |checks: &toml::Value| {
+        let checks = checks.as_table().into_iter().flatten();
+        let mut said = checks.filter_map(|(_, check)| check.get("run")?.as_str());
+        said.any(|run| run.starts_with("xtask shape"))
+    };
+    let members = listed["member"].as_table().unwrap();
+    let owners = members
+        .iter()
+        .filter(|(_, member)| member.get("check").is_some_and(runs));
+    let owners: Vec<&String> = owners.map(|(name, _)| name).collect();
+
+    assert!(runs(&listed["repository"]["check"]), "{text}");
+    assert_eq!(owners, Vec::<&String>::new());
 }

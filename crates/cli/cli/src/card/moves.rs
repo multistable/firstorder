@@ -3,13 +3,13 @@
 
 use std::ffi::OsString;
 
-use client::{Client, Read, Stop};
+use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{Command, CommentId, Committed, Move, Role};
-use wire::{Envelope, NextAction, Refusal};
+use wire::{Envelope, NextAction};
 
 use crate::answers::Program;
-use crate::card::{answered, expect, key, role, roles, show, unread};
+use crate::card::{answered, expect, key, refusing, role, roles, show, unmade, unread};
 use crate::commands::CARD_MOVE;
 use crate::shell::quoted;
 use crate::words::read;
@@ -58,12 +58,9 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let cites = given.cites.map(str::parse::<CommentId>).transpose();
-        let cites = cites.map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some("Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.".to_owned()),
-            })
-        })?;
+        let cites = cites.map_err(refusing(
+            "Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.",
+        ))?;
         Ok((key, cites, expect(given.expect)?))
     });
     let mut args = Map::from_iter([
@@ -72,7 +69,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     ]);
     let (key, cites, expect) = match made {
         Ok(made) => made,
-        Err(stop) => return answered(&command, Err(stop), args, Vec::new(), again(&given, None)),
+        Err(refused) => return unmade(&command, refused, args),
     };
     if let Some(expect) = expect {
         args.insert("expect".to_owned(), Value::from(expect.get()));
@@ -83,12 +80,12 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
         cites,
     });
     let sent = Client::new(program.transport).send(given.card, &moved, &key, expect);
-    let again = again(&given, Some(key.as_str()));
+    let again = again(&given, key.as_str());
     answered(&command, sent, args, vec![show(given.card)], again)
 }
 
 /// Returns `card move` as `given` ran it, under `key`, to be run again.
-fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
+fn again(given: &Words<'_>, key: &str) -> NextAction {
     let to = role(given.to);
     let mut line = format!("firstorder {} {} {to}", CARD_MOVE.words, quoted(given.card));
     if let Some(cites) = given.cites {
@@ -97,8 +94,6 @@ fn again(given: &Words<'_>, key: Option<&str>) -> NextAction {
     if let Some(expect) = given.expect {
         line = format!("{line} --expect {}", quoted(expect));
     }
-    if let Some(key) = key.or(given.key) {
-        line = format!("{line} --key {}", quoted(key));
-    }
+    line = format!("{line} --key {}", quoted(key));
     NextAction::literal(&line, CARD_MOVE.says)
 }

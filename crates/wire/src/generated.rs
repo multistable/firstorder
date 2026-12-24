@@ -8,9 +8,11 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::{OrganisationId, Permission};
+use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
+use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, Problems};
 use crate::{CaseAnswers, Description, Envelope, Saying, Served};
@@ -98,6 +100,14 @@ pub fn generated() -> Vec<Generated> {
             text: written(permissions()),
         },
         Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
+        },
+        Generated {
+            path: "contracts/plan.json",
+            text: written(plan()),
+        },
+        Generated {
             path: REFUSAL,
             text: format!("{:#}\n", Value::Object(refusal())),
         },
@@ -126,6 +136,13 @@ fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
+    root.values_mut().for_each(bounded);
+    said(root, REFUSED)
+}
+
+/// Returns the schema of a plan as it is read, since a command hands it in: a field that reads with its default is not required; every whole number bounded, and a value of a set that the program does not know refused, as a command's is.
+fn plan() -> Map<String, Value> {
+    let mut root = schema_as_read::<Plan>();
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
 }
@@ -249,6 +266,14 @@ fn replayed() -> Map<String, Value> {
     said(root, KEPT)
 }
 
+/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
+fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
+    let mut root = schema::<Object<S>>();
+    root.insert("title".to_owned(), kind.into());
+    root.values_mut().for_each(bounded);
+    said(root, KEPT)
+}
+
 /// States in `root`, the schema of an envelope, the `details` of its refusal of `code` as `details`, a definition of its own named `name`, and gives `root` the definitions that `details` refers to.
 fn detailed(
     root: &mut Map<String, Value>,
@@ -336,8 +361,17 @@ fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
 
 /// Returns the JSON Schema of `T` as it is written, of the 2020-12 draft.
 fn schema<T: JsonSchema>() -> Map<String, Value> {
-    let mut root = SchemaSettings::draft2020_12()
-        .for_serialize()
+    schema_by::<T>(SchemaSettings::draft2020_12().for_serialize())
+}
+
+/// Returns the JSON Schema of `T` as it is read, of the 2020-12 draft: a field that reads with its default is not required.
+fn schema_as_read<T: JsonSchema>() -> Map<String, Value> {
+    schema_by::<T>(SchemaSettings::draft2020_12().for_deserialize())
+}
+
+/// Returns the JSON Schema of `T` that `settings` make, with no null where a field may be absent.
+fn schema_by<T: JsonSchema>(settings: SchemaSettings) -> Map<String, Value> {
+    let mut root = settings
         .into_generator()
         .into_root_schema_for::<T>()
         .to_value();

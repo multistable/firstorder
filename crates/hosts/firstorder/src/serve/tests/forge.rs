@@ -8,7 +8,7 @@ use cli::Serve;
 use wire::Code;
 
 use super::super::Server;
-use super::{LOOPBACK, QUICK, fresh, heard, refused, serving};
+use super::{LOOPBACK, QUICK, fresh, heard, parts, serving};
 use crate::read::OnGitHub;
 
 /// With no token, `serve` builds the forge that its engine reads and asks it nothing, as it starts: a served program with no token, on a board with no pull, is an install that starts.
@@ -25,7 +25,6 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
     let forge = TcpListener::bind(LOOPBACK).unwrap();
     let at = format!("http://{}", forge.local_addr().unwrap());
     let server = Server {
-        variable: None,
         forge: OnGitHub {
             address: &at,
             token: None,
@@ -42,8 +41,8 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
     runtime.block_on(test.remove()).unwrap();
 
     assert_eq!(said.len(), 1, "{said:?}");
-    let unserved = ended.err().unwrap();
-    let (code, message, _) = refused(&unserved);
+    let refused = ended.err().unwrap();
+    let (code, message, _) = parts(&refused);
     assert_eq!(code, Code::Bug, "{message}");
     assert!(message.contains("did not go out"), "{message}");
     forge.set_nonblocking(true).unwrap();

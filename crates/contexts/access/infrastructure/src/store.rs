@@ -2,7 +2,6 @@
 //! The store on Postgres: the tokens' lock, the actors, each a person or the platform, and the tokens.
 
 use std::collections::BTreeMap;
-use std::str::FromStr;
 
 use access_domain::{Email, Hash, TokenKind};
 use access_ports::{Failure, Found, Store};
@@ -15,7 +14,8 @@ use crate::failures::{of, read};
 /// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key.
 const TOKENS: u16 = 700;
 
-/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes.
+/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes. A clone is the same store: it takes its connections from the same database.
+#[derive(Clone)]
 pub struct PostgresStore {
     /// The database, whose connections the reads outside a unit take, and whose clock says whether a token has ended.
     database: Database,
@@ -46,7 +46,7 @@ impl Store for PostgresStore {
             .map_err(|error| of(&error))?;
         // The time is read after the lock, so that a unit that waited for it reads its time
         // after the unit before it ended.
-        let now = unit.time().await.map_err(|failure| read(&failure))?;
+        let now = unit.time().await.map_err(read)?;
         let owners: Vec<String> = owners
             .iter()
             .map(|owner| owner.as_str().to_owned())
@@ -75,7 +75,7 @@ impl Store for PostgresStore {
         sqlx::query!(
             "INSERT INTO actors (id, kind, email) VALUES ($1, 'person', $2)
             ON CONFLICT (email) DO NOTHING",
-            uuid(id)?,
+            id.as_uuid(),
             email.as_str()
         )
         .execute(unit.connection())
@@ -113,7 +113,7 @@ impl Store for PostgresStore {
         sqlx::query!(
             "INSERT INTO actors (id, kind) VALUES ($1, 'platform')
             ON CONFLICT (kind) WHERE kind = 'platform' DO NOTHING",
-            uuid(id)?
+            id.as_uuid()
         )
         .execute(unit.connection())
         .await
@@ -149,7 +149,7 @@ impl Store for PostgresStore {
                 "`keep_token` came in a unit that has not locked the tokens by `live`.",
             ));
         }
-        let made = unit.time().await.map_err(|failure| read(&failure))?;
+        let made = unit.time().await.map_err(read)?;
         sqlx::query!(
             "INSERT INTO tokens (hash, actor, kind, made, ends) VALUES (
                 $1, $2, $3,
@@ -158,7 +158,7 @@ impl Store for PostgresStore {
                     + $5::bigint * interval '1 second'
             )",
             &hash.bytes()[..],
-            uuid(actor)?,
+            actor.as_uuid(),
             kind.word(),
             made,
             i64::from(kind.lasts())
@@ -170,11 +170,7 @@ impl Store for PostgresStore {
     }
 
     async fn token(&self, hash: &Hash) -> Result<Found, Failure> {
-        let mut reading = self
-            .database
-            .begin()
-            .await
-            .map_err(|failure| read(&failure))?;
+        let mut reading = self.database.begin().await.map_err(read)?;
         let row = sqlx::query!(
             r#"SELECT actor, kind, ends > clock_timestamp() AS "live!" FROM tokens WHERE hash = $1"#,
             &hash.bytes()[..]
@@ -182,7 +178,7 @@ impl Store for PostgresStore {
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?;
-        reading.finish().await.map_err(|failure| read(&failure))?;
+        reading.finish().await.map_err(read)?;
         let Some(row) = row else {
             return Ok(Found::NotKept);
         };
@@ -196,17 +192,13 @@ impl Store for PostgresStore {
             ))
         })?;
         Ok(Found::Live {
-            actor: actor(row.actor)?,
+            actor: ActorId::from_uuid(row.actor),
             kind,
         })
     }
 
     async fn actors(&self, emails: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {
-        let mut reading = self
-            .database
-            .begin()
-            .await
-            .map_err(|failure| read(&failure))?;
+        let mut reading = self.database.begin().await.map_err(read)?;
         let asked: Vec<String> = emails
             .iter()
             .map(|email| email.as_str().to_owned())
@@ -218,7 +210,7 @@ impl Store for PostgresStore {
         .fetch_all(reading.connection())
         .await
         .map_err(|error| of(&error))?;
-        reading.finish().await.map_err(|failure| read(&failure))?;
+        reading.finish().await.map_err(read)?;
         let mut kept = BTreeMap::new();
         for found in rows {
             let (id, address) = match row(found.id, &found.kind, found.email.as_deref())? {
@@ -257,37 +249,16 @@ enum Row {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where `kind` is no kind's word, a person has no address or the platform has one, which the table's checks keep out, or `id` is no actor's.
+/// [`Failure::Corrupt`] where `kind` is no kind's word, or a person has no address or the platform has one, which the table's checks keep out.
 fn row(id: Uuid, kind: &str, email: Option<&str>) -> Result<Row, Failure> {
     match (kind, email) {
         ("person", Some(address)) => Ok(Row::Person {
-            id: actor(id)?,
+            id: ActorId::from_uuid(id),
             address: address.to_owned(),
         }),
-        ("platform", None) => Ok(Row::Platform(actor(id)?)),
+        ("platform", None) => Ok(Row::Platform(ActorId::from_uuid(id))),
         (kind, email) => Err(Failure::Corrupt(format!(
             "The actor {id} is of the kind `{kind}` with the address {email:?}: a person has an address and the platform none."
         ))),
     }
-}
-
-/// Returns `id` as its column holds it.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where its text is no UUID, which no id is.
-fn uuid(id: ActorId) -> Result<Uuid, Failure> {
-    let written = id.to_string();
-    Uuid::from_str(&written)
-        .map_err(|_| Failure::Corrupt(format!("The id `{written}` is no UUID.")))
-}
-
-/// Returns the actor's id that its column holds.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is no actor's id, which every UUID is.
-fn actor(id: Uuid) -> Result<ActorId, Failure> {
-    ActorId::from_str(&id.to_string())
-        .map_err(|_| Failure::Corrupt(format!("The id `{id}` is no actor's id.")))
 }

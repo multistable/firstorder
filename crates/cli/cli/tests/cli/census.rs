@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Program, Reading, run};
+use firstorder_cli::{COMMANDS, run};
 use serde_json::Value;
 
-use crate::stand_ins::{NoCalls, NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use firstorder_cli::testing::program;
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
     let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
     let mut output = Vec::new();
-    let program = Program {
-        version: "1.2.3",
-        rules: &NoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
-        transport: &NoCalls,
-        keys: &OneKey,
-    };
+    let program = program();
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     (exit, String::from_utf8(output).unwrap())
 }

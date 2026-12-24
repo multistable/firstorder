@@ -4,9 +4,10 @@
 mod steps;
 
 use board_ports::Line;
-use flow_application::testing::{Holding, found, pull};
-use flow_application::{Advanced, Bound, Landing, LeaseNumber, Read, Reading, advance, look};
+use flow_application::{EngineParts, Reading, look};
 use flow_processes::beat;
+use landing_application::testing::{Scripted, found, pull};
+use landing_application::{Landing, Read};
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
@@ -19,37 +20,16 @@ use super::{engine_line, platform};
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 
-/// Returns landing's stand-in for the forge holding `answers`, each of the pull numbered as given.
-fn holding(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Holding {
-    Holding::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
+/// Returns landing's stand-in for the forge scripted with `answers`, each of the pull numbered as given.
+fn scripted(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> Scripted {
+    Scripted::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
 }
 
 impl Both {
     /// Looks at `card` at `seconds`, and reads the pulls that the look finds due a read from `forge`.
-    async fn reading(&self, seconds: u32, card: CardId, forge: &Holding) -> Read {
+    async fn reading(&self, seconds: u32, card: CardId, forge: &Scripted) -> Read {
         let looked = look(&self.board(seconds), card).await.unwrap();
         Landing::new(forge.clone()).read(&looked.links).await
-    }
-
-    /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, with `reading`, and returns what the advance answered.
-    async fn advance_reading(
-        &self,
-        seconds: u32,
-        lease: LeaseNumber,
-        card: CardId,
-        reading: &Reading,
-    ) -> Advanced {
-        advance(
-            &self.board(seconds),
-            &self.flow(),
-            &self.access(),
-            platform(),
-            lease,
-            card,
-            reading,
-        )
-        .await
-        .unwrap()
     }
 
     /// Returns the lines (of the log) of `card`, each as its event, in order.
@@ -135,14 +115,14 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
     };
     both.written(6, &[linked(made, 1), linked(made, 2), linked(made, 3)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Merged { commit: merge() }))),
     ]);
     let read = Reading::Read(both.reading(9, made, &forge).await);
 
-    both.advance_reading(10, lease, made, &read).await;
-    both.advance_reading(11, lease, made, &read).await;
+    both.advance(10, lease, made, &read).await.unwrap();
+    both.advance(11, lease, made, &read).await.unwrap();
     let lines = both.pull_lines(made).await;
 
     assert_eq!(
@@ -173,14 +153,14 @@ async fn a_link_removed_since_the_look_gets_no_line_and_one_added_keeps_the_card
         panic!("one card")
     };
     both.written(6, &[linked(made, 1), linked(made, 2)]).await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Ok(found(1, PullState::Open))),
         (2, Ok(found(2, PullState::Open))),
     ]);
     let read = Reading::Read(both.reading(7, made, &forge).await);
     both.written(8, &[unlinked(made, 1), linked(made, 3)]).await;
 
-    both.advance_reading(10, lease, made, &read).await;
+    both.advance(10, lease, made, &read).await.unwrap();
     let lines = both.pull_lines(made).await;
 
     assert_eq!(lines, [(link(2), PullState::Open)]);
@@ -214,8 +194,8 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
 
     let looked = look(&both.board(8), made).await.unwrap();
     both.written(9, &[unlinked(made, 2)]).await;
-    let read = Reading::Read(Landing::new(Holding::default()).read(&[]).await);
-    both.advance_reading(10, lease, made, &read).await;
+    let read = Reading::Read(Landing::new(Scripted::default()).read(&[]).await);
+    both.advance(10, lease, made, &read).await.unwrap();
 
     let links: Vec<LinkId> = looked.links.iter().map(|added| added.link).collect();
     assert_eq!(links, [link(2)]);
@@ -243,9 +223,9 @@ async fn a_card_not_read_is_due_when_it_may_be_read() {
     let until = Reading::Unread {
         until: Some(at(70)),
     };
-    both.advance_reading(10, lease, resting, &until).await;
+    both.advance(10, lease, resting, &until).await.unwrap();
     let now = Reading::Unread { until: None };
-    both.advance_reading(10, lease, spent, &now).await;
+    both.advance(10, lease, spent, &now).await.unwrap();
 
     assert_eq!(both.pull_lines(resting).await, []);
     assert_eq!(both.pull_lines(spent).await, []);
@@ -269,15 +249,15 @@ async fn a_card_whose_reading_failed_is_due_at_the_floor_or_the_named_time() {
     };
     both.written(6, &[linked(away, 1), linked(limited, 2)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Err(ForgeFailure::Limited { until: at(2_000) })),
     ]);
 
     let first = Reading::Read(both.reading(9, away, &forge).await);
-    both.advance_reading(10, lease, away, &first).await;
+    both.advance(10, lease, away, &first).await.unwrap();
     let second = Reading::Read(both.reading(9, limited, &forge).await);
-    both.advance_reading(10, lease, limited, &second).await;
+    both.advance(10, lease, limited, &second).await.unwrap();
 
     assert_eq!(both.due(909).await, []);
     assert_eq!(both.due(910).await, [away]);
@@ -301,11 +281,11 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
     };
     both.written(6, &[linked(away, 1), linked(waiting, 2)])
         .await;
-    let forge = holding(vec![
+    let forge = scripted(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let engine = |seconds: u32| Bound {
+    let engine = |seconds: u32| EngineParts {
         board: both.board(seconds),
         flow: both.flow(),
         access: both.access(),

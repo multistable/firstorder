@@ -25,6 +25,7 @@
 /docs/spec/contexts.md @raufer
 /known.toml @raufer
 /members.toml @raufer
+/python/pyproject.toml @raufer
 /rust-toolchain.toml @raufer
 /rustfmt.toml @raufer
 /sgconfig.yml @raufer

@@ -5,13 +5,14 @@
 mod landing;
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::{Value, json};
 
 use landing::{AN_HOUR_IN, judged, open_pull, table};
 
-use crate::running::Running;
+use crate::running::{Running, line, program};
+use crate::schema::admitted;
 
 /// The schema of `dev cases`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/dev-cases.json");
@@ -21,17 +22,12 @@ const DIFF: &str = "diff --git a/greet.txt b/greet.txt\nindex 1111111..2222222 1
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn cases(input: &str) -> (Option<i32>, Value) {
-    let mut running = Running::spawn(
-        Command::new(env!("CARGO_BIN_EXE_firstorder"))
-            .args(["dev", "cases"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped()),
-    );
+    let mut running = Running::spawn(program(&["dev", "cases"]).stdin(Stdio::piped()));
     running.input().write_all(input.as_bytes()).unwrap();
     let output = running.output();
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    (output.status.code(), serde_json::from_str(&text).unwrap())
+    let said = line(&output)
+        .unwrap_or_else(|| panic!("one line, and nothing on standard error: {output:?}"));
+    (output.status.code(), said)
 }
 
 /// Each case is answered by the rule that it names, its values read as a case writes them.
@@ -65,8 +61,7 @@ fn each_case_is_answered_by_its_rule() {
             {"rule": "diffs.patch_ids", "ok": null},
         ])
     );
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(crate::validator(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// A value kept apart is refused, since a line carries its values in place.
@@ -250,8 +245,7 @@ fn each_board_rule_answers_a_case_made_by_hand() {
 
     assert_eq!(exit, Some(0));
     assert_eq!(said["result"], json!(expected));
-    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-    assert!(crate::validator(&schema).unwrap().is_valid(&said));
+    assert!(admitted(SCHEMA, &said), "{said}");
 }
 
 /// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, or that names one pull twice; each refusal names the line and what is wrong.

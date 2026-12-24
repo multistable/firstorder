@@ -39,7 +39,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | A choice between two is an enum too, never a `bool` parameter | NAME-005 |
 | A machine is one value: each state is a case that carries what holds in it | review |
 | An id is a type of its own, and so is a unit | review |
-| A set that may grow says so where it is published, and a published shape only grows | the test `the_schema_admits_what_a_newer_program_may_say`, for the sets that are published; OUT-003, for what is taken away, retyped or newly required: a field added to a published type is left out of `required`, as [`types.md`](references/types.md#a-set-that-may-grow-says-so) says how |
+| A set that may grow says so where it is published, and "a published shape only grows" holds of every change that names the file in no [`Shape-Change` trailer](../../../docs/decisions/2026-12-24-a-published-shape-loses-something-only-where-a-trailer-names-its-file-and-why.md) | the test `the_schema_admits_what_a_newer_program_may_say`, for the sets that are published; OUT-003, for what is taken away, retyped or newly required: a field added to a published type is left out of `required`, as [`types.md`](references/types.md#a-set-that-may-grow-says-so) says how |
 | Data from outside is read once, at the edge, into a type | review |
 | An older stored shape is lifted to today's where it is read | review |
 | No answer depends on order | `iter_over_hash_type`, for a `for` over a hash container; review, for a chain of calls over one |
@@ -63,7 +63,7 @@ A rule states its principle once, in words that hold for any language, and its m
 |---|---|
 | The workspace's lints are set once, each is denied, and every crate takes them | LINTS-001 |
 | A suppression is `#[expect(lint, reason = "…")]` on the one item: never an `allow`, never for a file or a module | LINTS-002 |
-| A rule of ours is turned off for one rule on one line, under a comment that says why | LINTS-002 |
+| A rule of ours is turned off for one rule on one line, under a comment that says why, in Rust alone | LINTS-002 |
 | A function holds at most 80 lines, a file 500, and a folder 15 files of code | `too_many_lines`, STRUCT-001, STRUCT-006 |
 | A tool lays out every file | the check `rustfmt` |
 | A rule or a lint enters with a fault that it must refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `every_lint_of_the_workspace_has_a_planted_fault` |

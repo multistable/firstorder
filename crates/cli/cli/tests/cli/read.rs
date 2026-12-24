@@ -3,12 +3,12 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{COMMANDS, DevRead, FORGE_TOKEN_VARIABLE, Program, Reading, Unasked, run};
+use firstorder_cli::{COMMANDS, DevRead, FORGE_TOKEN_VARIABLE, Program, Refused, run};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
-use wire::{Code, Refusal, Time};
+use wire::{Code, Time};
 
-use crate::stand_ins::{NoCalls, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use firstorder_cli::testing::program;
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
@@ -22,16 +22,13 @@ impl DevRead for Answering {
     fn read(
         &self,
         pulls: &[PullRef],
-    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Unasked>> {
+    ) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
         self.asked
             .borrow_mut()
             .push(pulls.iter().map(ToString::to_string).collect());
-        self.answers.clone().map_err(|(code, message)| {
-            Box::new(Unasked {
-                refusal: Refusal::new(code, message),
-                fix: "Mend the forge.".to_owned(),
-            })
-        })
+        self.answers
+            .clone()
+            .map_err(|(code, message)| Refused::new(code, message, "Mend the forge."))
     }
 }
 
@@ -44,17 +41,8 @@ fn answered(after: &str, forge: &Answering) -> (u8, Value) {
     let mut output = Vec::new();
     let exit = run(
         &Program {
-            version: "1.2.3",
-            rules: &NoRules,
-            judgements: &NoJudgements,
-            serve: &NoServer {
-                variable: None,
-                reading: Reading::Address,
-            },
-            transport: &NoCalls,
-            keys: &OneKey,
             dev_read: forge,
-            doctor_replay: &NoReplay,
+            ..program()
         },
         &words,
         std::io::empty(),

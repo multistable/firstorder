@@ -12,11 +12,12 @@ use wire::{Code, Envelope, Refusal, Saying};
 use crate::card::{Keys, describe};
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command};
+use crate::database::Database;
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Places, Unread, closest, reading};
+use crate::words::{Unread, closest, reading};
 
 /// The program's name, as a caller types it.
 const PROGRAM: &str = "firstorder";
@@ -30,6 +31,8 @@ pub struct Program<'a> {
     pub rules: &'a dyn Rules,
     /// What judges the policy that `policy check` and `serve` read.
     pub judgements: &'a dyn Judgements,
+    /// What names and reads the database that `serve` and `doctor --replay` open.
+    pub database: &'a dyn Database,
     /// What serves.
     pub serve: &'a dyn Serve,
     /// What `dev read` asks for the pulls that it names.
@@ -69,72 +72,11 @@ impl Answer {
 ///
 /// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
+/// [`takes`] reads a line as this does, with no part of the program, and shows it; the command line's tests make their `Program` once, of the stand-ins that the crate hands up under its feature `testing`.
+///
 /// # Errors
 ///
 /// Where `output` cannot be written to for any other reason.
-///
-/// # Examples
-///
-/// ```
-/// let mut output = Vec::new();
-/// # struct NoRules;
-/// # impl firstorder_cli::Rules for NoRules {
-/// #     fn answer(&self, _: &str, _: &serde_json::Value) -> firstorder_cli::Ruled {
-/// #         firstorder_cli::Ruled::NoSuchRule
-/// #     }
-/// # }
-/// # struct NoJudgements;
-/// # impl firstorder_cli::Judgements for NoJudgements {
-/// #     fn judge(&self, _: &wire::policy::Policy) -> Vec<wire::policy::Problem> {
-/// #         Vec::new()
-/// #     }
-/// # }
-/// # struct NoDevRead;
-/// # impl firstorder_cli::DevRead for NoDevRead {
-/// #     fn read(&self, _: &[wire::landing::PullRef]) -> Result<Vec<Result<wire::landing::PullFound, wire::landing::ForgeFailure>>, Box<firstorder_cli::Unasked>> {
-/// #         Ok(Vec::new())
-/// #     }
-/// # }
-/// # struct NoServe;
-/// # impl firstorder_cli::Serve for NoServe {
-/// #     fn variable(&self) -> Option<std::ffi::OsString> {
-/// #         None
-/// #     }
-/// #     fn read(&self, _: &str) -> firstorder_cli::Reading {
-/// #         firstorder_cli::Reading::Address
-/// #     }
-/// #     fn serve(&self, _: firstorder_cli::Serving, _: &mut dyn FnMut(&wire::Saying) -> bool) -> Result<wire::Served, Box<firstorder_cli::Unserved>> {
-/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example serves.");
-/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
-/// #     }
-/// # }
-/// # struct NoReplay;
-/// # impl firstorder_cli::DoctorReplay for NoReplay {
-/// #     fn replay(&self, _: &str) -> Result<(wire::board::Replayed, Vec<wire::board::CardId>), Box<firstorder_cli::Unserved>> {
-/// #         let refusal = wire::Refusal::new(wire::Code::Bug, "No example replays.");
-/// #         Err(Box::new(firstorder_cli::Unserved { refusal, fix: String::new() }))
-/// #     }
-/// # }
-/// # struct NoCalls;
-/// # impl client::Transport for NoCalls {
-/// #     fn call(&self, _: &client::Call<'_>) -> Result<client::Response, Box<client::Stop>> {
-/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example calls a server."));
-/// #         Err(Box::new(client::Stop { refusal, fix: None }))
-/// #     }
-/// # }
-/// # struct NoKeys;
-/// # impl firstorder_cli::Keys for NoKeys {
-/// #     fn fresh(&self) -> Result<wire::board::CommandKey, Box<client::Stop>> {
-/// #         let refusal = Box::new(wire::Refusal::new(wire::Code::Bug, "No example makes a key."));
-/// #         Err(Box::new(client::Stop { refusal, fix: None }))
-/// #     }
-/// # }
-/// let program = firstorder_cli::Program { version: "1.2.3", rules: &NoRules, judgements: &NoJudgements, serve: &NoServe, dev_read: &NoDevRead, doctor_replay: &NoReplay, transport: &NoCalls, keys: &NoKeys };
-/// let exit = firstorder_cli::run(&program, &["describe".into()], std::io::empty(), &mut output)?;
-/// assert_eq!(exit, 0);
-/// assert!(output.ends_with(b"\n"));
-/// # Ok::<(), std::io::Error>(())
-/// ```
 pub fn run(
     program: &Program<'_>,
     words: &[OsString],
@@ -299,15 +241,17 @@ fn misread(command: &Command, unread: &Unread) -> Envelope<()> {
                     format!("Give `{words}` no flag but {} or {last}", others.join(", "))
                 }
             };
-            match command.form.places {
-                Places::These([]) => format!("{only}."),
-                Places::These([_, ..]) | Places::OneOrMore(_) => {
-                    format!("{only}; give a path that opens with `--` as `./--…`.")
-                }
+            if command.form.places.take_a_path() {
+                format!("{only}; give a path that opens with `--` as `./--…`.")
+            } else {
+                format!("{only}.")
             }
         }
-        Unread::Joined(flag) => {
+        Unread::Joined { flag, alone: false } => {
             format!("Give `{words}` `{flag}` and then its value, as the next word.")
+        }
+        Unread::Joined { flag, alone: true } => {
+            format!("Give `{words}` `{flag}` alone, with no value.")
         }
         Unread::Twice(flag) => format!("Give `{words}` `{flag}` once."),
         Unread::NoValue(flag) => format!("Give `{words}` a value after `{flag}`."),

@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
+use crate::Refused;
 use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, DESCRIBE};
 use crate::shell::quoted;
 
@@ -26,7 +27,12 @@ pub trait Keys {
     /// # Errors
     ///
     /// Where the system gives no randomness, `bug`, with what to do about it.
-    fn fresh(&self) -> Result<CommandKey, Box<Stop>>;
+    fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
+}
+
+/// Returns what gives a refusal of a reader of the command's words as the command line's own, with `fix`.
+pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
+    move |refusal| Refused::of(refusal, fix)
 }
 
 /// What to do about a key that `--key` gives and that is no key.
@@ -38,14 +44,9 @@ const KEY: &str =
 /// # Errors
 ///
 /// The refusal of a value of `--key` that is no key, `bad_key`, with what to do about it.
-pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Stop>> {
+pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Box<Refused>> {
     match given {
-        Some(given) => given.parse().map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some(KEY.to_owned()),
-            })
-        }),
+        Some(given) => given.parse().map_err(refusing(KEY)),
         None => keys.fresh(),
     }
 }
@@ -53,27 +54,22 @@ pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Bo
 /// What to do about a value of `--expect` that is no revision.
 const EXPECT: &str = "Give `--expect` the revision of the card that you read, a whole number from 1, as its card view shows it under `revision`, or leave it out.";
 
-/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given: a whole number from 1, in decimal digits alone, as the endpoint reads it.
+/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given, read as the endpoint reads it: [`wire::endpoints::revision`].
 ///
 /// # Errors
 ///
 /// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
-pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Stop>> {
+pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
     let Some(given) = given else {
         return Ok(None);
     };
-    Some(given)
-        .filter(|given| given.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|given| given.parse::<NonZeroU32>().ok())
+    wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            Box::new(Stop {
-                refusal: Box::new(Refusal::new(
-                    wire::Code::Usage,
-                    &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-                )),
-                fix: Some(EXPECT.to_owned()),
-            })
+            refusing(EXPECT)(Refusal::new(
+                wire::Code::Usage,
+                &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
+            ))
         })
 }
 
@@ -97,6 +93,16 @@ pub(crate) fn answered<R>(
             Envelope::passed(command, refusal, fix, next).with_args(args)
         }
     }
+}
+
+/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `describe` to run next. The same line is not offered: no refusal made before a call is of the class that a repeat may mend. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
+pub(crate) fn unmade<R>(
+    command: &str,
+    refused: Box<Refused>,
+    args: Map<String, Value>,
+) -> Envelope<R> {
+    let Stop { refusal, fix } = Stop::from(*refused);
+    Envelope::passed(command, refusal, fix, vec![describe()]).with_args(args)
 }
 
 /// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.

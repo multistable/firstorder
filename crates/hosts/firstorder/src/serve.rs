@@ -4,7 +4,6 @@
 mod engine;
 mod first_token;
 
-use std::ffi::OsString;
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
@@ -16,18 +15,20 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
-use cli::{Reading, Serve, Serving, Unserved};
-use flow_application::{Landing, RENEW_SECONDS};
+use cli::{Refused, Serve, Serving};
+use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
+use landing_application::Landing;
 use pg::{Address, Database, Timeouts};
+use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
-use wire::policy::Policy;
-use wire::{Code, Refusal, Saying, Served};
+use wire::{Code, Saying, Served};
 
+use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{bug, told, unaddressed, unflowed, unkept, unopened, unstored, usage};
+use crate::refusals::{unflowed, unkept, unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
@@ -52,8 +53,6 @@ pub(crate) const SETTINGS: Settings = Settings {
 
 /// The server, with what the program's environment and its composition gave it.
 pub(crate) struct Server<'a> {
-    /// The value of `FIRSTORDER_DATABASE`, where it is set.
-    pub(crate) variable: Option<OsString>,
     /// The forge that the engine reads the cards' pulls from, as `dev read` asks it.
     pub(crate) forge: OnGitHub<'a>,
     /// What the program sets of `serve`.
@@ -63,37 +62,13 @@ pub(crate) struct Server<'a> {
 }
 
 impl Serve for Server<'_> {
-    fn variable(&self) -> Option<OsString> {
-        self.variable.clone()
-    }
-
-    fn read(&self, text: &str) -> Reading {
-        match Address::read(text) {
-            Ok(address) if address.holds_password() => Reading::Password,
-            Ok(_) => Reading::Address,
-            Err(unread) => Reading::Unread {
-                why: unread.to_string(),
-                fix: unread.fix().map(str::to_owned),
-            },
-        }
-    }
-
     fn serve(
         &self,
         serving: Serving,
         saying: &mut dyn FnMut(&Saying) -> bool,
-    ) -> Result<Served, Box<Unserved>> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| bug(&format!("The runtime did not start: {error}.")))?;
-        runtime.block_on(async {
-            let forge = self.forge.forge().map_err(|unasked| {
-                Box::new(Unserved {
-                    refusal: unasked.refusal,
-                    fix: unasked.fix,
-                })
-            })?;
+    ) -> Result<Served, Box<Refused>> {
+        runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
+            let forge = self.forge.forge()?;
             let landing = Landing::new(forge);
             served(
                 serving,
@@ -118,41 +93,39 @@ async fn served<S, F>(
     stops: S,
     saying: &mut dyn FnMut(&Saying) -> bool,
     errors: fn(&str),
-) -> Result<Served, Box<Unserved>>
+) -> Result<Served, Box<Refused>>
 where
-    S: FnOnce() -> Result<F, Box<Unserved>>,
+    S: FnOnce() -> Result<F, Box<Refused>>,
     F: Future<Output = ()> + Send + 'static,
 {
     let Serving {
         database,
         policy: files,
+        people,
         listen,
         first_token,
     } = serving;
-    let address = Address::read(&database).map_err(unaddressed)?;
+    let address = crate::database::address(&database)?;
     let socket = TcpListener::bind(listen)
         .await
         .map_err(|error| unbound(&error, listen))?;
-    let listened = socket
-        .local_addr()
-        .map_err(|error| bug(&format!("The address listened on is not known: {error}.")))?;
+    let listened = socket.local_addr().map_err(|error| {
+        Refused::bug(&format!("The address listened on is not known: {error}."))
+    })?;
     let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
     migrated(&database, &address).await?;
     let store = PostgresStore::new(database.clone());
+    let access = access_infrastructure::PostgresStore::new(database.clone());
     let policy = board_application::keep_policy_files(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
     if let Some(file) = first_token {
-        let people = Policy::read(&files)
-            .map_err(|_| bug("The policy taken, which was judged, does not read."))?
-            .people;
-        let access = access_infrastructure::PostgresStore::new(database.clone());
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(&database, &address, landing).await?;
-    let access = access_infrastructure::PostgresStore::new(database.clone());
+    let engine =
+        engine::engine(store.clone(), access.clone(), &database, &address, landing).await?;
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -163,7 +136,7 @@ where
         address: listened.to_string(),
     });
     if !said {
-        return Err(bug(
+        return Err(Refused::bug(
             "The line that says where the server listens did not go out, so it does not serve.",
         ));
     }
@@ -199,7 +172,7 @@ async fn beside(
     saying: &mut dyn FnMut(&Saying) -> bool,
     errors: fn(&str),
     bound: Duration,
-) -> Result<(), Box<Unserved>> {
+) -> Result<(), Box<Refused>> {
     let (halt, halted) = oneshot::channel::<()>();
     let (standing, mut stands) = mpsc::unbounded_channel::<()>();
     let beating = tokio::spawn(async move {
@@ -222,7 +195,7 @@ async fn beside(
     let mut cut = pin!(cut);
     let ended = loop {
         tokio::select! {
-            ended = &mut server => break ended.map_err(|error| bug(&format!("The server stopped: {error}."))),
+            ended = &mut server => break ended.map_err(|error| Refused::bug(&format!("The server stopped: {error}."))),
             () = &mut cut => break Ok(()),
             Some(()) = stands.recv() => {
                 // A line that did not go out is not said again: the next stand-by says it.
@@ -245,7 +218,7 @@ async fn beside(
 /// # Errors
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
-async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Unserved>> {
+async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
     access_infrastructure::migrate(database)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
@@ -271,9 +244,10 @@ async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
 /// # Errors
 ///
 /// `bug` where a signal cannot be taken.
-fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Unserved>> {
-    let taken =
-        |kind| signal(kind).map_err(|error| bug(&format!("A signal cannot be taken: {error}.")));
+fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
+    let taken = |kind| {
+        signal(kind).map_err(|error| Refused::bug(&format!("A signal cannot be taken: {error}.")))
+    };
     let (mut interrupt, mut terminate) = (
         taken(SignalKind::interrupt())?,
         taken(SignalKind::terminate())?,
@@ -303,22 +277,20 @@ async fn readyz(State(database): State<Database>) -> StatusCode {
 }
 
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
-fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Unserved> {
+fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Refused> {
     let unbound = if error.kind() == ErrorKind::AddrInUse {
-        Box::new(Unserved {
-            refusal: Refusal::new(
-                Code::AddressTaken,
-                &format!("The address to listen on, `{listen}`, is held by another program."),
-            ),
-            fix: "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.".to_owned(),
-        })
+        Refused::new(
+            Code::AddressTaken,
+            &format!("The address to listen on, `{listen}`, is held by another program."),
+            "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.",
+        )
     } else {
-        usage(
+        Refused::usage(
             &format!("The address `{listen}` cannot be listened on: {error}."),
             "Give `--listen` an address of this machine, and a port that its user may take.",
         )
     };
-    told(*unbound, [("listen", listen.to_string())])
+    unbound.told([("listen", Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]

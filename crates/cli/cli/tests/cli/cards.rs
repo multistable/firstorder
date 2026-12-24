@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{Program, Reading, run, takes};
+use firstorder_cli::{Program, run, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Refusal, Sample};
 
-use crate::stand_ins::{NoDevRead, NoJudgements, NoReplay, NoRules, NoServer, OneKey};
+use firstorder_cli::testing::program;
 
 /// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
 struct Recording {
@@ -66,17 +66,8 @@ fn answered(line: &str, server: &Recording) -> (u8, Value) {
     let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
     let mut output = Vec::new();
     let program = Program {
-        version: "1.2.3",
-        rules: &NoRules,
-        judgements: &NoJudgements,
-        serve: &NoServer {
-            variable: None,
-            reading: Reading::Address,
-        },
-        dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
         transport: server,
-        keys: &OneKey,
+        ..program()
     };
     let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
     (exit, serde_json::from_slice(&output).unwrap())
@@ -170,24 +161,39 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
 ///
 /// Expected behavior:
 /// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
+/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows;
+/// - the key and each revision offer `describe` alone to run next, and never the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     let server = recording(Vec::new());
+    let key = "Give `--key` a key that an earlier run printed";
+    let expect = "Give `--expect` the revision of the card that you read";
     let lines = [
-        ("card move ABC-1 sideways", "usage", 2),
-        ("card move ABC-1 working --key café", "bad_key", 6),
-        ("card show", "usage", 2),
-        ("card link ABC-1 --kind pull", "usage", 2),
-        ("card move ABC-1 working --expect 0", "usage", 2),
+        ("card move ABC-1 sideways", "usage", 2, None),
+        (
+            "card move ABC-1 working --key café",
+            "bad_key",
+            6,
+            Some(key),
+        ),
+        ("card show", "usage", 2, None),
+        ("card link ABC-1 --kind pull", "usage", 2, None),
+        (
+            "card move ABC-1 working --expect 0",
+            "usage",
+            2,
+            Some(expect),
+        ),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
             "usage",
             2,
+            Some(expect),
         ),
     ];
 
-    for (line, code, status) in lines {
+    for (line, code, status, fix) in lines {
         let (exit, said) = answered(line, &server);
 
         assert_eq!(
@@ -195,6 +201,17 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             (status, Some(code)),
             "{line}"
         );
+        if let Some(fix) = fix {
+            let given = said["fix"].as_str().unwrap_or_default();
+            assert!(given.starts_with(fix), "{line}: {given}");
+            let next: Vec<&str> = said["next_actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action["command"].as_str().unwrap())
+                .collect();
+            assert_eq!(next, ["firstorder describe"], "{line}");
+        }
     }
     assert!(server.calls.borrow().is_empty());
 }
@@ -260,22 +277,20 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
 
 /// `card move` and `card link` send the revision of the card that `--expect` names, print it among their arguments, and offer it again in the line to run again.
 ///
-/// Scenario: `card move ABC-1 working --expect 3 --key k5` runs against a server that nothing answered; then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3` against one that answers what a command committed.
+/// Scenario: `card move ABC-1 working --expect 3 --key k5` and then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3`, under a new key `k1`, run against a server that nothing answered.
 ///
 /// Expected behavior:
 /// - each call expects the revision 3, and each line prints `expect` 3 among its arguments;
-/// - the move is `away`, and its first next action is the same line, `--expect 3 --key k5`;
-/// - the link exits 0.
+/// - each is `away`, exit 7, and its first next action is the same line: the move's with `--expect 3 --key k5`, the link's with `--expect 3 --key k1`.
 #[test]
 fn move_and_link_send_the_revision_that_they_expect() {
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again under the same key.".to_owned()),
+    let away = || {
+        Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+            fix: Some("Send it again under the same key.".to_owned()),
+        })
     };
-    let server = recording(vec![
-        Err(Box::new(away)),
-        Ok(answering(sample::<Committed>())),
-    ]);
+    let server = recording(vec![Err(away()), Err(away())]);
 
     let moved = answered("card move ABC-1 working --expect 3 --key k5", &server);
     let linked = answered(
@@ -294,8 +309,12 @@ fn move_and_link_send_the_revision_that_they_expect() {
         first(&moved.1),
         "firstorder card move ABC-1 working --expect 3 --key k5"
     );
-    assert_eq!(linked.0, 0);
+    assert_eq!(linked.0, 7);
     assert_eq!(linked.1["args"]["expect"], 3);
+    assert_eq!(
+        first(&linked.1),
+        "firstorder card link ABC-1 --kind pull --address example/widgets#12 --expect 3 --key k1"
+    );
 }
 
 /// A fix that says how to write the credentials file quotes a line that the program takes, its placeholders filled.

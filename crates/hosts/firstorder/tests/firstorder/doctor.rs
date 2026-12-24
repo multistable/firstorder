@@ -1,34 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `doctor --replay`, as the built program replays the database that `FIRSTORDER_DATABASE` names and exits with the status that a caller branches on.
 
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use board_infrastructure::testing::Empty;
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::serve::{VARIABLE, ended};
+use crate::running::{ended, program};
+use crate::schema::admitted;
+use crate::serve::VARIABLE;
 
 /// The schema of `doctor --replay`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/doctor-replay.json");
 
 /// Returns `doctor --replay` of the built program on the database of `empty`, named by `FIRSTORDER_DATABASE`, its output and its errors kept.
 fn doctor(empty: &Empty) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_firstorder"));
-    command
-        .args(["doctor", "--replay"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut command = program(&["doctor", "--replay"]);
     empty.hand_to(&mut command, VARIABLE);
     command
-}
-
-/// Returns whether the committed schema of `doctor --replay` admits `answer`, or none where the schema is not one.
-fn admitted(answer: &Value) -> Option<bool> {
-    let schema: Value = serde_json::from_str(SCHEMA).ok()?;
-    Some(crate::validator(&schema)?.is_valid(answer))
 }
 
 /// The program exits 0 where every card folds as kept, and 6 once one does not, so that a caller branches on the status alone; each line is one that the contract admits.
@@ -75,6 +66,6 @@ async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drif
         json!({"cards": 1, "lines": 1, "newer": 0, "drifted": ["00000000-0000-0000-0000-000000000001"]})
     );
     for answer in [&clean, &drifted] {
-        assert_eq!(admitted(answer), Some(true), "{answer}");
+        assert!(admitted(SCHEMA, answer), "{answer}");
     }
 }
