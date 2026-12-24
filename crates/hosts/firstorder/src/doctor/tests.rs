@@ -6,7 +6,7 @@ use std::process::Command;
 use board_infrastructure::testing::{Empty, TIMEOUTS};
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
-use cli::Unserved;
+use cli::Refused;
 use serde_json::json;
 use wire::board::{CardId, Replayed};
 use wire::{Code, Open};
@@ -50,7 +50,7 @@ async fn two_cards() -> Empty {
 }
 
 /// Returns the code, the message, the fix and the details of `unserved`.
-fn refused(unserved: &Unserved) -> (Open<Code>, String, &str, serde_json::Value) {
+fn refused(unserved: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
     let written = serde_json::to_value(&unserved.refusal).unwrap();
     (
         unserved.refusal.code(),

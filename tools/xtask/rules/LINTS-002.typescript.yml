@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# A comment that turns oxlint off for what follows it. One that turns ast-grep off is read
+# by `cargo xtask shape`, since ast-grep honours it at the end of a line of code, on this
+# rule too. It follows kinegraph's `suppression-in-place` at d1a5293.
+id: LINTS-002.typescript
+language: tsx
+severity: error
+message: The suppression holds for all that follows it.
+note: 'Silence the one line, by its rule and with the reason: `// oxlint-disable-next-line <plugin>/<rule> -- <reason>`.'
+rule:
+  kind: comment
+  regex: '(oxlint|eslint)-disable([\s*]|$)'
