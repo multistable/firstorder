@@ -349,9 +349,9 @@ fn followed(place: Place<'_>, folder: &Folder) -> Result<(Value, String), Unfoll
         }
         value = Value::Object(seen);
     }
+    let first = reference(place).unwrap_or_default();
     Err(Unfollowed::Nothing(format!(
-        "`{}`, through more than {HOPS} references in a row",
-        place.value["$ref"]
+        "`{first}`, through more than {HOPS} references in a row"
     )))
 }
 

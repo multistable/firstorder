@@ -199,6 +199,52 @@ fn a_schema_that_refers_to_itself_is_compared_once() {
     );
 }
 
+/// The keywords beside a reference are read over those of what it names, and a reference that leads only to references is refused.
+///
+/// Scenario: `Kind` becomes a reference to the same `Kind` of another contract, with its known values written beside the reference, `b` left out; then a reference to a definition that refers back to `Kind`.
+///
+/// Expected behavior:
+/// - the first is one finding, that `Kind` no longer knows `b`;
+/// - the second is one finding, which says that the reference leads through more than 32 references in a row.
+#[test]
+fn a_keyword_beside_a_reference_is_read_over_what_it_names() {
+    let path = "contracts/a.json";
+    let said = |kind: &str| {
+        let tree = branch("over", &[(path, SCHEMA)]);
+        tree.write(path, &SCHEMA.replace(KIND, kind));
+        tree.write(
+            "contracts/kinds.json",
+            &format!("{{ \"$defs\": {{ {KIND} }} }}\n"),
+        );
+        let said = tree.xtask("schemas");
+        (said.exit, said.out)
+    };
+
+    let over =
+        said(r#""Kind": { "$ref": "kinds.json#/$defs/Kind", "x-known-values": { "a": "One." } }"#);
+    let round = said(r##""Kind": { "$ref": "#/$defs/Back" }, "Back": { "$ref": "#/$defs/Kind" }"##);
+
+    assert_eq!((over.0, over.1.lines().count()), (Some(1), 1), "{}", over.1);
+    assert!(
+        over.1.contains("`Kind` no longer knows the value `b`"),
+        "{}",
+        over.1
+    );
+    assert_eq!(
+        (round.0, round.1.lines().count()),
+        (Some(1), 1),
+        "{}",
+        round.1
+    );
+    assert!(
+        round
+            .1
+            .contains("`#/$defs/Back`, through more than 32 references in a row"),
+        "{}",
+        round.1
+    );
+}
+
 /// A keyword beside a reference to another contract, whose own references name no file, is not compared, since following the reference would read them in the other file.
 ///
 /// Scenario: `Kind` becomes a reference to the same `Kind` of another contract with an `anyOf` beside it, whose reference names no file; then whose reference names its file.
