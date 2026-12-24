@@ -33,14 +33,14 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     };
     let files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
-    // The planted faults are judged where the tests put them. In TypeScript, ast-grep's own rule refuses the word.
+    // The planted faults are judged where the tests put them.
     for file in files
         .iter()
         .filter(|file| !file.starts_with("tools/xtask/planted/"))
-        .filter(|file| Path::new(file).extension().is_some_and(|it| it == "rs"))
     {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        found.extend(quieted(file, &text));
+        let rust = Path::new(file).extension().is_some_and(|it| it == "rs");
+        found.extend(quieted(file, &text, rust));
     }
     let mut held: BTreeMap<&str, usize> = BTreeMap::new();
     for file in &files {
@@ -74,14 +74,24 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     Ok(found)
 }
 
-/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code.
+/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.
 ///
-/// Ast-grep honours the word in more forms than can be told from a line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
-fn quieted(file: &str, text: &str) -> Vec<Finding> {
+/// Ast-grep honours the word in more forms than can be told from a line, among them at the end of a line of code, where it turns off every rule on that line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
+fn quieted(file: &str, text: &str, rust: bool) -> Vec<Finding> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {
         if !line.contains(IGNORE) {
+            continue;
+        }
+        if !rust {
+            found.push(Finding {
+                path: file.to_owned(),
+                line: u32::try_from(at + 1).unwrap_or(u32::MAX),
+                rule: "LINTS-002".to_owned(),
+                message: "The line holds the word of ast-grep's suppression, which turns off the rules of ours on a line of TypeScript.".to_owned(),
+                fix: "Mend the code, and take the word out: in TypeScript, no rule of ours is turned off.".to_owned(),
+            });
             continue;
         }
         let said = line.trim_start().strip_prefix("// ");

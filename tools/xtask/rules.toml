@@ -133,10 +133,10 @@ held = ["tools/xtask/src/checks/shape.rs"]
 case = "tools/xtask/planted/crates/stray"
 
 [LINTS-002]
-rule = "A suppression silences one lint where it fires, and says why: in Rust, `#[expect(lint, reason = \"…\")]` on the one item, and never an `allow`; in TypeScript, `// oxlint-disable-next-line <plugin>/<rule> -- <reason>` above the one line, and never a comment that holds for what follows it."
+rule = "A suppression silences one lint where it fires, and says why: in Rust, `#[expect(lint, reason = \"…\")]` on the one item, and never an `allow`; in TypeScript, `// oxlint-disable-next-line <plugin>/<rule> -- <reason>` above the one line, and never a comment that holds for what follows it, nor one of ast-grep's, which turns off every rule of ours on its line."
 because = "so that it says why it is there, and fails once it silences nothing"
 fix = "Correct the code, or silence the one lint where it fires, with the reason: in Rust by `#[expect(lint, reason = \"…\")]` on the item, and in TypeScript by `// oxlint-disable-next-line <plugin>/<rule> -- <reason>` above the line."
-held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml", ".oxlintrc.jsonc", "tools/xtask/rules/LINTS-002.typescript.yml", "tools/xtask/rules/LINTS-002.reason.yml"]
+held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml", ".oxlintrc.jsonc", "tools/xtask/rules/LINTS-002.typescript.yml", "tools/xtask/rules/LINTS-002.reason.yml", "tools/xtask/src/checks/shape.rs"]
 case = "tools/xtask/planted/rust/LINTS-002"
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations", "oxlint/typescript/ban-ts-comment", "oxlint/unicorn/no-abusive-eslint-disable"]
 unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."

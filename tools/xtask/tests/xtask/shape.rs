@@ -5,11 +5,11 @@ use crate::tree::Tree;
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
-/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
+/// Scenario: the command is first run where there is no repository. Then one commit holds a folder of 15 files, one of 16, and one of 16 of which one is then deleted; another of 16 is added and not committed. Of TypeScript, a folder holds 16 files, and another 8 files of each language, beside a file that is no code: one file holds ast-grep's word at the end of a line of code, and another holds it on its own line, as Rust allows. Of three crates, one takes the workspace's lints, one sets its own in their place, and one says nothing of them.
 ///
 /// Expected behavior:
 /// - outside a repository the command exits 2, and names no fault;
-/// - then the three folders of 16 are findings, and the one of two languages, and the two crates that do not take the lints, and nothing else.
+/// - then the three folders of 16 are findings, and the one of two languages, and both lines of TypeScript that hold the word, and the two crates that do not take the lints, and nothing else.
 #[test]
 fn the_shape_is_read_from_what_is_there() {
     let tree = Tree::new("shape", "");
@@ -25,6 +25,10 @@ fn the_shape_is_read_from_what_is_there() {
         tree.write(&format!("mixed/{n}.tsx"), "");
     }
     tree.write("mixed/package.json", "{}");
+    let word = concat!("ast-grep", "-ignore");
+    tree.write("quiet/end.ts", &format!("// What it is.\nfail(); // {word}\n"));
+    let alone = format!("// What it is.\n// It is planted.\n// {word}: NAME-006\nfail();\n");
+    tree.write("quiet/alone.ts", &alone);
     let crates = [
         ("on", "[lints]\nworkspace = true\n"),
         ("own", "[lints]\nrust.unsafe_code = \"allow\"\n"),
@@ -55,6 +59,8 @@ fn the_shape_is_read_from_what_is_there() {
         .map(|line| line.split(": ").next().unwrap());
     let places: Vec<&str> = places.collect();
     let owed = [
+        "[LINTS-002] quiet/alone.ts:3",
+        "[LINTS-002] quiet/end.ts:2",
         "[STRUCT-006] full:1",
         "[STRUCT-006] mixed:1",
         "[STRUCT-006] new:1",
