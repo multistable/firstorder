@@ -271,12 +271,13 @@ fn a_path_is_compared_as_it_is_written_but_for_its_kind() {
 
 /// A file touches the tests where a line that its part of the patch adds skips a test, or where it removes more lines that declare a test than it adds; a line that it keeps, a skip that it removes, and a declaration that it moves touch nothing.
 ///
-/// Scenario: a pull, listed whole, modifies `src/a.rs` adding `#[ignore]` indented; `tests/b.py` removing two lines that begin `def test_` and adding one; `src/c.rs` removing `#[test]` and adding it again further on; `src/d.rs` removing `#[ignore]`; `src/e.rs` keeping `#[ignore]` and adding another line; `web/f.ts` adding `it.only(`; and removes `tests/g.rs`, whose removed lines declare a test.
+/// Scenario: a pull, listed whole, modifies `src/a.rs` adding `#[ignore]` indented; `tests/b.py` removing two lines that begin `def test_` and adding one; `src/c.rs` removing `#[test]` and adding it again further on; `src/d.rs` removing `#[ignore]`; `src/e.rs` keeping `#[ignore]` and adding another line; `web/f.ts` adding `it.only(`; removes `tests/g.rs`, whose removed lines declare a test; and moves a test from `tests/h.rs` to `tests/i.rs`, removing its declaration from the one and adding it to the other.
 ///
 /// Expected behavior:
 /// - the added skip, the net loss of declarations and the test that runs alone touch the tests;
 /// - the moved declaration, the removed skip and the kept skip touch nothing;
-/// - the removed test file touches the tests once.
+/// - the removed test file touches the tests once;
+/// - the file that the moved test left touches the tests, since each file's declarations are counted alone, and the file that it reached touches nothing.
 #[test]
 fn a_file_touches_tests_where_its_patch_skips_a_test_or_loses_its_declarations() {
     let files = whole(&json!([
@@ -287,6 +288,8 @@ fn a_file_touches_tests_where_its_patch_skips_a_test_or_loses_its_declarations()
         patched("src/e.rs", "@@ -1,1 +1,2 @@\n #[ignore]\n+fn a() {}"),
         patched("web/f.ts", "@@ -1 +1 @@\n-it('a', () => {});\n+it.only('a', () => {});"),
         {"path": "tests/g.rs", "edit": "removed", "patch": "@@ -1,2 +0,0 @@\n-#[test]\n-fn a() {}"},
+        patched("tests/h.rs", "@@ -1,3 +1,1 @@\n a\n-#[test]\n-fn b() {}"),
+        patched("tests/i.rs", "@@ -1,1 +1,3 @@\n a\n+#[test]\n+fn b() {}"),
     ]));
 
     assert_eq!(
@@ -296,6 +299,7 @@ fn a_file_touches_tests_where_its_patch_skips_a_test_or_loses_its_declarations()
             at(Touch::Tests, "tests/b.py"),
             at(Touch::Tests, "web/f.ts"),
             at(Touch::Tests, "tests/g.rs"),
+            at(Touch::Tests, "tests/h.rs"),
         ]
     );
 }
