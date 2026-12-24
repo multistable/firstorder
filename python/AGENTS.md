@@ -1,6 +1,6 @@
 The Python tools, and the packages to come.
 
-`python/` is the uv workspace of the tools that hold the Python under `python/` to its rules. It holds no package yet: the client and the agent enter here, each with its tests, and the tool that runs their tests is locked with the first of them.
+`python/` is the uv workspace of the tools that hold the Python under `python/` to its rules. It holds no package yet: the Python client and the agent enter here, each with its tests, and the tool that runs their tests is locked with the first of them.
 
 ## Rules
 
@@ -23,7 +23,8 @@ The Python tools, and the packages to come.
 
 Owns:
 
-- **lock**: `python/uv.lock`, which names each tool at one version and by the hashes of its files. Not the TypeScript client's lock, a package's `pnpm-lock.yaml`.
+- **package**: a folder under `python/` with a `pyproject.toml` of its own, which uv builds; none stands here yet. Not TypeScript's package, a folder with a `package.json`.
+- **lock**: `python/uv.lock`, which names each tool at one version and by the hashes of its files. Not the TypeScript client's lock, `typescript/firstorder/pnpm-lock.yaml`.
 
 Reads from [`members.toml`](../members.toml): check.
 
