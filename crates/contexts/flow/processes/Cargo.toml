@@ -19,6 +19,9 @@ tokio = { workspace = true, features = ["time"] }
 wire.workspace = true
 
 [dev-dependencies]
+# The use cases with landing's stand-in for the forge, which the engine's stand-in reads
+# each card's pulls from.
+flow-application = { workspace = true, features = ["testing"] }
 # The stand-in's scripted failure is the flow's store's.
 flow-ports.workspace = true
 # The tests read the stand-in's lease's end from its JSON form, as the flow's do.

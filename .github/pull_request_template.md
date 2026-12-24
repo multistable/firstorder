@@ -11,7 +11,7 @@
 
 ## The gates
 
-<!-- What ran, and what showed that it ran: `cargo xtask verify`, and any other. Each `Test-Change:` or `Known-Finding:` trailer of the commits, with its reason. -->
+<!-- What ran, and what showed that it ran: `cargo xtask verify`, and any other. Each `Test-Change:`, `Known-Finding:` or `Shape-Change:` trailer of the commits, with its reason. -->
 
 ## The review
 

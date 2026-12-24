@@ -1,6 +1,6 @@
 Who is asking, and what they may do.
 
-The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, its rules: a token, its kind and its hash, an address, the owners; `ports/`, its store's port and suite, and what an organisation is made from; `infrastructure/`, its store on Postgres; and `application/`, its use cases, today the first token. This hub speaks for each. Its port, `Store`, is its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md). It writes in a unit of the board's store. Its words and laws are its page's: [`docs/spec/access.md`](../../../docs/spec/access.md).
+The context `access`, in four crates, `firstorder-access-<folder>`: `domain/`, its rules: a token, its kind and its hash, an address, the owners, the default roles and the relations; `ports/`, its store's port and suite, and what an organisation is made from; `infrastructure/`, its store on Postgres; and `application/`, its use cases, today the first token. This hub speaks for each. Its port, `Store`, is its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md). It writes in a unit of the board's store. Its words and laws are its page's: [`docs/spec/access.md`](../../../docs/spec/access.md).
 
 ## Rules
 

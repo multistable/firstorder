@@ -10,6 +10,10 @@ held = [
     ".claude/settings.local.json",
     ".config",
     ".github",
+    # What TypeScript is held to: its compiler's, its linter's and its layout's settings.
+    ".oxlintrc.jsonc",
+    ".prettierignore",
+    ".prettierrc.yaml",
     "Cargo.toml",
     "GOVERNANCE.md",
     "LICENSE",
@@ -33,5 +37,14 @@ held = [
     "sgconfig.yml",
     "tools/hooks",
     "tools/xtask",
+    "tsconfig.base.json",
+    # The client's generator, whose `--check` is the check `gen` of its types.
+    "typescript/firstorder/generate.ts",
+    # The client's tools at their versions, the scripts that its checks run, and a test's time.
+    "typescript/firstorder/package.json",
+    # The age that a release reaches before the client takes it, and that a run never installs.
+    "typescript/firstorder/pnpm-workspace.yaml",
+    # The client's settings of the compiler, which can loosen what `tsconfig.base.json` asks.
+    "typescript/firstorder/tsconfig.json",
     "zizmor.yml",
 ]

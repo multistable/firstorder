@@ -4,9 +4,9 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
 
-use crate::{fresh, kept};
+use crate::{fresh, session};
 
 /// Returns the number of tables of `database`, and its name, as the server says them.
 async fn tables_and_name(database: &Database) -> (i64, String) {
@@ -32,9 +32,7 @@ async fn two_test_databases_made_at_once_are_empty_and_apart() {
     let wait = Duration::from_secs(1);
     let (first, second) = tokio::join!(fresh(wait, wait), fresh(wait, wait));
     let (first, second) = (first.unwrap(), second.unwrap());
-    kept(first.database(), "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    first.kept("CREATE TABLE marks (n integer)").await.unwrap();
     let (first_tables, first_name) = tables_and_name(first.database()).await;
     let (second_tables, second_name) = tables_and_name(second.database()).await;
 
@@ -97,9 +95,7 @@ async fn a_test_database_is_removed_while_a_transaction_of_it_is_held() {
 async fn a_test_database_opened_by_its_name_is_its_makers_and_outlives_the_opener() {
     let wait = Duration::from_secs(1);
     let test = fresh(wait, wait).await.unwrap();
-    kept(test.database(), "CREATE TABLE marks (n integer)")
-        .await
-        .unwrap();
+    test.kept("CREATE TABLE marks (n integer)").await.unwrap();
     let timeouts = Timeouts {
         lock: wait,
         idle: wait,
@@ -144,11 +140,11 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
     let alone = test.connected(NonZeroU32::MIN, timeouts).await.unwrap();
 
     let mut maker = test.database().begin().await.unwrap();
-    let maker_session = session(&mut maker).await;
+    let maker_session = session(&mut maker).await.unwrap();
     let mut first = alone.begin().await.unwrap();
-    let first_session = session(&mut first).await;
+    let first_session = session(&mut first).await.unwrap();
     let (second_session, ()) = tokio::join!(
-        async { session(&mut alone.begin().await.unwrap()).await },
+        async { session(&mut alone.begin().await.unwrap()).await.unwrap() },
         async {
             for _ in 0..PAUSES {
                 sqlx::query("SELECT pg_sleep(0.005)")
@@ -165,12 +161,4 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 
     assert_eq!(second_session, first_session);
     assert_ne!(first_session, maker_session);
-}
-
-/// Returns the server's session that `transaction` runs on.
-async fn session(transaction: &mut Transaction) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(transaction.connection())
-        .await
-        .unwrap()
 }

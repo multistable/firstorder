@@ -1,0 +1,4 @@
+[tsc/TS5023] tsconfig.base.json:9: Unknown compiler option 'stricter'. — fix: See `TS5023`.
+[tsc/TS2322] typescript/firstorder/src/a b, (c).ts:1: Type 'string' is not assignable to type 'number'. — fix: See `TS2322`.
+[tsc/TS2339] typescript/firstorder/src/contracts/describe.ts:36: Property 'version' does not exist on type 'Description'. — fix: See `TS2339`.
+[tsc/TS2353] typescript/firstorder/tests/describe.test.ts:20: Object literal may only specify known properties, and 'version' does not exist in type 'Description'. — fix: See `TS2353`.

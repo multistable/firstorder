@@ -5,9 +5,10 @@ use super::OURS;
 use super::github::Said;
 
 /// The trailers of the commits that the merge's message carries, in our casing.
-const CARRIED: [&str; 5] = [
+const CARRIED: [&str; 6] = [
     "Test-Change",
     "Known-Finding",
+    "Shape-Change",
     "Co-Authored-By",
     "Signed-off-by",
     "Assisted-by",
