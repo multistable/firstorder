@@ -38,7 +38,8 @@ pub const LIMIT: usize = 256 * 1024;
 #[must_use]
 pub fn commands() -> Vec<&'static str> {
     Command::NAMES
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|name| *name != "create")
         .collect()
 }
