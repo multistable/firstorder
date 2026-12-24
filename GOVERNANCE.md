@@ -33,6 +33,6 @@ The maintainers may ask a person whose changes and reviews have been taken over 
 
 ## firstorder stays open source
 
-firstorder's own code is licensed under Apache-2.0, and stays under an open-source licence: one that the Open Source Initiative approves. Every release of firstorder, and every file of firstorder's own in the path of a request or a turn, is published under Apache-2.0, with no enterprise edition and no second licence of firstorder's own. What a release carries of other authors stays under its authors' licences, which the release's notices list.
+firstorder's own code is licensed under Apache-2.0, and stays under an open-source licence: one that the Open Source Initiative approves. Every release of firstorder, and every file of firstorder's own in the path of a request or a turn, is published under one open-source licence, which today is Apache-2.0, with no enterprise edition and no second licence of firstorder's own. What a release carries of other authors stays under its authors' licences, which the release's notices list.
 
 Apache-2.0 would permit firstorder's own code to be relicensed. This statement is the commitment not to: firstorder's owner and its maintainers will not relicense firstorder's own code, or any part of it, under a licence that the Open Source Initiative does not approve, and will not publish a version of firstorder under one. No contributor is asked to sign any agreement beyond Apache-2.0 and the Developer Certificate of Origin.

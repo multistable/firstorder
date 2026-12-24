@@ -40,7 +40,7 @@ Every file states its licence: an SPDX line at its head or, for a form that carr
 |---|---|---|
 | The open-source project's agents | The maintainer's account | A `Co-Authored-By` line that names the model that wrote it, and no `Signed-off-by`: only a person can certify the Developer Certificate of Origin |
 | A person from outside | That person | `Signed-off-by`, and `Assisted-by` as well if they used an AI tool |
-| The maintainer | The maintainer | No `Signed-off-by`: the commits are firstorder's owner's own work |
+| The maintainer | The maintainer | No `Signed-off-by`: the commits are firstorder's owner's own work; `Assisted-by` as well if they used an AI tool |
 
 Two more trailers say why a change does what `cargo xtask verify` otherwise refuses. Each names what it is about, and gives a reason after it:
 
