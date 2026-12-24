@@ -53,7 +53,8 @@ test("each schema has a module of its own", async () => {
  * Scenario: for each schema of `contracts/`, the names of its definitions are counted against the types that its committed module exports.
  *
  * Expected behavior:
- * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too.
+ * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too;
+ * - nothing else is exported but the root's type: no part of a definition that the compiler names on its own.
  */
 test("every definition of every contract is a type of the client", async () => {
   const counted = await Promise.all(
@@ -61,11 +62,16 @@ test("every definition of every contract is a type of the client", async () => {
       const [names, exported] = await Promise.all([definitions(schema), exports(path)]);
       const missing = names.filter((name) => !exported.includes(name));
       const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
-      return { schema, missing, twice };
+      // The root's type is the one that may be no definition.
+      const others = exported.filter((name) => !names.includes(name)).slice(1);
+      return { schema, missing, twice, others };
     }),
   );
 
-  expect(counted.filter(({ missing, twice }) => missing.length + twice.length > 0)).toEqual([]);
+  const wrong = counted.filter(
+    ({ missing, twice, others }) => missing.length + twice.length + others.length > 0,
+  );
+  expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
 });
 

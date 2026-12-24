@@ -52,14 +52,6 @@ export type CaseAnswer = {
     }
 );
 
-export type CaseAnswer1 =
-  | {
-      ok: unknown;
-    }
-  | {
-      raised: Raised;
-    };
-
 /**
  * The answers to the cases, in the order of the lines that held them.
  */
