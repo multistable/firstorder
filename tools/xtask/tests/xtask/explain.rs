@@ -44,7 +44,8 @@ fn a_rule_is_explained_by_what_the_list_says() {
     let formatter = said("ruff/unformatted");
     assert_eq!(formatter.0, Some(0));
     assert!(formatter.1.ends_with(layout), "{}", formatter.1);
-    let unparsed = "ruff could not read the file as Python: the message names what did not parse, and where\n";
+    let unparsed =
+        "ruff could not read the file as Python: the message names what did not parse, and where\n";
     assert_eq!(said("ruff/invalid-syntax"), (Some(0), unparsed.to_owned()));
     let unseen = said("SECRET-001").1;
     assert!(unseen.contains(

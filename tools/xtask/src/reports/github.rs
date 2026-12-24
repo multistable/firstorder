@@ -67,7 +67,9 @@ fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
     let from_column = at.and_then(|(file, line)| {
         let line = format!(":{line}:");
         // Each path that `file` ends with, from the whole to its last name.
-        let ends = file.match_indices('/').filter_map(|(cut, _)| file.get(cut + 1..));
+        let ends = file
+            .match_indices('/')
+            .filter_map(|(cut, _)| file.get(cut + 1..));
         let mut paths = iter::once(file).chain(ends);
         paths.find_map(|path| text.strip_prefix(path)?.strip_prefix(&*line))
     });
