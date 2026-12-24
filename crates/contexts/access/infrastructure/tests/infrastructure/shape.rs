@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's two database roles pass no row rule by and may not read the history of migrations, the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::fmt::Write;
 use std::slice;
@@ -11,40 +11,116 @@ use pg::{Failure as Postgres, catalogue};
 
 use crate::fresh::{DatabaseRole, Fresh, ROLES};
 
-/// Access's migrations leave its two database roles passing no row rule by, and give neither of them the history of migrations, which the migrations' role alone writes.
+/// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
+const GRANTED: [(&str, &str, &str); 6] = [
+    // `actor`, as the first token keeps its person's actor.
+    (ROLES.callers, "actors", "INSERT"),
+    // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
+    // read a token's actor.
+    (ROLES.callers, "actors", "SELECT"),
+    // `keep_token`, as the first token is kept.
+    (ROLES.callers, "tokens", "INSERT"),
+    // `token`, as a request's token is read; and `live`, as the first token asks whether
+    // an owner holds one.
+    (ROLES.callers, "tokens", "SELECT"),
+    // `platform`, as the engine keeps the platform's actor.
+    (ROLES.platform, "actors", "INSERT"),
+    // `platform`, which reads it back; and `actors`, as the engine reads the policy in force.
+    (ROLES.platform, "actors", "SELECT"),
+];
+
+/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
+const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
+    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
+    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
+    UNION ALL
+    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
+    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
+    JOIN pg_namespace s ON s.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
+    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
+    ORDER BY 1, 2, 3";
+
+/// Access's migrations leave its two database roles passing no row rule by.
 ///
-/// Scenario: on a fresh database of access's shape, the catalogue is read for access's two database roles; then the callers' database role, and on another such database the platform's, each read the history.
+/// Scenario: on a fresh database of access's shape, the catalogue is read for access's two database roles.
 ///
 /// Expected behavior:
-/// - the catalogue finds no flaw;
-/// - each read is refused, with the code of a right not held, `42501`.
+/// - the catalogue finds no flaw.
 #[tokio::test]
-async fn the_servers_roles_pass_no_rule_by_and_read_no_history() {
-    let mut flaws = Vec::new();
-    let mut codes = Vec::new();
-    for role in DatabaseRole::BOTH {
-        let fresh = Fresh::create_as(role).await;
-        flaws.extend(
-            catalogue(fresh.database(), &[ROLES.callers, ROLES.platform])
-                .await
-                .unwrap(),
-        );
-        let mut reading = fresh.served().begin().await.unwrap();
-        let read = sqlx::query("SELECT FROM access_migrations")
+async fn the_database_roles_pass_no_row_rule_by() {
+    let fresh = Fresh::create().await;
+
+    let flaws = catalogue(fresh.database(), &[ROLES.callers, ROLES.platform]).await;
+    fresh.remove().await;
+
+    assert_eq!(flaws, Ok(vec![]));
+}
+
+/// Access's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no column, and nothing to any other role or to every role.
+///
+/// Scenario: on a fresh database of access's shape, every grant on a table of its schema, or on a column, to anyone but the table's owner is read from the catalogue.
+///
+/// Expected behavior:
+/// - the grants are the list that names, for each, the store's call that needs it.
+#[tokio::test]
+async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
+    let fresh = Fresh::create().await;
+    let mut reading = fresh.database().begin().await.unwrap();
+    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
+        .fetch_all(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    fresh.remove().await;
+    let granted: Vec<(String, String, String)> = GRANTED
+        .iter()
+        .map(|&(role, table, privilege)| (role.to_owned(), table.to_owned(), privilege.to_owned()))
+        .collect();
+
+    assert_eq!(grants, granted);
+}
+
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
+///
+/// Scenario: on a fresh database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
+///
+/// Expected behavior:
+/// - each of the platform's calls is `Corrupt`, with the code of a right not held, `42501`;
+/// - each read of the history is refused with that code.
+#[tokio::test]
+async fn each_database_role_is_refused_what_it_is_not_granted() {
+    let fresh = Fresh::create_as(DatabaseRole::Platform).await;
+    let store = fresh.store();
+    let read = store.token(&token(1).hash()).await.err();
+    let unit = fresh.begin(at(0, 0)).await;
+    let asked = store
+        .live(unit, slice::from_ref(&email("grace@example.com")))
+        .await
+        .err();
+    let mut histories = Vec::new();
+    for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
+        let mut reading = fresh.as_role(role).begin().await.unwrap();
+        let history = sqlx::query("SELECT FROM access_migrations")
             .execute(reading.connection())
             .await
             .err()
             .map(|error| Postgres::of(&error));
         drop(reading);
-        fresh.remove().await;
-        codes.push(match read {
+        histories.push(match history {
             Some(Postgres::Reported { code, words: _ }) => code,
             other => Some(format!("{other:?}")),
         });
     }
+    fresh.remove().await;
 
-    assert_eq!(flaws, []);
-    assert_eq!(codes, [Some("42501".to_owned()), Some("42501".to_owned())]);
+    let refused = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
+    assert_eq!([read, asked], [refused.clone(), refused]);
+    assert_eq!(
+        histories,
+        [Some("42501".to_owned()), Some("42501".to_owned())]
+    );
 }
 
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.

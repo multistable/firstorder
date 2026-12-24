@@ -25,9 +25,6 @@ pub(crate) enum DatabaseRole {
 }
 
 impl DatabaseRole {
-    /// Both, the callers' first.
-    pub(crate) const BOTH: [Self; 2] = [Self::Callers, Self::Platform];
-
     /// Returns its name among the tests' [`ROLES`].
     pub(crate) const fn name(self) -> &'static str {
         match self {
@@ -59,6 +56,11 @@ impl Fresh {
         migrate(test.database(), Some(ROLES)).await.unwrap();
         let served = test.as_role(role.name()).unwrap();
         Self { test, served }
+    }
+
+    /// Returns the database as `role` takes it, whichever the store runs as.
+    pub(crate) fn as_role(&self, role: DatabaseRole) -> Database {
+        self.test.as_role(role.name()).unwrap()
     }
 
     /// Drops the database from the server.
