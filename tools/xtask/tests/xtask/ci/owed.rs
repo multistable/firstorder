@@ -113,5 +113,9 @@ fn owed_needs_its_two_commits() {
     let said = tree.xtask("ci owed");
 
     assert_eq!(said.exit, Some(2));
-    assert!(said.err.contains("`ci owed` needs `--between`"), "{}", said.err);
+    assert!(
+        said.err.contains("`ci owed` needs `--between`"),
+        "{}",
+        said.err
+    );
 }

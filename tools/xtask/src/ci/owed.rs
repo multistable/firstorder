@@ -91,15 +91,28 @@ pub(crate) fn of(root: &Path, base: &str, head: &str) -> Result<Owed, Failure> {
     let crates = workspace::crates(root)?;
     let included = includes(root, &crates)?;
     let locked = if changed.iter().any(|file| file == LOCK) {
-        let fails = |why: String| Failure::new("git", &why, "fetch every commit of the change and of its base");
+        let fails = |why: String| {
+            Failure::new(
+                "git",
+                &why,
+                "fetch every commit of the change and of its base",
+            )
+        };
         let since = tool::git(root, &["merge-base", base, head]).map_err(fails)?;
         let since = String::from_utf8_lossy(&since).trim().to_owned();
         let text = |commit: &str| {
             let shown = tool::git(root, &["show", &format!("{commit}:{LOCK}")]);
-            shown.ok().map(|text| String::from_utf8_lossy(&text).into_owned())
+            shown
+                .ok()
+                .map(|text| String::from_utf8_lossy(&text).into_owned())
         };
-        locked(text(&since).as_deref(), text(head).as_deref(), &crates)
-            .map_err(|why| Failure::new("cargo", &why, "run `cargo metadata --locked`, and commit the lock that it keeps"))?
+        locked(text(&since).as_deref(), text(head).as_deref(), &crates).map_err(|why| {
+            Failure::new(
+                "cargo",
+                &why,
+                "run `cargo metadata --locked`, and commit the lock that it keeps",
+            )
+        })?
     } else {
         BTreeSet::new()
     };
@@ -130,13 +143,19 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
                 members.insert(name);
             }
             Kind::Published(name) => {
-                let readers = given.members.iter().filter(|(_, member)| member.reads.contains(&name));
+                let readers = given
+                    .members
+                    .iter()
+                    .filter(|(_, member)| member.reads.contains(&name));
                 members.extend(readers.map(|(reader, _)| reader.clone()));
             }
         }
     }
     let reached = dependants(&touched, given.crates);
-    let crates = given.crates.iter().filter(|one| reached.contains(&one.folder));
+    let crates = given
+        .crates
+        .iter()
+        .filter(|one| reached.contains(&one.folder));
     Owed::Some {
         members,
         crates: crates.map(|one| one.name.clone()).collect(),
@@ -163,7 +182,11 @@ pub(crate) fn kinds(path: &str, given: &Given) -> BTreeSet<Kind> {
         if within(path, name) {
             kinds.insert(Kind::Member(name.clone()));
         }
-        if member.publishes.iter().any(|published| within(path, published)) {
+        if member
+            .publishes
+            .iter()
+            .any(|published| within(path, published))
+        {
             kinds.insert(Kind::Published(name.clone()));
         }
     }
@@ -173,7 +196,9 @@ pub(crate) fn kinds(path: &str, given: &Given) -> BTreeSet<Kind> {
 /// Returns the folders of the crates `touched`, of every crate that imports one of them for its code, to any depth, and of every crate whose tests import one of those. A crate whose tests alone import another is not imported by what imports it, so the search goes no further through it.
 pub(crate) fn dependants(touched: &BTreeSet<String>, crates: &[Crate]) -> BTreeSet<String> {
     let imports = |one: &Crate, part: Part, of: &BTreeSet<String>| {
-        one.imports.iter().any(|import| import.part == part && of.contains(&import.folder))
+        one.imports
+            .iter()
+            .any(|import| import.part == part && of.contains(&import.folder))
     };
     let mut reached = touched.clone();
     while let Some(one) = crates
@@ -182,7 +207,9 @@ pub(crate) fn dependants(touched: &BTreeSet<String>, crates: &[Crate]) -> BTreeS
     {
         reached.insert(one.folder.clone());
     }
-    let tested = crates.iter().filter(|one| imports(one, Part::Tests, &reached));
+    let tested = crates
+        .iter()
+        .filter(|one| imports(one, Part::Tests, &reached));
     let tested: Vec<String> = tested.map(|one| one.folder.clone()).collect();
     reached.extend(tested);
     reached
@@ -201,7 +228,9 @@ fn includes(root: &Path, crates: &[Crate]) -> Result<Vec<(String, String)>, Fail
             let what = format!("`{file}` cannot be read: {error}");
             Failure::new("xtask", &what, "see that the checkout can be read")
         })?;
-        let outside = included(file, &text).into_iter().filter(|path| !within(path, &one.folder));
+        let outside = included(file, &text)
+            .into_iter()
+            .filter(|path| !within(path, &one.folder));
         all.extend(outside.map(|path| (path, one.folder.clone())));
     }
     Ok(all)
@@ -217,7 +246,8 @@ pub(crate) fn included(file: &str, text: &str) -> Vec<String> {
             let Some(rest) = after.trim_start().strip_prefix('(').map(str::trim_start) else {
                 continue;
             };
-            let Some((literal, _)) = rest.strip_prefix('"').and_then(|rest| rest.split_once('"')) else {
+            let Some((literal, _)) = rest.strip_prefix('"').and_then(|rest| rest.split_once('"'))
+            else {
                 continue;
             };
             if literal.contains('\\') {
@@ -273,7 +303,11 @@ struct Locked {
 }
 
 /// Returns the folders of the crates whose locked dependencies move from the lock `base` to the lock `head`: each package that is not locked alike in both, and each that imports one of those, to any depth. A lock that is not there locks nothing.
-pub(crate) fn locked(base: Option<&str>, head: Option<&str>, crates: &[Crate]) -> Result<BTreeSet<String>, String> {
+pub(crate) fn locked(
+    base: Option<&str>,
+    head: Option<&str>,
+    crates: &[Crate],
+) -> Result<BTreeSet<String>, String> {
     let read = |text: Option<&str>| -> Result<Vec<Locked>, String> {
         let text = text.unwrap_or_default();
         let lock: Lock = toml::from_str(text).map_err(|error| format!("`{LOCK}`: {error}"))?;
@@ -300,7 +334,9 @@ pub(crate) fn locked(base: Option<&str>, head: Option<&str>, crates: &[Crate]) -
             }
         }
     }
-    let ours = crates.iter().filter(|one| reached.contains(one.name.as_str()));
+    let ours = crates
+        .iter()
+        .filter(|one| reached.contains(one.name.as_str()));
     Ok(ours.map(|one| one.folder.clone()).collect())
 }
 

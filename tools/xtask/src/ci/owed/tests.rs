@@ -33,7 +33,10 @@ const MEMBERS: [(&str, &str); 3] = [
         "crates",
         "holds = \"The crates.\"\npublishes = [\"contracts\", \"Cargo.toml\"]",
     ),
-    ("packaging", "holds = \"The packages.\"\nreads = [\"crates\"]"),
+    (
+        "packaging",
+        "holds = \"The packages.\"\nreads = [\"crates\"]",
+    ),
     ("docs", "holds = \"The pages.\""),
 ];
 
@@ -194,7 +197,11 @@ fn the_lock_owes_the_crates_whose_dependencies_it_moves() {
 /// - each owes everything.
 #[test]
 fn a_held_path_owes_everything() {
-    assert!(kinds_of("tools/xtask/src/main.rs").unwrap().contains(&Kind::Held));
+    assert!(
+        kinds_of("tools/xtask/src/main.rs")
+            .unwrap()
+            .contains(&Kind::Held)
+    );
     for changed in [
         &["tools/xtask/src/main.rs"][..],
         &["Cargo.toml"],
@@ -216,7 +223,10 @@ fn a_held_path_owes_everything() {
 #[test]
 fn a_path_of_no_crate_owes_its_member_or_the_lints_alone() {
     assert_eq!(owing(&["docs/a.md"]).unwrap(), some(&["docs"], &[]));
-    assert_eq!(owing(&["crates/AGENTS.md"]).unwrap(), some(&["crates"], &[]));
+    assert_eq!(
+        owing(&["crates/AGENTS.md"]).unwrap(),
+        some(&["crates"], &[])
+    );
     assert_eq!(kinds_of("README.md").unwrap(), BTreeSet::new());
     assert_eq!(owing(&["README.md"]).unwrap(), some(&[], &[]));
 }
