@@ -11,6 +11,7 @@ The row `mechanisms`, which holds one crate today: `diffs/`, the diffs of git, i
 
 <!-- begin generated map -->
 - [`diffs/`](diffs/): the diffs of git, read as git reads them. Today, a diff's two patch ids.
+- [`webhooks/`](webhooks/AGENTS.md): webhooks as Standard Webhooks states them: a message signed and verified, when its next try is due, and a sender that connects only to an address that it judged.
 <!-- end generated map -->
 - [`diffs/src/patch_id.rs`](diffs/src/patch_id.rs): `patch_ids`, a diff's two patch ids.
 
