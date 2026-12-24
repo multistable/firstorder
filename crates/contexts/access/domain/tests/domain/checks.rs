@@ -328,3 +328,51 @@ fn a_signoff_is_its_addressees_or_an_admins_alone() {
         &Allowed::Relation(Relation::Engineer)
     );
 }
+
+/// A guest sees the board that admitted them, and creates on it, and attaches to their own card there; another board, and another person's card, stay unknown to them.
+///
+/// Scenario: a person granted `guest` at the closed board `main` asks `card.create` on `main` and on `ops`; then `card.attach` on a card of `main` that they reported, and `card.read` and `card.attach` on a card of `main` that another person reported.
+///
+/// Expected behavior:
+/// - the create on `main` is permitted by the guest's grant, since a board is seen where a grant of the caller gives something there, and the guest's role holds a create;
+/// - the create on `ops` is refused at Organisation, as unknown;
+/// - the attach to their own card is permitted by the grant, which gives on a card that its holder reported;
+/// - another's card is refused at Organisation, as unknown, for a read and for an attach.
+#[test]
+fn a_guest_creates_on_the_board_that_admitted_them_and_sees_no_other_card() {
+    let guest = asking(person(2), vec![at_board(DefaultRole::Guest, "main")]);
+    let theirs = card(closed("main"), vec![(actor(2), Relation::Reporter)]);
+    let anothers = card(closed("main"), vec![(actor(3), Relation::Reporter)]);
+
+    assert_eq!(
+        check(
+            &guest,
+            Permission::CardCreate,
+            &in_acme(Target::Board(closed("main")))
+        )
+        .unwrap()
+        .allowed(),
+        &Allowed::Grant(at_board(DefaultRole::Guest, "main"))
+    );
+    assert_eq!(
+        refused(&check(
+            &guest,
+            Permission::CardCreate,
+            &in_acme(Target::Board(closed("ops")))
+        )),
+        Some((Step::Organisation, Missing::Resource))
+    );
+    assert_eq!(
+        check(&guest, Permission::CardAttach, &theirs)
+            .unwrap()
+            .allowed(),
+        &Allowed::Grant(at_board(DefaultRole::Guest, "main"))
+    );
+    for permission in [Permission::CardRead, Permission::CardAttach] {
+        assert_eq!(
+            refused(&check(&guest, permission, &anothers)),
+            Some((Step::Organisation, Missing::Resource)),
+            "{permission:?}"
+        );
+    }
+}

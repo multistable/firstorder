@@ -28,7 +28,7 @@ const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardR
 
 /// Returns whether `asker` may do `permission` on `resource`: a permit, or the refusal of the first of the four steps that refuses.
 ///
-/// 1. Organisation: the caller and the resource are of one organisation, and the caller may see the resource: it has no board, a grant lets the caller read its board, or, on a card, a relation that counts gives the caller `card.read`; a turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
+/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest of the desk that it admitted them through; a card, where a grant or a relation that counts gives the caller `card.read` on it. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
 /// 2. Ceiling: the credential holds the permission. A person's, at a page, a desk or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's and an extension's, what each declares; the platform's, none, since what it does is the program's own.
 /// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a desk or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
 /// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search. A turn that cites a person's words is given what that person is given.
@@ -179,12 +179,16 @@ fn sees(asker: &CallerGrants, resource: &Resource) -> Result<(), Missing> {
             connector: _,
             actor: _,
             role: _,
-        } => {
-            resource.board().is_none()
-                || [Permission::BoardRead, Permission::CardRead]
-                    .into_iter()
-                    .any(|permission| given(actor, &asker.grants, permission, resource).is_some())
-        }
+        } => match &resource.target {
+            Target::Organisation | Target::FirstPool => true,
+            Target::Board(_) => asker
+                .grants
+                .iter()
+                .any(|grant| !granted(grant, actor, resource).is_empty()),
+            Target::Card(_) => {
+                given(actor, &asker.grants, Permission::CardRead, resource).is_some()
+            }
+        },
     };
     if sees { Ok(()) } else { Err(Missing::Resource) }
 }
