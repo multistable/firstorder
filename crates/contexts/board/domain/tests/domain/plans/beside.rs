@@ -143,12 +143,14 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
 
 /// A plan that earns every refusal of the law at once, of the plan alone and beside its project, is answered in the order that the law states.
 ///
-/// Scenario: beside the tests' project, whose newest revision is the 4th, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area:log` and `area:read` are declared tags of one group, a plan is handed in written against the revision 3, with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area:log` and `area:read`, and needs the milestone `m`. Its piece `gone` is done when it is written. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
+/// Scenario: beside the tests' project, whose newest revision is the 4th, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area:log` and `area:read` are declared tags of one group, a plan is handed in written against the revision 3, with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled, proves nothing and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area:log` and `area:read`, and needs the milestone `m` and `ghost`. Its piece `gone` proves criterion 9 and needs `ghost`. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
 ///
 /// Expected behavior:
 /// - it answers, in this order: `stale` at `/on`; `plan_without_aim` at `/aim`; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask`; `plan_shape` at `/piece/3/id`; `piece_id_reused` at `/piece/2/id`;
-/// - then the piece `one`'s: `piece_already_cut` at `/piece/0`, `criterion_unknown` at `/piece/0/proves/0`, `piece_needs_unknown` at `/piece/0/needs/0`;
-/// - then the piece `two`'s: `piece_without_proof` at `/piece/1`, `type_unknown` at `/piece/1/type`, `duplicate` at `/piece/1/tags/1`, `tag_conflict` at `/piece/1/tags/3`;
+/// - then the piece `one`'s: `piece_already_cut` at `/piece/0`, `piece_without_proof` at `/piece/0`, `piece_needs_unknown` at `/piece/0/needs/0`;
+/// - then the piece `two`'s: `piece_without_proof` at `/piece/1`, `piece_needs_unknown` at `/piece/1/needs/1`, `type_unknown` at `/piece/1/type`, `duplicate` at `/piece/1/tags/1`, `tag_conflict` at `/piece/1/tags/3`;
+/// - then the piece `gone`'s: `criterion_unknown` at `/piece/2/proves/0`, `piece_needs_unknown` at `/piece/2/needs/0`;
+/// - so one piece answers, in the law's order, each two of its steps that stand next to each other and that one piece can earn: a change to a cut piece before no proof; no proof before an id that it needs; a criterion that it proves before an id that it needs; an id that it needs before its type, and its type before its tags;
 /// - then the milestone `m`'s: `milestone_follows_unknown` at `/milestone/0/after/1`, `criterion_unknown` at `/milestone/0/criteria/0`, `signer_unknown` at `/milestone/0/signs`;
 /// - then `piece_cycle` at `/piece/1/needs`, for the piece `two` and the milestone `m`.
 #[test]
@@ -167,10 +169,10 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     let text = concat!(
         "v = 2\non = 3\nbudget = 1001\n",
         "\n[[decision]]\nask = 8\n",
-        "\n[[piece]]\nid = \"one\"\ntitle = \"One, again\"\nproves = [1]\nneeds = [\"ghost\"]\n",
+        "\n[[piece]]\nid = \"one\"\ntitle = \"One, again\"\nneeds = [\"ghost\"]\n",
         "\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\ntype = \"chore\"\n",
-        "tags = [\"log\", \"log\", \"area:log\", \"area:read\"]\nneeds = [\"m\"]\n",
-        "\n[[piece]]\nid = \"gone\"\ntitle = \"Gone\"\ndone_when = \"it is written\"\n",
+        "tags = [\"log\", \"log\", \"area:log\", \"area:read\"]\nneeds = [\"m\", \"ghost\"]\n",
+        "\n[[piece]]\nid = \"gone\"\ntitle = \"Gone\"\nproves = [9]\nneeds = [\"ghost\"]\n",
         "\n[[piece]]\nid = \"two\"\ntitle = \"Two, again\"\ndone_when = \"it is written\"\n",
         "\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\nafter = [\"two\", \"ghost\"]\ncriteria = [9]\n",
         "signs = \"00000000-0000-0000-0000-000000000009\"\n",
@@ -188,12 +190,15 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
             said("plan_shape", "/piece/3/id"),
             said("piece_id_reused", "/piece/2/id"),
             said("piece_already_cut", "/piece/0"),
-            said("criterion_unknown", "/piece/0/proves/0"),
+            said("piece_without_proof", "/piece/0"),
             said("piece_needs_unknown", "/piece/0/needs/0"),
             said("piece_without_proof", "/piece/1"),
+            said("piece_needs_unknown", "/piece/1/needs/1"),
             said("type_unknown", "/piece/1/type"),
             said("duplicate", "/piece/1/tags/1"),
             said("tag_conflict", "/piece/1/tags/3"),
+            said("criterion_unknown", "/piece/2/proves/0"),
+            said("piece_needs_unknown", "/piece/2/needs/0"),
             said("milestone_follows_unknown", "/milestone/0/after/1"),
             said("criterion_unknown", "/milestone/0/criteria/0"),
             said("signer_unknown", "/milestone/0/signs"),
