@@ -25,7 +25,7 @@ pub enum Context {
 
 impl Context {
     /// Every context, in the map's order: from the top down.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: &[Self] = &[
         Self::Lake,
         Self::Flow,
         Self::Landing,

@@ -15,7 +15,7 @@ The facts have their homes, and this skill repeats none of them. The root [`AGEN
 |---|---|---|
 | a hub | an `AGENTS.md`, in the folder of its part | it states the rules and the words of the part that it stands in, and what is run there |
 | a skill | a folder of `.agents/skills/`: its index, `SKILL.md`, and its references | it says how to do a kind of work, and points at the hubs for the rules |
-| a pattern | a file of `.agents/patterns/` | the long form of a way of building that several rules rest on |
+| a pattern | a file of `.agents/patterns/` | the long form of a way of building that several rules rest on; or, in [`the-file-to-copy.md`](../../patterns/the-file-to-copy.md), the file to copy where the tree does one thing more than one way |
 | a rule card | a file of `.claude/rules/` | it is loaded without being asked for, so it says only what must be read first, and points |
 
 A file is a guide by its place alone. [`crates/AGENTS.md`](../../../crates/AGENTS.md) says when a part gains a hub, and when a layer gains a rule card.

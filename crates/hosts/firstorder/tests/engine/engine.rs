@@ -38,9 +38,16 @@ impl Both {
     /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
     async fn create() -> Self {
         let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
-        access_infrastructure::migrate(empty.database())
-            .await
-            .unwrap();
+        let role = empty.database().role();
+        access_infrastructure::migrate(
+            empty.database(),
+            access_infrastructure::DatabaseRoles {
+                callers: &role,
+                platform: &role,
+            },
+        )
+        .await
+        .unwrap();
         board_infrastructure::migrate(empty.database())
             .await
             .unwrap();
