@@ -66,7 +66,7 @@ fn stop(run: &Run, situation: &Situation) -> Option<Step> {
         Turn::Running(running) => match running.phase {
             Phase::Going => {
                 let telling = running.occasion == Open::Known(Occasion::Declined);
-                let stops = (situation.closed() && !telling)
+                let stops = (situation.closed && !telling)
                     || !situation.program_holds()
                     || situation.turns_held;
                 stops.then_some(Step::Stop {
@@ -120,14 +120,14 @@ fn owed_move(run: &Run, situation: &Situation) -> Option<Step> {
 
 /// The fifth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
 fn held(run: &Run, situation: &Situation) -> Option<Step> {
-    let open = !situation.closed() && (!situation.program_holds() || situation.turns_held);
-    let telling = situation.closed() && situation.turns_held && declining(run, situation).is_some();
+    let open = !situation.closed && (!situation.program_holds() || situation.turns_held);
+    let telling = situation.closed && situation.turns_held && declining(run, situation).is_some();
     (open || telling).then_some(Step::Wait { until: None })
 }
 
 /// The sixth row: the run of a closed card that owes no decline's telling is retired.
 fn retire(run: &Run, situation: &Situation) -> Option<Step> {
-    (situation.closed() && declining(run, situation).is_none()).then_some(Step::Retire)
+    (situation.closed && declining(run, situation).is_none()).then_some(Step::Retire)
 }
 
 /// The seventh row: a card moves for `begun`, as the board offers that move on it, where a slot is free for it.
