@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use landing_ports::Failed;
+use wire::Open;
 use wire::board::{LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
-use wire::{Open, Time};
 
 /// What one asking of the forge found of a card's pulls: the links that it was given, the pull that each names, each pull as found, each pull that it reached, and the failure (of the forge) that ended it, where one did. Its caller keeps it, and reads nothing of it but what [`Read::owed`], [`Read::reached`] and [`Read::failed`] answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,26 +23,10 @@ pub struct Read {
     failed: Option<Failed>,
 }
 
-/// The failure (of the forge) that ended an asking: the forge itself failed, as against a pull that is missing, which is that pull's own answer and ends nothing. A closed set: each says whether asking again may answer, as the failure (of the forge) of the same name says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failed {
-    /// The forge refused the program's credentials.
-    Refused,
-    /// The forge takes no more of the program's questions until `until`.
-    Limited {
-        /// When the forge takes the program's questions again.
-        until: Time,
-    },
-    /// The forge did not answer in time, failed as it answered, or limited the program's questions without saying until when.
-    Unreachable,
-    /// The forge answered in a form that the program cannot read.
-    Unreadable,
-}
-
 impl Read {
-    /// Returns what an asking for the pulls of `links` found, from each pull asked with the forge's answer of it, in the order asked, as [`Landing::read`](crate::Landing::read) asks them. The first answer that the forge itself failed ends the asking: the pulls answered before it are kept, and those after it, or not answered, are not reached. A context above builds one so in its own tests, with the answers of a forge that it stands in for, and holds no port of landing's.
+    /// Returns what an asking for the pulls of `links` found, from each pull asked with the forge's answer of it, in the order asked, as [`Landing::read`](crate::Landing::read) asks them. The forge's port promises that its own failure ends the asking; this reads where it ended, at the first answer that [`Failed::of`] says is the forge's own: the pulls answered before it are kept, and those after it, or not answered, are not reached.
     #[must_use]
-    pub fn answered<'a>(
+    pub(crate) fn answered<'a>(
         links: impl IntoIterator<Item = &'a LinkAdded> + Clone,
         answers: impl IntoIterator<Item = (PullRef, Result<PullFound, ForgeFailure>)>,
     ) -> Self {
@@ -58,11 +43,7 @@ impl Read {
                     read.found.insert(pull.clone(), found);
                     None
                 }
-                Err(ForgeFailure::Missing) => None,
-                Err(ForgeFailure::Refused) => Some(Failed::Refused),
-                Err(ForgeFailure::Limited { until }) => Some(Failed::Limited { until }),
-                Err(ForgeFailure::Unreachable) => Some(Failed::Unreachable),
-                Err(ForgeFailure::Unreadable) => Some(Failed::Unreadable),
+                Err(failure) => Failed::of(&failure),
             };
             if failed.is_some() {
                 read.failed = failed;

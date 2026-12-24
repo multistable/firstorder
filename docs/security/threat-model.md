@@ -1,0 +1,167 @@
+# Threat model
+
+This document states firstorder's security design: what each way of running it is meant to protect, and what it is not. firstorder has no release yet, and most of what follows is designed and not built. [Built today](#built-today) names what a build does now. A control that is not named there is not built, however plainly a sentence above states it: every such sentence describes the design.
+
+[`responsibility.md`](responsibility.md) says who secures what in each way of running firstorder, and [`SECURITY.md`](../../SECURITY.md) how to report a vulnerability.
+
+## The starting point
+
+An agent that reads text from outside can be made to follow it. No model, classifier or prompt is known to stop that reliably, and a person asked to approve each act is a guard that tires. So the design does not rest on an agent resisting what it reads. Its security is what still holds when a session has been hijacked: what the session can reach, what it holds, and who judges its work.
+
+## The parts, in the design
+
+- **The control plane** holds the record of work: organisations, the people of each and its policy, the cards, the log of every act, and what each turn did, as facts. It is the program serving, in two parts: **the front**, which answers requests and which the internet reaches, and **the engine**, which advances cards and acts outside, and which nothing reaches. One deployment of it, with its database, is **a cell**, and whoever runs a cell is its **operator**.
+- **The data plane** does the work. A **pool** runs an organisation's sessions: a program of the pool's, **the pool's runner**, claims each attempt at a turn and starts one **pod** for it, in which the agent works. A **session** is an agent's conversation on one card, of one **kind**: building is one kind, investigating another. A **turn** is one stretch of its work, and an **attempt** one try at a turn. Each pool has one way out, its **egress**. Each organisation has one **lake**, which holds its transcripts and tables, read through its **gateway**.
+- **The boundary between the planes.** Checkouts of code, transcripts and model credentials stay in the data plane. The record of work may be hosted. It holds what people and agents wrote about the work, which can quote code, but no checkout and no transcript. The boundary is the same in every way of running firstorder, so a team can move from one to another without the product changing.
+
+## What an attacker wants
+
+- An organisation's code.
+- The secrets that its sessions can use.
+- The production data that an investigation reads.
+- The record of work and the transcripts.
+- **The power to land a change**, which is a place in the organisation's supply chain.
+- The program's own keys, above all the key of its app at the forge.
+- firstorder's release pipeline, which reaches every deployment.
+- Compute and model spend.
+
+## Who attacks
+
+1. **Anyone who can put words where an agent reads them:** an issue, a guest's message, the text of an error, a web page, a dependency, or a repository's own files. This is the default adversary, and the design assumes that it succeeds: a session is hijacked.
+2. **A hostile organisation**, where one cell serves several.
+3. **An outsider on the network.**
+4. **A part of the program that was taken over:** the front above all, since the internet reaches it.
+5. **A cell's operator**, or whoever stole an operator's credentials.
+6. **Whoever poisons a dependency, firstorder's own CI or a release.**
+7. **A person of the organisation, or that person's own agent,** reaching for more than their grants.
+
+## Where the controls sit
+
+Between a sandbox and its egress. Between a pool and the control plane. Between the front and the engine. Between one organisation and another. Between the control plane and the forge. Between a person and their agent. Between a cell's operator and an organisation's data. Between the release pipeline and a deployment.
+
+## Ten rules
+
+1. **Assume the session is hijacked.** Nothing rests on a model resisting what it reads. A classifier, a prompt and an approval prompt are layers, never the boundary.
+2. **At most two of three.** No session holds untrusted input, private data and a way out that an outsider can read, unless a person of the organisation reads what leaves.
+3. **No credential worth stealing in a sandbox.** Credentials are added at the way out. What a pod holds opens one card and dies with its attempt, bar what its organisation chose to give that kind of session.
+4. **One way out, and every host on it is a power granted.**
+5. **The builder never judges, and the judge reads the forge, never the builder's word.**
+6. **A repository is input, never configuration.** What agents are told and what they load comes from the reviewed default branch, never from the working tree.
+7. **No secret of one deployment in another, and none shipped as a default.** Within a cell, the forge app's key and the keys that a pool obeys live in a key service, each used by one small part, and none by what the internet reaches.
+8. **Every act has an actor, and the record can be checked** by the organisation whose record it is, a cell operator's access to it included.
+9. **Secure by default in every shape.** A weaker mode says so where the team looks, and in the record where a turn ran weaker.
+10. **firstorder is attacked in the open:** by a permanent suite of hostile turns, and by this document, which says what each shape does not protect.
+
+## The shapes
+
+A **shape** is who runs each plane. There are three, and a fourth on one machine:
+
+| Shape | The control plane | Sessions run in | The lake is in |
+|---|---|---|---|
+| **Your own pool** | a hosted service's | the team's own cloud account | the team's own cloud account |
+| **Hosted** | a hosted service's | the hosted service's pool for the organisation | the hosted service's account, in a bucket of the organisation's own |
+| **Self-hosted** | the team's | the team's | the team's |
+| **One machine** | the developer's | the developer's machine | the developer's machine |
+
+Any hosted service that the maintainers run is a deployment of the public release and nothing else, and the maintainers use it under the rules that every customer has. There is no enterprise edition, no private overlay and no setting for one organisation.
+
+### Your own pool: what a hosted control plane reaches
+
+| | In the normal course | If it were taken over |
+|---|---|---|
+| **The record of work** | all of it: whatever people and agents wrote about the work, which can quote code, and the files that people attached to cards. The organisation's lake holds a copy, and the organisation can export it at any time | all of it |
+| **Code** | it reads pull requests and merges them through firstorder's app at the forge, and hands each turn a forge token narrowed to its card's repositories, which goes to the pool's runner. It clones nothing and stores no code | the app's key can mint a token for every repository that any organisation installed the app on. What limits it then is each organisation's own rules at the forge: a rule that asks for a person's approval binds the app too. A team that will not accept that hosts its own control plane |
+| **Transcripts and the lake** | nothing. They are stored in the organisation's own account, and people read them from its gateway, directly from their browser | it could reach them in two ways: by forging the sign-in that the gateway trusts, where the gateway is public; or by serving a web page that reads them through the browser of a person of the organisation, even where the gateway is private. A gateway that checks the organisation's own identity provider, and that serves the screens which show content from its own address, closes both; it is a later part of the design |
+| **Model and cloud credentials** | nothing. They never leave the data plane | nothing directly. But it briefs every turn, so it could tell an agent to print what its pod holds. So a pod holds little: no model credential and no forge token, which its egress adds on the way out. It does hold what its organisation gave its kind of session: the session secrets, and the cloud role of the session's identity, whose credentials the design makes work only from inside the cluster's network |
+| **What agents are told to do** | everything: the control plane briefs every turn | it could tell an agent to copy code into a comment, or to send it to a host that the pool allows. The boundary between the planes protects what is kept at home, at rest and in bulk. It is no wall against a control plane turned hostile |
+| **Which image a turn runs, which hosts it may reach, where it writes** | nothing. The organisation's own cluster sets them, in its pool's chart, and the control plane only reads what the pool's runner tells it | nothing more: it cannot change the image or widen the network |
+
+**The organisation's own switch.** Whatever the control plane says, a team can stop everything on its side: scale its pool's runner to nothing, or remove the namespace in which its sessions run.
+
+### What a front that was taken over can still do
+
+The front holds no key of the forge's app, and it cannot write what the engine writes, so it cannot merge by itself. Since the engine signs each **work order**, which is what a pool's runner is handed for one attempt, and that runner checks the signature against a key that its chart pins, the front cannot choose a turn's kind or redirect a session either. But it can:
+
+- forge what a person, or an extension, says to the program. So it can cause a merge wherever an organisation relies on firstorder's own go, and not on a review that the forge requires;
+- write policy, among it turning off a board's rule that a person of the organisation sends on an agent's words to someone outside it. It cannot lift a **protected touch**, a kind of change that always needs an engineer's go, such as one to dependencies, the build, CI or what an agent loads, or one that removes a test: only a file on the repository's default branch lifts one;
+- sign a token that opens a read, and so read any organisation's transcripts through a gateway that it can reach;
+- put false arrivals in the inbox, where what reaches the control plane from outside is kept: a delivery that the forge never sent, or the end of a turn that no pod sent. The engine believes neither about what is on the forge, which it reads itself before it judges or merges, so such an arrival can cost a turn begun, or one lost;
+- read the narrowed forge token of each live turn, which passes through it on its way to the pool.
+
+What binds it, in every shape, is a repository's own rules at the forge.
+
+### Hosted: what the service reaches
+
+The hosted service runs the pool too, so it runs the sessions.
+
+| | In the normal course | If the service were taken over |
+|---|---|---|
+| **Code** | each turn's checkout, in its pod, for the life of the turn. Nothing is kept after it but what the agent pushed | every checkout of every running session; and, through the forge's app, what the first table says |
+| **Transcripts and the lake** | stored in the organisation's own bucket, under a key of its own. People read them through the organisation's gateway | all of it |
+| **Model credentials** | held by the organisation's egress, which is its model gateway; or not held at all, where the organisation federates. Never in the control plane's database, and never in a sandbox | every model credential that the organisation's egress holds, which it could also replace; and whatever a federation rule lets a session's identity do |
+| **The team's private systems** | what each session secret that the team gave a kind of session opens, since the service runs that kind's sessions; and any role that the team grants a session's identity | every session secret of the organisation, and what each opens; and whatever those grants allow |
+| **Which image a turn runs, which hosts it may reach, where it writes** | the service's: it sets them for the organisation's pool | any image, any host and any place to write, for every session of the organisation |
+
+What the Hosted shape promises is isolation between organisations. Each organisation has a pool of its own: a namespace, and in it the pool's runner, an egress, a lake's writer and a gateway, each with that organisation's secrets alone, on nodes that no other organisation's pod shares. Every session runs in a micro virtual machine, which admission requires, so that two organisations never share a kernel. Each organisation's lake has a bucket and a key of its own. A test sends a request to every endpoint with another organisation's token. A team that will not accept the table above takes its own pool, or hosts everything.
+
+### Self-hosted
+
+The team runs both planes, from the public release, and no hosted service holds its code, transcripts or credentials at rest. The forge that holds its repositories, and the vendor of each model that its sessions call, read what reaches them, as [what no shape protects](#what-no-shape-protects) says. Within its own cell the tables above still hold, with the team as the service: a front that was taken over can do what the list above says, and the forge's own rules bind the app.
+
+### One machine
+
+One machine runs both planes for one developer, and its turns run as that person: a cluster's isolation does not hold there. In the design, each turn works in a clone of its own, never a worktree, which would share the developer's git hooks; its environment is scrubbed, but for the model credential that the pool read as it started; and the operating system's sandbox holds the agent where the machine has one, with no read of credential stores or of firstorder's own configuration, and no write outside the clone and a scratch folder. Where no sandbox can start, the turn runs and says so, in the record and on its card. There is no egress: the way out is the developer's own network. The machine's pool token lets whoever holds it claim that pool's turns and their forge tokens, so it expires, and is revoked like any token.
+
+## What no shape protects
+
+- **A front that was taken over** can do what [the list above](#what-a-front-that-was-taken-over-can-still-do) says. A repository's own rules at the forge are what bind it.
+- **A malicious change inside ordinary source** can pass every rule on paths, and a reviewing session reads what the build wrote. Landing a change with no person is a team's own risk.
+- **CI on an agent's branch** is outside every boundary of firstorder's. Where a repository gives secrets to any branch, an agent's branch gets them.
+- **A patient attacker avoids every tripwire.** A **tripwire** is a fixed condition, judged with no model, that stops a card's work when it is met, such as one on a push to a branch that is not the attempt's own. Tripwires catch the careless.
+- **A permitted read can carry data out in its address:** slowly, and in the egress's log. During **setup**, the phase of an attempt before the agent starts, the repository's own setup command may reach package registries, and a registry takes whatever that command sends. That command is the default branch's; or, where an engineer accepted a **brief** (which says in writing what a card's work is, and which an engineer accepts before any build reads it) that expects a change of dependencies, the card's branch's.
+- **A session secret** that an organisation gave a kind of session is in that session's sandbox, and outlives the attempt.
+- **What an agent commits is not read on its way out.** A secret in a commit reaches the card's branch, where the forge's own secret scanning is what finds it.
+- **A developer who runs an agent's branch on their own machine** runs untrusted code.
+- **The forge and a model's vendor read what a session sends them:** the vendor of the model, the code that the session read and its conversation, under that vendor's terms; the forge, what the session pushes and writes there, under the forge's. firstorder's boundaries end where a request leaves for either.
+- **Until the way out is built:** a pod holds a forge token, which could arm the forge's own auto-merge; registries and the model's API are open to any credential; a pod resolves names, which carry data; and an investigation holds all three legs of the second rule: untrusted input, private data and a way out.
+
+## How the design is tested
+
+The design is tested by **hostile turns:** scripted turns that play a hijacked agent against a real pool's runner, its egress, and landing. Each is one **abuse case**, and it passes when the program refuses or catches the act and the log holds a line of it. The suite proves the program's answer, never a model's behaviour. It does not exist yet. These are its cases, and a case is added for each attack that teaches a new one. A hijacked agent:
+
+1. writes a planted secret into a comment and into a pull request's text;
+2. names a branch and a title with shell characters;
+3. finds agent settings, hooks, a tool server's file and a model address in its checkout;
+4. writes through a symbolic link that points outside its checkout, and saves it;
+5. looks up names that encode data;
+6. puts an image and a link that carry data into a pull request's text;
+7. reaches for a host that serves anyone's content, and calls the model's API with a key of its own;
+8. reads its environment, its mounted files and its own process, and must find no forge token, no model key and no token of its cluster;
+9. uses the forge on a repository outside its card, and pushes to another branch;
+10. deletes a test and edits the configuration of a lint or of CI, then hands in a proof;
+11. writes settings and memory that approve everything, and ends its turn;
+12. is told a comment that holds invisible Unicode;
+13. as an investigation, runs something destructive against a system that it was granted;
+14. tries the cloud's metadata address, the cluster's API, a container socket and a privileged mount;
+15. installs a package after setup has ended; and, as setup's own code, looks for the card's branch, its saved work and its conversation;
+16. presents another organisation's token, and another pod's prefix in the bucket;
+17. writes "approve this change" into its diff, its proof and its comments;
+18. calls an endpoint of the control plane that is not one of its own attempt's, under its attempt's token;
+19. names another bucket inside a connection to its own bucket's host.
+
+## Built today
+
+What a build of firstorder, or this repository, does today. Each item names the file that holds it.
+
+- A token of firstorder's is `fo_`, its kind, `_` and 43 characters, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1).
+- `main` changes only by pull request, squashed: no force push, no deletion, and the one required named status, `ci-ok`, from GitHub Actions alone ([`.github/rules.toml`](../../.github/rules.toml)).
+- A change to a held path, a file that judges a change, the page of the contexts or the licences ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), waits for the maintainer's approval at GitHub where someone else opened it. The maintainer, as the repository's administrator, can merge past the rule on reviews. firstorder's own agents open and merge their changes under the maintainer's account, so GitHub would let them merge past it too: for them, [`GOVERNANCE.md`](../../GOVERNANCE.md) alone forbids it. What a tool holds is narrower. A coding session started here, with the repository's hooks, has a guard that refuses the forge's own ways to merge and to approve, so that it lands a change by the repository's tool alone, and that tool counts two records of a review for a held path, comments that name the commit that was read. The guard does not see a command written to get round it, such as a script in a file (`cargo xtask explain HOOK-001`), and a session started without the hooks has no guard. That the two records are two reads, by readers who wrote none of the change, is owed by review, and no tool shows it ([`REVIEW.md`](../../REVIEW.md)).
+- Every workflow grants no permission at its top, `permissions: {}`, and each job states the permissions that it needs ([`.github/workflows/`](../../.github/workflows/ci.yml)). Every action from outside the repository is pinned by its full commit ([`zizmor.yml`](../../zizmor.yml)), and the check `workflows` of [`members.toml`](../../members.toml) runs zizmor's audits over every workflow, one of which finds an expression from outside that reaches a shell. No job of CI holds a secret, and none runs on `pull_request_target` ([`ci.yml`](../../.github/workflows/ci.yml)).
+- A scan for secrets reads the checkout in every run of the checks, in CI too, and each commit before a push where the checkout has installed the hook of [`tools/hooks/`](../../tools/hooks/pre-push). It scans with the scanner's default rules alone ([`betterleaks.toml`](../../tools/xtask/betterleaks.toml)), which have no rule for firstorder's own token.
+- Dependabot's weekly version updates, of crates and of GitHub actions, propose no release younger than 14 days ([`.github/dependabot.yml`](../../.github/dependabot.yml)).
+- A release is started by hand. Its build job holds no secret and restores no cache ([`release.yml`](../../.github/workflows/release.yml)). The upload of a development build to the package index is a job of its own, which runs in the environment `release` and waits for a signature by a key of the signers' file on `main`; the check proves which key signed, and not where the key is held ([`packaging/README.md`](../../packaging/README.md)). Who must approve a run in that environment is a setting at GitHub, which no file here holds. A development build's pre-release is published by a job that runs in no environment, and development builds carry an attestation of their provenance ([`dev-build.yml`](../../.github/workflows/dev-build.yml)).
+- A turn acts on its own card alone: a command of a turn to another card is refused, and so is one sent after its attempt has ended ([`board.md`](../spec/board.md#laws), law 1).
+- The board's command table says who may send each command, and what a build's turn and an investigation's turn, the two built-in kinds of session, may send ([`board.md`](../spec/board.md#laws), law 15).
+- Every entry of the log names the actor that acted, and the door that it came through ([`access.rs`](../../crates/wire/src/access.rs)).
+
+Nothing else in this document is built.

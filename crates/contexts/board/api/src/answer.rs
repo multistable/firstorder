@@ -223,6 +223,9 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::PieceNeedsUnknown
         | Code::PieceCycle
         | Code::MilestoneFollowsUnknown
+        | Code::AlreadyExists
+        | Code::ManagedElsewhere
+        | Code::Invalid
         | Code::Usage => NO_ENDPOINT,
     }
 }
