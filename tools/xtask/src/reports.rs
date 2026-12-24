@@ -31,6 +31,8 @@ pub(crate) enum Report {
     Github,
     /// This tool's own: a finding on each line, as JSON.
     Own,
+    /// pnpm's, of an install: a lock that does not hold what the package's manifest asks, a fault of the tree.
+    Pnpm,
     /// The TypeScript compiler's, a fault on each line.
     Tsc,
     /// Zizmor's JSON: one array of its findings.
@@ -60,6 +62,7 @@ impl Report {
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
             Self::Github => github::read(stdout),
             Self::Own => stdout.lines().filter_map(own).collect(),
+            Self::Pnpm => pnpm(&printed.stderr).into_iter().collect(),
             Self::Tsc => stdout.lines().filter_map(tsc).collect(),
             Self::Zizmor => zizmor::read(stdout),
         }
@@ -136,4 +139,19 @@ fn tsc(line: &str) -> Option<Told> {
         .rsplit_once('(')
         .and_then(|(path, rest)| Some((path, rest.split(',').next()?.parse().ok()?)));
     Some(Told::new(Some(format!("tsc/TS{code}")), at, message, None))
+}
+
+/// Reads pnpm's refusal to install from a lock that does not hold what the manifest asks, at the lock, which pnpm names from its package, with each package that differs. pnpm's other errors are none: the install could not judge.
+fn pnpm(stderr: &str) -> Option<Told> {
+    stderr.contains("ERR_PNPM_OUTDATED_LOCKFILE").then(|| {
+        let differs = stderr
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("- "));
+        let differs: Vec<&str> = differs.collect();
+        let message = format!(
+            "The lock does not hold what `package.json` asks: {}",
+            differs.join("; ")
+        );
+        Told::new(None, Some(("pnpm-lock.yaml", 1)), &message, None)
+    })
 }

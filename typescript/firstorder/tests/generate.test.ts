@@ -5,9 +5,25 @@ import { readdir, readFile } from "node:fs/promises";
 
 import { expect, test } from "vitest";
 
-import { files, stale, written } from "../generate.ts";
+import { files, named, orphans, stale, written } from "../generate.ts";
 
 const SCHEMA = "contracts/describe.json";
+
+/** The repository's root, from which a schema and a module are named. */
+const ROOT = new URL("../../../", import.meta.url);
+
+/** Returns the names of the types of a schema's definitions. */
+async function definitions(schema: string): Promise<string[]> {
+  const read: unknown = JSON.parse(await readFile(new URL(schema, ROOT), "utf8"));
+  const all = typeof read === "object" && read !== null && "$defs" in read ? read.$defs : {};
+  return Object.keys(all ?? {}).map((key) => named(key));
+}
+
+/** Returns each name that a module exports, as often as it exports it. */
+async function exports(path: string): Promise<string[]> {
+  const text = await readFile(new URL(path, ROOT), "utf8");
+  return [...text.matchAll(/^export (?:type|interface) (\w+)/gmu)].map(([, name]) => name ?? "");
+}
 const committed = await readFile(new URL("../src/contracts/describe.ts", import.meta.url), "utf8");
 
 /**
@@ -29,6 +45,40 @@ test("each schema has a module of its own", async () => {
   expect(listed.find(({ schema }) => schema === SCHEMA)?.path).toBe(
     "typescript/firstorder/src/contracts/describe.ts",
   );
+});
+
+/**
+ * Every definition of every contract is a type of the client, once, by its own name.
+ *
+ * Scenario: for each schema of `contracts/`, the names of its definitions are counted against the types that its committed module exports.
+ *
+ * Expected behavior:
+ * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too.
+ */
+test("every definition of every contract is a type of the client", async () => {
+  const counted = await Promise.all(
+    (await files()).map(async ({ path, schema }) => {
+      const [names, exported] = await Promise.all([definitions(schema), exports(path)]);
+      const missing = names.filter((name) => !exported.includes(name));
+      const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
+      return { schema, missing, twice };
+    }),
+  );
+
+  expect(counted.filter(({ missing, twice }) => missing.length + twice.length > 0)).toEqual([]);
+  expect(counted.length).toBeGreaterThan(0);
+});
+
+/**
+ * No module is left that no schema writes.
+ *
+ * Scenario: the modules of `src/contracts/` are listed beside the schemas of `contracts/`.
+ *
+ * Expected behavior:
+ * - none is left over, as one would be whose schema moved or went.
+ */
+test("no module is left that no schema writes", async () => {
+  expect(await orphans()).toEqual([]);
 });
 
 /**

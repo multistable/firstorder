@@ -31,11 +31,12 @@ The TypeScript client.
 Owns:
 
 - **package**: a folder with a `package.json` of its own, which pnpm installs and npm would publish. `firstorder` is the one here.
+- **client**: this package, which holds the types of the contracts and will make the program's calls. It is not the client of `crates/cli/client`, which makes each call of the card commands to the server and reads its answer.
 - **lock**: a package's `pnpm-lock.yaml`, which names every package that it installs, at one version and by the hash of its bytes.
 
 Reads from [`members.toml`](../members.toml): check.
 
-Never says: workspace, alone; lane; ledger.
+Never says: workspace, alone, for which it says package; lane; ledger.
 
 ## Commands
 

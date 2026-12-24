@@ -46,8 +46,9 @@
       "error",
       { "max": 80, "skipBlankLines": true, "skipComments": true },
     ],
-    // The lines of a file are a rule of ours, which ast-grep holds in every language.
-    "eslint/max-lines": "off",
+    // A file holds 500 lines, as STRUCT-001 holds every file of code; a test holds the two
+    // numbers equal.
+    "eslint/max-lines": ["error", { "max": 500 }],
 
     // The exceptions.
     // It reads the end of a `switch` over every case as reached. The compiler reads it

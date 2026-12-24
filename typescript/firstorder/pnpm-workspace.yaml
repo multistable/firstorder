@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The package's settings. It is a project of its own, and no workspace. It follows
+# The package's settings: it is a package of its own, and no pnpm workspace. It follows
 # kinegraph's at d1a5293.
 
 # No release younger than 14 days is taken, in minutes: a bad one is most often
