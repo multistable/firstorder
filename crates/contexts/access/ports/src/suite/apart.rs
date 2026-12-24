@@ -7,7 +7,9 @@ use access_domain::{Email, TokenType};
 use wire::board::ActorId;
 
 use crate::suite::Stores;
-use crate::suite::given::{OTHER, actor, at, case, email, kept, organisation, sure, token};
+use crate::suite::given::{
+    ORGANISATION, OTHER, actor, at, case, email, kept, organisation, sure, token,
+};
 use crate::{Found, Store};
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and keeps nothing.
@@ -138,6 +140,33 @@ pub async fn each_organisation_keeps_a_platform_of_its_own<S: Stores>(stores: &S
 
     assert_eq!([first, again], [actor(1); 2]);
     assert_eq!([other, other_again], [actor(2); 2]);
+}
+
+/// A store is the one organisation's whose store it is, and no other's.
+///
+/// Scenario: `acme`'s store and `beta`'s are each asked whether they are `acme`'s and whether they are `beta`'s.
+///
+/// Expected behavior:
+/// - `acme`'s is `acme`'s and not `beta`'s, and `beta`'s is `beta`'s and not `acme`'s.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub fn a_store_is_its_own_organisations_alone<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let ours = stores.store();
+    let theirs = stores.store_of(&beta);
+
+    assert_eq!(
+        [ours.is_of(&acme), ours.is_of(&beta)],
+        [true, false],
+        "acme's store"
+    );
+    assert_eq!(
+        [theirs.is_of(&beta), theirs.is_of(&acme)],
+        [true, false],
+        "beta's store"
+    );
 }
 
 /// One organisation's tokens' lock keeps no unit of another waiting: each organisation's tokens are locked apart.

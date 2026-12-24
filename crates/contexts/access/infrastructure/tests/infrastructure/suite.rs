@@ -252,6 +252,19 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
     empty.remove().await;
 }
 
+/// A store is the one organisation's whose store it is, and no other's.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which reads a request's token by it in production.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_store_is_its_own_organisations_alone() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await;
+    suite::a_store_is_its_own_organisations_alone(&empty);
+    empty.remove().await;
+}
+
 /// One organisation's tokens' lock keeps no unit of another waiting.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.

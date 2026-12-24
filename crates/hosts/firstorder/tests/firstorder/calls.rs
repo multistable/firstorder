@@ -80,11 +80,11 @@ pub(crate) fn served(
     }
 }
 
-/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
+/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of `local`, the one organisation that the program serves, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let address = Email::read(&policy::Email::from_str("alan@example.com").unwrap());
-    let token = Token::made(TokenType::Laptop, &[9; 32]);
+    let token = Token::made(TokenType::Laptop, &"local".parse().unwrap(), &[9; 32]);
     let unit = local(test).fixed(LONG_AGO).begin().await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();

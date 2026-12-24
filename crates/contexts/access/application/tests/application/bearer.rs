@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's bearer: the actor and the type of a live token, why an ended one has none, and none for any other text.
+//! A token's bearer: the actor and the type of a live token, why an ended one has none, and none for any other text, nor for a token of another organisation, which is never looked up.
 
 use std::str::FromStr;
 
 use access_infrastructure::testing::Empty;
-use firstorder_access_application::{Bearer, NoBearer, Token, TokenType, bearer, first_token};
+use firstorder_access_application::{Bearer, NoBearer, TokenType, bearer, first_token};
 use wire::Sample;
 use wire::board::ActorId;
 use wire::policy::People;
+
+use crate::given::{elsewhere, token};
 
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
@@ -26,9 +28,7 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let store = empty.store();
     let people = People::samples().remove(0);
     let actor = ActorId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let ended = Token::made(TokenType::Laptop, &[6; 32]);
-    let kept = Token::made(TokenType::Laptop, &[7; 32]);
-    let stranger = Token::made(TokenType::Laptop, &[8; 32]);
+    let (ended, kept, stranger) = (token(6), token(7), token(8));
     let unit = empty.begin_at(LONG_AGO).await.unwrap();
     let (unit, _) = first_token(&store, unit, &people, actor, &ended)
         .await
@@ -62,4 +62,29 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
             }),
         ]
     );
+}
+
+/// A token whose checksum is not that of what precedes it, and one whose text names another organisation than the store's, have no bearer, and are refused before the store is asked anything; a token of the store's organisation is looked up.
+///
+/// Scenario: the database of the store of `test` is removed, so that any call of the store fails; bearer is then asked of the token 7 of `test` with the last character of its checksum changed, of the token 7 of `beta`, and of the token 7 of `test` as it was made.
+///
+/// Expected behavior:
+/// - the first two have none, `Unknown`, with no failure of the store, since it was not asked;
+/// - the third is a failure of the store, which was asked, and whose database is gone.
+#[tokio::test]
+async fn a_token_refused_by_its_text_is_never_looked_up() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let mut summed = token(7).written().to_owned();
+    let last = summed.pop().unwrap();
+    summed.push(if last == 'A' { 'B' } else { 'A' });
+    empty.remove().await.unwrap();
+
+    let wrong_sum = bearer(&store, Some(&summed)).await;
+    let other = bearer(&store, Some(elsewhere(7).written())).await;
+    let looked_up = bearer(&store, Some(token(7).written())).await;
+
+    assert_eq!(wrong_sum, Ok(Err(NoBearer::Unknown)));
+    assert_eq!(other, Ok(Err(NoBearer::Unknown)));
+    assert!(looked_up.is_err(), "{looked_up:?}");
 }

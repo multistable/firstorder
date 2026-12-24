@@ -5,18 +5,13 @@ use std::slice;
 use std::str::FromStr;
 
 use access_infrastructure::testing::Empty;
-use access_ports::Found;
-use firstorder_access_application::{First, Store, Token, TokenType, first_token};
+use access_ports::{Failure, Found};
+use firstorder_access_application::{First, Store, TokenType, first_token};
 use wire::Sample;
 use wire::access::Role;
 use wire::policy::{self, People, Person};
 
-use crate::given::{actor, address};
-
-/// Returns the laptop's token whose 32 bytes are each `n`.
-fn token(n: u8) -> Token {
-    Token::made(TokenType::Laptop, &[n; 32])
-}
+use crate::given::{actor, address, elsewhere, token};
 
 /// Returns the sample people, whose owner is `grace@example.com`, with a second owner, `Hopper@Example.com`, listed last.
 fn people() -> People {
@@ -106,6 +101,39 @@ async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
 
     assert_eq!(first, First::Held);
     assert_eq!(one, Found::NotKept);
+}
+
+/// A first token whose text names another organisation than the store's is misused, and keeps nothing: a token is kept in the organisation that its text names, where alone it is looked up.
+///
+/// Scenario: with the sample people, whose owner is Grace, the token 1 of `beta` is kept as the first token in a unit of the store of `test`; then that token is read by its hash, and Grace's actor is asked for with the id 5 in a later unit.
+///
+/// Expected behavior:
+/// - the keeping is `Misused`;
+/// - the token is not kept, and Grace's actor is the actor 5, which no earlier unit kept.
+#[tokio::test]
+async fn a_first_token_of_another_organisation_is_misused_and_keeps_nothing() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let people = People::samples().remove(0);
+    let unit = empty.begin().await.unwrap();
+
+    let refused = first_token(&store, unit, &people, actor(1), &elsewhere(1))
+        .await
+        .err();
+    let found = store.token(&elsewhere(1).hash()).await.unwrap();
+    let unit = empty.begin().await.unwrap();
+    let (_, grace) = store
+        .actor(unit, &address("grace@example.com"), actor(5))
+        .await
+        .unwrap();
+    empty.remove().await.unwrap();
+
+    assert!(
+        matches!(refused, Some(Failure::Misused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(found, Found::NotKept);
+    assert_eq!(grace, actor(5));
 }
 
 /// A policy that names no owner keeps no first token.

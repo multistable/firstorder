@@ -63,6 +63,10 @@ pub async fn begin(database: &Database) -> Result<Transaction, Failure> {
 impl Store for PostgresStore {
     type Unit = Transaction;
 
+    fn is_of(&self, organisation: &OrganisationId) -> bool {
+        self.database.key().as_str() == organisation.as_str()
+    }
+
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
         unit.finish().await.map_err(read)
     }
@@ -77,13 +81,12 @@ impl Store for PostgresStore {
                 "`organisation` came in a unit bound to an organisation already: a unit makes one.",
             ));
         }
-        let key = self.database.key();
-        if key.as_str() != id.as_str() {
+        if !self.is_of(id) {
             return Err(Failure::Misused(
                 "`organisation` was asked to make another organisation than the store's: a store makes its own alone.",
             ));
         }
-        let key = key.clone();
+        let key = self.database.key().clone();
         let made = unit.time().await.map_err(read)?;
         let new = sqlx::query_scalar!(
             r#"INSERT INTO organisations (id, made)

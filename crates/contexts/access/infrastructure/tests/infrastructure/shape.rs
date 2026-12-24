@@ -170,7 +170,7 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
 ///
 /// Expected behavior:
 /// - the token's row holds its hash;
-/// - no row holds the token's text, nor its 43 characters.
+/// - no row holds the token's text, nor its 43 characters and its checksum.
 #[tokio::test]
 async fn the_store_keeps_no_token_but_its_hash() {
     let empty = Empty::create().await;
@@ -195,7 +195,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     reading.finish().await.unwrap();
     empty.remove().await;
     let written = token(1).written().to_owned();
-    let characters = written.trim_start_matches("fo_laptop_");
+    let characters = written.strip_prefix("fo_laptop_acme_").unwrap();
     let hash = hexadecimal(token(1).hash().bytes());
 
     assert_eq!(rows.len(), 2, "{rows:?}");

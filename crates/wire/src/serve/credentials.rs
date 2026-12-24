@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct Credentials {
     /// The server's address, as a URL: `http://`, and the host and the port that it listens on.
     pub url: String,
-    /// The token, as it is written: `fo_`, its type, `_` and 43 characters.
+    /// The token, as it is written: `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of 6.
     pub token: String,
 }
 
