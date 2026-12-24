@@ -18,6 +18,7 @@ The row `wire`: this one crate, the package `firstorder-wire`, with the schemas 
 ## Map
 
 <!-- begin generated map -->
+- [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules, each saying in its file what it holds; [`examples/schemas.rs`](examples/schemas.rs) writes `contracts/`.
 
@@ -46,9 +47,6 @@ Owns:
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is a next action's or a placeholder's sentence.
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
-- **object**: a thing that is configured, of one shape in any **collection**, which its address names: an `id`, a slug its maker chooses; an opaque `etag`, which a write sends back; a `generation`, which a write to the `spec` raises; `managed_by`; the `spec`, what a client wrote; the **defaults (of an object)**, each value in force that the spec leaves out, with its source; and the **status (of an object)**, the server's alone: the generation it `observed` and its conditions. A **write** of one may hold what a read answered, and **expects (of a write)** it absent or at an etag, as a command (to the board) does a revision; a **problem (of a write)** is one thing that it refuses, at its path.
-- **manager**: who manages an object, from a set that may grow, with its own id: absent while managed by hand; only it writes the object or hands it over.
-- **condition**: what an object waits on or fails at: its `type` and its `reason`, a word each; whether it `holds`, true, false or unknown; its `message`; `since` when.
 
 Reads from other parts: command, case and rule, which [`cli/cli/`](../cli/cli/AGENTS.md)'s hub owns; log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy), which [`board.md`](../../docs/spec/board.md) states, and a context's shapes' words, which its page states; caller, kind (of session), organisation, token and permission, which [`access.md`](../../docs/spec/access.md) states, and a policy file's words, which the context that judges each states; engine, lease and stand by, which [`flow.md`](../../docs/spec/flow.md) states; row and layer, which [`crates/`](../AGENTS.md)'s hub owns; and context, which [`contexts.md`](../../docs/spec/contexts.md) states. Each keeps its owner's sense.
 
