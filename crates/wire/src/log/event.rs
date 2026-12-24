@@ -15,8 +15,8 @@ use crate::board::{
     LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptLost, CardHandedOn, PullClosed, PullMerged, PullOpened, TurnEnded, TurnStarted,
-    TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
+    TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::sample::Sample;
 
@@ -126,6 +126,12 @@ pub enum Event {
     /// The engine found closed without merging a pull that a link ties to the card.
     #[serde(rename = "pull.closed")]
     PullClosed(PullClosed),
+    /// A pool claimed an attempt of a turn.
+    #[serde(rename = "attempt.claimed")]
+    AttemptClaimed(AttemptClaimed),
+    /// An attempt of a turn was heard to run.
+    #[serde(rename = "attempt.started")]
+    AttemptStarted(AttemptStarted),
 }
 
 impl Event {
@@ -165,6 +171,8 @@ impl Event {
         ("pull.opened", NonZeroU16::MIN),
         ("pull.merged", NonZeroU16::MIN),
         ("pull.closed", NonZeroU16::MIN),
+        ("attempt.claimed", NonZeroU16::MIN),
+        ("attempt.started", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -216,6 +224,8 @@ impl Event {
             Self::PullOpened(_) => Self::at::<31>(),
             Self::PullMerged(_) => Self::at::<32>(),
             Self::PullClosed(_) => Self::at::<33>(),
+            Self::AttemptClaimed(_) => Self::at::<34>(),
+            Self::AttemptStarted(_) => Self::at::<35>(),
         }
     }
 
@@ -280,6 +290,16 @@ impl Sample for Event {
         all.extend(PullOpened::samples().into_iter().map(Self::PullOpened));
         all.extend(PullMerged::samples().into_iter().map(Self::PullMerged));
         all.extend(PullClosed::samples().into_iter().map(Self::PullClosed));
+        all.extend(
+            AttemptClaimed::samples()
+                .into_iter()
+                .map(Self::AttemptClaimed),
+        );
+        all.extend(
+            AttemptStarted::samples()
+                .into_iter()
+                .map(Self::AttemptStarted),
+        );
         all
     }
 }

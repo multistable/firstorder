@@ -9,7 +9,8 @@ use serde_json::{Map, Value};
 use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef};
 use wire::{Code, Envelope, NextAction, Refusal};
 
-use crate::commands::{DESCRIBE, DEV_READ};
+use crate::commands::DEV_READ;
+use crate::describe::describe;
 use crate::refused::Refused;
 use crate::shell::quoted;
 
@@ -35,11 +36,8 @@ pub(crate) fn pulls(words: &[OsString]) -> Option<Vec<PullRef>> {
 
 /// Answers `dev read` with `words` after its own: each pull that they name, as found or not found, in their order, with what to run again for each failure (of the forge) that asking again may mend; or the refusal that says why the forge was not asked.
 pub(crate) fn answer(dev_read: &dyn DevRead, words: &[OsString]) -> Envelope<ForgeAnswers> {
-    let command = format!("firstorder {}", DEV_READ.words);
-    let describe = vec![NextAction::literal(
-        &format!("firstorder {}", DESCRIBE.words),
-        DESCRIBE.says,
-    )];
+    let command = DEV_READ.line();
+    let describe = vec![describe()];
     let Some(pulls) = pulls(words) else {
         return Envelope::refused(
             &command,
@@ -114,7 +112,7 @@ fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
         .into_iter()
         .map(|(sentence, pulls)| {
             NextAction::literal(
-                &format!("firstorder {} {}", DEV_READ.words, pulls.join(" ")),
+                &format!("{} {}", DEV_READ.line(), pulls.join(" ")),
                 &sentence,
             )
         })

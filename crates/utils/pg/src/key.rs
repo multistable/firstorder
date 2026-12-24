@@ -29,6 +29,11 @@ impl Key {
         Ok(Self(text.to_owned()))
     }
 
+    /// Returns the key `test`, which [`TestDatabase::key`](crate::TestDatabase::key) gives every test.
+    pub(crate) fn of_tests() -> Self {
+        Self("test".to_owned())
+    }
+
     /// Returns the key as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {

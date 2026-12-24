@@ -19,8 +19,8 @@ pub struct AgentFacts {
     pub holder: Open<Holder>,
     /// The revision of the card's brief. Absent where it has none.
     pub brief: Option<std::num::NonZeroU32>,
-    /// The state of the sign-off on the card's change. Absent where none was asked.
-    pub change_signoff: Option<CheckState>,
+    /// The state of the card's check `signoff`, which is its sign-off. Absent where the card has none.
+    pub signoff: Option<Open<CheckState>>,
     /// When the card entered done or dropped. Absent while it is open.
     pub closed_at: Option<Time>,
     /// The comment that the move cites. Absent where it cites none.
@@ -67,7 +67,7 @@ pub enum Attempt {
 pub enum Condition {
     /// A brief is on the card.
     Briefed,
-    /// No sign-off stands open on the card's change.
+    /// The card's check `signoff`, where it has one, stands settled.
     NoSignoffOpen,
     /// The card closed within the board's reopen window.
     Reopenable,
@@ -187,18 +187,19 @@ fn permitted(from: Role, to: Role, facts: &AgentFacts) -> Option<CommentId> {
 fn holds(condition: Condition, facts: &AgentFacts, now: Time) -> bool {
     match condition {
         Condition::Briefed => facts.brief.is_some(),
-        Condition::NoSignoffOpen => !facts.change_signoff.is_some_and(open),
+        Condition::NoSignoffOpen => facts.signoff.as_ref().is_none_or(settled),
         Condition::Reopenable => facts.closed_at.is_some_and(|closed| {
             now.seconds_since(closed) <= i64::from(facts.reopen_within_days) * DAY
         }),
     }
 }
 
-/// Returns whether a sign-off in `state` stands open: pending, failed or rejected.
-const fn open(state: CheckState) -> bool {
+/// Returns whether a sign-off in `state` stands settled: passed, waived or not needed. One pending, failed or rejected stands open, and so does one in a state that a newer program wrote, which this one cannot say is settled.
+const fn settled(state: &Open<CheckState>) -> bool {
     match state {
-        CheckState::Pending | CheckState::Failed | CheckState::Rejected => true,
-        CheckState::Passed | CheckState::Waived | CheckState::NotNeeded => false,
+        Open::Known(CheckState::Passed | CheckState::Waived | CheckState::NotNeeded) => true,
+        Open::Known(CheckState::Pending | CheckState::Failed | CheckState::Rejected)
+        | Open::Unknown(_) => false,
     }
 }
 

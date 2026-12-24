@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judging of a plan at hand-in: each refusal from the smallest plan that earns it, every problem at once, and the circles of what pieces and milestones need.
 
+use std::num::NonZeroU32;
+
 use firstorder_board_domain::{PlanGiven, judge_hand_in};
 use serde_json::json;
 use wire::Sample;
 use wire::board::plan::{Id, Plan};
 
-use super::{LEAST, plan, problems, said, written};
+use super::{LEAST, given, plan, problems, said, written};
 
 /// A plan that says what a plan must, and whose every id names something, answers no problem.
 ///
-/// Scenario: the least plan, and the plan of the published samples that says every part, are handed in beside a project of which nothing is cut and nothing has passed.
+/// Scenario: the least plan, a first plan, is handed in beside the tests' project, which holds no plan yet; and the plan of the published samples that says every part, written against the revision 4, beside the same project whose newest revision is the 4th. Of neither is anything cut, and nothing has passed.
 ///
 /// Expected behavior:
 /// - neither answers a problem.
 #[test]
 fn a_plan_that_holds_answers_no_problem() {
     let whole = &Plan::samples()[0];
+    let fourth = PlanGiven {
+        newest: NonZeroU32::new(4),
+        ..given()
+    };
 
-    assert_eq!(judge_hand_in(&plan(LEAST), &PlanGiven::default()), []);
-    assert_eq!(judge_hand_in(whole, &PlanGiven::default()), []);
+    assert_eq!(judge_hand_in(&plan(LEAST), &given()), []);
+    assert_eq!(judge_hand_in(whole, &fourth), []);
 }
 
 /// Each refusal of a plan at hand-in is given by the smallest plan that earns it, at the value that it is said of.
@@ -93,7 +99,7 @@ fn each_refusal_is_given_by_the_smallest_plan_that_earns_it() {
     ];
 
     for (text, expected) in cases {
-        assert_eq!(problems(&text, &PlanGiven::default()), [expected], "{text}");
+        assert_eq!(problems(&text, &given()), [expected], "{text}");
     }
 }
 
@@ -111,7 +117,7 @@ fn a_plan_with_three_faults_answers_three_problems() {
     );
     let value = |pointer: &str| json!({"location": "value", "pointer": pointer});
 
-    let found: Vec<_> = judge_hand_in(&plan(&text), &PlanGiven::default())
+    let found: Vec<_> = judge_hand_in(&plan(&text), &given())
         .iter()
         .map(written)
         .collect();
@@ -160,23 +166,24 @@ fn a_piece_may_need_what_is_cut_or_has_passed() {
         "{LEAST}\n[[piece]]\nid = \"written\"\ntitle = \"Write\"\nproves = [1]\n"
     ))
     .piece;
-    let given = PlanGiven {
+    let beside = PlanGiven {
         cut: cut
             .into_iter()
             .map(|piece| (piece.id.clone(), piece))
             .collect(),
         passed: ["pilot".parse::<Id>().unwrap()].into(),
+        ..given()
     };
 
     assert_eq!(
-        problems(&text, &PlanGiven::default()),
+        problems(&text, &given()),
         [
             said("piece_needs_unknown", "/piece/0/needs/0"),
             said("piece_needs_unknown", "/piece/0/needs/1"),
             said("milestone_follows_unknown", "/milestone/0/after/0"),
         ]
     );
-    assert_eq!(problems(&text, &given), []);
+    assert_eq!(problems(&text, &beside), []);
 }
 
 /// Pieces and milestones that need one another in a circle are found as one circle, a circle through a milestone among them, and a piece that needs itself as a circle of one.
@@ -209,7 +216,7 @@ fn a_circle_through_a_milestone_is_found_as_a_circle() {
         piece("b", "\"a\"")
     );
     let messages = |text: &str| -> Vec<(String, String, String)> {
-        judge_hand_in(&plan(text), &PlanGiven::default())
+        judge_hand_in(&plan(text), &given())
             .iter()
             .map(written)
             .map(|written| {
@@ -264,7 +271,7 @@ fn the_refusals_come_in_the_order_that_the_law_states() {
     );
 
     assert_eq!(
-        problems(&text, &PlanGiven::default()),
+        problems(&text, &given()),
         [
             said("plan_without_aim", "/aim"),
             said("plan_shape", "/criterion/1/id"),
