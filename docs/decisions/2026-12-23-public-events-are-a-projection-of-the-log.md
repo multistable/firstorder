@@ -5,7 +5,6 @@ Status: accepted
 ## Context
 
 - **What the log is.** The record of what happened, in the order it happened. Each line has its `seq` in the whole log, the card and the card's revision where it is about one, and an event of a kind that may grow: [`docs/spec/board.md`](../spec/board.md), and the word **entry** of [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md). The schema of a line is published, in [`contracts/events.json`](../../contracts/events.json).
-- **Who reads it today.** The **feed** is the log as a reader outside follows it, from the place that the reader names, and a **follower** keeps its own place in it: the board's page. Its one follower today is flow's engine, inside the program ([`crates/contexts/flow/application/src/follow.rs`](../../crates/contexts/flow/application/src/follow.rs)), and no endpoint serves it yet. A line carries the whole of its event, a card's own words included: [`contracts/events.json`](../../contracts/events.json).
 - **Two words are the board's already.** An **event** is what happened on a card, and an **endpoint** is a method and a path of the program's own API: the board's page. This widens board's *event*, which today is what happened on a card: a public event may also be what happened on a board or in the organisation, and board's page says so with the catalogue's first code.
 - **A team that builds on the program needs to be told what happened,** without following the whole feed and without being given words that it may not read: a deployment pipeline, a chat bot, a report.
 - **A message sent over the network can be lost, repeated or late,** and a receiver that is down for a day must not lose a day of events.
@@ -42,4 +41,4 @@ Status: accepted
 - An event's id never changes, so a kind that is made public later can be replayed from the start of the log.
 - A consumer must drop what it has seen and discard what is stale; the event's id and the card's revision are what it needs to do so.
 - What a webhook did is read by command and on a screen: each send, each try and why it failed.
-- Not built yet: the catalogue, the stream, webhooks, sends, the dispatcher, replay and the guard. The change that brings them writes *public event*, *webhook*, *send* and *try* into the board's page, [`docs/spec/board.md`](../spec/board.md); the catalogue into `contracts/`, generated from the types; and the wire and the guard into the hub of the crate of [`crates/mechanisms/`](../../crates/mechanisms/AGENTS.md) that holds them. Each points here.
+- Its home is the board's page, [`docs/spec/board.md`](../spec/board.md).

@@ -51,4 +51,4 @@ Status: accepted
 - Landing's law 5 changes: the order becomes `rank`, and the file keeps its order only as the source from which an applier derives it.
 - A team whose `setup` is slow pays for it on every turn. Each turn records how long its setup took, and a cache of a prepared checkout is built when that number says that it pays.
 - A repository's own services, such as a database for its tests, are started inside its sandbox by `setup`, or beside it by a pool's chart, and asked of nothing else.
-- Not built yet: the object, `rank`, `about`, `agents`, `method`, environments, the repository's file, the ladder, the checkout's rules and the map of repositories. The change that brings each writes its rule where it is judged: the order, the method and the environments into landing's page, [`docs/spec/landing.md`](../spec/landing.md); the repository's file, the ladder and the checkout's rules into the hub of the crate that starts a turn. Each points here.
+- Its home is landing's page, [`docs/spec/landing.md`](../spec/landing.md).
