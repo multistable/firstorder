@@ -28,4 +28,3 @@ Status: accepted
 - A change to a crate runs the tests of that crate and of each crate that depends on it, and no other member's tests unless it touches what that member reads. A change to the published language reaches most of the crates, and runs most of their tests.
 - What a pull request's run does not see, `main`'s whole run finds, one merge later: a file that a crate reads while it runs, and a path that a crate names in any other way than by a literal.
 - A run that is not whole judges no entry of the list of known findings; `main`'s run judges it at every merge.
-- The first pull request after this one is planned by an older planner too, which names no crates: it runs every crate's tests.
