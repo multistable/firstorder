@@ -2,17 +2,11 @@
 //! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the policy's ceiling, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
 use wire::board::TagName;
-use wire::board::plan::{Milestone, Piece, Plan, Signer, problem};
-use wire::policy::Location;
+use wire::board::plan::{Milestone, Piece, Plan, Signer};
 use wire::{Code, Refusal};
 
 use crate::decide::{Who, may_set_by, new_tags};
-use crate::plan::PlanGiven;
-
-/// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
-fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
-    problem(code, message, &Location::value(steps))
-}
+use crate::plan::{PlanGiven, at};
 
 /// Returns the `budget_over_ceiling` of a plan whose budget is above the policy's ceiling, at its budget.
 pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {

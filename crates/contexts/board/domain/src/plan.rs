@@ -8,13 +8,20 @@ mod hand_in;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Id, Piece};
+use wire::board::plan::{Id, Piece, problem};
 use wire::board::{ActorId, CardType, TagName};
+use wire::policy::Location;
+use wire::{Code, Refusal};
 
 use crate::given::Declared;
 
 pub use graph::{Place, circles};
 pub use hand_in::judge_hand_in;
+
+/// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
+fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
+    problem(code, message, &Location::value(steps))
+}
 
 /// What is given beside a plan that the board judges: what its project's log says, which the plan does not hold.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

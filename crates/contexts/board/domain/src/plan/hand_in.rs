@@ -4,11 +4,10 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Id, Plan, problem};
-use wire::policy::Location;
+use wire::board::plan::{Id, Plan};
 use wire::{Code, Refusal};
 
-use crate::plan::{Place, PlanGiven, beside, circles};
+use crate::plan::{Place, PlanGiven, at, beside, circles};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
@@ -45,11 +44,6 @@ pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     found.extend(milestones(plan, given));
     found.extend(circles(plan).iter().map(|circle| circled(plan, circle)));
     found
-}
-
-/// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
-fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
-    problem(code, message, &Location::value(steps))
 }
 
 /// Returns a `plan_shape` for each criterion's number, and each id of a piece or a milestone, that the plan names after naming it once, at the later one.
