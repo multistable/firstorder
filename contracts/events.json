@@ -1521,7 +1521,7 @@
         "turn",
         "attempt"
       ],
-      "description": "The payload of `attempt.started`: an attempt of a turn was heard to run, by the first report of its host."
+      "description": "The payload of `attempt.started`: an attempt of a turn was heard to run."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"

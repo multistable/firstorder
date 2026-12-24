@@ -964,7 +964,7 @@ export interface AttemptClaimed {
 }
 
 /**
- * The payload of `attempt.started`: an attempt of a turn was heard to run, by the first report of its host.
+ * The payload of `attempt.started`: an attempt of a turn was heard to run.
  */
 export interface AttemptStarted {
   /**
