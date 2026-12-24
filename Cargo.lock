@@ -3478,6 +3478,7 @@ version = "0.0.0"
 dependencies = [
  "nix",
  "percent-encoding",
+ "proptest",
  "pulldown-cmark",
  "serde",
  "serde_json",
