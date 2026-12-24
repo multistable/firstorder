@@ -52,6 +52,34 @@ fn an_id_goes_to_its_uuid_and_back_as_itself() {
     assert_eq!(CardId::from_uuid(uuid), id);
 }
 
+/// An id numbered `n` is the UUID whose number is `n`, its bytes most significant first, and ids so made are ordered as their numbers.
+///
+/// Scenario: a card's id is numbered 42, written `0x2a`; ids are numbered 9, 10 and 16.
+///
+/// Expected behavior:
+/// - the id numbered `0x2a` is written `00000000-0000-0000-0000-00000000002a`, and is read back from that text;
+/// - it is the id of the 16 bytes of 42, most significant first;
+/// - the id numbered 10 is written with the hex digit `a`, and 9, 10 and 16 are ordered as their numbers.
+#[test]
+fn an_id_numbered_n_is_the_uuid_whose_number_is_n() {
+    let text = "00000000-0000-0000-0000-00000000002a";
+
+    let id = CardId::numbered(0x2a);
+
+    assert_eq!(id.to_string(), text);
+    assert_eq!(text.parse::<CardId>().unwrap(), id);
+    assert_eq!(
+        CardId::of_bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42]),
+        id
+    );
+    assert_eq!(
+        CardId::numbered(10).to_string(),
+        "00000000-0000-0000-0000-00000000000a"
+    );
+    assert!(CardId::numbered(9) < CardId::numbered(10));
+    assert!(CardId::numbered(10) < CardId::numbered(16));
+}
+
 /// A name is any text but the empty one.
 ///
 /// Scenario: a tag's name is read from a text with a colon in it, and from the empty text; then each is read from JSON.
