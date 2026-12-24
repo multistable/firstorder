@@ -234,6 +234,35 @@ export type Note = number;
 });
 
 /**
+ * An import whose name is the module's root's goes by its module's namespace, so the root keeps its name.
+ *
+ * Scenario: one contract's root is titled `Seen`, and another's is named `Seen` by its file, `seen.json`; each has a field that is the sighting's root, which is also `Seen`.
+ *
+ * Expected behavior:
+ * - each imports the sighting's module as a namespace, and declares its root `Seen`, whose field is `b.Seen`.
+ */
+test("an import of the name of the module's root goes by its module's namespace", async () => {
+  const field = { type: "object", properties: { t: { $ref: "b.json" } } };
+  const place = await placed({
+    "a.json": { title: "Seen", ...field },
+    "seen.json": field,
+    "b.json": SIGHTING,
+  });
+
+  const texts = await Promise.all(
+    ["a.json", "seen.json"].map((file) => written(`contracts/${file}`, place)),
+  );
+
+  const rest = `import type * as b from "./b.ts";
+
+export interface Seen {
+  t?: b.Seen;
+}
+`;
+  expect(texts).toEqual([`${header("a.json")}\n${rest}`, `${header("seen.json")}\n${rest}`]);
+});
+
+/**
  * Two definitions that are the same reference alone are each a type of the module.
  *
  * Scenario: a contract's `A` and `B` are each the sighting's note alone, and its root reads both.
