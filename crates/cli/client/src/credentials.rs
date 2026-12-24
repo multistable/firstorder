@@ -6,7 +6,7 @@ use std::fmt::{self, Debug, Formatter};
 
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
-use wire::{Code, Credentials, Refusal};
+use wire::{Code, Credentials};
 
 use crate::call::Stop;
 
@@ -140,7 +140,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let url = url
         .and_then(|url| address(&url))
         .ok_or_else(|| {
-            stop(
+            Stop::new(
                 Code::Usage,
                 &format!("The address that `{URL_VARIABLE}` holds is no `http://<host>:<port>`."),
                 &format!(
@@ -154,7 +154,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let token = token
         .filter(|token| !token.is_empty())
         .ok_or_else(|| {
-            stop(
+            Stop::new(
                 Code::NotSignedIn,
                 &format!("`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."),
                 &format!(
@@ -164,14 +164,14 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
         })?
         .into_string()
         .map_err(|_| {
-            stop(
+            Stop::new(
                 Code::Usage,
                 &format!("`{TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
                 &fix,
             )
         })?;
     if !carried(&token) {
-        return Err(stop(
+        return Err(Stop::new(
             Code::Usage,
             &format!(
                 "The token that `{TOKEN_VARIABLE}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
@@ -194,7 +194,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
         )
     };
     match filed {
-        Filed::Missing(None) => Err(stop(
+        Filed::Missing(None) => Err(Stop::new(
             Code::NotSignedIn,
             &format!(
                 "No server is named: `{URL_VARIABLE}` is not set, and the environment names no folder to look for a credentials file in."
@@ -203,14 +203,14 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or set `HOME` and write the credentials file with `{WRITES}`."
             ),
         )),
-        Filed::Missing(Some(path)) => Err(stop(
+        Filed::Missing(Some(path)) => Err(Stop::new(
             Code::NotSignedIn,
             &format!(
                 "No server is named: `{URL_VARIABLE}` is not set, and no credentials file is at `{path}`."
             ),
             &write(&path),
         )),
-        Filed::Open(path) => Err(stop(
+        Filed::Open(path) => Err(Stop::new(
             Code::NotSignedIn,
             &format!(
                 "The credentials file at `{path}` may be read or written by others than its owner, so it is not read."
@@ -219,14 +219,14 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "Let its owner alone read and write it, as `chmod 600 {path}`, and write a new token where others may have read it."
             ),
         )),
-        Filed::Unread { path, why } => Err(stop(
+        Filed::Unread { path, why } => Err(Stop::new(
             Code::NotSignedIn,
             &format!("The credentials file at `{path}` is not read: {why}"),
             &write(&path),
         )),
         Filed::Read { path, credentials } => {
             if !carried(&credentials.token) {
-                return Err(stop(
+                return Err(Stop::new(
                     Code::Usage,
                     &format!(
                         "The token that the credentials file at `{path}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
@@ -238,7 +238,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 return Err(unspoken(&format!("the credentials file at `{path}`")));
             }
             let url = address(&credentials.url).ok_or_else(|| {
-                stop(
+                Stop::new(
                     Code::Usage,
                     &format!(
                         "The address that the credentials file at `{path}` holds is no `http://<host>:<port>`."
@@ -276,7 +276,7 @@ fn secure(text: &str) -> bool {
 
 /// Returns the refusal of an address of TLS that `whence` holds: the command line speaks no TLS yet, and the fix offers no other scheme, since the same server over plain HTTP would carry the token in the clear.
 fn unspoken(whence: &str) -> Stop {
-    stop(
+    Stop::new(
         Code::Usage,
         &format!(
             "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
@@ -288,12 +288,4 @@ fn unspoken(whence: &str) -> Stop {
 /// Returns whether `token` can be carried in the header that each call sends it in, as the library of HTTP reads a header's value.
 fn carried(token: &str) -> bool {
     ureq::http::HeaderValue::try_from(format!("Bearer {token}")).is_ok()
-}
-
-/// Returns the client's refusal of `code` that `message` words, with `fix`.
-fn stop(code: Code, message: &str, fix: &str) -> Stop {
-    Stop {
-        refusal: Box::new(Refusal::new(code, message)),
-        fix: Some(fix.to_owned()),
-    }
 }

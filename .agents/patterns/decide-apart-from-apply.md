@@ -10,7 +10,7 @@ A function that judges and writes in one breath can be tested only by catching w
 
 | Step | Where | What comes back |
 |---|---|---|
-| answer the words | `answer`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs) | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
+| answer the words | `answered`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs), and the leaf that it runs | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
 | write the answer | `run`, in the same file, to the output that it is handed | the status to exit with, which the envelope gives |
 | open the output, and end the process | `main`, in [`crates/hosts/firstorder/src/main.rs`](../../crates/hosts/firstorder/src/main.rs) | the status |
 

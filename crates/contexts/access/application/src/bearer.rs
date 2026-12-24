@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's bearer: the actor and the kind of a live token of ours, read outside any unit.
+//! A token's bearer: the actor and the type of a live token of ours, read outside any unit.
 
-use access_domain::{Token, TokenKind};
+use access_domain::{Token, TokenType};
 use access_ports::{Failure, Found, Store};
 use wire::board::ActorId;
 
-/// The bearer of a live token of ours: its actor, and its kind.
+/// The bearer of a live token of ours: its actor, and its type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bearer {
     /// Whose token it is.
     pub actor: ActorId,
-    /// Its kind.
-    pub kind: TokenKind,
+    /// Its type.
+    pub r#type: TokenType,
 }
 
 /// Why a request has no bearer.
@@ -23,7 +23,7 @@ pub enum NoBearer {
     Ended,
 }
 
-/// Returns the bearer of `shown`, the text of a token, read outside any unit by its hash alone: the actor and the kind of a live token, or why it signs nobody in. It writes nothing, and reads only the token.
+/// Returns the bearer of `shown`, the text of a token, read outside any unit by its hash alone: the actor and the type of a live token, or why it signs nobody in. It writes nothing, and reads only the token.
 ///
 /// # Errors
 ///
@@ -38,6 +38,6 @@ pub async fn bearer<S: Store>(
     Ok(match store.token(&token.hash()).await? {
         Found::NotKept => Err(NoBearer::Unknown),
         Found::Ended => Err(NoBearer::Ended),
-        Found::Live { actor, kind } => Ok(Bearer { actor, kind }),
+        Found::Live { actor, r#type } => Ok(Bearer { actor, r#type }),
     })
 }

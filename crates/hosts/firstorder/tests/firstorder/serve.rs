@@ -32,7 +32,7 @@ const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json"
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
 /// The variable that names the database to serve on.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
+pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {
@@ -204,7 +204,7 @@ pub(crate) fn halted(
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
     let policy = folder("served", "OPS", "grace@example.com");
-    let store = PostgresStore::new(test.database().clone());
+    let store = PostgresStore::new(test.bound());
 
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
