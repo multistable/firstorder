@@ -329,23 +329,28 @@ fn what_is_owed_prints_as_three_lines() {
     );
 }
 
-/// Every path that a change may name in this workspace, of every kind.
-const PATHS: [&str; 14] = [
-    "crates/wire/src/lib.rs",
-    "crates/a/src/lib.rs",
-    "crates/a/inner/src/lib.rs",
-    "crates/b/tests/b.rs",
-    "crates/t/src/lib.rs",
-    "crates/u/src/lib.rs",
-    "crates/lone/src/lib.rs",
-    "crates/AGENTS.md",
-    "contracts/x.json",
-    "Cargo.lock",
-    "docs/a.md",
-    "README.md",
-    "tools/xtask/src/main.rs",
-    "crates/map.toml",
+/// Every path that a change may name in this workspace, of every kind, with the name of the crate that holds it, as this table states it: the crate of the nearest folder, or none.
+const PATHS: [(&str, Option<&str>); 14] = [
+    ("crates/wire/src/lib.rs", Some("wire")),
+    ("crates/a/src/lib.rs", Some("a")),
+    ("crates/a/inner/src/lib.rs", Some("inner")),
+    ("crates/b/tests/b.rs", Some("b")),
+    ("crates/t/src/lib.rs", Some("t")),
+    ("crates/u/src/lib.rs", Some("u")),
+    ("crates/lone/src/lib.rs", Some("lone")),
+    ("crates/AGENTS.md", None),
+    ("contracts/x.json", None),
+    ("Cargo.lock", None),
+    ("docs/a.md", None),
+    ("README.md", None),
+    ("tools/xtask/src/main.rs", Some("xtask")),
+    ("crates/map.toml", None),
 ];
+
+/// The paths of [`PATHS`] alone.
+fn paths() -> Vec<&'static str> {
+    PATHS.iter().map(|(path, _)| *path).collect()
+}
 
 proptest! {
     // A failing case is printed and kept nowhere: a unit test writes nothing to the disk.
@@ -356,16 +361,15 @@ proptest! {
     /// Scenario: any set of the paths that holds at least one.
     ///
     /// Expected behavior:
-    /// - what is owed is everything, or names each crate whose folder is the nearest to a changed path.
+    /// - what is owed is everything, or names each crate that [`PATHS`] says holds a changed path.
     #[test]
     fn a_changed_crate_is_always_owed(changed in prop::sample::subsequence(PATHS.to_vec(), 1..=PATHS.len())) {
-        let crates = crates();
-        let owed = owing(&changed).map_err(|error| TestCaseError::fail(error.to_string()))?;
+        let named: Vec<&str> = changed.iter().map(|(path, _)| *path).collect();
+        let owed = owing(&named).map_err(|error| TestCaseError::fail(error.to_string()))?;
         if let Owed::Some { crates: owed, .. } = owed {
-            for path in &changed {
-                let holding = crates.iter().filter(|one| super::within(path, &one.folder));
-                if let Some(one) = holding.max_by_key(|one| one.folder.len()) {
-                    prop_assert!(owed.contains(&one.name), "{path} of {} in {changed:?}", one.name);
+            for (path, holder) in &changed {
+                if let Some(name) = holder {
+                    prop_assert!(owed.contains(*name), "{path} of {name} in {named:?}");
                 }
             }
         }
@@ -379,7 +383,7 @@ proptest! {
     /// - everything is owed.
     #[test]
     fn a_held_path_always_owes_everything(
-        changed in prop::sample::subsequence(PATHS.to_vec(), 0..=PATHS.len()),
+        changed in prop::sample::subsequence(paths(), 0..=PATHS.len()),
         held in prop::sample::select(HELD.to_vec()),
     ) {
         let mut changed = changed;
