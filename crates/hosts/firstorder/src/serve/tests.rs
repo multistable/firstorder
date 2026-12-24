@@ -2,9 +2,11 @@
 //! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
 
 mod forge;
+/// The made-up policy of the host's tests, which the engine's tests keep: one file, which both reach.
+#[path = "../../tests/shared/policy.rs"]
+mod policy;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::Command;
@@ -63,32 +65,13 @@ fn address(test: &TestDatabase) -> String {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: the test database, under a policy of one board, listening on `listen`.
+/// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
 fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
-    let roles = [
-        "intake",
-        "waiting_for_yes",
-        "waiting_to_start",
-        "working",
-        "needs_person",
-        "awaiting_signoff",
-        "landing",
-        "done",
-        "dropped",
-    ];
-    let columns = roles.map(|role| format!("{{ name = \"{role}\", role = \"{role}\" }}"));
-    let board = format!(
-        "[[board]]\nid = \"main\"\nprefix = \"OPS\"\nreopen_within_days = 14\ncolumns = [{}]\ntypes = {{}}\n",
-        columns.join(", ")
-    );
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
+    let files = policy::policy();
     Serving {
         database: address(test),
-        policy: BTreeMap::from([
-            ("board.toml".to_owned(), board),
-            ("people.toml".to_owned(), people.to_owned()),
-            ("tags.toml".to_owned(), "[tag]\n".to_owned()),
-        ]),
+        people: wire::policy::Policy::read(&files).unwrap().people,
+        policy: files,
         listen,
         first_token: None,
     }
@@ -124,12 +107,12 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
     answer.split(' ').nth(1)?.parse().ok()
 }
 
-/// Returns the refusal of `unserved`, its code, its message and its fix.
-fn refused(unserved: &Refused) -> (Open<Code>, String, &str) {
+/// Returns the code, the message and the fix of `refused`.
+fn parts(refused: &Refused) -> (Open<Code>, String, &str) {
     (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        &unserved.fix,
+        refused.refusal.code(),
+        refused.refusal.to_string(),
+        &refused.fix,
     )
 }
 
@@ -148,9 +131,9 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
         words: "the driver's own words".to_owned(),
     };
 
-    let unserved = unopened(&failure, &address, "serve");
+    let refused = unopened(&failure, &address, "serve");
 
-    let (code, message, fix) = refused(&unserved);
+    let (code, message, fix) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with("The driver failed, and Postgres gave no code."),
@@ -259,12 +242,12 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     test.remove().await.unwrap();
 
     assert_eq!(said, []);
-    let unserved = ended.err().unwrap();
-    let (code, message, fix) = refused(&unserved);
+    let refused = ended.err().unwrap();
+    let (code, message, fix) = parts(&refused);
     assert_eq!(code, Code::Busy, "{message}");
     assert!(message.contains("another program holds"), "{message}");
     assert!(fix.contains("Run `serve` again"), "{fix}");
-    let details = serde_json::to_value(&unserved.refusal).unwrap()["details"].clone();
+    let details = serde_json::to_value(&refused.refusal).unwrap()["details"].clone();
     let database = details["database"].as_str().unwrap();
     assert!(database.ends_with(&format!("/{name}")), "{details}");
 }

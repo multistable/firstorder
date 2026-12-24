@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A store that passes every call to the store that it wraps but one, which it twists: so a test of a store's caller brings about an order, a failure or a read that a store gives only at a moment that no test chooses, or only once a newer program wrote to it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
@@ -22,6 +22,8 @@ pub struct Twisted<S: Store> {
 pub enum Twist<U> {
     /// After a read of a card outside any unit, the unit held here finishes, once: what it made is kept between that read and a lock of the card.
     FinishedAfterTheRead(Mutex<Option<U>>),
+    /// After each read of the last policy kept, the next of these files is kept as a policy, in a unit of its own, where it is some, until none is left: so a policy is kept between that read and the next.
+    KeptAfterThePolicy(Mutex<VecDeque<Option<BTreeMap<String, String>>>>),
     /// A key's lock reads this receipt under the key.
     Kept(Box<KeptReceipt>),
     /// `finish` keeps the unit, and answers that the connection went.
@@ -59,6 +61,7 @@ impl<S: Store> Store for Twisted<S> {
                 Err(Failure::Lost)
             }
             Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::FailedAtNow(_)
             | Twist::Newer => self.store.finish(unit).await,
@@ -75,6 +78,7 @@ impl<S: Store> Store for Twisted<S> {
         match &self.twist {
             Twist::Kept(kept) => Ok((unit, Some(*kept.clone()))),
             Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
             | Twist::FailedAtNow(_)
@@ -101,6 +105,7 @@ impl<S: Store> Store for Twisted<S> {
                 }),
             )),
             Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
@@ -116,6 +121,7 @@ impl<S: Store> Store for Twisted<S> {
         match &self.twist {
             Twist::FailedAtNow(failure) => Err(failure.clone()),
             Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
@@ -158,7 +164,26 @@ impl<S: Store> Store for Twisted<S> {
     }
 
     async fn policy(&self, unit: S::Unit) -> Result<(S::Unit, Option<KeptPolicy>), Failure> {
-        self.store.policy(unit).await
+        let (unit, kept) = self.store.policy(unit).await?;
+        let keeping = match &self.twist {
+            Twist::KeptAfterThePolicy(next) => next
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()
+                .flatten(),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => None,
+        };
+        if let Some(files) = keeping {
+            let other = self.store.begin().await?;
+            let (other, _) = self.store.keep_policy(other, &files).await?;
+            self.store.finish(other).await?;
+        }
+        Ok((unit, kept))
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
@@ -167,7 +192,8 @@ impl<S: Store> Store for Twisted<S> {
             Twist::FinishedAfterTheRead(held) => {
                 held.lock().unwrap_or_else(PoisonError::into_inner).take()
             }
-            Twist::Kept(_)
+            Twist::KeptAfterThePolicy(_)
+            | Twist::Kept(_)
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
             | Twist::FailedAtNow(_)

@@ -14,7 +14,7 @@ use crate::finding::{Failure, Finding};
 const FILE: &str = "known.toml";
 
 /// The trailer that says why an entry is added.
-const TRAILER: &str = "Known-Finding";
+pub(crate) const TRAILER: &str = "Known-Finding";
 
 /// Whether the run could meet every finding that the list names.
 #[derive(Clone, Copy, PartialEq, Eq)]

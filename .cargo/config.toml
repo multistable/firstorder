@@ -14,3 +14,6 @@ xtask = "run --locked --quiet --package xtask --"
 # keep its build, and write none.
 [env]
 SQLX_OFFLINE = "true"
+# A property test that fails says its case, and writes no file of failed cases beside the
+# test's source, which no one has committed and which a later run would read again.
+PROPTEST_DISABLE_FAILURE_PERSISTENCE = "true"
