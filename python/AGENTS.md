@@ -1,0 +1,40 @@
+The Python tools, and the packages to come.
+
+`python/` is the uv workspace of the tools that hold the repository's Python to its rules. It holds no package yet: the client and the agent enter here, each with its tests, and the tool that runs their tests is locked with the first of them.
+
+## Rules
+
+- **One file sets the rules of all Python,** [`python/pyproject.toml`](pyproject.toml). A package's own manifest, once there is one, says what the package is, and sets no rule. Held by review.
+- **Each tool is locked by the hashes of its files, and no release younger than 14 days is taken,** since a bad one is most often withdrawn in its first days. Held by `--locked` in each check, which refuses a lock that the settings do not match, and by `exclude-newer` in `python/pyproject.toml`.
+- **A tool is locked once a check runs it,** and not before. Held by review.
+- **ruff lays out every Python file under `python/`,** as it does by itself, with the length of a line that the other languages here have. Held by the check `layout`.
+- **Change this file in the change that adds a package, a tool, or a rule that is Python's alone.**
+
+## Map
+
+<!-- begin generated map -->
+<!-- end generated map -->
+
+- `python/pyproject.toml`: the workspace, the lower bound of each tool, and every rule.
+- `python/uv.lock`: each tool at its version.
+- `python/.python-version`: the Python that the tools run on, the oldest that the repository's Python supports.
+
+## Language
+
+Owns:
+
+- **lock**: `python/uv.lock`, which names each tool at one version and by the hashes of its files. Not the TypeScript client's lock, a package's `pnpm-lock.yaml`.
+
+Reads from [`members.toml`](../members.toml): check.
+
+Never says: lane; ledger.
+
+## Commands
+
+Put `target/tools/bin` first on your `PATH`, so that `uv` is the pinned one.
+
+```sh
+cargo xtask verify --member python  # every check of the member
+uv run --directory python --locked ruff format  # lays the files out
+uv lock --directory python  # writes the lock again, after a tool's bound changes
+```
