@@ -20,7 +20,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
    - The message ends with the trailers of your row in [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#who-answers-for-a-contribution), and with `Test-Change` or `Known-Finding` where the change owes one: [`changing-a-test.md`](../writing-tests/references/changing-a-test.md).
    - Read the message back with `git log -1 --format=%B`. Every line of it is public.
 3. **Take in `main`.** `git fetch origin`, then `git merge origin/main` where `origin/main` holds a commit that the branch does not. A pushed branch is never rebased, and a push is never forced. Run `cargo xtask verify` again on the merged tree.
-4. **Push the branch,** by its name. Git's hook runs `cargo xtask verify` first, as the card [`landing.md`](../../../.claude/rules/landing.md) says. Where it refuses the push, mend what it found, commit, and push again: no option skips it.
+4. **Push the branch,** by its name. Git's hook runs `cargo xtask verify --fast` first, which runs no test, as the card [`landing.md`](../../../.claude/rules/landing.md) says. Where it refuses the push, mend what it found, commit, and push again: no option skips it.
 
    ```sh
    git push origin HEAD:<branch>  # the branch of the change, never `main`

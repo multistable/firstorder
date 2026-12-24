@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The caller, the door that an entry writes of it, and the credentials that a laptop calls with.
+//! The caller, the door that an entry writes of it, the credentials that a laptop calls with, and an organisation's id.
 
-use firstorder_wire::Credentials;
-use firstorder_wire::access::{Caller, Connector, Kind, Role, Surface, Turn};
+use firstorder_wire::access::{Caller, Connector, Kind, OrganisationId, Role, Surface, Turn};
 use firstorder_wire::board::{ActorId, CardId, Via};
+use firstorder_wire::{Code, Credentials};
+use serde_json::json;
+
+use crate::contracts::{ORGANISATION_ID, schema};
 
 /// Returns the actor whose id is `last` in its final group.
 fn actor(last: &str) -> ActorId {
@@ -99,4 +102,102 @@ fn the_debug_of_credentials_writes_the_address_alone() {
         assert!(!text.contains(secret), "{text}");
         assert!(!text.contains("fo_laptop_"), "{text}");
     }
+}
+
+/// The texts that are an organisation's id: the shortest, the longest, and ones with a digit and a hyphen at each place after the first.
+const IDS: [&str; 5] = [
+    "ab",
+    "a23456789012345678901234567890123456789",
+    "acme",
+    "a-1",
+    "z9-",
+];
+
+/// The texts that are no organisation's id: the empty text, one letter, one character past the longest, a digit, a hyphen or a capital first, a capital, an underscore, a dot or a space later, a line feed after it, and a letter of another script.
+const NO_IDS: [&str; 12] = [
+    "",
+    "a",
+    "a234567890123456789012345678901234567890",
+    "1acme",
+    "-acme",
+    "Acme",
+    "acMe",
+    "ac_me",
+    "ac.me",
+    "ac me",
+    "acme\n",
+    "acm\u{e9}",
+];
+
+/// An organisation's id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens, and nothing else.
+///
+/// Scenario: each of [`IDS`] and of [`NO_IDS`] is read as an organisation's id, from text and from JSON.
+///
+/// Expected behavior:
+/// - each of [`IDS`] is read, and written back as it came, as text and as JSON;
+/// - each of [`NO_IDS`] is refused with `bad_ref`, from text and from JSON.
+#[test]
+fn an_organisations_id_is_a_letter_then_1_to_38_letters_digits_or_hyphens() {
+    for text in IDS {
+        let id: OrganisationId = text.parse().unwrap();
+
+        assert_eq!(id.as_str(), text);
+        assert_eq!(id.to_string(), text);
+        assert_eq!(serde_json::to_value(&id).unwrap(), json!(text));
+        assert_eq!(
+            serde_json::from_value::<OrganisationId>(json!(text)).unwrap(),
+            id
+        );
+    }
+    for text in NO_IDS {
+        assert_eq!(
+            text.parse::<OrganisationId>().unwrap_err().code(),
+            Code::BadRef,
+            "{text:?}"
+        );
+        assert!(serde_json::from_value::<OrganisationId>(json!(text)).is_err());
+    }
+}
+
+/// The published schema of an organisation's id admits each text that the program reads as one, and no other, so that the program writes no id that its contract refuses and refuses none that it admits.
+///
+/// Scenario: each text `a?c`, `?bc` and `ab?`, with `?` each character of the Basic Multilingual Plane in turn, is read by the type and held to the committed contract; so are [`IDS`], [`NO_IDS`] and a number.
+///
+/// Expected behavior:
+/// - for each, the type reads it exactly where the contract admits it;
+/// - the contract admits each of [`IDS`], none of [`NO_IDS`], and no number.
+#[test]
+fn an_organisations_id_is_refused_alike_by_its_type_and_its_contract() {
+    let contract = schema(ORGANISATION_ID);
+    let published = jsonschema::options().build(&contract).unwrap();
+    let both = |text: &str| {
+        (
+            text.parse::<OrganisationId>().is_ok(),
+            published.is_valid(&json!(text)),
+        )
+    };
+
+    let apart: Vec<String> = (0..=0xffff_u32)
+        .filter_map(char::from_u32)
+        .flat_map(|letter| {
+            [
+                format!("a{letter}c"),
+                format!("{letter}bc"),
+                format!("ab{letter}"),
+            ]
+        })
+        .filter(|text| {
+            let (read, admitted) = both(text);
+            read != admitted
+        })
+        .collect();
+
+    assert_eq!(apart, Vec::<String>::new());
+    for text in IDS {
+        assert_eq!(both(text), (true, true), "{text}");
+    }
+    for text in NO_IDS {
+        assert_eq!(both(text), (false, false), "{text:?}");
+    }
+    assert!(!published.is_valid(&json!(12)));
 }

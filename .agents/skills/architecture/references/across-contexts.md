@@ -50,6 +50,6 @@ Held by MAP-001, for the imports; by review, for the rest.
 
 ## The rows that reach no context
 
-`connectors` and `cli` import no context: the map lists `contexts` for neither. What they know of the program is the published language. So a connector can do nothing that a program outside could not. The host joins them: at run time a command reaches a context through that context's `api`, in the types of the published language.
+`desks` and `cli` import no context: the map lists `contexts` for neither. What they know of the program is the published language. So a provider's crate can do nothing that a program outside could not. The host joins them: at run time a command reaches a context through that context's `api`, in the types of the published language.
 
 Held by MAP-001.
