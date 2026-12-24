@@ -269,22 +269,20 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
 
 /// `card move` and `card link` send the revision of the card that `--expect` names, print it among their arguments, and offer it again in the line to run again.
 ///
-/// Scenario: `card move ABC-1 working --expect 3 --key k5` runs against a server that nothing answered; then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3` against one that answers what a command committed.
+/// Scenario: `card move ABC-1 working --expect 3 --key k5` and then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3`, under a new key `k1`, run against a server that nothing answered.
 ///
 /// Expected behavior:
 /// - each call expects the revision 3, and each line prints `expect` 3 among its arguments;
-/// - the move is `away`, and its first next action is the same line, `--expect 3 --key k5`;
-/// - the link exits 0.
+/// - each is `away`, exit 7, and its first next action is the same line: the move's with `--expect 3 --key k5`, the link's with `--expect 3 --key k1`.
 #[test]
 fn move_and_link_send_the_revision_that_they_expect() {
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again under the same key.".to_owned()),
+    let away = || {
+        Box::new(Stop {
+            refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
+            fix: Some("Send it again under the same key.".to_owned()),
+        })
     };
-    let server = recording(vec![
-        Err(Box::new(away)),
-        Ok(answering(sample::<Committed>())),
-    ]);
+    let server = recording(vec![Err(away()), Err(away())]);
 
     let moved = answered("card move ABC-1 working --expect 3 --key k5", &server);
     let linked = answered(
@@ -303,8 +301,12 @@ fn move_and_link_send_the_revision_that_they_expect() {
         first(&moved.1),
         "firstorder card move ABC-1 working --expect 3 --key k5"
     );
-    assert_eq!(linked.0, 0);
+    assert_eq!(linked.0, 7);
     assert_eq!(linked.1["args"]["expect"], 3);
+    assert_eq!(
+        first(&linked.1),
+        "firstorder card link ABC-1 --kind pull --address example/widgets#12 --expect 3 --key k1"
+    );
 }
 
 /// A fix that says how to write the credentials file quotes a line that the program takes, its placeholders filled.

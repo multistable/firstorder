@@ -1,8 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The default roles, what each relation gives, and whether each permission is personal, of the configuration and given by a relation, pinned against the whole list of permissions by one golden file.
 
+use std::collections::BTreeSet;
+
 use firstorder_access_domain::{DefaultRole, Relation};
 use wire::access::Permission;
+
+/// What the published list gives a maintainer, in its order: every permission of a board's roles, the board's own object, its channels, its webhooks and its grants, and none that a relation alone gives.
+const MAINTAINER: &[Permission] = &[
+    Permission::CardRead,
+    Permission::CardCreate,
+    Permission::CardComment,
+    Permission::CardEdit,
+    Permission::CardMove,
+    Permission::CardTake,
+    Permission::CardAssign,
+    Permission::CardTag,
+    Permission::CardClose,
+    Permission::CardReopen,
+    Permission::CardOwn,
+    Permission::CardAnswer,
+    Permission::CardSplit,
+    Permission::CardNote,
+    Permission::CardLink,
+    Permission::CardAttach,
+    Permission::CardAsk,
+    Permission::CardCheck,
+    Permission::CardRestart,
+    Permission::CardAccept,
+    Permission::CardDecline,
+    Permission::CardWaive,
+    Permission::CardRaise,
+    Permission::CardStop,
+    Permission::CardPause,
+    Permission::CardRedact,
+    Permission::CardTagGuarded,
+    Permission::CardVerdict,
+    Permission::CardQuarantine,
+    Permission::CardClear,
+    Permission::CardPass,
+    Permission::PlanBrief,
+    Permission::PlanAccept,
+    Permission::PrivateRead,
+    Permission::TranscriptRead,
+    Permission::LakeRead,
+    Permission::LakeReadFenced,
+    Permission::BoardRead,
+    Permission::BoardManage,
+    Permission::ChannelManage,
+    Permission::ChannelPause,
+    Permission::WebhookManage,
+    Permission::GrantGive,
+    Permission::GrantRevoke,
+    Permission::PolicyRead,
+];
 
 /// Returns `permission` as the published list names it.
 fn named(permission: Permission) -> String {
@@ -82,14 +133,17 @@ fn every_permission_is_held_given_and_published_as_the_golden_file_says() {
 
 /// A board's role holds no permission that its board's maintainer lacks, so that a maintainer may give each one on their own board; and `admin` holds every permission.
 ///
-/// Scenario: each board's role, the maintainer's aside, is compared with the maintainer's; then `admin`'s with the whole list.
+/// Scenario: the maintainer's set is compared with the 45 permissions that the published list gives a maintainer, written here, none of which a relation alone gives; each other board's role is compared with that list; then `admin`'s with the whole list.
 ///
 /// Expected behavior:
-/// - the engineer's, the reporter's, the viewer's and the guest's are each within the maintainer's;
+/// - the maintainer holds those 45 and no other;
+/// - the engineer's, the reporter's, the viewer's and the guest's are each within them;
 /// - `admin` holds each of the 73 permissions.
 #[test]
 fn a_maintainer_holds_what_each_board_role_holds_and_admin_holds_all() {
-    let maintainer = DefaultRole::Maintainer.permissions();
+    let maintainer: BTreeSet<Permission> = MAINTAINER.iter().copied().collect();
+
+    assert_eq!(DefaultRole::Maintainer.permissions(), maintainer);
 
     for role in [
         DefaultRole::Engineer,
