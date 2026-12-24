@@ -25,5 +25,7 @@ pub use touches::{
     Does, HIDDEN, KNOWN_PATHS, KnownPath, PathPattern, TEST_LINES, TestLine, Touch, Touched, hides,
     touches,
 };
-pub use verdict::{Change, Ended, Kept, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, verdict};
+pub use verdict::{
+    Change, Ended, Kept, Protected, SignOff, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, verdict,
+};
 pub use who_acts::WhoActs;

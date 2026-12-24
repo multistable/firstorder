@@ -21,7 +21,7 @@ No part of the program: `xtask` is a crate of the Cargo workspace that stands ou
 <!-- end generated map -->
 - [`xtask/ORIGIN.md`](xtask/ORIGIN.md): where the tool comes from.
 - [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults.
-- [`xtask/src/reports.rs`](xtask/src/reports.rs): how the report of each tool is read, Rust's and TypeScript's, the `report` of a check.
+- [`xtask/src/reports.rs`](xtask/src/reports.rs): how the report of each tool is read, Rust's, TypeScript's and Python's, the `report` of a check.
 - [`hooks/`](hooks/pre-push): `pre-push`, which git runs before a push, and `session`, which answers the hooks that `.claude/settings.json` names.
 
 ## Language
