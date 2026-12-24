@@ -11,6 +11,19 @@ mod read;
 mod refusals;
 mod serve;
 
+/// A test database's whole address, as the program's own tests give it to the program: one file, which each of them reaches here.
+#[cfg(test)]
+#[path = "../tests/shared/handed.rs"]
+mod handed;
+/// A refusal's parts, read apart, as the program's own tests read them: one file, which each of them reaches here.
+#[cfg(test)]
+#[path = "../tests/shared/refused.rs"]
+mod refused;
+/// A database that no server answers, which the program's own tests and the built program's both name: one file, which both reach.
+#[cfg(test)]
+#[path = "../tests/shared/unreached.rs"]
+mod unreached;
+
 use std::process::ExitCode;
 
 #[expect(

@@ -2,30 +2,31 @@
 //! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
 
 mod forge;
-/// The made-up policy of these tests and of the engine's, which keep it: one file, which both reach. The built program's tests serve one of their own.
+/// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
 
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::process::Command;
 use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::Failure;
-use cli::{Refused, Serving};
+use cli::Serving;
 use flow_processes::Told;
 use landing_application::{Failed, Landing};
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
 use wire::board::CardId;
-use wire::{Code, Open, Saying};
+use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
+use crate::handed::address;
 use crate::refusals::{unopened, unstored};
+use crate::refused::parts;
 
 /// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
 const BOARDS_HISTORY: &str = "board_migrations";
@@ -50,16 +51,6 @@ fn nowhere() -> Landing {
 /// Makes an empty test database of its own.
 async fn fresh() -> TestDatabase {
     TestDatabase::create(QUICK.timeouts).await.unwrap()
-}
-
-/// Returns the whole address of `test`, as `hand_to` gives it to a program's environment: the program, run in the test's own process here, reads it there.
-fn address(test: &TestDatabase) -> String {
-    let mut command = Command::new("firstorder");
-    test.hand_to(&mut command, "FIRSTORDER_DATABASE");
-    let given = command
-        .get_envs()
-        .find_map(|(name, value)| (name == "FIRSTORDER_DATABASE").then_some(value));
-    given.flatten().unwrap().to_str().unwrap().to_owned()
 }
 
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
@@ -107,15 +98,6 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
     answer.split(' ').nth(1)?.parse().ok()
 }
 
-/// Returns the code, the message and the fix of `refused`.
-fn parts(refused: &Refused) -> (Open<Code>, String, &str) {
-    (
-        refused.refusal.code(),
-        refused.refusal.to_string(),
-        &refused.fix,
-    )
-}
-
 /// A failure of the driver's, for which Postgres gave no code, says only what is known: that the driver failed and Postgres gave no code, not that Postgres never answered, nor that it refused.
 ///
 /// Scenario: the database at an address fails to open with a failure that the driver reported with no code of Postgres's.
@@ -133,7 +115,7 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
 
     let refused = unopened(&failure, &address, "serve");
 
-    let (code, message, fix) = parts(&refused);
+    let (code, message, fix, _) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with("The driver failed, and Postgres gave no code."),
@@ -243,11 +225,10 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
 
     assert_eq!(said, []);
     let refused = ended.err().unwrap();
-    let (code, message, fix) = parts(&refused);
+    let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Busy, "{message}");
     assert!(message.contains("another program holds"), "{message}");
     assert!(fix.contains("Run `serve` again"), "{fix}");
-    let details = serde_json::to_value(&refused.refusal).unwrap()["details"].clone();
     let database = details["database"].as_str().unwrap();
     assert!(database.ends_with(&format!("/{name}")), "{details}");
 }
