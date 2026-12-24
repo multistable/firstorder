@@ -217,7 +217,7 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     )
 }
 
-/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf that finds a flag that its form requires missing, which the reader refused already, gives it too.
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one of a pair, a value of a choice or a word not written as it must be.
 pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     let words = command.words;
     let fix = match unread {

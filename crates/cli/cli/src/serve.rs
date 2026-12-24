@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: the API served on a database, under a policy, until a signal stops it.
 //!
-//! This crate reads the command's words and the policy's folder, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads the database's address and the policy's folder, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
