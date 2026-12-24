@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one made-up policy of the host's tests: a board of every role, which the engine's tests keep and `serve`'s own serve, written once here and reached by both.
+//! The made-up policy of the engine's tests and of `serve`'s own: a board of every role, which the first keep and the second serve, written once here and reached by both. The built program's tests serve the host's other made-up policy, of two boards, which `folder` of their `policy` writes to a folder.
 
 use std::collections::BTreeMap;
 

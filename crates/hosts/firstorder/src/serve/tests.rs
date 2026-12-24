@@ -2,7 +2,7 @@
 //! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
 
 mod forge;
-/// The made-up policy of the host's tests, which the engine's tests keep: one file, which both reach.
+/// The made-up policy of these tests and of the engine's, which keep it: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
 
