@@ -111,7 +111,11 @@ pub(crate) const DOCTOR_REPLAY: Command = Command {
     },
     takes: |words| doctor::words(words).is_some(),
     run: |program, words, _, _| {
-        Answer::of(&doctor::answer(program.doctor_replay, program.serve, words))
+        Answer::of(&doctor::answer(
+            program.doctor_replay,
+            program.database,
+            words,
+        ))
     },
 };
 
@@ -122,7 +126,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
     effect: Effect::Reads,
     given: "and one folder",
     form: Form {
-        places: Places::These(&[Place::any("folder")]),
+        places: Places::These(&[Place::path("folder")]),
         flags: &[],
     },
     takes: |words| policy::folder(words).is_some(),
@@ -147,6 +151,7 @@ pub(crate) const SERVE: Command = Command {
     takes: |words| serve::words(words).is_some(),
     run: |program, words, _, say| {
         Answer::of(&serve::answer(
+            program.database,
             program.serve,
             program.judgements,
             words,

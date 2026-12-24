@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its routes: its value, bound to the program's stores and the platform's actor, and the lines that it tells. It takes no policy: each advance reads the one in force.
+//! The engine that `serve` runs beside its routes: its value, which holds the program's stores and the platform's actor, and the lines that it tells. It takes no policy: each advance reads the one in force.
 
 use board_infrastructure::PostgresStore;
-use cli::Unserved;
-use flow_application::{Bound, Landing, read_code};
+use cli::Refused;
+use flow_application::{EngineParts, read_code};
 use flow_processes::Told;
+use landing_application::Landing;
 use pg::{Address, Database};
 use wire::board::ActorId;
 
@@ -12,8 +13,11 @@ use super::first_token::drawn;
 use crate::refusals::{unkept, unstored};
 
 /// The engine's value that the program runs: its use cases on the program's database.
-pub(super) type Engine =
-    Bound<PostgresStore, flow_infrastructure::PostgresStore, access_infrastructure::PostgresStore>;
+pub(super) type Engine = EngineParts<
+    PostgresStore,
+    flow_infrastructure::PostgresStore,
+    access_infrastructure::PostgresStore,
+>;
 
 /// Returns the engine's value on `database`, reading the cards' pulls through `landing`: the platform's actor, which it asks access for once, in a unit of its own, kept with an id drawn at random where access keeps none. It reads no policy: each advance reads the one in force.
 ///
@@ -24,11 +28,11 @@ pub(super) async fn engine(
     database: &Database,
     address: &Address,
     landing: Landing,
-) -> Result<Engine, Box<Unserved>> {
+) -> Result<Engine, Box<Refused>> {
     let board = PostgresStore::new(database.clone());
     let access = access_infrastructure::PostgresStore::new(database.clone());
     let actor = platform(&board, &access, address).await?;
-    Ok(Bound {
+    Ok(EngineParts {
         board,
         flow: flow_infrastructure::PostgresStore::new(database.clone()),
         access,
@@ -46,7 +50,7 @@ async fn platform(
     board: &PostgresStore,
     access: &access_infrastructure::PostgresStore,
     address: &Address,
-) -> Result<ActorId, Box<Unserved>> {
+) -> Result<ActorId, Box<Refused>> {
     let doing = "The platform's actor's keeping";
     let id = drawn()?;
     let unit = board_application::begin(board)

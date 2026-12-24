@@ -10,7 +10,7 @@ use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagName};
 use wire::log::Event;
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, creation, of_card, of_cards, readable, uuid};
+use crate::lines::{Readable, Row, creation, of_card, of_cards, readable};
 use crate::steps::{self, BOARD, CARD, TIME};
 
 /// A UTC day in microseconds. Unix time counts no leap second, so each day is as long.
@@ -94,8 +94,8 @@ async fn today(
     let made = created(rows)?;
     let parents: Vec<Uuid> = made
         .values()
-        .filter_map(|made| made.from.as_ref().map(uuid))
-        .collect::<Result<_, _>>()?;
+        .filter_map(|made| made.from.map(CardId::as_uuid))
+        .collect();
     let pieces = pieces(of_cards(unit, &parents).await?)?;
     let mut counts: BTreeMap<TagName, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
     for (card, made) in made {
@@ -146,7 +146,7 @@ fn pieces(rows: Vec<Row>) -> Result<BTreeSet<Uuid>, Failure> {
             && let Event::CardSplit(split) = entry.event
         {
             for piece in split.pieces {
-                pieces.insert(uuid(&piece.card)?);
+                pieces.insert(piece.card.as_uuid());
             }
         }
     }
@@ -160,7 +160,7 @@ async fn reporter(unit: &mut Transaction, card: CardId) -> Result<Option<ActorId
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
         FROM events WHERE card = $1 AND revision = 1"#,
-        uuid(&card)?
+        card.as_uuid()
     )
     .fetch_optional(unit.connection())
     .await
@@ -188,7 +188,7 @@ async fn cited(
     comment: &CommentId,
 ) -> Result<Option<Seq>, Failure> {
     let mut cause = None;
-    for row in of_card(unit, uuid(&card)?).await? {
+    for row in of_card(unit, card.as_uuid()).await? {
         if let Readable::Entry(entry) = readable(row)?
             && words(&entry.event) == Some(comment)
         {

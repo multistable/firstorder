@@ -21,6 +21,6 @@ card = 30
 
 [hubs]
 # The folders that owe a hub, `.` for the root. Each owed hub carries `## Language`, and so is of that class; another hub may.
-owed = [".", "crates", "crates/cli", "crates/wire", "docs", "tools", "typescript"]
+owed = [".", "crates", "crates/cli", "crates/wire", "docs", "python", "tools", "typescript"]
 # The sections a hub may have, at the second level, in this order.
 sections = ["Rules", "Map", "Language", "Commands", "Pointers"]
