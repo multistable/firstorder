@@ -9,7 +9,7 @@ mod receipts;
 use firstorder_wire::{Class, Code, Open, Refusal};
 use serde_json::{Value, json};
 
-use crate::contracts::{DESCRIBE, schema};
+use crate::contracts::{REFUSAL, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
 const CODES: &[(Code, &str, &str)] = &[
@@ -78,14 +78,14 @@ const CLASSES: &[(Class, &str, u8, u16, bool)] = &[
 
 /// Each code is written as the brief writes it, a refusal of it says the class that the brief gives it, and the schema knows each code and no other.
 ///
-/// Scenario: a refusal of each code of the brief's table is written; the codes that the schema of `describe` knows are read.
+/// Scenario: a refusal of each code of the brief's table is written; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
 /// - each refusal is written with its code and its class;
 /// - the schema knows the table's codes, and no other.
 #[test]
 fn each_code_says_the_class_that_the_brief_gives_it() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -142,7 +142,7 @@ fn the_list_of_codes_names_each_known_code_once() {
 
 /// Each class gives the exit status, the HTTP status and the answer to whether to retry that the brief gives it, and so does each code of it.
 ///
-/// Scenario: each class of the brief's table is asked for its exit, its HTTP status and whether to retry; each code is asked the same; the classes that the schema of `describe` lists are read.
+/// Scenario: each class of the brief's table is asked for its exit, its HTTP status and whether to retry; each code is asked the same; the classes that the contract of a refusal lists are read.
 ///
 /// Expected behavior:
 /// - each class answers as the table says, and is written as it says;
@@ -150,7 +150,7 @@ fn the_list_of_codes_names_each_known_code_once() {
 /// - the schema knows the table's classes, in its order.
 #[test]
 fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
     let listed: Vec<&str> = root["$defs"]["Class"]["x-known-values"]
         .as_object()
         .unwrap()
@@ -184,16 +184,16 @@ fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
 
 /// A refusal leaves its class out of what it requires, so that an older program's refusal is still one.
 ///
-/// Scenario: the schema of `describe` is read for what a refusal requires.
+/// Scenario: the contract of a refusal is read for what a refusal requires.
 ///
 /// Expected behavior:
 /// - it requires its code, its message and whether to retry, and not its class.
 #[test]
 fn a_refusal_does_not_require_its_class() {
-    let root = schema(DESCRIBE);
+    let root = schema(REFUSAL);
 
     assert_eq!(
-        root["$defs"]["Refusal"]["required"],
+        root["required"],
         Value::from(vec!["code", "message", "retryable"])
     );
 }
