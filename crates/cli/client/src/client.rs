@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The calls of the cards, each answered with the type that it asks for or with the refusal whole.
 
+use std::num::NonZeroU32;
+
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -48,18 +50,24 @@ impl<'a> Client<'a> {
         self.called(&Call::Create { create, key })
     }
 
-    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key, and returns what the command wrote.
+    /// Sends `command`, any but `create`, to the card that `card` names, by its id or the card's key, under `key`, the command's key, expecting the card at the revision `expect` where it is given, and returns what the command wrote.
     ///
     /// # Errors
     ///
-    /// As [`create`](Self::create).
+    /// As [`create`](Self::create); among the server's refusals, `stale` where the card is at another revision than `expect`.
     pub fn send(
         &self,
         card: &str,
         command: &Command,
         key: &CommandKey,
+        expect: Option<NonZeroU32>,
     ) -> Result<Read<Committed>, Box<Stop>> {
-        self.called(&Call::Send { card, command, key })
+        self.called(&Call::Send {
+            card,
+            command,
+            key,
+            expect,
+        })
     }
 
     /// Returns the card that `card` names, by its id or its key, as the caller sees it.
