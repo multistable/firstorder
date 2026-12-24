@@ -16,8 +16,9 @@ const BOUND: &str = "firstorder_test_bound";
 /// - it finds no flaw.
 #[tokio::test]
 async fn a_role_made_for_a_name_passes_no_rule_by() {
-    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
-    test.as_role(BOUND).await.unwrap();
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
     test.kept("CREATE TABLE marks (n integer)").await.unwrap();
 
     let flaws = catalogue(test.database(), &[BOUND]).await;
@@ -36,8 +37,9 @@ async fn a_role_made_for_a_name_passes_no_rule_by() {
 /// - the dropped role is absent, and the named role has no flaw.
 #[tokio::test]
 async fn each_way_that_a_role_passes_a_rule_by_is_a_flaw() {
-    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
-    test.as_role(BOUND).await.unwrap();
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
     test.kept("CREATE TABLE marks (n integer)").await.unwrap();
     let planted = format!("firstorder_planted_{}", Uuid::new_v4().simple());
     let [member, owner, bypasses, superuser, absent] =

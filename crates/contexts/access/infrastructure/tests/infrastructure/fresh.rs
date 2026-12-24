@@ -43,16 +43,17 @@ impl Fresh {
         Self::create_as(Role::Front).await
     }
 
-    /// Makes the database and the server's two roles, the latter where the tests' server holds neither, runs access's migrations on it as the migrations' role, told the two, and runs the store as `role`. The roles come first, since a migration grants them what they may do.
+    /// Makes the database with the server's two roles, runs access's migrations on it as the migrations' role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
     pub(crate) async fn create_as(role: Role) -> Self {
-        let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
-        let front = test.as_role(ROLES.front).await.unwrap();
-        let engine = test.as_role(ROLES.engine).await.unwrap();
+        let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.front, ROLES.engine])
+            .await
+            .unwrap();
         migrate(test.database(), Some(ROLES)).await.unwrap();
         let served = match role {
-            Role::Front => front,
-            Role::Engine => engine,
-        };
+            Role::Front => test.as_role(ROLES.front),
+            Role::Engine => test.as_role(ROLES.engine),
+        }
+        .unwrap();
         Self { test, served }
     }
 

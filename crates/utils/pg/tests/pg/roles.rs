@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The roles of a test database: the migrations' role, which owns it, a role that a test names, which a row rule binds, and the tests' superuser.
+//! The roles of a test database: the migrations' role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser.
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, TestDatabase};
+use firstorder_pg::Database;
+use tokio::task::JoinSet;
 
-use crate::fresh;
+use crate::fresh_with;
 
 /// The role that these tests name: one that owns nothing, so that a row rule binds it.
 const BOUND: &str = "firstorder_test_bound";
@@ -15,7 +16,7 @@ type Seen = (String, bool, bool, i64, i64, i64);
 
 /// Each handle runs as its own role: a role that a test names owns nothing, is a member of no role, is no superuser and may pass no row rule by, so that a rule binds it; the migrations' role owns the tables and is not bound by their rules, since none is forced; the tests' superuser reads every row.
 ///
-/// Scenario: the migrations' role makes the table `marks`, keeps two rows in it, turns on its row rules with no policy, which lets no bound role read a row, and lets the role `firstorder_test_bound` read it. Each of the three handles, that role's taken twice, reads what its role is.
+/// Scenario: a test database is made with the role `firstorder_test_bound`; the migrations' role makes the table `marks`, keeps two rows in it, turns on its row rules with no policy, which lets no bound role read a row, and lets that role read it. Each of the three handles, that role's taken twice, reads what its role is.
 ///
 /// Expected behavior:
 /// - the named role is itself each time, is no superuser, may pass no rule by, reads no row, is a member of no role and owns nothing;
@@ -23,10 +24,10 @@ type Seen = (String, bool, bool, i64, i64, i64);
 /// - the superuser's handle is a superuser, and reads both rows.
 #[tokio::test]
 async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
-    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+    let test = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[BOUND])
         .await
         .unwrap();
-    let bound = test.as_role(BOUND).await.unwrap();
+    let bound = test.as_role(BOUND).unwrap();
     test.kept(
         "CREATE TABLE marks (n integer);
         INSERT INTO marks VALUES (1), (2);
@@ -37,7 +38,7 @@ async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
     .unwrap();
 
     let named = seen(&bound).await;
-    let again = seen(&test.as_role(BOUND).await.unwrap()).await;
+    let again = seen(&test.as_role(BOUND).unwrap()).await;
     let owner = seen(test.database()).await;
     let superuser = seen(test.superuser()).await;
     drop(bound);
@@ -57,17 +58,17 @@ async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
 
 /// The waiter is the session that waits for a lock, whichever role it runs as.
 ///
-/// Scenario: a named role is made; the migrations' role makes the table `marks`, lets that role read it, and holds the lock that every other lock waits for; a transaction of the named role asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
+/// Scenario: a test database is made with a named role; the migrations' role makes the table `marks`, lets that role read it, and holds the lock that every other lock waits for; a transaction of the named role asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
 ///
 /// Expected behavior:
 /// - the waiter is the named role's session;
 /// - once the hold ends, its transaction takes its lock.
 #[tokio::test]
 async fn the_waiter_is_the_session_that_waits_whichever_role_it_runs_as() {
-    let test = fresh(Duration::from_secs(5), Duration::from_secs(10))
+    let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[BOUND])
         .await
         .unwrap();
-    let bound = test.as_role(BOUND).await.unwrap();
+    let bound = test.as_role(BOUND).unwrap();
     test.kept(
         "CREATE TABLE marks (n integer);
         GRANT SELECT ON marks TO firstorder_test_bound",
@@ -116,42 +117,39 @@ async fn seen(database: &Database) -> Seen {
     .unwrap()
 }
 
-/// Makers of one named role on several test databases at once take turns, and each is handed the role.
+/// Makers of test databases with one named role, all at once, take turns, and each is handed the role; a role that a test database was not made with is not handed out.
 ///
-/// Scenario: three test databases are made; the role `firstorder_test_bound` is asked of each, four times over, all twelve at once.
+/// Scenario: twelve test databases are made at once, each with the role `firstorder_test_bound`; each is asked for that role, and for `firstorder_test_other`, which none was made with.
 ///
 /// Expected behavior:
-/// - every ask is handed the role, and none fails as the row of a role changed under it.
+/// - every test database is made, and none fails as the row of a role changed under it;
+/// - each hands out the role that it was made with, and not the other.
 #[tokio::test]
-async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
-    let tests = [
-        fresh(Duration::from_secs(5), Duration::from_secs(10))
-            .await
-            .unwrap(),
-        fresh(Duration::from_secs(5), Duration::from_secs(10))
-            .await
-            .unwrap(),
-        fresh(Duration::from_secs(5), Duration::from_secs(10))
-            .await
-            .unwrap(),
-    ];
-
-    let [first, second, third] = &tests;
-    let (first, second, third) = tokio::join!(four(first), four(second), four(third));
-    for test in tests {
-        test.remove().await.unwrap();
+async fn makers_of_one_role_at_once_take_turns_and_hand_out_only_their_own() {
+    let mut making = JoinSet::new();
+    for _ in 0..12 {
+        making.spawn(fresh_with(
+            Duration::from_secs(5),
+            Duration::from_secs(10),
+            &[BOUND],
+        ));
     }
 
-    assert_eq!(
-        [first, second, third].concat(),
-        vec![Ok(()); 12],
-        "Each ask is handed the role."
-    );
-}
+    let mut handed = Vec::new();
+    let mut failures = Vec::new();
+    for made in making.join_all().await {
+        match made {
+            Ok(test) => {
+                handed.push((
+                    test.as_role(BOUND).is_some(),
+                    test.as_role("firstorder_test_other").is_some(),
+                ));
+                test.remove().await.unwrap();
+            }
+            Err(failure) => failures.push(failure),
+        }
+    }
 
-/// Asks `test` for the role [`BOUND`] four times at once, and returns whether each was handed it.
-async fn four(test: &TestDatabase) -> [Result<(), Failure>; 4] {
-    let ask = || async { test.as_role(BOUND).await.map(drop) };
-    let (a, b, c, d) = tokio::join!(ask(), ask(), ask(), ask());
-    [a, b, c, d]
+    assert_eq!(failures, vec![], "Each test database is made.");
+    assert_eq!(handed, vec![(true, false); 12]);
 }
