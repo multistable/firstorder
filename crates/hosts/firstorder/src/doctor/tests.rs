@@ -49,13 +49,13 @@ async fn two_cards() -> Empty {
     empty
 }
 
-/// Returns the code, the message, the fix and the details of `unserved`.
-fn refused(unserved: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
-    let written = serde_json::to_value(&unserved.refusal).unwrap();
+/// Returns the code, the message, the fix and the details of `refused`.
+fn parts(refused: &Refused) -> (Open<Code>, String, &str, serde_json::Value) {
+    let written = serde_json::to_value(&refused.refusal).unwrap();
     (
-        unserved.refusal.code(),
-        unserved.refusal.to_string(),
-        &unserved.fix,
+        refused.refusal.code(),
+        refused.refusal.to_string(),
+        &refused.fix,
         written["details"].clone(),
     )
 }
@@ -211,8 +211,8 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
         .await;
     empty.remove().await.unwrap();
 
-    let unserved = found.err().unwrap();
-    let (code, message, fix, details) = refused(&unserved);
+    let refused = found.err().unwrap();
+    let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with(
@@ -257,8 +257,8 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
         .await;
     empty.remove().await.unwrap();
 
-    let unserved = found.err().unwrap();
-    let (code, message, fix, details) = refused(&unserved);
+    let refused = found.err().unwrap();
+    let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with(
@@ -283,9 +283,9 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
 async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
-    let unserved = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
+    let refused = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
 
-    let (code, _, fix, details) = refused(&unserved);
+    let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::Away);
     assert!(fix.contains("run `doctor --replay` again"), "{fix}");
     assert_eq!(
