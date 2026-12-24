@@ -190,9 +190,9 @@ fn fo() -> BoardId {
     BoardId::from_str("fo").unwrap()
 }
 
-/// Returns the card whose id ends in `n`.
+/// Returns the card whose id is numbered `n`.
 fn card(n: u32) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
