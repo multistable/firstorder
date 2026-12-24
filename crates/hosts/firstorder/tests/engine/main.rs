@@ -3,3 +3,6 @@
 
 #[cfg(test)]
 mod engine;
+#[cfg(test)]
+#[path = "../shared/policy.rs"]
+mod policy;

@@ -3,13 +3,13 @@
 
 use std::ffi::OsString;
 
-use client::{Client, Read, Stop};
+use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{Command, CommentId, Committed, Move, Role};
-use wire::{Envelope, NextAction, Refusal};
+use wire::{Envelope, NextAction};
 
 use crate::answers::Program;
-use crate::card::{answered, expect, key, role, roles, show, unread};
+use crate::card::{answered, expect, key, role, roles, show, stop, unread};
 use crate::commands::CARD_MOVE;
 use crate::shell::quoted;
 use crate::words::read;
@@ -58,12 +58,9 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let cites = given.cites.map(str::parse::<CommentId>).transpose();
-        let cites = cites.map_err(|refusal: Refusal| {
-            Box::new(Stop {
-                refusal: Box::new(refusal),
-                fix: Some("Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.".to_owned()),
-            })
-        })?;
+        let cites = cites.map_err(stop(
+            "Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.",
+        ))?;
         Ok((key, cites, expect(given.expect)?))
     });
     let mut args = Map::from_iter([
