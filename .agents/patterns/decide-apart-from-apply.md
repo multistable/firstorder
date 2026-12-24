@@ -18,7 +18,7 @@ What this buys:
 
 - **An answer is tested as a value,** with no process started: the command line's tests hand `run` a buffer.
 - **The status is worked out once,** from the answer. A refusal's code gives it, and the writer chooses nothing.
-- **The host's tests run the built program** for what it prints, the status that it exits with, and what its commands and its endpoints answer, refusals among them. Beside them stand the use cases over two contexts' stores, and unit tests of what no run of it can show: [`kinds-and-places.md`](../skills/writing-tests/references/kinds-and-places.md#a-hosts-tests-run-the-built-program) says where each stands.
+- **The host's tests run the built program** for what it prints, the status that it exits with, and what its commands and its endpoints answer, refusals among them. Beside them stand the use cases over two contexts' stores, the tests of the client's transport against a listener of the test's own, and unit tests under `src/`: [`kinds-and-places.md`](../skills/writing-tests/references/kinds-and-places.md#a-hosts-tests-run-the-built-program) says where each stands.
 
 ## In the tool: a check finds, and one place prints
 
