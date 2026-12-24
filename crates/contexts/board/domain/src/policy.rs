@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 
 use wire::board::{CardId, TagName};
-use wire::policy::{Board, Disagreeing, Location, Policy, PolicyFile, Problem};
+use wire::policy::{
+    Board, Disagreeing, Hold, Location, PAUSED, Policy, PolicyFile, Problem, Setter, Stops,
+};
 
 use crate::card::Card;
 use crate::given::Declared;
@@ -36,10 +38,14 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names. Empty where the policy names each board once and each lead is a person.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then a problem at the tag [`PAUSED`] where the policy declares none, or else at its `set_by` where a kind of session sets it, and then at its `hold` where it holds less than turns. Empty where the policy names each board once, each lead is a person, and it declares a `paused` that holds turns and that no kind of session sets.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
-    boards(policy).into_iter().chain(leads(policy)).collect()
+    boards(policy)
+        .into_iter()
+        .chain(leads(policy))
+        .chain(paused(policy))
+        .collect()
 }
 
 /// Returns a problem for each board whose id or prefix an earlier board has, as [`problems`] says.
@@ -85,6 +91,46 @@ fn leads(policy: &Policy) -> Vec<Problem> {
                 Problem::new(PolicyFile::Tags.name(), location, &message)
             })
         })
+        .collect()
+}
+
+/// What is said of a policy that declares no tag [`PAUSED`].
+const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
+
+/// What is said of a tag [`PAUSED`] that a kind of session sets.
+const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
+
+/// What is said of a tag [`PAUSED`] that holds less than turns.
+const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
+
+/// Returns the problems of the tag [`PAUSED`]: one at the tag where the policy declares none; else one at its `set_by` where a kind of session is among its setters, and then one at its `hold` where it has none, or one of writes or of landing, in the order of the keys in `tags.toml`.
+fn paused(policy: &Policy) -> Vec<Problem> {
+    let problem = |steps: &[&str], message: &str| {
+        Problem::new(PolicyFile::Tags.name(), Location::value(steps), message)
+    };
+    let declared = policy
+        .tags
+        .tag
+        .iter()
+        .find(|(name, _)| name.as_str() == PAUSED);
+    let Some((_, tag)) = declared else {
+        return vec![problem(&["tag", PAUSED], UNDECLARED)];
+    };
+    let by_a_kind = tag.set_by.iter().any(|setter| match setter {
+        Setter::Kind(_) => true,
+        Setter::Actor(_) => false,
+    });
+    let holds_turns = match tag.hold {
+        Some(Hold { what: Stops::Turns }) => true,
+        Some(Hold {
+            what: Stops::Writes | Stops::Landing,
+        })
+        | None => false,
+    };
+    by_a_kind
+        .then(|| problem(&["tag", PAUSED, "set_by"], SET_BY_A_KIND))
+        .into_iter()
+        .chain((!holds_turns).then(|| problem(&["tag", PAUSED, "hold"], NOT_TURNS)))
         .collect()
 }
 

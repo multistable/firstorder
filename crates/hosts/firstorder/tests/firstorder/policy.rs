@@ -53,10 +53,14 @@ zone = "Europe/London"
 unseen_after_hours = 24
 "#;
 
-/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating.
+/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused`, which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
+[tag.paused]
+means = "Paused by a person."
+hold = {{ what = "turns" }}
+
 [tag."channel:night"]
 means = "Brought by last night's run."
 group = "channel"
