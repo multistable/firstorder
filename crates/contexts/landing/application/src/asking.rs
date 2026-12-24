@@ -8,9 +8,9 @@ use wire::Open;
 use wire::board::{LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 
-/// What one asking of the forge found of a card's pulls: the links that it was given, the pull that each names, each pull as found, each pull that it reached, and the failure (of the forge) that ended it, where one did. Its caller keeps it, and reads nothing of it but what [`Read::owed`], [`Read::reached`] and [`Read::failed`] answer.
+/// What one asking of the forge found of a card's pulls: the links that it was given, the pull that each names, each pull as found, each pull that it reached, and the failure (of the forge) that ended it, where one did. Its caller keeps it, and reads nothing of it but what [`Asking::owed`], [`Asking::reached`] and [`Asking::failed`] answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Read {
+pub struct Asking {
     /// The links that the asking was given, whether or not each names a pull.
     given: BTreeSet<LinkId>,
     /// The pull that each link names, of the links that name one.
@@ -23,14 +23,14 @@ pub struct Read {
     failed: Option<Failed>,
 }
 
-impl Read {
+impl Asking {
     /// Returns what an asking for the pulls of `links` found, from each pull asked with the forge's answer of it, in the order asked, as [`Landing::read`](crate::Landing::read) asks them. The forge's port promises that its own failure ends the asking; this reads where it ended, at the first answer that [`Failed::of`] says is the forge's own: the pulls answered before it are kept, and those after it, or not answered, are not reached.
     #[must_use]
     pub(crate) fn answered<'a>(
         links: impl IntoIterator<Item = &'a LinkAdded> + Clone,
         answers: impl IntoIterator<Item = (PullRef, Result<PullFound, ForgeFailure>)>,
     ) -> Self {
-        let mut read = Self {
+        let mut asking = Self {
             given: links.clone().into_iter().map(|link| link.link).collect(),
             links: named(links).into_iter().collect(),
             found: BTreeMap::new(),
@@ -40,18 +40,18 @@ impl Read {
         for (pull, answer) in answers {
             let failed = match answer {
                 Ok(found) => {
-                    read.found.insert(pull.clone(), found);
+                    asking.found.insert(pull.clone(), found);
                     None
                 }
                 Err(failure) => Failed::of(&failure),
             };
             if failed.is_some() {
-                read.failed = failed;
+                asking.failed = failed;
                 break;
             }
-            read.answered.insert(pull);
+            asking.answered.insert(pull);
         }
-        read
+        asking
     }
 
     /// Returns whether the asking reached all that `link` may owe: the link was among those given, and names no pull, or names one that the forge answered, found or missing, before any failure of its own. A link added since the asking, or whose pull came after the forge failed, was not reached.

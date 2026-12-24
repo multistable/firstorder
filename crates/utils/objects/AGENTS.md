@@ -1,15 +1,41 @@
-A store of objects, each by its key, which decides nothing and knows no part of the program.
+A store of objects, each by its key, which decides nothing and knows no part of the program: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory.
 
-The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whose [hub](../AGENTS.md) its rules join.
+The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. One trait, `Objects`, and its stores, each held to one suite.
+
+## Rules
+
+- **A put overwrites, or creates only where the key holds no object, and no call replaces an object only where it is unchanged,** so that whatever is built on a store runs on every store alike: a folder can create where absent and do no more. Held by the trait, which has no such call, and by review.
+- **What a key does not hold, and a create that finds its key taken, are answers, never a [`Failure`](src/failure.rs); a delete of a key that holds nothing is no failure, and says nothing more,** since a bucket answers a delete the same either way. Held by the suite's clauses in [`puts.rs`](tests/objects/suite/puts.rs) and [`reads.rs`](tests/objects/suite/reads.rs).
+- **A listing takes a prefix of text, which may end inside a segment, and answers in the order of the keys' bytes, on every store,** since a reader takes the first key that a listing gives, and the library promises no order. Held by the clauses of [`lists.rs`](tests/objects/suite/lists.rs).
+- **A key is read once from its text, never encoded,** so that it is the same text and sorts alike on every store, and no key climbs out of where a store keeps its objects. Held by [`key.rs`](tests/objects/key.rs).
+- **Every store is held to one suite: a function for each clause, under [`tests/objects/suite/`](tests/objects/suite.rs), which each store's tests call, a test for each clause,** as each of a context's stores is held to the suite of the trait that it implements. Held by review, for a clause that a store's tests do not call.
+- **The crate re-exports no name of the object-store library,** so that what reaches a store past it is the five calls. Which crates may name the library: MAP-006. Held by review, for a name handed on.
+
+## Map
+
+<!-- begin generated map -->
+<!-- end generated map -->
+- [`src/objects.rs`](src/objects.rs): `Objects`, the five calls; `Mode`, how a put writes; `Put`, what it did; `Size`.
+- [`src/key.rs`](src/key.rs): `Key`, and `NoKey`, why a text is none. [`src/failure.rs`](src/failure.rs): `Failure`.
+- [`src/memory.rs`](src/memory.rs): `Memory`, a store in memory. [`src/through.rs`](src/through.rs): the five calls through any store of the library, written once for every store.
 
 ## Language
 
 Owns:
 
+- **store (of objects)**: what keeps objects, each under its key, and answers the five calls of `Objects`: `Memory` keeps them in memory. Another sense than a context's store, which keeps its records in a database.
 - **object (of a store)**: the bytes that a store keeps under one key, written whole and read whole. Another sense than a configured object of the published language, which a store of objects never names.
-- **key (of an object)**: the name under which a store keeps one object: segments of text, joined by `/`. Another sense than the key (of a database) that [`pg/`](../pg/AGENTS.md) owns.
+- **key (of an object)**: the name under which a store keeps one object, `Key`: segments joined by `/`, 1024 bytes in all; `NoKey` says that a text is none. Another sense than the key (of a database) that [`pg/`](../pg/AGENTS.md) owns.
+- **segment (of a key)**: one part of a key between its `/`s: lower-case letters, digits, `-`, `_` and `.`, never `.` or `..` alone, and 255 bytes at most (`Key::LONGEST_SEGMENT`).
+- **put (of an object)**: the call that writes an object whole under its key, as an overwrite or a create (`Mode`), and answers whether it wrote it (`Put`): written, or present.
+- **overwrite**: a put that replaces the object that its key holds, if it holds one (`Mode::Overwrite`).
+- **create (of an object)**: a put that writes only where its key holds no object, so that of two creates of one key at once one writes (`Mode::Create`). Another sense than the create that [the board's page](../../../docs/spec/board.md) owns.
+- **present**: what a create answers where its key held an object already and it changed nothing (`Put::Present`): a lost race, and no failure.
+- **head (of an object)**: the call that answers the size of the object that a key holds (`Size`), or none. Another sense than the board's head (of the log).
+- **prefix (of a listing)**: the text that every key a listing answers begins with, which may end inside a segment. Another sense than the board's prefix (of a board).
+- **failure (of a store of objects)**: why a store did not do what it was asked (`Failure`): one case, which keeps what the object-store library said; a key that holds no object, and a create that finds its key taken, are never one. Another sense than the failure (of Postgres) that [`pg/`](../pg/AGENTS.md) owns.
 
-Never says: lane; ledger.
+Never says: lane; ledger; port, which is a trait of a context's layer `ports`, and adapter, which implements a port: say store (of objects).
 
 ## Commands
 

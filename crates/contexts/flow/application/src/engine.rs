@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use board_application::{Store, access};
 use flow_domain::{Lease, LeaseNumber};
-use landing_application::{Landing, Read};
+use landing_application::{Asking, Landing};
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
@@ -51,7 +51,7 @@ pub trait Engine: Send + Sync {
     fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send;
 
     /// Reads the pulls that `links` name, in one asking of the forge, outside any unit, as landing's [`Landing::read`] does.
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a;
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a;
 
     /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the policy in force.
     ///
@@ -109,7 +109,7 @@ where
         look(&self.board, card)
     }
 
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Read> + Send + 'a {
+    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
         self.landing.read(links)
     }
 
