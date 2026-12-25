@@ -18,8 +18,7 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-use crate::history::HISTORY;
-use crate::{PostgresStore, migrate, steps};
+use crate::{HISTORY, PostgresStore, migrate, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
