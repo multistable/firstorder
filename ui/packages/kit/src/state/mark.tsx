@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line.
-// A mark: a state's shape in its tone, as the boards of the system canvas draw it, in a box of 16 by
-// 16. A mark is hidden from assistive technology, since its word stands beside it on every node,
-// chip and row (DS-STATE-001).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line and the words of its comments.
+// A mark: a state's shape in its tone, as the boards of a canvas draw it, in a box of 16 by 16. A
+// mark is hidden from assistive technology, since its word stands beside it on every node, chip
+// and row.
 import type { ReactElement } from "react";
 
 import type { Shape, Tone } from "./look.ts";

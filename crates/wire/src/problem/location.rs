@@ -70,10 +70,11 @@ impl Location {
         })
     }
 
-    /// Returns where it is, for a sentence, or none for the whole of what was judged: `line 4, column 10`, or the pointer in backquotes.
+    /// Returns where it is, for a sentence, or none for the whole of what was judged, and for the value at its top, whose pointer is empty: `line 4, column 10`, or the pointer in backquotes.
     pub(crate) fn said(&self) -> Option<String> {
         match self {
             Self::Whole => None,
+            Self::Value { pointer } if pointer.is_empty() => None,
             Self::Text { line, column } => Some(format!("line {line}, column {column}")),
             Self::Value { pointer } => Some(format!("`{pointer}`")),
         }

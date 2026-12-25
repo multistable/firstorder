@@ -196,7 +196,7 @@ fn a_newer_revision_and_a_piece_cut_since_the_hand_in_refuse_the_acceptance() {
 /// Scenario: the tests' revision, numbered 2, accepted beside a project whose newest revision is the 3rd and of which `read` is cut under another title.
 ///
 /// Expected behavior:
-/// - it is one refusal, `stale`, of the class `conflict`, not to be retried, its message the number of problems and the first, as "The plan has 2 problems, each in `details`; the first is …", where the first is at the top of the plan;
+/// - it is one refusal, `stale`, of the class `conflict`, not to be retried, its message the number of problems and the first, as "The plan has 2 problems, each in `details`; the first is: …", which says nothing of where the first is, since it is at the top of the plan;
 /// - its details hold `stale` at the top of the plan, and then `piece_already_cut` at `/piece/0`, each in no file, with its own sentence.
 #[test]
 fn an_acceptance_with_two_problems_is_refused_once_with_each_beside_its_code() {
@@ -223,7 +223,7 @@ fn an_acceptance_with_two_problems_is_refused_once_with_each_beside_its_code() {
         json!({
             "code": "stale",
             "class": "conflict",
-            "message": format!("The plan has 2 problems, each in `details`; the first is at ``: {stale}"),
+            "message": format!("The plan has 2 problems, each in `details`; the first is: {stale}"),
             "retryable": false,
             "details": {"problems": [
                 {"location": "value", "pointer": "", "message": stale, "code": "stale"},

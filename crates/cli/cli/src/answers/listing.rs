@@ -11,9 +11,6 @@ use crate::answers::{PROGRAM, unread_by};
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Places, reading};
 
-/// The most entries that a listing holds where `--detail full` is not given.
-pub(crate) const MOST: usize = 12;
-
 /// The one value of `--detail`: every entry of the listing.
 const FULL: &str = "full";
 
@@ -40,22 +37,18 @@ pub(crate) struct Asked<'a> {
     rest: &'a [OsString],
 }
 
-/// Returns the listing that `words` ask of `list`: where its words before the first flag are none, or the words of a group of `list`; none where they are some other words, or a word is no UTF-8 text.
+/// Returns the listing that `words` ask of `list`: where its words before the first flag are none, or the words of a group of `list`; none where they are some other words, or one of them is no UTF-8 text. The words after them are left to the listing's form, which refuses one that is no text as a command's form does.
 pub(crate) fn asked<'a>(list: &[Command], words: &'a [OsString]) -> Option<Asked<'a>> {
-    let texts: Vec<&str> = words
+    let count = words
+        .iter()
+        .take_while(|word| !word.as_encoded_bytes().starts_with(b"--"))
+        .count();
+    let (group, rest) = words.split_at(count);
+    let group: Vec<&str> = group
         .iter()
         .map(|word| word.to_str())
         .collect::<Option<_>>()?;
-    let count = texts
-        .iter()
-        .take_while(|word| !word.starts_with("--"))
-        .count();
-    let (group, _) = texts.split_at(count);
-    let (_, rest) = words.split_at(count);
-    (group.is_empty() || !entries(list, group).is_empty()).then(|| Asked {
-        group: group.to_vec(),
-        rest,
-    })
+    (group.is_empty() || !entries(list, &group).is_empty()).then_some(Asked { group, rest })
 }
 
 /// Returns whether the form of a listing takes the words after `asked`'s group.
@@ -63,7 +56,7 @@ pub(crate) fn takes(asked: &Asked<'_>) -> bool {
     reading(&FORM, asked.rest).is_ok()
 }
 
-/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
+/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
 pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     let words = asked.group.join(" ");
     let line = if words.is_empty() {
@@ -161,7 +154,7 @@ fn entries(list: &[Command], group: &[&str]) -> Vec<Listed> {
     entries
 }
 
-/// Returns the entries of `all`, which stand the lowest level first, that a listing shows without `--detail full`, and how many it leaves out: the lowest level whole, and each level above it, whole, while they fit in [`MOST`].
+/// Returns the entries of `all`, which stand the lowest level first, that a listing shows without `--detail full`, and how many it leaves out: the lowest level whole, and each level above it, whole, while they fit in [`Listing::MOST`].
 fn shown(mut all: Vec<Listed>) -> (Vec<Listed>, usize) {
     let mut count = 0;
     while let Some(level) = all.get(count).map(|entry| entry.level) {
@@ -170,7 +163,7 @@ fn shown(mut all: Vec<Listed>) -> (Vec<Listed>, usize) {
             .skip(count)
             .take_while(|entry| entry.level == level)
             .count();
-        if count > 0 && count + whole > MOST {
+        if count > 0 && count + whole > Listing::MOST {
             break;
         }
         count += whole;
