@@ -38,6 +38,17 @@ const NAMED: [&str; 5] = [
 /// The keywords of a schema whose value is a list of schemas.
 const LISTED: [&str; 4] = ["allOf", "anyOf", "oneOf", "prefixItems"];
 
+/// The keywords of a schema whose schemas apply in the place of the object that holds them, so that the keys that they name are its evaluated keys, which its `unevaluatedProperties` closes beside its own.
+const IN_PLACE: [&str; 7] = [
+    "allOf",
+    "anyOf",
+    "dependentSchemas",
+    "else",
+    "if",
+    "oneOf",
+    "then",
+];
+
 /// What opens the line of a file of refused values that gives the words that helm refuses it with.
 const SAYS: &str = "# Helm says: ";
 
@@ -136,8 +147,22 @@ fn closed(root: &Path, file: &str) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// Puts in `open` the pointer of each object of `schema`, which stands at `at`, that gives no `additionalProperties` or `unevaluatedProperties` that closes it: `false`, or a schema of each value that it takes.
+/// Whether a part of a schema stands in the place of an object that `unevaluatedProperties` closes, which then closes the keys that the part names as well.
+#[derive(Clone, Copy)]
+enum Evaluated {
+    /// It does: an object that the part names is closed by the object that it stands in the place of.
+    Closed,
+    /// It does not.
+    Open,
+}
+
+/// Puts in `open` the pointer of each object of `schema`, which stands at `at`, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`).
 fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
+    judged(schema, (at, Evaluated::Open), open);
+}
+
+/// Puts in `open` what [`opened`] does, of `schema`, which stands at `at`, `evaluated` as an object that it stands in the place of closes it.
+fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<String>) {
     let Some(keys) = schema.as_object() else {
         return;
     };
@@ -149,9 +174,27 @@ fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
     };
     let is_object = keys.get("type").is_some_and(object) || keys.contains_key("properties");
     let closes = |key: &str| keys.get(key).is_some_and(|more| more != &Value::Bool(true));
-    if is_object && !closes("additionalProperties") && !closes("unevaluatedProperties") {
+    let in_place = match (evaluated, closes("unevaluatedProperties")) {
+        (Evaluated::Closed, _) | (Evaluated::Open, true) => Evaluated::Closed,
+        (Evaluated::Open, false) => Evaluated::Open,
+    };
+    let unclosed = match evaluated {
+        Evaluated::Closed => false,
+        Evaluated::Open => !closes("additionalProperties") && !closes("unevaluatedProperties"),
+    };
+    if is_object && unclosed {
         open.push(if at.is_empty() { "/" } else { at }.to_owned());
     }
+    let below = |key: &str| {
+        if IN_PLACE.contains(&key) {
+            in_place
+        } else {
+            Evaluated::Open
+        }
+    };
+    let part = |one: &Value, at: &str, key: &str, open: &mut Vec<String>| {
+        judged(one, (at, below(key)), open);
+    };
     for key in ONE {
         let Some(below) = keys.get(key) else { continue };
         let list = below
@@ -163,7 +206,7 @@ fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
             } else {
                 format!("{at}/{key}")
             };
-            opened(one, &at, open);
+            part(one, &at, key, open);
         }
     }
     for key in NAMED {
@@ -174,7 +217,7 @@ fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
             .flatten();
         for (name, one) in named {
             let name = name.replace('~', "~0").replace('/', "~1");
-            opened(one, &format!("{at}/{key}/{name}"), open);
+            part(one, &format!("{at}/{key}/{name}"), key, open);
         }
     }
     for key in LISTED {
@@ -184,7 +227,7 @@ fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
             .into_iter()
             .flatten();
         for (place, one) in listed.enumerate() {
-            opened(one, &format!("{at}/{key}/{place}"), open);
+            part(one, &format!("{at}/{key}/{place}"), key, open);
         }
     }
 }
@@ -199,11 +242,11 @@ mod tests {
 
     /// An object is open where it gives nothing that closes it, wherever it stands in the schema, and closed where it gives `false` or a schema of its other values.
     ///
-    /// Scenario: a schema closes its first level, and below it holds an object that closes, one that takes its other values by a schema, one that gives `true`, one known by its `type` alone, one inside a list of `anyOf`, one inside `items`, one under `$defs` whose name holds a `/`, and a value that is no object.
+    /// Scenario: a schema closes its first level, and below it holds an object that closes, one that takes its other values by a schema, one that gives `true`, one known by its `type` alone, one inside a list of `anyOf`, one inside `items`, one under `$defs` whose name holds a `/`, a value that is no object, and an object closed by `unevaluatedProperties` whose `allOf`, `if` and `then` name its keys, one of which is an object that nothing closes.
     ///
     /// Expected behavior:
-    /// - the open ones are those that give `true`, that give nothing, inside `anyOf`, inside `items` and under `$defs`, each by its pointer;
-    /// - the first level, the one that closes and the one that takes a schema of its values are not.
+    /// - the open ones are those that give `true`, that give nothing, inside `anyOf`, inside `items` and under `$defs`, and the object named inside the `allOf`, each by its pointer;
+    /// - the first level, the one that closes, the one that takes a schema of its values, and the parts of the `allOf`, the `if` and the `then`, which `unevaluatedProperties` closes, are not.
     #[test]
     fn an_object_is_open_where_nothing_closes_it() {
         let schema = json!({
@@ -216,7 +259,17 @@ mod tests {
                 "bare": { "type": ["object", "null"] },
                 "either": { "anyOf": [{ "type": "string" }, { "type": "object" }] },
                 "list": { "type": "array", "items": { "type": "object" } },
-                "count": { "type": "integer" }
+                "count": { "type": "integer" },
+                "evaluated": {
+                    "type": "object",
+                    "unevaluatedProperties": false,
+                    "allOf": [
+                        { "properties": { "a": { "type": "string" } } },
+                        { "properties": { "inner": { "type": "object" } } }
+                    ],
+                    "if": { "properties": { "a": { "const": "x" } } },
+                    "then": { "properties": { "b": { "type": "string" } } }
+                }
             },
             "$defs": { "a/b": { "type": "object" } }
         });
@@ -231,6 +284,7 @@ mod tests {
                 "/$defs/a~1b",
                 "/properties/bare",
                 "/properties/either/anyOf/1",
+                "/properties/evaluated/allOf/1/properties/inner",
                 "/properties/list/items",
                 "/properties/true"
             ]

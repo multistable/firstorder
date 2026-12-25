@@ -110,3 +110,42 @@ fn a_secret_and_an_image_in_another_form_of_yaml_are_refused() {
     expected.sort();
     assert_eq!(placed(&found), expected, "{found:?}");
 }
+
+/// A schema whose object is closed by `unevaluatedProperties`, and names its keys in the parts of an `allOf`, is closed, and refuses a key that no part names.
+///
+/// Scenario: the chart's schema names the greeting's key in an `allOf` of the greeting's object, which `unevaluatedProperties` closes; then a file of values sets a key that no part names.
+///
+/// Expected behavior:
+/// - with the chart's own values, the member gives no finding;
+/// - with the other key, the one finding is CHART-001's, at that file, with helm's words.
+#[test]
+fn an_object_that_unevaluated_properties_closes_is_closed() {
+    let schema = r#"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "allOf": [{ "properties": { "text": { "type": "string", "minLength": 1 } } }]
+    }
+  }
+}
+"#;
+    let tree = charted("charts-evaluated", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+    });
+    let closed = found(&tree);
+    let other = format!("{CHART}/ci/values/other.yaml");
+    tree.write(&other, "greeting:\n  text: good day\n  colour: red\n");
+
+    let refused = found(&tree);
+
+    assert_eq!(closed, Vec::<String>::new());
+    assert_eq!(
+        placed(&refused),
+        [format!("CHART-001 {other}:1")],
+        "{refused:?}"
+    );
+}
