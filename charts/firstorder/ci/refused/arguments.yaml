@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Arguments for the program, which no value hands it: the chart writes each from a value that
+# its schema names.
+# Helm says: at '/front': additional properties 'args' not allowed
+front:
+  args:
+    - --listen
+    - 0.0.0.0:9090
