@@ -180,7 +180,7 @@ fn row(code: Code, message: &str) -> (String, String) {
 /// Scenario: cuts of `read` from the tests' revision beside its project: from the revision 1, and from the 2nd of a project with no accepted revision; while a hold of turns stands on the project, and from the revision 1 while it stands; and where `read` is cut already, as the 100th card, held and not.
 ///
 /// Expected behavior:
-/// - each answers the refusal of its code, with its sentence: `stale` twice, `held`, `stale` before `held`, `held` before `duplicate`, and `duplicate`.
+/// - each answers the refusal of its code, with its sentence: `stale` twice, `held`, `stale` before `held`, `held` before `piece_already_cut`, and `piece_already_cut`, the code that a plan handed in or accepted that changes a piece cut already is refused with too.
 #[test]
 fn a_cut_is_refused_from_an_older_revision_of_a_project_whose_turns_are_held_and_of_a_piece_cut_already()
  {
@@ -219,7 +219,7 @@ fn a_cut_is_refused_from_an_older_revision_of_a_project_whose_turns_are_held_and
     assert_eq!(
         refused("read", 2, &project(), &cut),
         row(
-            Code::Duplicate,
+            Code::PieceAlreadyCut,
             "The piece `read` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once."
         )
     );
@@ -326,12 +326,12 @@ brief = "Audit the log."
     );
 }
 
-/// A cut of a piece that is cut already is refused `duplicate` before it is asked whether the revision holds the piece, so a piece cut already that the revision dropped is refused as cut already.
+/// A cut of a piece that is cut already is refused `piece_already_cut` before it is asked whether the revision holds the piece, so a piece cut already that the revision dropped is refused as cut already.
 ///
 /// Scenario: beside the tests' project, where the piece `gone` of an earlier revision is cut, as the 100th card, in working, `gone` is cut from the tests' revision, the newest accepted, which does not hold it.
 ///
 /// Expected behavior:
-/// - it answers `duplicate`, "The piece `gone` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once.".
+/// - it answers `piece_already_cut`, "The piece `gone` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once.".
 #[test]
 fn a_piece_cut_already_that_the_revision_dropped_is_refused_as_cut_already() {
     let gone = PlanGiven {
@@ -348,7 +348,7 @@ fn a_piece_cut_already_that_the_revision_dropped_is_refused_as_cut_already() {
     assert_eq!(
         refused("gone", 2, &project(), &gone),
         row(
-            Code::Duplicate,
+            Code::PieceAlreadyCut,
             "The piece `gone` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once."
         )
     );
