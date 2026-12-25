@@ -32,7 +32,7 @@ pub struct Accepted {
     pub revision: NonZeroU32,
     /// The cards that it closes, by their pieces' ids.
     pub closes: Vec<CardToClose>,
-    /// The milestones whose checks it sets pending, in the revision's order: each that no accepted revision named before, and each that the revision holds and whose signer said no, which is then asked again.
+    /// The milestones whose checks it sets pending, in the revision's order: each that no accepted revision named before, and each that the revision holds and that is rejected, its check rejected, as its signer said no, or failed, which is then asked again.
     pub pending: Vec<Id>,
     /// The milestones whose checks it sets not needed, with the revision as the reason, by their ids: each that an accepted revision named, that this one does not hold, and that has neither passed nor been set not needed already.
     pub not_needed: Vec<Id>,

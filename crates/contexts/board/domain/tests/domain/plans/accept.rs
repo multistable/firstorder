@@ -344,7 +344,7 @@ fn a_revision_that_drops_a_piece_whose_card_closed_in_an_unknown_way_closes_noth
     );
 }
 
-/// Accepting a revision sets pending the check of each milestone that no accepted revision named, and of each that it holds and whose signer said no, and sets not needed each that it drops and that has not passed.
+/// Accepting a revision sets pending the check of each milestone that no accepted revision named, and of each that it holds and that is rejected, its check rejected or failed, and sets not needed each that it drops and that has not passed.
 ///
 /// Scenario: the tests' revision, numbered 2, is accepted beside a project whose checks stand: `review` rejected, `beta` passed; and of milestones that the revision does not hold, `gone` pending, `odd` in a state that the program does not know, `shipped` passed, `waved` waived and `old` not needed. `pilot` has no check. Then again where `review`'s check failed.
 ///
