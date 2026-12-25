@@ -219,7 +219,7 @@ async fn a_unit_of_another_organisation_or_of_none_is_misused() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_unit_of_another_organisation_or_of_none_is_misused_by_the_owner() {
+async fn a_unit_of_another_organisation_or_of_none_is_misused_as_the_migrations_role() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
     empty.remove().await.unwrap();
@@ -245,7 +245,7 @@ async fn an_organisations_actors_and_tokens_are_not_found_under_another() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn an_organisations_actors_and_tokens_are_not_found_under_another_by_the_owner() {
+async fn an_organisations_actors_and_tokens_are_not_found_under_another_as_the_migrations_role() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::an_organisations_actors_and_tokens_are_not_found_under_another(&empty).await;
     empty.remove().await.unwrap();
@@ -271,7 +271,7 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn each_organisation_keeps_a_platform_of_its_own_by_the_owner() {
+async fn each_organisation_keeps_a_platform_of_its_own_as_the_migrations_role() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::each_organisation_keeps_a_platform_of_its_own(&empty).await;
     empty.remove().await.unwrap();
@@ -297,7 +297,7 @@ async fn a_token_is_refused_for_the_platform_of_its_own_organisation() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_token_is_refused_for_the_platform_of_its_own_organisation_by_the_owner() {
+async fn a_token_is_refused_for_the_platform_of_its_own_organisation_as_the_migrations_role() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_token_is_refused_for_the_platform_of_its_own_organisation(&empty).await;
     empty.remove().await.unwrap();
