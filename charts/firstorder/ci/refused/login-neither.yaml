@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A login by neither form: the password that `values.yaml` gives is taken away, and no token given.
+# Helm says: at '/database/roles/engine/login': 'oneOf' failed, none matched
+database:
+  roles:
+    engine:
+      login:
+        password: null

@@ -29,8 +29,16 @@ spec:
             - front
             - --listen
             - {{ printf "0.0.0.0:%d" (int .Values.front.port) | quote }}
+            {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
             - name: http
               containerPort: {{ .Values.front.port }}
               protocol: TCP
           {{- include "firstorder.container" . | nindent 10 }}
+          {{- with include "firstorder.database.env" .Values.database.roles.front }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          volumeMounts:
+            {{- include "firstorder.database.mount" . | nindent 12 }}
+      volumes:
+        {{- include "firstorder.database.volume" . | nindent 8 }}
