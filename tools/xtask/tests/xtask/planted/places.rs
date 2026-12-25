@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where the planted files of each language are put in a copy of the repository, and the place and rule of each fault that they hold.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::PLANTED;
 use crate::tree::Tree;
@@ -27,9 +27,13 @@ fn faulted(text: &str) -> usize {
         .unwrap_or(1)
 }
 
-/// The folders of planted faults that a copy puts beside code, each once: where a rule's planted fault is.
-pub(super) fn families() -> BTreeSet<&'static str> {
-    PLACES.iter().map(|(faults, _, _)| *faults).collect()
+/// The folders of planted faults that a copy puts beside code, each once, with each place where it puts them: where a rule's planted fault is, and which settings judge it.
+pub(super) fn families() -> BTreeMap<&'static str, Vec<&'static str>> {
+    let mut families: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (faults, place, _) in PLACES {
+        families.entry(faults).or_default().push(place);
+    }
+    families
 }
 
 /// Puts each planted program beside the code of a crate, and each planted module beside the code of a package, and returns the place and rule of each of their faults.
