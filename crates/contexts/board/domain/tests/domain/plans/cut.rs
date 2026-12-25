@@ -325,3 +325,31 @@ brief = "Audit the log."
         [named("read"), named("write"), named("audit")]
     );
 }
+
+/// A cut of a piece that is cut already is refused `duplicate` before it is asked whether the revision holds the piece, so a piece cut already that the revision dropped is refused as cut already.
+///
+/// Scenario: beside the tests' project, where the piece `gone` of an earlier revision is cut, as the 100th card, in working, `gone` is cut from the tests' revision, the newest accepted, which does not hold it.
+///
+/// Expected behavior:
+/// - it answers `duplicate`, "The piece `gone` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once.".
+#[test]
+fn a_piece_cut_already_that_the_revision_dropped_is_refused_as_cut_already() {
+    let gone = PlanGiven {
+        cut: cut_one(
+            &format!(
+                "{LEAST}\n[[piece]]\nid = \"gone\"\ntitle = \"Gone\"\nproves = [1]\nbrief = \"Go.\"\n"
+            ),
+            "gone",
+            Role::Working,
+        ),
+        ..given()
+    };
+
+    assert_eq!(
+        refused("gone", 2, &project(), &gone),
+        row(
+            Code::Duplicate,
+            "The piece `gone` is cut already, as the card 00000000-0000-0000-0000-000000000064: a piece is cut once."
+        )
+    );
+}
