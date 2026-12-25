@@ -109,7 +109,7 @@
       "description": "One group (of commands) or one command of a listing: a group, which `commands` counts, or a command, which `says` tells."
     },
     "Level": {
-      "description": "Who meets a command first, from 0 to 3: 0, one person on one machine, who needs nothing but a request, and meets a card and what is done to it; 1, one person who works on a real repository, and meets the repository and its checks; 2, a team, which meets its members and how their work is shared; 3, those who run the program and study it, who meet the policy and the program's own tools, and write everything as code. A listing shows the lowest level first, and no level before a lower one.",
+      "description": "Where a command stands in the order in which a listing shows commands, from 0 to 3: 0, listed first, before every level above it; 1, listed after level 0, and before levels 2 and 3; 2, listed after levels 0 and 1, and before level 3; 3, listed last, after every level below it. A listing shows the lowest level first, and no level before a lower one.",
       "type": "integer",
       "minimum": 0,
       "maximum": 3

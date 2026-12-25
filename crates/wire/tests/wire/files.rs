@@ -115,6 +115,76 @@ fn the_listings_sentence_says_the_most_that_it_holds() {
     );
 }
 
+/// Returns the faults of the clause in which the published description of levels says where a listing shows level `level`: each word that says no place in a listing's order, and each place that is not true of the level.
+fn misplaced(level: u8, clause: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut after = None;
+    for word in clause.split([' ', ',']).filter(|word| !word.is_empty()) {
+        let true_of = match word {
+            "after" | "before" => {
+                after = Some(word == "after");
+                true
+            }
+            "first" => level == 0,
+            "last" => level == 3,
+            "below" => after == Some(true),
+            "above" => after == Some(false),
+            "listed" | "and" | "every" | "level" | "levels" | "it" => true,
+            other => match (other.parse::<u8>(), after) {
+                (Ok(named), Some(true)) => named < level,
+                (Ok(named), Some(false)) => named > level,
+                _ => false,
+            },
+        };
+        if !true_of {
+            faults.push(format!("level {level}: {word}"));
+        }
+    }
+    if !clause.starts_with("listed ") {
+        faults.push(format!("level {level}: not listed"));
+    }
+    faults
+}
+
+/// Each level's published sentence says where a listing shows the level among the others, and nothing else: not what its commands need, nor what they reach, which the program does not hold of a level.
+///
+/// Scenario: the description of `Level` in the committed listing contract is cut into each level's clause, and each word of a clause is read as a place in a listing's order; then a clause is planted that says what a level's commands need.
+///
+/// Expected behavior:
+/// - the description holds a clause for each level, from 0 to 3, in order;
+/// - each word of a clause says that the level is listed: first, last, after or before a level that it names by number, or after every level below it or before every level above it;
+/// - each place is true of its level: only level 0 is listed first and only level 3 last, and each level that it is listed after is below it and each that it is listed before above it;
+/// - the planted clause is refused for its words.
+#[test]
+fn each_levels_sentence_says_only_where_a_listing_shows_it() {
+    let root = schema(LISTING);
+    let said = root["$defs"]["Level"]["description"].as_str().unwrap();
+    let (_, levels) = said.split_once(": ").unwrap();
+    let (levels, _) = levels.split_once(". ").unwrap();
+    let clauses: Vec<(&str, &str)> = levels
+        .split("; ")
+        .map(|clause| clause.split_once(", ").unwrap_or((clause, "")))
+        .collect();
+
+    assert_eq!(
+        clauses.iter().map(|(level, _)| *level).collect::<Vec<_>>(),
+        ["0", "1", "2", "3"],
+        "{said}"
+    );
+    for (level, clause) in (0..).zip(&clauses) {
+        assert_eq!(misplaced(level, clause.1), Vec::<String>::new(), "{said}");
+    }
+    assert_eq!(
+        misplaced(0, "listed first, who needs a server"),
+        [
+            "level 0: who",
+            "level 0: needs",
+            "level 0: a",
+            "level 0: server"
+        ]
+    );
+}
+
 /// Returns each whole number's schema at or below `node` at `path`, with where it stands.
 fn whole_numbers<'a>(node: &'a Value, path: &str) -> Vec<(String, &'a Value)> {
     let below: Vec<(String, &Value)> = match node {

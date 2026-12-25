@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command's level: who meets it first.
+//! A command's level: where it stands in the order in which a listing shows commands.
 
 use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 
-/// Says who meets a command of level `0` to `3` first, in the one sentence that the level's doc and the published description of levels both say.
-macro_rules! meets {
+/// Says where a listing shows a command of level `0` to `3` among the other levels, in the one sentence that the level's doc and the published description of levels both say. It says nothing of what the level's commands need or reach, which the program does not hold of a level.
+macro_rules! placed {
     (0) => {
-        "one person on one machine, who needs nothing but a request, and meets a card and what is done to it"
+        "listed first, before every level above it"
     };
     (1) => {
-        "one person who works on a real repository, and meets the repository and its checks"
+        "listed after level 0, and before levels 2 and 3"
     };
     (2) => {
-        "a team, which meets its members and how their work is shared"
+        "listed after levels 0 and 1, and before level 3"
     };
     (3) => {
-        "those who run the program and study it, who meet the policy and the program's own tools, and write everything as code"
+        "listed last, after every level below it"
     };
 }
 
@@ -29,17 +29,17 @@ macro_rules! listed {
     };
 }
 
-#[doc = concat!("Who meets a command first, from one person on one machine to those who run the program. ", listed!(), " It is published as its number, from 0 to 3, so that a reader orders levels as it orders numbers.")]
+#[doc = concat!("Where a command stands in the order in which a listing shows commands, from level 0, listed first, to level 3, listed last. ", listed!(), " It is published as its number, from 0 to 3, so that a reader orders levels as it orders numbers.")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(into = "u8")]
 pub enum Level {
-    #[doc = concat!("Level 0: ", meets!(0), ".")]
+    #[doc = concat!("Level 0: ", placed!(0), ".")]
     Zero,
-    #[doc = concat!("Level 1: ", meets!(1), ".")]
+    #[doc = concat!("Level 1: ", placed!(1), ".")]
     One,
-    #[doc = concat!("Level 2: ", meets!(2), ".")]
+    #[doc = concat!("Level 2: ", placed!(2), ".")]
     Two,
-    #[doc = concat!("Level 3: ", meets!(3), ".")]
+    #[doc = concat!("Level 3: ", placed!(3), ".")]
     Three,
 }
 
@@ -63,10 +63,10 @@ impl JsonSchema for Level {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
             "description": concat!(
-                "Who meets a command first, from 0 to 3: 0, ", meets!(0),
-                "; 1, ", meets!(1),
-                "; 2, ", meets!(2),
-                "; 3, ", meets!(3),
+                "Where a command stands in the order in which a listing shows commands, from 0 to 3: 0, ", placed!(0),
+                "; 1, ", placed!(1),
+                "; 2, ", placed!(2),
+                "; 3, ", placed!(3),
                 ". ", listed!(),
             ),
             "type": "integer",
