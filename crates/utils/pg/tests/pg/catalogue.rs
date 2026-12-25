@@ -177,7 +177,7 @@ async fn a_member_of_a_superuser_or_of_a_role_that_bypasses_is_flawed_as_that_ro
     assert_eq!(counts, [0, 2, 2]);
 }
 
-/// A database whose tables each carry the key first in every unique index and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index and a table named as carrying no key among them.
+/// A database whose tables each carry the key first in every unique index and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index, a view's own definition, Postgres's own triggers of a foreign key and a table named as carrying no key among them.
 ///
 /// Scenario: on an empty database, the migrations' role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
 ///
@@ -251,19 +251,24 @@ const PLANTED: &str = concat!(
     CREATE UNIQUE INDEX led_second ON led (t, org);
     ALTER TABLE led ADD CONSTRAINT led_after FOREIGN KEY (t, org) REFERENCES pair (org, t);
     ALTER TABLE led ADD CONSTRAINT led_crossed FOREIGN KEY (org, t) REFERENCES pair (t, org);
+    CREATE RULE copied AS ON INSERT TO pair
+        DO ALSO INSERT INTO led (org, t) SELECT NEW.org, p.t FROM pair p;
+    CREATE FUNCTION noted() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN OLD; END$$;
+    CREATE TRIGGER noting BEFORE DELETE ON pair FOR EACH ROW EXECUTE FUNCTION noted();
     CREATE VIEW seen AS SELECT org FROM pair;
     CREATE MATERIALIZED VIEW kept AS SELECT org FROM pair;
     CREATE FUNCTION owned(integer) RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
 );
 
-/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index or a foreign key that does not start with the key or crosses it, a view that reads as its owner, and a function that runs as it.
+/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a foreign table among them, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index or a foreign key that does not start with the key or crosses it, a rewrite rule, a trigger, a view that reads as its owner, and a function that runs as it.
 ///
-/// Scenario: on an empty database, the migrations' role makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The catalogue is read for the key `org`, no table named.
+/// Scenario: on an empty database, the migrations' role makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, no table named.
 ///
 /// Expected behavior:
-/// - `loose` is unkeyed; `bare`, `checked`, `idle` and `open` are unruled;
+/// - `loose` is unkeyed; `afar`, the foreign table, `bare`, `checked`, `idle` and `open` are unruled;
 /// - `checked`'s policy, `open`'s, and `pair`'s second and third widen the rule;
 /// - each of `led`'s two foreign keys, its unique index and its unique key does not start with the key;
+/// - `pair`'s rewrite rule and its trigger are gaps;
 /// - the materialized view and the view read as their owner, and the function runs as it.
 #[tokio::test]
 async fn each_way_that_a_row_reaches_another_key_is_a_gap() {
@@ -271,6 +276,14 @@ async fn each_way_that_a_row_reaches_another_key_is_a_gap() {
         .await
         .unwrap();
     test.kept(PLANTED).await.unwrap();
+    run(
+        &test,
+        "CREATE FOREIGN DATA WRAPPER nowhere;
+        CREATE SERVER yonder FOREIGN DATA WRAPPER nowhere;
+        CREATE FOREIGN TABLE afar (org text NOT NULL) SERVER yonder;"
+            .to_owned(),
+    )
+    .await;
 
     let gaps = keyed(test.database(), "org", &[]).await;
     test.remove().await.unwrap();
@@ -289,7 +302,7 @@ fn planted_gaps() -> Vec<Gap> {
         })
         .into();
     gaps.extend(
-        ["bare", "checked", "idle", "open"].map(|table| Gap::Unruled {
+        ["afar", "bare", "checked", "idle", "open"].map(|table| Gap::Unruled {
             table: table.to_owned(),
         }),
     );
@@ -311,6 +324,16 @@ fn planted_gaps() -> Vec<Gap> {
         ]
         .map(not_first),
     );
+    gaps.extend([
+        Gap::Rewritten {
+            table: "pair".to_owned(),
+            name: "copied".to_owned(),
+        },
+        Gap::Triggered {
+            table: "pair".to_owned(),
+            name: "noting".to_owned(),
+        },
+    ]);
     gaps.extend(["kept", "seen"].map(|view| Gap::ViewAsOwner {
         view: view.to_owned(),
     }));
