@@ -132,6 +132,49 @@ fn a_dead_link_is_refused() {
     );
 }
 
+/// A design rule that a guide names is one that the design system's index lists.
+///
+/// Scenario: the hub of `docs` names a design rule that the index lists, and on another line one that it does not; first with no index in the checkout, then with an index in the generator's shape.
+///
+/// Expected behavior:
+/// - with no index, each is a finding of `GUIDE-001` at its line, which says that the checkout holds no index;
+/// - with the index, the one that it does not list alone is, and says so.
+#[test]
+fn a_design_rule_that_the_index_does_not_list_is_refused() {
+    let docs = format!("{DOCS}\nAs `DS-RANGE-001` says.\nAs DS-RANGE-099 says.\n");
+    let index = [("docs/AGENTS.md", &*docs)];
+    let tree = guides("guides-designs", &index);
+    let absent = tree.xtask("guides");
+    tree.write(
+        "ui/design-system/design-rules.md",
+        include_str!("../design-rules.md"),
+    );
+
+    let listed = tree.xtask("guides");
+
+    assert_eq!(absent.exit, Some(1), "{}", absent.err);
+    let lines: Vec<&str> = absent.out.lines().collect();
+    let place = |line: &str| line.split(": ").next().unwrap_or_default().to_owned();
+    // A guide's words are read before its code, so the findings come in that order.
+    let mut places: Vec<String> = lines.iter().map(|line| place(line)).collect();
+    places.sort();
+    let at = [
+        "[GUIDE-001] docs/AGENTS.md:7",
+        "[GUIDE-001] docs/AGENTS.md:8",
+    ];
+    assert_eq!(places, at, "{}", absent.out);
+    let why = "names a design rule, and `ui/design-system/design-rules.md`, the index of the design rules, is not in this checkout.";
+    assert!(
+        lines.iter().all(|line| line.contains(why)),
+        "{}",
+        absent.out
+    );
+    let said = "[GUIDE-001] docs/AGENTS.md:8: `DS-RANGE-099` is no design rule of `ui/design-system/design-rules.md`. — fix: ";
+    assert_eq!(listed.exit, Some(1), "{}", listed.err);
+    assert!(listed.out.starts_with(said), "{}", listed.out);
+    assert_eq!(listed.out.lines().count(), 1, "{}", listed.out);
+}
+
 /// A hub stays within its class's budget, and the hubs above it within the chain's.
 ///
 /// Scenario: the hub of `docs` holds eleven lines, where a hub holds ten; then the chain is given fewer tokens than the root's and `docs`' hubs hold.

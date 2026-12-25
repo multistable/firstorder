@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The repository's own rules, as `rules.toml` beside this crate lists them. The list is built into the tool, so that each of its findings can be explained wherever it runs.
+//! The repository's own rules, as `rules.toml` beside this crate lists them. The list is built into the tool, so that each of its findings can be explained wherever it runs. The design rules are no entries of it: [`design`] reads them from the checkout.
 //!
 //! What an entry holds is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
@@ -7,6 +7,8 @@ use serde::Deserialize;
 use toml::Table;
 
 use crate::finding::Failure;
+
+pub(crate) mod design;
 
 /// The list's text.
 const RULES: &str = include_str!("../rules.toml");
