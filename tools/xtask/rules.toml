@@ -62,6 +62,52 @@ held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", 
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
 unseen = "Whether an effect, a reach or a level is true of what the command does, which review holds; and an example that the program takes and that its server, its forge or its folder would refuse."
 
+[CHART-001]
+rule = "Each chart of `charts/` has a schema of its values, `values.schema.json`, in which every object closes, by `false` or by a schema of the values that it does not name; and its `values.yaml`, and each file `<name>.yaml` under its `ci/values/` laid over it, passes the schema."
+because = "so that a value that is misspelt, or that the chart does not take, is refused before an install, and not passed over"
+fix = "Give each object of the schema an `additionalProperties` of `false`, or of a schema of the values that it does not name, and change the values, or the schema, so that helm takes them."
+held = ["tools/xtask/src/checks/charts/values.rs", "tools/xtask/src/checks/charts.rs"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::a_value_that_the_schema_does_not_take_is_refused"
+unseen = "A value that the schema takes and that no template reads; and a schema that takes a value of any form, as `{}` does, which closes nothing below it."
+
+[CHART-002]
+rule = "Each chart holds, under `ci/refused/`, a file `<name>.yaml` at least of values that it must refuse, each with a line `# Helm says: <words>`, and no file of another name; and helm refuses each, laid over `values.yaml`, with those words."
+because = "so that the schema is seen to refuse what it is for, each file for its own fault"
+fix = "Add a file of values under `ci/refused/` with the words that helm refuses it with, or change the chart so that it refuses the file with them."
+held = ["tools/xtask/src/checks/charts/values.rs"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::values_that_the_chart_takes_and_must_refuse_are_refused"
+
+[CHART-003]
+rule = "Every manifest of a chart's rendered copies passes the strict schema of its kind, at each version of Kubernetes whose schemas `tools/xtask/kubernetes/` keeps; a kind whose schema is not kept is refused."
+because = "so that what a cluster of any of those versions would refuse is found with no cluster"
+fix = "Change the template so that what it renders passes the schema that the finding names; for a kind whose schema is not kept, keep its schema at each version, as `charts/AGENTS.md` says."
+held = ["tools/xtask/src/checks/charts.rs", "tools/xtask/src/reports/kubeconform.rs"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::a_manifest_that_its_kind_s_schema_refuses_is_refused"
+unseen = "What a cluster alone refuses: an admission rule, a name that is taken, and a reference to what is not there; and what a chart renders with values that no file under `ci/values/` sets, which no rendered copy holds."
+
+[CHART-004]
+rule = "Each chart renders with each file of its values, and keeps, under `ci/rendered/`, what it renders with each, by that file's name: `values.yaml` alone, and each file `<name>.yaml` under `ci/values/` laid over it; and keeps no other rendered copy, under `ci/values/` no file of another name and none named `values.yaml`, and under `ci/rendered/` no file of another name."
+because = "so that a change to a template shows in review what it changes in every manifest, the rules that read the rendered copies read what the chart renders now, and a chart that does not render with its own values, by a value that it asks for by `required` or `fail`, which `helm lint` passes with a warning, is refused"
+fix = "Where helm does not render the chart with a file of values, mend the chart or the file as helm says. Then run `cargo xtask charts rendered --write`, read what it changed, and keep it."
+held = ["tools/xtask/src/checks/charts/rendered.rs"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::a_rendered_copy_that_the_chart_no_longer_renders_is_refused"
+
+[CHART-005]
+rule = "No chart renders a Secret."
+because = "since a Secret that a chart makes holds a value of its release, which anyone who reads the release reads"
+fix = "Take the name of a Secret that the cluster holds as a value, and mount it."
+held = ["tools/xtask/rules/CHART-005.yml"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::a_chart_that_makes_a_secret_is_refused"
+unseen = "A secret in a manifest of another kind, such as a ConfigMap; a Secret that the chart renders only with values that no file under `ci/values/` sets, which no rendered copy holds; and a kind that YAML gives by an alias, a tag or a block scalar, where the rule reads a pair of block or flow style, bare or in either quote."
+
+[CHART-006]
+rule = "Every image that a chart renders is named by its digest: `@sha256:` and 64 hex digits."
+because = "since a tag can be moved to another image, and a digest names one"
+fix = "Name the image as `<repository>@sha256:<digest>`, and take the digest as a value."
+held = ["tools/xtask/rules/CHART-006.yml"]
+case = "tools/xtask/tests/xtask/charts/mod.rs::an_image_named_by_its_tag_is_refused"
+unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; a key `image` that names no image, which is refused all the same; and an image that YAML gives by an alias, a tag or a block scalar, which the rule reads as named by no digest, and so refuses."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
