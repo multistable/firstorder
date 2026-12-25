@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine given the front's database role by its name, with a password of its own.
+# Helm says: `database.roles.front` and `database.roles.engine` name one database role, `firstorder_front`, so the front and the engine would log in as one
+database:
+  roles:
+    engine:
+      name: firstorder_front

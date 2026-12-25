@@ -24,7 +24,7 @@ Each pod runs under the `restricted` profile of the cluster's pod standards: as 
 The chart takes the database's address, the certificate of the authority that signs its server's, and the cell's three database roles, and makes no database role, no database and no Secret: each is the deployment's.
 
 - **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own database role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
-- **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's database role and the engine's to the migrations.
+- **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's database role and the engine's to the migrations. The render fails where two database roles are given one name, or read their passwords from one key of one Secret.
 - **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as `ci/values/cell.yaml` does.
 
 ## The values
@@ -63,7 +63,7 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `--front-role <name>`, `--engine-role <name>`, to `migrate` | no |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | no |
 
-What the program checks, and the schema cannot: `migrate` refuses two organisations of one id, and two database roles of one name, when it reads them. That is not built either.
+What the program checks, and the schema cannot: `migrate` refuses two organisations of one id when it reads them. That is not built either.
 
 A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built either.
 

@@ -32,14 +32,22 @@ env:
 {{- end -}}
 {{- end -}}
 
-{{- /* Fails the render where two database roles read their passwords from one key of one
-Secret, since each part is then given another's login: the front or the engine would log in as
-the migrations' database role, which owns the tables, or one part as the other's. Renders
-nothing otherwise. */ -}}
+{{- /* Fails the render where two database roles are given one name, or read their passwords
+from one key of one Secret, since each part then logs in as another's database role or is given
+another's login: the front or the engine would log in as the migrations' database role, which
+owns the tables, or one part as the other's. Renders nothing otherwise. */ -}}
 {{- define "firstorder.database.own-logins" -}}
 {{- $roles := .Values.database.roles -}}
+{{- $parts := dict "migrations" "the job before a roll-out" "front" "the front" "engine" "the engine" -}}
+{{- $named := dict -}}
 {{- $read := dict -}}
 {{- range $role := list "migrations" "front" "engine" -}}
+{{- $name := (index $roles $role).name -}}
+{{- if hasKey $named $name -}}
+{{- $first := get $named $name -}}
+{{- fail (printf "`database.roles.%s` and `database.roles.%s` name one database role, `%s`, so %s and %s would log in as one: each part logs in as its own database role" $first $role $name (get $parts $first) (get $parts $role)) -}}
+{{- end -}}
+{{- $_ := set $named $name $role -}}
 {{- with (index $roles $role).login.password -}}
 {{- $at := printf "%s %s" .secret .key -}}
 {{- if hasKey $read $at -}}
