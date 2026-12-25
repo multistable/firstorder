@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forms by which a fault could pass the member's checks unseen, each planted in the chart that every check takes: a file of values that helm does not render with, files that are not named as the checks read them, and manifests and schemas written in another of their forms.
+//! The forms by which a fault could pass the member's checks unseen, each planted in the chart that every check takes: a file of values that helm does not render with, files that are not named as the checks read them, and manifests and schemas written in another of their forms; and a file that git ignores, which is no fault.
 
 use super::{CHART, charted, found, line_of, placed, stands_in};
 
@@ -72,6 +72,30 @@ fn a_file_that_is_not_named_as_the_checks_read_it_is_refused() {
         tree.run(&format!("ls {CHART}/ci/rendered")).out,
         "other.yaml\nstray.yml\nvalues.yaml\n"
     );
+}
+
+/// A file under a chart's `ci/` that git ignores is no file of the chart's, and no finding.
+///
+/// Scenario: the person's own git settings ignore `.DS_Store`, and one stands in each of the chart's `ci/values/`, `ci/refused/` and `ci/rendered/`.
+///
+/// Expected behavior:
+/// - git lists none of the three, and the member gives no finding.
+#[test]
+fn a_file_that_git_ignores_is_no_finding() {
+    let tree = charted("charts-ignored", |tree| {
+        tree.write("global", "[core]\n\texcludesFile = {root}/ignored\n");
+        tree.write("ignored", ".DS_Store\n");
+        for folder in ["values", "refused", "rendered"] {
+            tree.write(&format!("{CHART}/ci/{folder}/.DS_Store"), "\0\u{1}");
+        }
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(found, Vec::<String>::new());
+    let status = tree.run("git status --porcelain --untracked-files=all").out;
+    assert!(status.contains("ci/values/other.yaml"), "{status}");
+    assert!(!status.contains(".DS_Store"), "{status}");
 }
 
 /// A Secret whose kind is quoted, and an image named by its tag in a mapping of flow style, are refused; an image named by its digest in single quotes is not.

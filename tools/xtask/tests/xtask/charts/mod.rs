@@ -30,10 +30,11 @@ const CHART: &str = "charts/greeter";
 /// The versions of Kubernetes whose schemas are kept, as a finding of CHART-003 names them.
 const VERSIONS: &str = "v1.33.0, v1.36.0, v1.37.0";
 
-/// Returns a repository of the test `name` with the repository's own members, and the files that their checks read, and with no chart.
+/// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart.
 fn bare(name: &str) -> Tree {
     let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
     let tree = Tree::new(name, &members);
+    tree.run("git init --quiet");
     for path in READ {
         copied(&tree, Path::new(ROOT), path, path);
     }
