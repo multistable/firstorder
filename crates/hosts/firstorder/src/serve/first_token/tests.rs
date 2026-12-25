@@ -54,7 +54,7 @@ async fn asked(people: &People, ends: Ends) -> Asked {
         store: PostgresStore::new(test.bound()),
         ends,
     };
-    let access = access_infrastructure::PostgresStore::new(test.database().clone());
+    let access = access_infrastructure::PostgresStore::new(test.bound());
     let listened = SocketAddr::from(([127, 0, 0, 1], 8080));
 
     let answer = given(&board, &access, people, listened, &path, &address).await;
@@ -69,7 +69,7 @@ async fn asked(people: &People, ends: Ends) -> Asked {
         None => None,
     };
     let grace = Email::read(&policy::Email::from_str("grace@example.com").unwrap());
-    let unit = test.database().begin().await.unwrap();
+    let unit = test.bound().begin().await.unwrap();
     let (_, live) = access.live(unit, slice::from_ref(&grace)).await.unwrap();
     fs::remove_dir_all(&place).unwrap();
     test.remove().await.unwrap();

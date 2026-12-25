@@ -120,8 +120,8 @@ where
     migrated(&database, &address).await?;
     let bound = crate::database::local(&database)?;
     let store = PostgresStore::new(bound.clone());
-    let access = access_infrastructure::PostgresStore::new(database.clone());
-    organisation::made(&access, &people, &address).await?;
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    organisation::made(&access, &database, &people, &address).await?;
     let policy = board_application::keep_policy_files(&store, &files)
         .await
         .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
