@@ -365,12 +365,13 @@ fn projects()
 }
 
 proptest! {
-    /// A landed piece is never in the state dropped, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
+    /// A landed piece is never in the state dropped, a cut piece is in the state cut exactly while its card is open, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
     ///
     /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role, closed or not, or not cut; some of the milestones passed.
     ///
     /// Expected behavior:
     /// - a piece whose card is in done is landed, and so never in the state dropped;
+    /// - a cut piece whose card is not in done is in the state cut where its card is open, and where its card is closed, in the state closed where the plan holds it and in the state dropped where it does not;
     /// - a piece is ready exactly where the plan holds it with a brief, it is not cut, and each id that it needs is a piece whose card is in done or a milestone that has passed.
     #[test]
     fn a_landed_piece_is_never_dropped_and_a_ready_piece_has_what_it_needs(
@@ -383,6 +384,14 @@ proptest! {
             let held = revision.piece.iter().find(|held| held.id == piece);
 
             prop_assert_eq!(landed(&piece), state == PieceState::Landed);
+            if let Some(card) = cut.get(&piece).filter(|_| !landed(&piece)) {
+                let expected = match (card.closed, held.is_some()) {
+                    (false, _) => PieceState::Cut,
+                    (true, true) => PieceState::Closed,
+                    (true, false) => PieceState::Dropped,
+                };
+                prop_assert_eq!(state, expected, "a card in {:?}, closed {}", card.role, card.closed);
+            }
             let has_what_it_needs = held.is_some_and(|held| {
                 held.brief.is_some()
                     && held.needs.iter().all(|needed| landed(needed) || have_passed.contains_key(needed))
