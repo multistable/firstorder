@@ -137,6 +137,8 @@ pub enum Code {
     SignerUnknown,
     /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
     PieceIdReused,
+    /// A criterion takes a number that an earlier revision of the plan held and a later one dropped.
+    CriterionNumberReused,
     /// A piece's type is none of those that its board takes.
     TypeUnknown,
     /// A decision of the plan names, or reverses, an ask that its project's card does not hold.
@@ -218,6 +220,7 @@ impl Code {
         Self::MilestoneFollowsUnknown,
         Self::SignerUnknown,
         Self::PieceIdReused,
+        Self::CriterionNumberReused,
         Self::TypeUnknown,
         Self::DecisionUnknown,
         Self::BudgetOverCeiling,
@@ -259,6 +262,7 @@ impl Code {
             | Self::NewerCard
             | Self::AddressTaken
             | Self::PieceIdReused
+            | Self::CriterionNumberReused
             | Self::PieceAlreadyCut
             | Self::AlreadyExists => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
