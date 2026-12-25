@@ -3,12 +3,15 @@
 //!
 //! Run from anywhere in the repository:
 //!
-//! - `cargo run --package firstorder-wire --example schemas` writes each file that is stale, and prints `wrote <path>`;
-//! - with `-- --check` it writes nothing, prints `stale <path>` with the command that mends it, and exits 1.
+//! - `cargo run --package firstorder-wire --example schemas` writes each file that is stale, and prints `wrote <path>`, and removes each file of `contracts/` that no type writes, and prints `removed <path>`;
+//! - with `-- --check` it changes nothing, prints `stale <path>` with the command that mends it for each, and exits 1.
 
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
+
+/// The folder that the files are written to: each file in it is one that a type writes, so that no schema is published that no type states.
+const FOLDER: &str = "contracts/";
 
 #[expect(
     clippy::disallowed_methods,
@@ -23,7 +26,29 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut stdout = std::io::stdout().lock();
     let mut exit = ExitCode::SUCCESS;
-    for file in firstorder_wire::generated() {
+    let files = firstorder_wire::generated();
+    let mut left = Vec::new();
+    for entry in std::fs::read_dir(root.join(FOLDER))? {
+        let entry = entry?;
+        let path = format!("{FOLDER}{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_file() && files.iter().all(|file| file.path != path) {
+            left.push((path, entry.path()));
+        }
+    }
+    left.sort();
+    for (path, place) in left {
+        if check {
+            exit = ExitCode::FAILURE;
+            writeln!(
+                stdout,
+                "stale {path}: run `cargo run --package firstorder-wire --example schemas`, which removes it, and commit what it changes"
+            )?;
+        } else {
+            std::fs::remove_file(place)?;
+            writeln!(stdout, "removed {path}")?;
+        }
+    }
+    for file in files {
         let place = root.join(file.path);
         let committed = match std::fs::read_to_string(&place) {
             Ok(text) => Some(text),
