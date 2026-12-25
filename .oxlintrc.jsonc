@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What oxlint holds the TypeScript of `typescript/` and `ui/` to: four of its groups whole,
 // a few rules of the others by name, and a short list of exceptions, each with its reason;
-// and one rule for `ui/` alone. Every fault is an error. A suppression stands above its line, and says why:
+// and two rules for `ui/` alone. Every fault is an error. A suppression stands above its line, and says why:
 // `// oxlint-disable-next-line <plugin>/<rule> -- <reason>`. It follows kinegraph's at
 // d1a5293.
 {
@@ -67,13 +67,15 @@
     {
       // A package of `ui/` reads a package by its name alone. A path through `node_modules`
       // would reach one that its manifest does not name, as a library's file that the
-      // compiler's `rootDir` does not judge.
+      // compiler's `rootDir` does not judge. The first rule reads an import's path; a type
+      // written as `import("…")` it does not read, so the second refuses every such type.
       "files": ["ui/**"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           { "patterns": [{ "group": ["**/node_modules/**"] }] },
         ],
+        "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": true }],
       },
     },
   ],

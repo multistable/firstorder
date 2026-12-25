@@ -12,7 +12,7 @@ const PLACES: [(&str, &str, &[&str]); 6] = [
     ("typescript", "typescript/firstorder/src/planted", &[]),
     // Nothing reads the declarations of the tools, so their exports need not state their types.
     ("typescript", "ui/tools/src/planted", &["TS9010"]),
-    // An import across the edge of a package of `ui/`, by its path, by a path through `node_modules` and by its name, and an export of the kit's that does not state its type.
+    // An import across the edge of a package of `ui/`, by its path, by a path through `node_modules` in an import or in a type, and by its name, and an export of the kit's that does not state its type.
     ("ui/kit", "ui/packages/kit/src/planted", &[]),
     // An import of the kit's sources by a path through pnpm's own folder.
     ("ui/tools", "ui/tools/src/planted", &[]),
