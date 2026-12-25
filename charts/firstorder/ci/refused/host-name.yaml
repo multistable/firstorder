@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A host with a capital, which an Ingress does not take.
+# Helm says: at '/host': 'Cells.example' does not match pattern
+host: Cells.example

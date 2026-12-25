@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fleet's row: the lease, claimed, renewed and fenced under its lock, and the engine's place in the feed.
+//! The fleet's row: the lease, claimed, renewed and fenced under its lock. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
 
 use flow_domain::{LEASE_SECONDS, Lease, LeaseNumber};
 use flow_ports::Failure;
 use pg::Transaction;
 use wire::Time;
-use wire::board::Seq;
 
-use crate::columns::{lease_column, lease_number, place, seq_column, time, written};
+use crate::columns::{lease_column, lease_number, time, written};
 use crate::failures::{of, read};
-use crate::steps::{FENCED, FLEET, fenced};
+use crate::steps::{FENCED, FLEET};
 
 /// Claims the lease where the last ran out by the unit's time, as the port's `claim` says. Its number is drawn from the sequence `leases` only where the row is updated, so a claim that gives no lease draws none; a unit that is not kept does not give back the number that it drew.
 ///
@@ -99,40 +98,6 @@ pub(crate) async fn fence(
     unit.take(FENCED, &[])
         .map_err(|_| Failure::Misused("The fence came out of the unit's order."))?;
     Ok(unit)
-}
-
-/// Returns the engine's place, as the port's `place` says.
-///
-/// # Errors
-///
-/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] where the place is no line's number, or the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn followed(mut unit: Transaction) -> Result<(Transaction, Option<Seq>), Failure> {
-    fenced(&unit, "`place` came in a unit that was not fenced.")?;
-    let followed = sqlx::query_scalar!("SELECT followed FROM fleet")
-        .fetch_optional(unit.connection())
-        .await
-        .map_err(|error| of(&error))?
-        .ok_or_else(missing)?;
-    let place = place(followed)?;
-    Ok((unit, place))
-}
-
-/// Moves the engine's place on to `through`, in a fenced unit.
-///
-/// # Errors
-///
-/// [`Failure::Misused`] where `through` is not past the place; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn follow_to(unit: &mut Transaction, through: Seq) -> Result<(), Failure> {
-    let moved = sqlx::query_scalar!(
-        "UPDATE fleet SET followed = $1 WHERE followed < $1 RETURNING followed",
-        seq_column(through)
-    )
-    .fetch_optional(unit.connection())
-    .await
-    .map_err(|error| of(&error))?;
-    moved.map(|_| ()).ok_or(Failure::Misused(
-        "`mark_due` would leave the engine's place where it is, or move it back.",
-    ))
 }
 
 /// Takes the fleet's step, then locks its row until the unit ends, and returns the number of the last lease that a kept unit claimed, 0 where none was.

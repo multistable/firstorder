@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE fleet SET followed = $1 WHERE followed < $1 RETURNING followed",
+  "query": "SELECT followed FROM places WHERE org = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "fleet",
+            "table": "places",
             "name": "followed"
           }
         }
@@ -17,12 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "88dd9baa857f3f976d700cca123a9223f5c54176ce4ee1da854d24b8151efb58"
+  "hash": "29655db99e1cadc8d737c9ffcb2152063348fb8f0fce38a814da6ba32fab404c"
 }

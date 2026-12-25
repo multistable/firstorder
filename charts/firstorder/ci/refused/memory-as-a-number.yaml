@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A size of memory written as a bare number, with no unit, which Kubernetes would read as bytes:
+# here the engine's.
+# Helm says: at '/engine/resources/memory': got number, want string
+engine:
+  resources:
+    memory: 268435456

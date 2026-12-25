@@ -57,7 +57,7 @@ pub(crate) fn time(micros: i64) -> Result<Time, Failure> {
         })
 }
 
-/// Returns the engine's place that the fleet's row holds: none where it is 0.
+/// Returns the engine's place that an organisation's row of the places holds: none where it is 0.
 ///
 /// # Errors
 ///

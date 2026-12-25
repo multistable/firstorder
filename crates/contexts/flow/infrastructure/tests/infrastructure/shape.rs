@@ -10,11 +10,11 @@ use crate::empty::Empty;
 
 /// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
-/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 2 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 3 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
-/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the first migration once;
-/// - the run after the migration 2 succeeds, and the history holds the migrations 1 and 2, each once;
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 and 2, each once;
+/// - the run after the migration 3 succeeds, and the history holds the migrations 1, 2 and 3, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
@@ -26,7 +26,7 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
         .kept(
             "CREATE TABLE later (one boolean);
             INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
-            VALUES (2, 'later', true, '\\x02', 1)",
+            VALUES (3, 'later', true, '\\x03', 1)",
         )
         .await
         .unwrap();
@@ -40,9 +40,9 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
     assert_eq!(beside, Ok(()));
-    assert_eq!(with_later, [1, 2]);
+    assert_eq!(with_later, [1, 2, 3]);
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
@@ -89,7 +89,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// Expected behavior:
 /// - a run waits for the lock that the session holds, which the server shows, so that lock is the run's own;
 /// - both runs end well;
-/// - the history holds the first migration once.
+/// - the history holds each migration once.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
@@ -109,7 +109,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -120,7 +120,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
 /// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
 /// - the second run waits for the lock that the second session holds, which the server shows, so that lock is the run's own;
-/// - the second run ends well, and the history holds the first migration.
+/// - the second run ends well, and the history holds every migration.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
@@ -154,7 +154,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 /// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
@@ -197,9 +197,12 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let (unit, claimed) = store.claim(unit).await.unwrap();
     let number = claimed.unwrap().number;
     empty.finish(unit).await;
-    empty.kept("UPDATE fleet SET followed = -1").await.unwrap();
     empty
-        .kept("INSERT INTO runs (card, due_at) VALUES ('00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
+        .kept("INSERT INTO places (org, followed) VALUES ('acme', -1)")
+        .await
+        .unwrap();
+    empty
+        .kept("INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
         .await.unwrap();
 
     let unit = empty.begin(at(1, 0)).await;

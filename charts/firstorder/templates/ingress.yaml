@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# The way in from outside the cluster: the host, over TLS, to the front's Service at its port
+# `http` alone, so that the port of the front's metrics is reached by no way in. A cluster that
+# publishes hosts in its own way turns it off.
+{{- if .Values.ingress.enabled }}
+{{- $front := dict "root" . "part" "front" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "firstorder.name" $front }}
+  labels:
+    {{- include "firstorder.labels" $front | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ .Values.host | quote }}
+      secretName: {{ .Values.ingress.secret | quote }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "firstorder.name" $front }}
+                port:
+                  name: http
+{{- end }}

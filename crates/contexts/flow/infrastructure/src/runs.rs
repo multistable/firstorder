@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times: made due as the engine follows the feed, kept as a step decides, and read by a time.
+//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, and read by a time.
 
 use std::num::NonZeroU16;
 
@@ -11,16 +11,17 @@ use wire::board::{CardId, Seq};
 
 use crate::columns::{time, written};
 use crate::failures::{of, read};
-use crate::fleet::follow_to;
+use crate::places::follow_to;
 use crate::steps::fenced;
 
-/// Makes each of `cards` due at `at`, where it is due at no earlier time, and moves the engine's place on to `through`, as the port's `mark_due` says.
+/// Makes each of `cards` of the organisation `org` due at `at`, where it is due at no earlier time, and moves the engine's place in that organisation's log on to `through`, as the port's `mark_due` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] before the fence, where `through` is not past the place, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn mark(
     mut unit: Transaction,
+    org: &str,
     cards: &[CardId],
     at: Time,
     through: Seq,
@@ -28,15 +29,16 @@ pub(crate) async fn mark(
     fenced(&unit, "`mark_due` came in a unit that was not fenced.")?;
     let ids: Vec<Uuid> = cards.iter().map(|card| card.as_uuid()).collect();
     let at = written(at)?;
-    follow_to(&mut unit, through).await?;
+    follow_to(&mut unit, org, through).await?;
     // A card named twice is inserted once: Postgres refuses an insert that updates one
     // row twice.
     sqlx::query!(
-        "INSERT INTO runs (card, due_at)
-        SELECT card, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
-        FROM (SELECT DISTINCT unnest($1::uuid[]) AS card) AS marked
+        "INSERT INTO runs (org, card, due_at)
+        SELECT $1, card, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond'
+        FROM (SELECT DISTINCT unnest($2::uuid[]) AS card) AS marked
         ORDER BY card
-        ON CONFLICT (card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at)",
+        ON CONFLICT (org, card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at)",
+        org,
         &ids,
         at.seconds,
         at.micros
@@ -47,18 +49,20 @@ pub(crate) async fn mark(
     Ok(unit)
 }
 
-/// Returns when `card` is next due, as the port's `due_at` says.
+/// Returns when `card` of the organisation `org` is next due, as the port's `due_at` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn due_at(
     mut unit: Transaction,
+    org: &str,
     card: CardId,
 ) -> Result<(Transaction, Option<Time>), Failure> {
     fenced(&unit, "`due_at` came in a unit that was not fenced.")?;
     let due = sqlx::query_scalar!(
-        "SELECT (extract(epoch FROM due_at) * 1000000)::bigint FROM runs WHERE card = $1",
+        "SELECT (extract(epoch FROM due_at) * 1000000)::bigint FROM runs WHERE org = $1 AND card = $2",
+        org,
         card.as_uuid()
     )
     .fetch_optional(unit.connection())
@@ -70,22 +74,24 @@ pub(crate) async fn due_at(
     Ok((unit, due))
 }
 
-/// Keeps `due` as when `card` is next due, as the port's `keep_due` says.
+/// Keeps `due` as when `card` of the organisation `org` is next due, as the port's `keep_due` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] before the fence, or where `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
+    org: &str,
     card: CardId,
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`keep_due` came in a unit that was not fenced.")?;
     let due = due.map(written).transpose()?;
     sqlx::query!(
-        "INSERT INTO runs (card, due_at)
-        VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond')
-        ON CONFLICT (card) DO UPDATE SET due_at = EXCLUDED.due_at",
+        "INSERT INTO runs (org, card, due_at)
+        VALUES ($1, $2, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond')
+        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at",
+        org,
         card.as_uuid(),
         due.map(|due| due.seconds),
         due.map(|due| due.micros)
@@ -96,7 +102,7 @@ pub(crate) async fn keep(
     Ok(unit)
 }
 
-/// Returns the cards due by `at`, at most `limit` of them, as the port's `due` says, on a connection of its own.
+/// Returns the cards of the organisation that `database` is bound to that are due by `at`, at most `limit` of them, as the port's `due` says, in a transaction of its own, bound to that organisation.
 ///
 /// # Errors
 ///
@@ -110,8 +116,10 @@ pub(crate) async fn due(
     let mut reading = database.begin().await.map_err(read)?;
     let ids = sqlx::query_scalar!(
         "SELECT card FROM runs
-        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
-        ORDER BY due_at, card LIMIT $3",
+        WHERE org = $1
+        AND due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+        ORDER BY due_at, card LIMIT $4",
+        database.key().as_str(),
         at.seconds,
         at.micros,
         i64::from(limit.get())
