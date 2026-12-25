@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `policy check` as the command line reads its words, with judgements that stand in for the contexts'. What it answers of a folder is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
 
-use firstorder_cli::run;
 use serde_json::Value;
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program};
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
-    let words: Vec<_> = line.split(' ').map(Into::into).collect();
-    let mut output = Vec::new();
-    let program = program();
-    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
-    let text = String::from_utf8(output).unwrap();
+    let (exit, text) = testing::answered(&program(), line, std::io::empty()).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())
 }

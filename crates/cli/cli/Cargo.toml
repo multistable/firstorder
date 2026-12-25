@@ -27,6 +27,8 @@ strsim = { version = "0.11.1", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
+# The client's stand-in server, for the tests of the card commands.
+client = { workspace = true, features = ["testing"] }
 # The crate itself, with the feature `testing` for its own tests, under its own name: cargo
 # links a crate's dependency on itself by that name alone.
 firstorder-cli = { path = ".", features = ["testing"] }

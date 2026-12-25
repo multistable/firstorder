@@ -147,7 +147,7 @@ pub enum Code {
     PieceAlreadyCut,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
+    /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
     Away,

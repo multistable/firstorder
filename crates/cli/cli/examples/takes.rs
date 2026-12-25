@@ -48,7 +48,7 @@ mod tests {
     /// Scenario: `describe`, `dev cases`, `dev read` with a pull and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `dev read` with no pull, `policy check` with no folder and `policy check` with two.
     ///
     /// Expected behavior:
-    /// - the list holds the five commands above;
+    /// - the list holds the four commands above, and `serve`;
     /// - one line for each line asked: `yes` for the first four, and `no` for the other five, naming the words and each command of the list, so that a command listed later changes nothing here.
     #[test]
     fn each_line_has_one_answer() {
