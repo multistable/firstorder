@@ -231,6 +231,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::MilestoneFollowsUnknown
         | Code::SignerUnknown
         | Code::PieceIdReused
+        | Code::CriterionNumberReused
         | Code::TypeUnknown
         | Code::DecisionUnknown
         | Code::BudgetOverCeiling

@@ -65,6 +65,8 @@ pub struct PlanGiven {
     pub milestones: BTreeMap<Id, Open<CheckState>>,
     /// The ids of pieces and milestones that an earlier revision of the plan held and a later one dropped.
     pub dropped: BTreeSet<Id>,
+    /// The numbers of criteria that an earlier revision of the plan held and a later one dropped, which no criterion takes again.
+    pub dropped_criteria: BTreeSet<NonZeroU32>,
     /// The project's owner; none where the project has none.
     pub owner: Option<ActorId>,
     /// The organisation's people, by their ids, of whom a milestone's signer is one.

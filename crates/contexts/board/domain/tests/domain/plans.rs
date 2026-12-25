@@ -43,6 +43,7 @@ pub(crate) fn given() -> PlanGiven {
         cut: BTreeMap::new(),
         milestones: BTreeMap::new(),
         dropped: BTreeSet::new(),
+        dropped_criteria: BTreeSet::new(),
         owner: Some(ada()),
         people: [ada(), id(4)].into(),
         asks: 7,
