@@ -10,7 +10,8 @@ use jiff::Timestamp;
 use wire::access::OrganisationId;
 use wire::board::{
     ActorId, Addressee, BoardId, CardCreated, CardId, CardSplit, CommentAdded, CommentEdited,
-    CommentId, NoteAdded, Piece, PolicyNumber, TagAdded, TagName, TagRemoved, Via,
+    CommentId, LinkAdded, LinkId, LinkKind, LinkRemoved, NoteAdded, Piece, PolicyNumber, TagAdded,
+    TagName, TagRemoved, Target, Via,
 };
 use wire::log::{Entry, Event};
 use wire::{Open, Sample, Time};
@@ -199,6 +200,39 @@ pub(super) fn line(card: CardId, event: Event) -> Line {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
     }
+}
+
+/// Returns a line that links `card` to `target`, by the link numbered `link`, of the kind `related`.
+pub(super) fn linked_to(card: CardId, link: u8, target: Target) -> Line {
+    line(
+        card,
+        Event::LinkAdded(LinkAdded {
+            link: link_id(link),
+            kind: sure(LinkKind::try_from("related".to_owned()), "a link's kind"),
+            target: target.into(),
+        }),
+    )
+}
+
+/// Returns a line that removes the link numbered `link` from `card`.
+pub(super) fn unlinked(card: CardId, link: u8) -> Line {
+    line(
+        card,
+        Event::LinkRemoved(LinkRemoved {
+            link: link_id(link),
+            reason: "It points elsewhere now.".to_owned(),
+        }),
+    )
+}
+
+/// Returns the link's id numbered `n`.
+fn link_id(n: u8) -> LinkId {
+    LinkId::numbered(n.into())
+}
+
+/// Returns the cards that hold a link to `address`, as `linked` finds them.
+pub(super) async fn linked<S: Store>(store: &S, address: &str) -> Vec<CardId> {
+    sure(store.linked(address).await, "linked")
 }
 
 /// Returns the files of a policy that names `boards`, each with a prefix of its own, and whose people and tags are the fewest that read.

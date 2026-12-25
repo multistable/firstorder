@@ -3,15 +3,13 @@
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
-use std::str::FromStr;
 
-use wire::board::{LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
-use wire::log::Event;
+use wire::board::Target;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    OTHER, board, card, case, created, created_on, kept_policy, line, organisation, policy, read,
-    sure, written,
+    OTHER, board, card, case, created, created_on, kept_policy, linked, linked_to, organisation,
+    policy, read, sure, unlinked, written,
 };
 use crate::suite::receipts::{actor, kept, key, sent, under};
 use crate::{Failure, Fed, Read, Replay, Store, Wanted};
@@ -41,6 +39,7 @@ pub async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_n
     let (ours, theirs) = (stores.store(), stores.store_of(&organisation(OTHER)));
     let address = "https://example.com/beta";
     let main = board("main");
+    let link = linked_to(card(1), 1, Target::Address(address.to_owned())).event;
 
     let before = (logged(&ours).await, logged(&theirs).await);
     let policies = (
@@ -48,7 +47,7 @@ pub async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_n
         kept_policy(&theirs, &policy(&["main"])).await,
     );
     created_on(&ours, &main, card(1), 1, &[]).await;
-    created_on(&theirs, &main, card(1), 1, &[linked(address)]).await;
+    created_on(&theirs, &main, card(1), 1, slice::from_ref(&link)).await;
     created_on(&theirs, &main, card(2), 2, &[]).await;
     let logs = (logged(&ours).await, logged(&theirs).await);
     let cards = (
@@ -66,10 +65,7 @@ pub async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_n
             });
         }
     }
-    let found = (
-        sure(ours.linked(address).await, "linked"),
-        sure(theirs.linked(address).await, "linked"),
-    );
+    let found = (linked(&ours, address).await, linked(&theirs, address).await);
     let replayed = (
         sure(ours.replay().await, "replay"),
         sure(theirs.replay().await, "replay"),
@@ -118,23 +114,14 @@ pub async fn a_link_removed_in_one_organisation_stays_in_the_other<S: Stores>(st
     let (ours, theirs) = (stores.store(), stores.store_of(&organisation(OTHER)));
     let address = "https://example.com/both";
     let main = board("main");
+    let link = linked_to(card(1), 1, Target::Address(address.to_owned())).event;
     kept_policy(&ours, &policy(&["main"])).await;
     kept_policy(&theirs, &policy(&["main"])).await;
-    created_on(&ours, &main, card(1), 1, &[linked(address)]).await;
-    created_on(&theirs, &main, card(1), 1, &[linked(address)]).await;
+    created_on(&ours, &main, card(1), 1, slice::from_ref(&link)).await;
+    created_on(&theirs, &main, card(1), 1, slice::from_ref(&link)).await;
 
-    let unlinked = line(
-        card(1),
-        Event::LinkRemoved(LinkRemoved {
-            link: link(),
-            reason: "It points elsewhere now.".to_owned(),
-        }),
-    );
-    written(&ours, None, &[card(1)], &[unlinked]).await;
-    let found = (
-        sure(ours.linked(address).await, "linked"),
-        sure(theirs.linked(address).await, "linked"),
-    );
+    written(&ours, None, &[card(1)], &[unlinked(card(1), 1)]).await;
+    let found = (linked(&ours, address).await, linked(&theirs, address).await);
     let drifted = (
         sure(ours.replay().await, "replay").drifted,
         sure(theirs.replay().await, "replay").drifted,
@@ -296,21 +283,4 @@ fn revision_and_links(read: Option<Read>) -> Option<(u32, usize)> {
         Some(Read::Card(card)) => Some((card.revision.get(), card.links.len())),
         Some(Read::Newer { kind: _, v: _ }) | None => None,
     }
-}
-
-/// Returns the link's id that the clauses add and remove.
-fn link() -> LinkId {
-    sure(
-        LinkId::from_str("00000000-0000-0000-0000-000000000001"),
-        "a link's id",
-    )
-}
-
-/// Returns a line's event that adds the link of [`link`], `related`, to `address`.
-fn linked(address: &str) -> Event {
-    Event::LinkAdded(LinkAdded {
-        link: link(),
-        kind: sure(LinkKind::try_from("related".to_owned()), "a link's kind"),
-        target: Target::Address(address.to_owned()).into(),
-    })
 }
