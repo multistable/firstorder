@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A limit of memory given apart from the memory asked for, here below it, which the cluster would
+# refuse: here the front's. Memory asked for is memory's limit, so a limit is no value of its own.
+# Helm says: at '/front/resources': additional properties 'limits' not allowed
+front:
+  resources:
+    memory: 512Mi
+    limits:
+      memory: 256Mi

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT card FROM runs\n        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'\n        ORDER BY due_at, card LIMIT $3",
+  "query": "SELECT card FROM runs\n        WHERE org = $1\n        AND due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n        ORDER BY due_at, card LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Int8",
         "Int8",
         "Int8"
@@ -26,5 +27,5 @@
       false
     ]
   },
-  "hash": "efe4a8b8e904664d724e5935c82646a5d5177aa12d10b9bb89f539ec02c13536"
+  "hash": "c2994c45f2f41930d2fc7d3a8e7f27922d0265145d5691dea6a32d96f07dae73"
 }

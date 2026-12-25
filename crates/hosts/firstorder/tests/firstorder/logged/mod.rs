@@ -3,40 +3,22 @@
 
 use std::str::FromStr;
 
+use cli::LOG_VARIABLE;
 use serde_json::{Value, json};
 use tokio::runtime;
 use wire::board::CardId;
 
 use crate::policy::folder;
-use crate::running::{LOGGING, Running, program};
+use crate::running::{Running, program};
 use crate::schema::admitted;
 use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
 use crate::served_engine::due_long_ago;
 
-/// The target of the engine's log lines: the module of the program that writes them.
-const ENGINE: &str = "firstorder::logging::engine";
+/// A log line read, and the engine's expected: one file, which the program's own unit tests reach too.
+#[path = "../../shared/logged.rs"]
+mod shared;
 
-/// Returns the log line `line` of the program's standard error as JSON, without its time: it fails the test where the line is no JSON object, or holds no time.
-pub(crate) fn logged(line: &str) -> Value {
-    let mut logged: Value =
-        serde_json::from_str(line).unwrap_or_else(|_| panic!("a log line is JSON: {line}"));
-    let time = logged
-        .as_object_mut()
-        .and_then(|fields| fields.remove("timestamp"));
-    assert!(time.is_some(), "a log line holds its time: {line}");
-    logged
-}
-
-/// Returns the engine's log line of a failure, as [`logged`] reads it: at `warn`, of the event (of a log line) `event` that failed, of `card` where it names one, with `code`.
-pub(crate) fn engine(event: &str, card: Option<CardId>, code: &str) -> Value {
-    let mut line = json!({"level": "WARN", "event": event, "outcome": "failed"});
-    if let Some(card) = card {
-        line["card"] = json!(card.to_string());
-    }
-    line["code"] = json!(code);
-    line["target"] = json!(ENGINE);
-    line
-}
+pub(crate) use shared::{engine, logged};
 
 /// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
@@ -67,7 +49,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
     runtime.block_on(due_long_ago(&test, card));
     let policy = folder("served at its loudest", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
-    command.env(LOGGING, "trace");
+    command.env(LOG_VARIABLE, "trace");
     test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
 
@@ -87,11 +69,11 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
     assert!(lines.iter().all(ours), "{errors:?}");
 }
 
-/// Whether the target of `line`, a log line read as JSON, is the program's own: its module path opens with `firstorder`.
+/// Whether the target of `line`, a log line read as JSON, is the program's own: its module path opens with the program's package's name, as the host's logger reads its own targets.
 fn ours(line: &Value) -> bool {
     line["target"]
         .as_str()
-        .is_some_and(|target| target.starts_with("firstorder"))
+        .is_some_and(|target| target.starts_with(env!("CARGO_PKG_NAME")))
 }
 
 /// At a bare level, the program writes no log line of a dependency, so nothing that its database's address gave the database's driver reaches standard error.
@@ -109,7 +91,7 @@ fn a_bare_level_writes_nothing_that_a_dependency_was_given() {
             cli::DATABASE_VARIABLE,
             "postgres:///replayed?host=/firstorder-no-such-folder&colour=unasked",
         );
-        command.env(LOGGING, level);
+        command.env(LOG_VARIABLE, level);
         Running::spawn(&mut command).output()
     };
 
@@ -138,7 +120,7 @@ fn a_bare_level_writes_nothing_that_a_dependency_was_given() {
 fn a_value_that_is_not_read_is_one_log_line_and_the_answer_stands() {
     let run = |value: &str| {
         let mut command = program(&["describe"]);
-        command.env(LOGGING, value);
+        command.env(LOG_VARIABLE, value);
         Running::spawn(&mut command).output()
     };
 
@@ -152,7 +134,7 @@ fn a_value_that_is_not_read_is_one_log_line_and_the_answer_stands() {
     }
     let errors = String::from_utf8_lossy(&unread.stderr);
     let lines: Vec<Value> = errors.lines().map(logged).collect();
-    let told = json!({"level": "WARN", "event": "logging.unread", "outcome": "default", "variable": LOGGING, "target": "firstorder::logging"});
+    let told = json!({"level": "WARN", "event": "logging.unread", "outcome": "default", "variable": "FIRSTORDER_LOG", "target": "firstorder::logging"});
     assert_eq!(lines, [told]);
     assert!(!errors.contains("loud"), "{errors}");
     for line in String::from_utf8_lossy(&loudest.stderr).lines() {

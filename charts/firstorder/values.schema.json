@@ -3,7 +3,7 @@
   "title": "The values of firstorder's chart",
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "front", "database", "organisations"],
+  "required": ["image", "host", "front", "engine", "migrate", "ingress", "database", "organisations"],
   "properties": {
     "image": {
       "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The front and the engine run the same image.",
@@ -23,11 +23,17 @@
         }
       }
     },
+    "host": {
+      "description": "The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, in lower case, whose last label begins with a letter, so that no address is taken for one.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)*[a-z]([-a-z0-9]*[a-z0-9])?$"
+    },
     "front": {
       "description": "The front, which answers requests.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["replicas", "port"],
+      "required": ["replicas", "port", "metricsPort", "resources"],
       "properties": {
         "replicas": {
           "description": "How many fronts run: one at least, since a cell with none answers nothing.",
@@ -35,10 +41,60 @@
           "minimum": 1
         },
         "port": {
-          "description": "The port that the front listens on, on every IPv4 address of its pod, and that its Service names. It is 1024 or more, since the program runs as a user that is not root, with no capability.",
-          "type": "integer",
-          "minimum": 1024,
-          "maximum": 65535
+          "description": "The port that the front listens on, on every IPv4 address of its pod, and that its Service names.",
+          "$ref": "#/definitions/port"
+        },
+        "metricsPort": {
+          "description": "The port that the front serves its metrics on, `/metrics` alone, on every IPv4 address of its pod: not `port`, and named by neither the front's Service nor the Ingress.",
+          "$ref": "#/definitions/port"
+        },
+        "resources": {
+          "description": "What each front's pod asks for.",
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "engine": {
+      "description": "The engine, which advances cards and acts outside.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resources"],
+      "properties": {
+        "resources": {
+          "description": "What each engine's pod asks for.",
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "migrate": {
+      "description": "The job before a roll-out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resources"],
+      "properties": {
+        "resources": {
+          "description": "What its pod asks for.",
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "ingress": {
+      "description": "The way in from outside the cluster: an Ingress for the host, over TLS, to the front's port alone. A cluster that publishes hosts in its own way turns it off.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "secret"],
+      "properties": {
+        "enabled": {
+          "description": "Whether the chart renders the Ingress.",
+          "type": "boolean"
+        },
+        "className": {
+          "description": "The IngressClass that takes it. Where it is not given, the cluster's default class does.",
+          "$ref": "#/definitions/name"
+        },
+        "secret": {
+          "description": "The Secret that exists, of type `kubernetes.io/tls`, in the release's namespace, that holds the host's certificate and its key.",
+          "$ref": "#/definitions/name"
         }
       }
     },
@@ -100,6 +156,38 @@
     }
   },
   "definitions": {
+    "port": {
+      "description": "A port that the program listens on: 1024 or more, since it runs as a user that is not root, with no capability.",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "resources": {
+      "description": "What a pod's one container asks for, by which it is placed on a node. No limit is put on the processor, which would slow the program down whenever it passed it, where the node has room.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu": {
+          "description": "The share of the processor that the container is given at the least.",
+          "$ref": "#/definitions/cpu"
+        },
+        "memory": {
+          "description": "The memory that the container asks for, which the chart also writes as its limit, so that no request is above its limit: past it, the container is stopped.",
+          "$ref": "#/definitions/memory"
+        }
+      }
+    },
+    "cpu": {
+      "description": "A share of the processor, as Kubernetes writes one: in thousandths, as `250m`, or in whole processors, as `1` or `0.5`, written as a string.",
+      "type": "string",
+      "pattern": "^([1-9][0-9]*m|[0-9]+(\\.[0-9]{1,3})?)$"
+    },
+    "memory": {
+      "description": "A size of memory, as Kubernetes writes one, in `Ki`, `Mi` or `Gi`, as `256Mi`.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$"
+    },
     "name": {
       "description": "The name of an object of Kubernetes in the release's namespace.",
       "type": "string",
