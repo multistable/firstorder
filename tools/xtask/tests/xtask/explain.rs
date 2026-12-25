@@ -129,7 +129,7 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
         .filter(|line| line.starts_with("cargo xtask explain DS-"));
     assert_eq!(rows.count(), 4, "{}", listed.out);
     assert_eq!(lint.exit, Some(0), "{}", lint.err);
-    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No stylesheet moves by an animation, or for a time of its own";
+    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No stylesheet under `ui/` moves by an animation, or for a time of its own";
     assert!(lint.out.starts_with(sheet), "{}", lint.out);
     assert!(
         lint.out.contains("(`DS-MOTION-001`, `DS-AGENT-002`)"),
