@@ -186,7 +186,7 @@ export interface Problem {
    */
   file?: string;
   /**
-   * Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: What was judged, as a whole: a file that is missing, that is none of the policy's, or that cannot be read as a file of text. `text`: A line and a column of the text that was judged, where its reading stopped. `value`: A value that a check refuses.
+   * Which case this is, from a set that may grow. The definition named `Problem.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `whole`: What was judged, as a whole: a file that is missing, that is none of the policy's, or that cannot be read as a file of text; or a write's body that is no JSON object. `text`: A line and a column of the text that was judged, where its reading stopped. `value`: A value that a check refuses.
    */
   location: string;
   /**
@@ -196,7 +196,7 @@ export interface Problem {
 }
 
 /**
- * The `details` of a refusal that says every problem at once, as `bad_policy` does.
+ * The `details` of a refusal that says every problem at once, as `bad_policy` and `invalid` do.
  */
 export interface Problems {
   /**
@@ -222,7 +222,7 @@ export interface ProblemText {
 
 export interface ProblemValue {
   /**
-   * The value's JSON pointer from the top of what was judged, as RFC 6901 writes one: `/board/1/prefix` is the prefix of a policy file's second board.
+   * The value's JSON pointer from the top of what was judged, as RFC 6901 writes one: `/board/1/prefix` is the prefix of a policy file's second board, and `/spec/prefix` that of a write's spec.
    */
   pointer: string;
 }

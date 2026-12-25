@@ -104,11 +104,11 @@ fn a_write_refuses_each_field_that_it_does_not_know_at_its_path() {
     assert_eq!(
         written(&refused)["details"],
         json!({"problems": [
-            {"path": "/id", "message": "The id is the address's, `ops`, where the write gives one."},
-            {"path": "/kind", "message": "No field of a write has this name: it holds `spec`, and may hold `id` and `managed_by`."},
-            {"path": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
-            {"path": "/spec/colour", "message": "No field of this spec has this name."},
-            {"path": "/spec/reopen_within_days", "message": "The value does not read: invalid value: integer `-1`, expected u32."},
+            {"location": "value", "pointer": "/id", "message": "The id is the address's, `ops`, where the write gives one."},
+            {"location": "value", "pointer": "/kind", "message": "No field of a write has this name: it holds `spec`, and may hold `id` and `managed_by`."},
+            {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
+            {"location": "value", "pointer": "/spec/colour", "message": "No field of this spec has this name."},
+            {"location": "value", "pointer": "/spec/reopen_within_days", "message": "The value does not read: invalid value: integer `-1`, expected u32."},
         ]})
     );
     assert_eq!(
@@ -122,8 +122,8 @@ fn a_write_refuses_each_field_that_it_does_not_know_at_its_path() {
 /// Scenario: a list is read as a write; then a write whose spec is a text.
 ///
 /// Expected behavior:
-/// - the first is refused `invalid`, with one problem at the empty path, the body as a whole;
-/// - the second is refused `invalid`, with one problem at `/spec`.
+/// - the first is refused `invalid`, with one problem of the body as a whole, whose message says no place;
+/// - the second is refused `invalid`, with one problem at `/spec`, whose message says that pointer.
 #[test]
 fn a_body_or_a_spec_that_is_no_object_is_refused_whole() {
     let list = Write::<BoardSpec>::read(&id("ops"), &json!([])).unwrap_err();
@@ -131,7 +131,7 @@ fn a_body_or_a_spec_that_is_no_object_is_refused_whole() {
 
     assert_eq!(
         written(&list)["details"],
-        json!({"problems": [{"path": "", "message": "A write is a JSON object."}]})
+        json!({"problems": [{"location": "whole", "message": "A write is a JSON object."}]})
     );
     assert_eq!(
         written(&list)["message"],
@@ -139,7 +139,11 @@ fn a_body_or_a_spec_that_is_no_object_is_refused_whole() {
     );
     assert_eq!(
         written(&text)["details"],
-        json!({"problems": [{"path": "/spec", "message": "A spec is a JSON object."}]})
+        json!({"problems": [{"location": "value", "pointer": "/spec", "message": "A spec is a JSON object."}]})
+    );
+    assert_eq!(
+        written(&text)["message"],
+        "The write has a problem at `/spec`: A spec is a JSON object."
     );
 }
 

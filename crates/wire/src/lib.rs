@@ -66,7 +66,7 @@ pub mod object {
         Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object,
         Source, Status,
     };
-    pub use write::{Expect, Problem, Problems, Write, judged};
+    pub use write::{Expect, Write, judged};
 
     pub(crate) use shape::{Ending, slug};
 }
