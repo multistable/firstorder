@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head, where its transaction is bound to none; each database role is granted what its calls need and nothing else, and is refused the rest, the history of migrations among it; the callers' keep the kinds of the board's own commands alone; and a run of the migrations not told both of their names is refused and keeps nothing.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head, where its transaction is bound to none; each database role is granted what its calls need and nothing else, and is refused the rest, the history of migrations among it; the callers' keep the kinds of the board's own commands alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use board_ports::suite::board;
 use board_ports::{Failure, Store};
@@ -375,7 +375,7 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
         empty.database(),
         HISTORY,
         sqlx::migrate!(),
-        &[("callers", CALLERS)],
+        &TestDatabase::ROLES.told()[..1],
     )
     .await;
     let tables = empty.tables().await.unwrap();
@@ -401,6 +401,29 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     assert_eq!([untold, half], [refused.clone(), refused]);
     assert_eq!(tables, Vec::<String>::new());
     assert_eq!(heads, Vec::<i64>::new());
+}
+
+/// The manifest of the board's store, whose `told` the check of the queries' descriptions reads.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+/// The board's manifest declares, and its migrations read, the keys of its two database roles that `migrate` tells them, and no other: those of `pg`'s `DatabaseRoles::told`, their one home.
+///
+/// Scenario: the keys of `DatabaseRoles::told` are taken; the store's manifest is read for the keys that it declares its migrations are told, and its migrations for the keys that they read.
+///
+/// Expected behavior:
+/// - the manifest declares those keys, and the migrations read those keys.
+#[test]
+fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
+    let keys: BTreeSet<String> = TestDatabase::ROLES
+        .told()
+        .iter()
+        .map(|&(key, _)| key.to_owned())
+        .collect();
+
+    let declared = pg::told_declared(MANIFEST);
+    let read = pg::told_read(&sqlx::migrate!());
+
+    assert_eq!([declared, read], [keys.clone(), keys]);
 }
 
 /// Returns the organisation of the id `id`.
