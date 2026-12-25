@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's judgements over a project's plan, as pure functions of the plan and of what is given beside it: what the plan cannot know of itself, as plain values.
+//! The board's judgements over a project's plan, as pure functions of the plan and of what is given beside it: what the plan cannot know of itself, as plain values. A judgement that finds every problem refuses once, with each problem of its own code.
 
 mod beside;
 mod graph;
@@ -9,10 +9,10 @@ mod state;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Dollars, Id, Piece, Plan, problem};
+use wire::board::plan::{Dollars, Id, Piece, Plan};
 use wire::board::{ActorId, Role, TagName};
-use wire::policy::{Board, Location};
-use wire::{Code, Open, Refusal};
+use wire::policy::Board;
+use wire::{Code, Location, Open, Problem, Problems, Refusal};
 
 use crate::given::Declared;
 
@@ -20,9 +20,22 @@ pub use graph::{PieceOrMilestone, circles};
 pub use hand_in::judge_hand_in;
 pub use state::{PieceState, met, piece_state};
 
-/// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
-fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
-    problem(code, message, &Location::value(steps))
+/// A problem of a plan, beside the code of the refusal that it is.
+type Found = (Code, Problem);
+
+/// Returns the problem of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
+fn at(code: Code, message: &str, steps: &[&str]) -> Found {
+    (code, Problem::at(Location::value(steps), message))
+}
+
+/// Returns the one refusal that says each problem of `found`, in its order, each with its code, and is of the code of the first; none where there is none.
+fn refused(found: Vec<Found>) -> Option<Refusal> {
+    let mut coded = found
+        .into_iter()
+        .map(|(code, problem)| (code, problem.coded(code)));
+    let (code, first) = coded.next()?;
+    let rest: Vec<Problem> = coded.map(|(_, problem)| problem).collect();
+    Some(Problems::refusal(code, "plan", &first, &rest))
 }
 
 /// Returns each piece of `plan` and then each milestone, in the plan's order, with its id.

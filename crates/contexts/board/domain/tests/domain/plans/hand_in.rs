@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judging of a plan at hand-in: each refusal from the smallest plan that earns it, every problem at once, and the circles of what pieces and milestones need.
+//! The judging of a plan at hand-in: each refusal from the smallest plan that earns it, every problem at once in one refusal, and the circles of what pieces and milestones need.
 
 use std::num::NonZeroU32;
 
@@ -9,14 +9,14 @@ use wire::Sample;
 use wire::board::Role;
 use wire::board::plan::{Id, Plan};
 
-use super::{LEAST, cut_as, given, plan, problems, said, written};
+use super::{LEAST, cut_as, each, given, plan, problems, refused, said};
 
 /// A plan that says what a plan must, and whose every id names something, answers no problem.
 ///
 /// Scenario: the least plan, a first plan, is handed in beside the tests' project, which holds no plan yet; and the plan of the published samples that says every part, written against the revision 4, beside the same project whose newest revision is the 4th. Of neither is anything cut, and nothing has passed.
 ///
 /// Expected behavior:
-/// - neither answers a problem.
+/// - neither is refused.
 #[test]
 fn a_plan_that_holds_answers_no_problem() {
     let whole = &Plan::samples()[0];
@@ -25,16 +25,16 @@ fn a_plan_that_holds_answers_no_problem() {
         ..given()
     };
 
-    assert_eq!(judge_hand_in(&plan(LEAST), &given()), []);
-    assert_eq!(judge_hand_in(whole, &fourth), []);
+    assert_eq!(judge_hand_in(&plan(LEAST), &given()), None);
+    assert_eq!(judge_hand_in(whole, &fourth), None);
 }
 
-/// Each refusal of a plan at hand-in is given by the smallest plan that earns it, at the value that it is said of.
+/// Each refusal of a plan at hand-in is given by the smallest plan that earns it, at the value that it is said of, and a plan with one fault is refused of that fault's own code.
 ///
 /// Scenario: the least plan, each time with one fault: no aim; an aim of spaces; nothing said of what keeps the work from users; no criterion; a criterion's number twice; a piece's id twice; a piece's id taken again by a milestone; a piece that neither proves nor says when it is done; a piece that says when it is done in spaces alone; a piece that proves criterion 9; a milestone that asks for criterion 9; a piece that needs `ghost`; a milestone that follows `ghost`; a milestone that follows a milestone.
 ///
 /// Expected behavior:
-/// - each answers its one problem, as the board's law of the plan at hand-in states it: `plan_without_aim` at `/aim` twice; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `plan_shape` at `/criterion/1/number`, `/piece/1/id` and `/milestone/0/id`; `piece_without_proof` at `/piece/0` twice; `criterion_unknown` at `/piece/0/proves/0` and `/milestone/0/criteria/0`; `piece_needs_unknown` at `/piece/0/needs/0`; `milestone_follows_unknown` at `/milestone/0/after/0` and `/milestone/1/after/0`.
+/// - each is refused of the code of its one problem, which it holds, as the board's law of the plan at hand-in states it: `plan_without_aim` at `/aim` twice; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `plan_shape` at `/criterion/1/number`, `/piece/1/id` and `/milestone/0/id`; `piece_without_proof` at `/piece/0` twice; `criterion_unknown` at `/piece/0/proves/0` and `/milestone/0/criteria/0`; `piece_needs_unknown` at `/piece/0/needs/0`; `milestone_follows_unknown` at `/milestone/0/after/0` and `/milestone/1/after/0`.
 #[test]
 fn each_refusal_is_given_by_the_smallest_plan_that_earns_it() {
     let piece = "\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nproves = [1]\n";
@@ -100,54 +100,55 @@ fn each_refusal_is_given_by_the_smallest_plan_that_earns_it() {
     ];
 
     for (text, expected) in cases {
+        assert_eq!(
+            refused(&text, &given())["code"],
+            json!(expected.0),
+            "{text}"
+        );
         assert_eq!(problems(&text, &given()), [expected], "{text}");
     }
 }
 
-/// A plan with three faults answers three problems at once, in the order that the law states, each whole.
+/// A plan with three faults is refused once, with its three problems in the order that the law states, each whole, and of the code of the first.
 ///
 /// Scenario: a plan with no aim whose one piece proves criterion 9 and needs `ghost` is handed in.
 ///
 /// Expected behavior:
-/// - it answers `plan_without_aim` at `/aim`, then `criterion_unknown` at `/piece/0/proves/0`, then `piece_needs_unknown` at `/piece/0/needs/0`, each of the class `invalid`, with the sentences that the law's refusals word: what is missing or unknown, and what to write instead.
+/// - it is refused `plan_without_aim`, of the class `invalid`, not to be retried, its message the number of problems and the first, as "The plan has 3 problems, each in `details`; the first is at `/aim`: …";
+/// - its details hold `plan_without_aim` at `/aim`, then `criterion_unknown` at `/piece/0/proves/0`, then `piece_needs_unknown` at `/piece/0/needs/0`, each in no file, with the sentence that the law's refusal words: what is missing or unknown, and what to write instead.
 #[test]
 fn a_plan_with_three_faults_answers_three_problems() {
     let text = format!(
         "{}\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nproves = [9]\nneeds = [\"ghost\"]\n",
         LEAST.replace("aim = \"The log can be exported.\"\n", "")
     );
-    let value = |pointer: &str| json!({"location": "value", "pointer": pointer});
-
-    let found: Vec<_> = judge_hand_in(&plan(&text), &given())
-        .iter()
-        .map(written)
-        .collect();
+    let problem = |code: &str, pointer: &str, message: &str| json!({"code": code, "location": "value", "pointer": pointer, "message": message});
 
     assert_eq!(
-        found,
-        [
-            json!({
-                "code": "plan_without_aim",
-                "class": "invalid",
-                "message": "The plan says no aim: write in `aim` what will be true when its project is done.",
-                "retryable": false,
-                "details": value("/aim"),
-            }),
-            json!({
-                "code": "criterion_unknown",
-                "class": "invalid",
-                "message": "The piece `one` proves the criterion 9, which the plan does not hold: name one of its criteria.",
-                "retryable": false,
-                "details": value("/piece/0/proves/0"),
-            }),
-            json!({
-                "code": "piece_needs_unknown",
-                "class": "invalid",
-                "message": "The piece `one` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those.",
-                "retryable": false,
-                "details": value("/piece/0/needs/0"),
-            }),
-        ]
+        refused(&text, &given()),
+        json!({
+            "code": "plan_without_aim",
+            "class": "invalid",
+            "message": "The plan has 3 problems, each in `details`; the first is at `/aim`: The plan says no aim: write in `aim` what will be true when its project is done.",
+            "retryable": false,
+            "details": {"problems": [
+                problem(
+                    "plan_without_aim",
+                    "/aim",
+                    "The plan says no aim: write in `aim` what will be true when its project is done."
+                ),
+                problem(
+                    "criterion_unknown",
+                    "/piece/0/proves/0",
+                    "The piece `one` proves the criterion 9, which the plan does not hold: name one of its criteria."
+                ),
+                problem(
+                    "piece_needs_unknown",
+                    "/piece/0/needs/0",
+                    "The piece `one` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those."
+                ),
+            ]},
+        })
     );
 }
 
@@ -214,17 +215,15 @@ fn a_circle_through_a_milestone_is_found_as_a_circle() {
         piece("b", "\"a\"")
     );
     let messages = |text: &str| -> Vec<(String, String, String)> {
-        judge_hand_in(&plan(text), &given())
-            .iter()
-            .map(written)
-            .map(|written| {
-                (
-                    written["code"].as_str().unwrap().to_owned(),
-                    written["details"]["pointer"].as_str().unwrap().to_owned(),
-                    written["message"].as_str().unwrap().to_owned(),
-                )
-            })
-            .collect()
+        each(&refused(text, &given()), |problem| {
+            (
+                problem["pointer"].as_str().unwrap().to_owned(),
+                problem["message"].as_str().unwrap().to_owned(),
+            )
+        })
+        .into_iter()
+        .map(|(code, (pointer, message))| (code, pointer, message))
+        .collect()
     };
     let cycle = |message: &str| {
         (

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judging of a plan at hand-in: every problem at once, each a refusal of its own code at the value that it is said of, so that a dry run answers them all.
+//! The judging of a plan at hand-in: every problem at once, each of its own code at the value that it is said of, in one refusal, so that a dry run answers them all.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use wire::board::plan::{Id, Plan};
-use wire::{Code, Refusal};
+use wire::{Code, Refusal, capital};
 
-use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles, listed};
+use crate::plan::{Found, PieceOrMilestone, PlanGiven, at, beside, circles, listed, refused};
 
-/// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
+/// Returns the one refusal that says every problem of `plan`, handed in beside what `given` says of its project, each of its own code, in its `details`; it is of the code of the first problem, and so of its class. None where the plan may be handed in.
 ///
 /// The problems come in this order: a plan not written against its project's newest revision, no aim, nothing said of what keeps the work from users, no criterion, a budget above the ceiling of a budget; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
 #[must_use]
-pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
-    let mut found: Vec<Refusal> = beside::stale(plan, given).into_iter().collect();
+pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
+    let mut found: Vec<Found> = beside::stale(plan, given).into_iter().collect();
     if plan.aim.trim().is_empty() {
         found.push(at(
             Code::PlanWithoutAim,
@@ -43,11 +43,11 @@ pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     found.extend(pieces(plan, given));
     found.extend(milestones(plan, given));
     found.extend(circles(plan).iter().map(|circle| circled(plan, circle)));
-    found
+    refused(found)
 }
 
 /// Returns a `plan_shape` for each criterion's number, and each id of a piece or a milestone, that the plan names after naming it once, at the later one.
-fn twice(plan: &Plan) -> Vec<Refusal> {
+fn twice(plan: &Plan) -> Vec<Found> {
     let mut found = Vec::new();
     let mut numbers: BTreeSet<NonZeroU32> = BTreeSet::new();
     for (index, criterion) in plan.criterion.iter().enumerate() {
@@ -77,7 +77,7 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
 }
 
 /// Returns the problems of each piece of `plan`, in its order: a change to it where it is cut already, `piece_already_cut`; that it neither proves a criterion nor says when it is done, in words that are more than spaces, `piece_without_proof`; each criterion that it proves and the plan does not hold, `criterion_unknown`; each id that it needs and that is no piece and no milestone of the plan, nor a piece of `given` that is cut or a milestone that has passed, `piece_needs_unknown`; and, where it is not cut already, a type that its board does not take, `type_unknown`, and each tag that its card could not be created with, by the refusal that a create would give it.
-fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
+fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     let mut found = Vec::new();
     for (index, piece) in plan.piece.iter().enumerate() {
         let position = index.to_string();
@@ -125,7 +125,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 }
 
 /// Returns the problems of each milestone of `plan`, in its order: each id that it follows and that is no piece of the plan nor a piece of `given` that is cut, `milestone_follows_unknown`; each criterion that it asks for and the plan does not hold, `criterion_unknown`; and a signer who is no person of the organisation, or the owner of a project with none, `signer_unknown`.
-fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
+fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     let mut found = Vec::new();
     for (index, milestone) in plan.milestone.iter().enumerate() {
         let position = index.to_string();
@@ -165,7 +165,7 @@ fn holds_piece(plan: &Plan, id: &Id) -> bool {
 }
 
 /// Returns the `piece_cycle` of `circle`, a circle of `plan`, at its first member's needs.
-fn circled(plan: &Plan, circle: &[PieceOrMilestone]) -> Refusal {
+fn circled(plan: &Plan, circle: &[PieceOrMilestone]) -> Found {
     let named: Vec<String> = circle
         .iter()
         .map(|member| match member {
@@ -202,12 +202,4 @@ fn circled(plan: &Plan, circle: &[PieceOrMilestone]) -> Refusal {
         &message,
         &[list, &index.to_string(), field],
     )
-}
-
-/// Returns `text` with its first letter a capital.
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
 }

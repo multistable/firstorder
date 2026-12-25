@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the ceiling of a budget, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
+use wire::Code;
 use wire::board::TagName;
 use wire::board::plan::{Milestone, Piece, Plan, Signer};
-use wire::{Code, Refusal};
 
 use crate::decide::{Who, may_set_by, new_tags};
-use crate::plan::{PlanGiven, at, listed};
+use crate::plan::{Found, PlanGiven, at, listed};
 
 /// Returns the `stale` of a plan that was not written against its project's newest revision, at its `on`: one written against another revision, one that names none where the project holds a plan already, or one that names one where the project holds none.
-pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
+pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Found> {
     let message = match (plan.on, given.newest) {
         (Some(on), Some(newest)) if on != newest => format!(
             "The plan was written against the revision {on}, and its project's newest is the revision {newest}: read that revision, and hand the plan in again written against it, with `on = {newest}`."
@@ -26,7 +26,7 @@ pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
 }
 
 /// Returns the `budget_over_ceiling` of a plan whose budget is above the ceiling of a budget, at its budget.
-pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
+pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Found> {
     let (budget, ceiling) = plan.budget.zip(given.ceiling)?;
     (budget > ceiling).then(|| {
         at(
@@ -40,7 +40,7 @@ pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
 }
 
 /// Returns a `decision_unknown` for each decision (of a plan) that names an ask that the project's card does not hold, at its ask, and for each ask that it reverses and the card does not hold, at that number, in the plan's order.
-pub(super) fn decisions(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
+pub(super) fn decisions(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     let holds = |number: u32| number <= given.asks;
     let held = match given.asks {
         0 => "holds no ask".to_owned(),
@@ -77,7 +77,7 @@ pub(super) fn decisions(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 }
 
 /// Returns a `piece_id_reused` for each piece and each milestone, in that order, whose id an earlier revision dropped, at its id.
-pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
+pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     listed(plan)
         .filter(|(_, id)| given.dropped.contains(*id))
         .map(|(node, id)| {
@@ -94,7 +94,7 @@ pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 }
 
 /// Returns the `piece_already_cut` of a piece, at `index` of the plan, that is cut already and that the plan changes from how it was cut.
-pub(super) fn changed(piece: &Piece, index: usize, given: &PlanGiven) -> Option<Refusal> {
+pub(super) fn changed(piece: &Piece, index: usize, given: &PlanGiven) -> Option<Found> {
     let cut = given.cut.get(&piece.id)?;
     (cut.piece != *piece).then(|| {
         at(
@@ -109,7 +109,7 @@ pub(super) fn changed(piece: &Piece, index: usize, given: &PlanGiven) -> Option<
 }
 
 /// Returns the problems of what the card of a piece, at `index` of the plan, would be created with: a type that its board does not take, `type_unknown`, at its type; then each of its tags that its card could not be created with, judged as an engineer's, since an engineer accepts the plan, at that tag. A piece that is cut already has none: its card was made, and its brief speaks for it, so it may be carried as it was though the board's types or the declared tags changed since; a change to it is `piece_already_cut`.
-pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Refusal> {
+pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Found> {
     if given.cut.contains_key(&piece.id) {
         return Vec::new();
     }
@@ -152,7 +152,7 @@ pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Ref
 }
 
 /// Returns the `signer_unknown` of a milestone, at `index` of the plan, whose signer is no person of the organisation, or is the project's owner where the project has none, at its signer.
-pub(super) fn signer(milestone: &Milestone, index: usize, given: &PlanGiven) -> Option<Refusal> {
+pub(super) fn signer(milestone: &Milestone, index: usize, given: &PlanGiven) -> Option<Found> {
     let message = match &milestone.signs {
         Signer::Owner if given.owner.is_some() => return None,
         Signer::Owner => format!(
