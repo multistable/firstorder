@@ -11,7 +11,7 @@ helm template firstorder charts/firstorder --values cell.yaml
 Two Deployments of one image, each with a service account of its own:
 
 - **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every address of its pod, and its Service, of the same name and port, reaches it inside the cluster. `front.replicas` of it run.
-- **The engine**, `serve --part engine`, which advances cards and acts outside. It listens on nothing, and has no Service and no port. Two of it run: one holds the engine's lease and acts, and the other waits to take it. Since no probe can ask it, a roll-out holds a new engine for 60 seconds before it counts it as ready, longer than the 30 that the program waits for its database before it ends, and stops no engine before a new one has counted.
+- **The engine**, `serve --part engine`, which advances cards and acts outside. It listens on nothing, and has no Service and no port. Two of it run: one holds the engine's lease and acts, and the other waits to take it. Since no probe can ask it, a roll-out counts a new engine as available only once it has run for 60 seconds, longer than the 30 that the program waits for its database before it ends, and stops no engine before a new one is available.
 
 Each pod runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with a root that it cannot write, no capability, the runtime's default system calls, and no token of the cluster's API.
 
@@ -23,12 +23,12 @@ Each pod runs under the `restricted` profile of the cluster's pod standards: as 
 
 | Value | What it is | Who sets it | In `values.yaml` |
 |---|---|---|---|
-| `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | the registry that the release publishes to |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the release, in the chart that it packages | 64 zeros, which name no image |
+| `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | whoever packages the chart for a release | 64 zeros, which name no image |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. A release writes the digest of the image that it built over it, in `values.yaml` of the chart that it packages, and the chart's version over `version` in `Chart.yaml`, so that one version of the chart names one build of the program. Neither is written in the tree.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. Whoever packages the chart for a release writes over it, in `values.yaml`, the digest of the image that the same release built, and the release's version over `version` in `Chart.yaml`, so that one version of the chart names one build of the program. No step packages the chart yet, and neither is written in the tree.
 
 ## What it assumes
 

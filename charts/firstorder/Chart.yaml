@@ -4,8 +4,8 @@ apiVersion: v2
 name: firstorder
 description: "A production system for software: the factory runs itself, and you decide where it goes."
 type: application
-# A chart that is packaged for a release takes its version there, and the digest of the image
-# that the same release built: `README.md` says where. From the tree, the chart is 0.0.0, and
-# it names no build of the program.
+# Whoever packages the chart for a release writes the release's version here, and in
+# `values.yaml` the digest of the image that the same release built: `README.md` says so, and
+# no step does it yet. From the tree, the chart is 0.0.0, and it names no build of the program.
 version: 0.0.0
 home: https://github.com/multistable/firstorder

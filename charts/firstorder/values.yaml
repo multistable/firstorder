@@ -3,8 +3,9 @@
 # key that it does not name. `README.md` says who sets each value, and what stops a
 # placeholder from being deployed.
 
-# The image, by its digest alone. The digest is a placeholder that names no image: a release
-# writes the digest of the image that it built over it, in the chart that it packages.
+# The image, by its digest alone. The digest is a placeholder that names no image: whoever
+# packages the chart for a release writes over it the digest of the image that the same
+# release built.
 image:
   repository: ghcr.io/multistable/firstorder
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
