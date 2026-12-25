@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The catalogue check, which reads from Postgres's catalogue whether a role that a row rule is to bind may pass it by, and whether the database's own tables, views, functions, rewrite rules and triggers keep each key's rows apart.
 
+use sqlx::PgConnection;
+
 use crate::{Bound, Database, Failure};
 
-/// Prefixes `$then` with the statement's table `tables`: each table of the database's own, a foreign table among them, in any schema but Postgres's, by its oid and its name as Postgres writes it, with its schema where the search path does not reach it, with whether its row rule is enabled, the number of its column `$1`, where it has one, and the row rule's form over that column, as Postgres writes a policy's expression back: the column, cast to `text` where it is not of that type, against the setting `$2`, read missing as none and empty as none.
+/// Prefixes `$then` with the statement's table `tables`: each table of the database's own, a foreign table among them, in any schema but Postgres's, by its oid and its name as Postgres writes it, with its schema where the search path does not reach it, with whether its row rule is enabled, the number of its column `$1`, where it has one, the row rule's form over that column, and the form of a read bound to none, each as Postgres writes a policy's expression back: the column, cast to `text` where it is not of that type, against the setting `$2`, read missing as none and empty as none; and that setting, so read, as none.
 macro_rules! tables {
     ($then:literal) => {
         concat!(
@@ -13,7 +15,9 @@ macro_rules! tables {
                     format('(%s = NULLIF(current_setting(%L::text, true), %L::text))',
                         CASE WHEN a.atttypid = 'text'::regtype THEN quote_ident(a.attname)
                             ELSE format('(%s)::text', quote_ident(a.attname)) END,
-                        $2::text, '') AS rule
+                        $2::text, '') AS rule,
+                    format('(NULLIF(current_setting(%L::text, true), %L::text) IS NULL)',
+                        $2::text, '') AS none
                 FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
                 LEFT JOIN pg_attribute a
                     ON a.attrelid = c.oid AND a.attname = $1::text AND NOT a.attisdropped
@@ -40,12 +44,27 @@ const UNRULED: &str = tables!(
     ORDER BY 1"
 );
 
-/// Each permissive policy of a table that has the column `$1` whose expression or check, where it has one, is other than the row rule's form, by its table's name and its own: Postgres lets a row through where any permissive policy does, so such a policy lets through a row of another key.
+/// Each permissive policy of a table that has the column `$1` whose expression or check, where it has one, is other than the row rule's form, by its table's name and its own: Postgres lets a row through where any permissive policy does, so such a policy lets through a row of another key. But for a policy of a table that `$3` names, for `SELECT` alone, which takes no check, for the role `$4` alone, whose expression is the form of a read bound to none: the read across keys that [`Across`] names. A name of `$3` is compared as Postgres writes the table's. The exception reads as unknown only for a policy for `SELECT` with no expression, which the clause before it never reads as wider.
 const WIDENED: &str = tables!(
     "SELECT t.name, p.polname::text FROM tables t JOIN pg_policy p ON p.polrelid = t.oid
     WHERE t.key IS NOT NULL AND p.polpermissive
     AND (coalesce(pg_get_expr(p.polqual, p.polrelid), t.rule) <> t.rule
         OR coalesce(pg_get_expr(p.polwithcheck, p.polrelid), t.rule) <> t.rule)
+    AND NOT (t.name = ANY ($3::text[]) AND p.polcmd = 'r'
+        AND p.polroles = ARRAY(SELECT r.oid FROM pg_roles r WHERE r.rolname = $4::text)
+        AND pg_get_expr(p.polqual, p.polrelid) = t.none)
+    ORDER BY 1, 2"
+);
+
+/// Each column of a table that `$3` names, other than its column `$1`, whose type, or a domain's own type, is none of an integer, a `uuid`, a date or a time, by its table's name and its own: a read across keys takes ids, numbers and times alone, and a column of another type, `text`, `jsonb` and `bytea` among them, can carry what one key holds to a transaction of none.
+const CARRIES: &str = tables!(
+    "SELECT t.name, a.attname::text FROM tables t
+    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+    JOIN pg_type y ON y.oid = a.atttypid
+    WHERE t.name = ANY ($3::text[]) AND a.attnum IS DISTINCT FROM t.key
+    AND (CASE WHEN y.typtype = 'd' THEN y.typbasetype ELSE y.oid END)::regtype NOT IN (
+        'smallint'::regtype, 'integer'::regtype, 'bigint'::regtype, 'uuid'::regtype,
+        'date'::regtype, 'timestamp'::regtype, 'timestamptz'::regtype)
     ORDER BY 1, 2"
 );
 
@@ -212,12 +231,19 @@ pub enum Gap {
         /// The table's name.
         table: String,
     },
-    /// A permissive policy of the table holds another expression or check than the row rule's form, and so lets through a row that the row rule would keep out.
+    /// A permissive policy of the table holds another expression or check than the row rule's form, and so lets through a row that the row rule would keep out; and it is no read across keys that [`Across`] names.
     Widened {
         /// The table's name.
         table: String,
         /// The policy's name.
         policy: String,
+    },
+    /// A table that [`Across`] names has a column, other than the key's, whose type is none of an integer, a `uuid`, a date or a time, and so can carry what one key holds to a read bound to none.
+    Carries {
+        /// The table's name.
+        table: String,
+        /// The column's name.
+        column: String,
     },
     /// A unique index of the table, a primary key's or a unique key's among them, an exclusion constraint or a foreign key of it, does not start with the key's column; or an exclusion constraint compares that column by another operator than equality; or a foreign key references a table that has that column by another first: such a key compares values across keys, and tells one key's rows of another's.
     KeyNotFirst {
@@ -256,6 +282,8 @@ pub enum Gap {
 ///
 /// The caller hands the database as its tables' owner, as a context's shape test does: the catalogue holds the same for every role, and the owner reaches all that the check names.
 ///
+/// It names no read across keys: [`keyed_across`] with none.
+///
 /// # Errors
 ///
 /// The [`Failure`] of the server, where the catalogue could not be read.
@@ -264,58 +292,111 @@ pub async fn keyed(
     column: &str,
     outside: &[&str],
 ) -> Result<Vec<Gap>, Failure> {
+    let none = Across {
+        tables: &[],
+        role: "",
+    };
+    keyed_across(database, column, outside, none).await
+}
+
+/// A read across keys: the keyed tables whose rows of every key one role reads, in a transaction bound to none, each by a permissive policy for `SELECT` alone, which takes no check, for that role alone, whose expression is that none is bound, `nullif(current_setting(…, true), '') IS NULL` over the setting [`Bound::SETTING`]. A bound transaction of the role reads its key's rows alone, as every role's does, since that policy lets none through there.
+#[derive(Clone, Copy, Debug)]
+pub struct Across<'a> {
+    /// The tables that the read takes, each as Postgres writes its name, with its schema where the search path does not reach it.
+    pub tables: &'a [&'a str],
+    /// The one role that the read is for.
+    pub role: &'a str,
+}
+
+/// Reads the gaps that [`keyed`] reads, where the read `across` is no gap: a policy of a table that it names, for `SELECT` alone, for its role alone, whose expression is the form of a read bound to none, as Postgres 17 writes it back, is no widening. Every other policy that widens the row rule is one, the same policy for every command, for another role, for every role or on another table among them. And each column of a table that it names, other than the key's, whose type is none of an integer, a `uuid`, a date or a time, or a domain over one of them, is a gap of its own: such a read takes ids, numbers and times alone. The gaps come in [`keyed`]'s order, those of a column after the policies' and in the order of their tables' and their own names. A caller that names no table is read as [`keyed`] reads it.
+///
+/// # Errors
+///
+/// The [`Failure`] of the server, where the catalogue could not be read.
+pub async fn keyed_across(
+    database: &Database,
+    column: &str,
+    outside: &[&str],
+    across: Across<'_>,
+) -> Result<Vec<Gap>, Failure> {
     let mut reading = database.begin().await?;
     let read = |error: sqlx::Error| Failure::of(&error);
+    let mut gaps = table_gaps(reading.connection(), column, outside, across)
+        .await
+        .map_err(read)?;
+    gaps.extend(object_gaps(reading.connection()).await.map_err(read)?);
+    reading.finish().await?;
+    Ok(gaps)
+}
+
+/// Reads on `connection` the gaps of the tables, as [`keyed_across`] reads them for the key's column `column`, the tables `outside` and the read `across`: those of a table, a policy, a column, then a key, in that order.
+async fn table_gaps(
+    connection: &mut PgConnection,
+    column: &str,
+    outside: &[&str],
+    across: Across<'_>,
+) -> Result<Vec<Gap>, sqlx::Error> {
     let unkeyed: Vec<String> = sqlx::query_scalar(UNKEYED)
         .bind(column)
         .bind(Bound::SETTING)
         .bind(outside)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
+        .fetch_all(&mut *connection)
+        .await?;
     let unruled: Vec<String> = sqlx::query_scalar(UNRULED)
         .bind(column)
         .bind(Bound::SETTING)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
+        .fetch_all(&mut *connection)
+        .await?;
     let widened: Vec<(String, String)> = sqlx::query_as(WIDENED)
         .bind(column)
         .bind(Bound::SETTING)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
+        .bind(across.tables)
+        .bind(across.role)
+        .fetch_all(&mut *connection)
+        .await?;
+    let carries: Vec<(String, String)> = sqlx::query_as(CARRIES)
+        .bind(column)
+        .bind(Bound::SETTING)
+        .bind(across.tables)
+        .fetch_all(&mut *connection)
+        .await?;
     let not_first: Vec<(String, String)> = sqlx::query_as(KEY_NOT_FIRST)
         .bind(column)
         .bind(Bound::SETTING)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
-    let rewritten: Vec<(String, String)> = sqlx::query_as(REWRITTEN)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
-    let triggered: Vec<(String, String)> = sqlx::query_as(TRIGGERS)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
-    let views: Vec<String> = sqlx::query_scalar(VIEWS)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
-    let functions: Vec<String> = sqlx::query_scalar(FUNCTIONS)
-        .fetch_all(reading.connection())
-        .await
-        .map_err(read)?;
-    reading.finish().await?;
+        .fetch_all(&mut *connection)
+        .await?;
     let tables = unkeyed.into_iter().map(|table| Gap::Unkeyed { table });
     let rules = unruled.into_iter().map(|table| Gap::Unruled { table });
     let wider = widened
         .into_iter()
         .map(|(table, policy)| Gap::Widened { table, policy });
+    let columns = carries
+        .into_iter()
+        .map(|(table, column)| Gap::Carries { table, column });
     let keys = not_first
         .into_iter()
         .map(|(table, name)| Gap::KeyNotFirst { table, name });
+    Ok(tables
+        .chain(rules)
+        .chain(wider)
+        .chain(columns)
+        .chain(keys)
+        .collect())
+}
+
+/// Reads on `connection` the gaps of the database's own objects but its tables, as [`keyed`] reads them: those of a rewrite rule, a trigger, a view, then a function, in that order.
+async fn object_gaps(connection: &mut PgConnection) -> Result<Vec<Gap>, sqlx::Error> {
+    let rewritten: Vec<(String, String)> = sqlx::query_as(REWRITTEN)
+        .fetch_all(&mut *connection)
+        .await?;
+    let triggered: Vec<(String, String)> =
+        sqlx::query_as(TRIGGERS).fetch_all(&mut *connection).await?;
+    let views: Vec<String> = sqlx::query_scalar(VIEWS)
+        .fetch_all(&mut *connection)
+        .await?;
+    let functions: Vec<String> = sqlx::query_scalar(FUNCTIONS)
+        .fetch_all(&mut *connection)
+        .await?;
     let rewrites = rewritten
         .into_iter()
         .map(|(table, name)| Gap::Rewritten { table, name });
@@ -326,11 +407,7 @@ pub async fn keyed(
     let functions = functions
         .into_iter()
         .map(|function| Gap::FunctionAsOwner { function });
-    Ok(tables
-        .chain(rules)
-        .chain(wider)
-        .chain(keys)
-        .chain(rewrites)
+    Ok(rewrites
         .chain(triggers)
         .chain(views)
         .chain(functions)
