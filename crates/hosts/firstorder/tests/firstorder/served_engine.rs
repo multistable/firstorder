@@ -222,7 +222,7 @@ async fn migrated(test: &TestDatabase) {
     let role = test.database().role();
     access_infrastructure::migrate(
         test.database(),
-        access_infrastructure::DatabaseRoles {
+        pg::DatabaseRoles {
             callers: &role,
             platform: &role,
         },

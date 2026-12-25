@@ -9,10 +9,7 @@ use crate::{Organisation, Store};
 async fn made<S: Stores>(stores: &S) -> Organisation {
     let store = stores.store();
     let unit = stores.unbound().await;
-    let (unit, kept) = sure(
-        store.organisation(unit, &organisation(ORGANISATION)).await,
-        "organisation",
-    );
+    let (unit, kept) = sure(store.organisation(unit).await, "organisation");
     let (unit, grace) = sure(
         store
             .actor(unit, &email("grace@example.com"), actor(1))
@@ -41,15 +38,9 @@ pub async fn an_organisation_is_made_once_in_a_unit_bound_to_it<S: Stores>(store
 
     let first = made(stores).await;
     let unit = stores.unbound().await;
-    let (_, again) = sure(
-        store.organisation(unit, &organisation(ORGANISATION)).await,
-        "organisation",
-    );
+    let (_, again) = sure(store.organisation(unit).await, "organisation");
     let unit = stores.unbound().await;
-    let (_, beta) = sure(
-        other.organisation(unit, &organisation(OTHER)).await,
-        "organisation",
-    );
+    let (_, beta) = sure(other.organisation(unit).await, "organisation");
 
     assert_eq!(first, Organisation::New);
     assert_eq!(again, Organisation::Kept);
@@ -73,23 +64,19 @@ pub async fn a_removed_organisation_is_never_made_again<S: Stores>(stores: &S) {
     stores.removed(&organisation(ORGANISATION)).await;
 
     let unit = stores.unbound().await;
-    let (unit, again) = sure(
-        store.organisation(unit, &organisation(ORGANISATION)).await,
-        "organisation",
-    );
+    let (unit, again) = sure(store.organisation(unit).await, "organisation");
     let member = store.member(unit, actor(1)).await.err();
 
     assert_eq!(again, Organisation::Removed);
     assert_eq!(case(member.as_ref()), Some("Misused"));
 }
 
-/// A unit makes one organisation, a store makes its own alone, and a member is kept only in a unit bound to their organisation.
+/// A unit makes one organisation, and a member is kept only in a unit bound to their organisation. A store makes its own organisation alone, since it is asked to make none by its id.
 ///
-/// Scenario: in a unit bound to none, `acme`'s store keeps the actor 1 as a member; in another, it asks to make `beta`; in a third, it makes `acme`, then, in the same unit, which is now bound to `acme`, asks to make `acme` again, its own id, so that only the unit's binding refuses it; last, it asks to make `acme` in a unit bound to `acme` from its start.
+/// Scenario: in a unit bound to none, `acme`'s store keeps the actor 1 as a member; in another, it makes `acme`, then, in the same unit, which is now bound to `acme`, asks to make it again, so that only the unit's binding refuses it; last, it asks to make `acme` in a unit bound to `acme` from its start.
 ///
 /// Expected behavior:
 /// - the member is `Misused`;
-/// - `beta`, asked of `acme`'s store, is `Misused`;
 /// - `acme` is made, and `acme` again in the unit that made it is `Misused`, and so is `acme` in a unit bound to it from its start.
 ///
 /// # Panics
@@ -99,26 +86,14 @@ pub async fn a_unit_makes_one_organisation_and_keeps_members_in_it_alone<S: Stor
     let store = stores.store();
     let unit = stores.unbound().await;
     let member = store.member(unit, actor(1)).await.err();
-    let unit = stores.unbound().await;
-    let another = store.organisation(unit, &organisation(OTHER)).await.err();
 
     let unit = stores.unbound().await;
-    let (unit, first) = sure(
-        store.organisation(unit, &organisation(ORGANISATION)).await,
-        "organisation",
-    );
-    let second = store
-        .organisation(unit, &organisation(ORGANISATION))
-        .await
-        .err();
+    let (unit, first) = sure(store.organisation(unit).await, "organisation");
+    let second = store.organisation(unit).await.err();
     let unit = stores.begin(at(0, 0)).await;
-    let bound = store
-        .organisation(unit, &organisation(ORGANISATION))
-        .await
-        .err();
+    let bound = store.organisation(unit).await.err();
 
     assert_eq!(case(member.as_ref()), Some("Misused"));
-    assert_eq!(case(another.as_ref()), Some("Misused"));
     assert_eq!(first, Organisation::New);
     assert_eq!(case(second.as_ref()), Some("Misused"));
     assert_eq!(case(bound.as_ref()), Some("Misused"));
@@ -140,22 +115,14 @@ pub async fn of_two_units_that_make_one_organisation_at_once_the_second_finds_it
 ) {
     let (store, other) = (stores.store(), stores.store());
     let holding = stores.unbound().await;
-    let (holding, first) = sure(
-        store
-            .organisation(holding, &organisation(ORGANISATION))
-            .await,
-        "organisation",
-    );
+    let (holding, first) = sure(store.organisation(holding).await, "organisation");
     let waiting = stores.unbound().await;
 
     let (second, ()) = stores
-        .both(
-            other.organisation(waiting, &organisation(ORGANISATION)),
-            async {
-                stores.waiting().await;
-                sure(store.finish(holding).await, "finish");
-            },
-        )
+        .both(other.organisation(waiting), async {
+            stores.waiting().await;
+            sure(store.finish(holding).await, "finish");
+        })
         .await;
     let (_, second) = sure(second, "organisation");
 

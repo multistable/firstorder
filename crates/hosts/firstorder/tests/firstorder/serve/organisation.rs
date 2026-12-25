@@ -11,7 +11,7 @@ use pg::TestDatabase;
 use wire::board::ActorId;
 use wire::policy;
 
-use super::{LOCAL, LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use super::{LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
 use crate::policy::folder;
 
 /// Returns the actor's id numbered `n`, which no run draws.
@@ -23,7 +23,7 @@ fn actor(n: u8) -> ActorId {
 async fn made_again(test: &TestDatabase) -> Made {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
-    let new = NewOrganisation::new(LOCAL.parse().unwrap(), &grace);
+    let new = NewOrganisation::new(&grace);
     let unit = access_infrastructure::begin(test.database()).await.unwrap();
     make_organisation(&store, unit, &new, actor(98), actor(99))
         .await
