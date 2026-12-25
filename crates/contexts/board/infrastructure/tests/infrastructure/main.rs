@@ -6,6 +6,8 @@ mod dropped;
 #[cfg(test)]
 mod fits;
 #[cfg(test)]
+mod organisations;
+#[cfg(test)]
 mod shape;
 #[cfg(test)]
 mod suite;

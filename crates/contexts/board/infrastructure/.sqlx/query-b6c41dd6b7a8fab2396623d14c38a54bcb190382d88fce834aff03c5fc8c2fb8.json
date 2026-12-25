@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE card = $1 AND revision = 1",
+  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision",
   "describe": {
     "columns": [
       {
@@ -122,7 +122,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -139,5 +140,5 @@
       true
     ]
   },
-  "hash": "723b687410243a98376b86704c3ef60feb8eae4f629680b84ead69db1c53cccb"
+  "hash": "b6c41dd6b7a8fab2396623d14c38a54bcb190382d88fce834aff03c5fc8c2fb8"
 }

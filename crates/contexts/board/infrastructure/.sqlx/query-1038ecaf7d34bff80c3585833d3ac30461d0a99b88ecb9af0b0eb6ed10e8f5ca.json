@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT line.seq, line.card, line.revision,\n            (extract(epoch FROM line.at) * 1000000)::bigint AS \"at!\",\n            line.actor, line.via, line.kind, line.v, line.body, line.policy, line.cause\n        FROM cards\n        JOIN events made ON made.card = cards.id AND made.revision = 1\n        JOIN events line ON line.card = made.card AND line.at = made.at\n        WHERE cards.board = $1\n            AND made.at >= timestamptz 'epoch' + $2::bigint * interval '1 microsecond'\n            AND made.at < timestamptz 'epoch' + $3::bigint * interval '1 microsecond'\n        ORDER BY line.card, line.revision",
+  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -141,5 +141,5 @@
       true
     ]
   },
-  "hash": "5d1792d92c0bc7c368420aa1c72cecb4901dc0042a114a9966f230a9099b0035"
+  "hash": "1038ecaf7d34bff80c3585833d3ac30461d0a99b88ecb9af0b0eb6ed10e8f5ca"
 }

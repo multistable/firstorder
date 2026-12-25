@@ -1,10 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO cards (id, board, number, revision) VALUES ($1, $2, $3, 1)",
+  "query": "INSERT INTO cards (org, id, board, number, revision) VALUES ($1, $2, $3, $4, 1)",
   "describe": {
     "columns": [],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid",
         "Text",
         "Int8"
@@ -12,5 +13,5 @@
     },
     "nullable": []
   },
-  "hash": "efa5e7da2d7275a6a1cb62087b5e0f21849575762b4f29ba20881b1aa98e6354"
+  "hash": "286a6018920f517b35168b517ef6dd8516d7da67e6d134b869ec916ceaeb922c"
 }

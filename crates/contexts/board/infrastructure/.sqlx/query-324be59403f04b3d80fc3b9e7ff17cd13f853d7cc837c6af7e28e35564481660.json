@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE card = ANY($1) ORDER BY card, revision",
+  "query": "SELECT line.seq, line.card, line.revision,\n            (extract(epoch FROM line.at) * 1000000)::bigint AS \"at!\",\n            line.actor, line.via, line.kind, line.v, line.body, line.policy, line.cause\n        FROM cards\n        JOIN events made ON made.org = cards.org AND made.card = cards.id AND made.revision = 1\n        JOIN events line ON line.org = made.org AND line.card = made.card AND line.at = made.at\n        WHERE cards.org = $1 AND cards.board = $2\n            AND made.at >= timestamptz 'epoch' + $3::bigint * interval '1 microsecond'\n            AND made.at < timestamptz 'epoch' + $4::bigint * interval '1 microsecond'\n        ORDER BY line.card, line.revision",
   "describe": {
     "columns": [
       {
@@ -122,7 +122,10 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -139,5 +142,5 @@
       true
     ]
   },
-  "hash": "f5c8534f5dd1279b118b465fcecccd2157e0e7711f8a85305f23046a95db15fe"
+  "hash": "324be59403f04b3d80fc3b9e7ff17cd13f853d7cc837c6af7e28e35564481660"
 }
