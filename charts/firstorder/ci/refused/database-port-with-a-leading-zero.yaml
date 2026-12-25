@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An address whose port has a leading zero, which one reader takes for octal and another does not.
+# Helm says: at '/database/address': 'postgres://database.example:06432/firstorder?sslmode=verify-full' does not match pattern
+database:
+  address: "postgres://database.example:06432/firstorder?sslmode=verify-full"

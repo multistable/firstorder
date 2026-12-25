@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The cluster's resolver of names left out. Helm drops a key that a file of values sets to null,
+# and then judges what it merged.
+# Helm says: at '/network': missing property 'resolver'
+network:
+  resolver: null

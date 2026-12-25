@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A range written as a bare number, which no pattern of a range reads, since a pattern judges a
+# string alone.
+# Helm says: at '/network/database/0': got number, want string
+network:
+  database:
+    - 10
