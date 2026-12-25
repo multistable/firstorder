@@ -211,6 +211,32 @@ fn a_rules_search_goes_on_inside_its_match_as_far_as_its_reach() {
     assert_eq!(Rules::REACH, 256);
 }
 
+/// The reach is counted back from the end of a match, so a credential written against a short one of its own rule is left where its opening is longer than the reach.
+///
+/// Scenario: a made-up JSON web token of 56 bytes, its header 12 letters, its claims 20 and its signature 16, with a second written against it, nothing between them, whose header is 253 letters, and then one whose header is 254. The first's signature runs on over the second's `eyJ` and header to the second's first `.`, so the second begins 56 bytes after the first match's start, and 256 or 257 bytes before its end.
+///
+/// Expected behavior:
+/// - with a header of 253 letters, the second begins within [`Rules::REACH`] bytes before the first match's end, and the two are one blank;
+/// - with one of 254, it begins a byte further back, and its claims and its signature are left after the blank.
+#[test]
+fn the_reach_is_counted_back_from_the_end_of_a_match() {
+    let rules = Rules::binary();
+    let opening = "ey".to_owned() + "J";
+    let jwt = |header: usize| {
+        let (header, claims) = (made_up(header), made_up(20));
+        format!("{opening}{header}.{opening}{claims}.{}", made_up(16))
+    };
+    let first = jwt(12);
+    assert_eq!(first.len(), 56);
+
+    let within = rules.redact(&format!("{first}{}", jwt(253))).into_owned();
+    let beyond = rules.redact(&format!("{first}{}", jwt(254))).into_owned();
+
+    assert_eq!(within, "[redacted:jwt]");
+    let left = format!(".{opening}{}.{}", made_up(20), made_up(16));
+    assert_eq!(beyond, format!("[redacted:jwt]{left}"));
+}
+
 /// A set's digest is the SHA-256 of what a match becomes and of its rules, as its documentation writes them.
 ///
 /// Scenario: a set of two rules, and a set of none. The expected digests were printed by `shasum -a 256` for the texts `{"becomes":"[redacted:<rule>]","rules":[["one","a+"],["two","b+"]]}` and `{"becomes":"[redacted:<rule>]","rules":[]}`.
