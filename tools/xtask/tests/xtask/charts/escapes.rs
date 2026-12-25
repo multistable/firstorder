@@ -220,3 +220,49 @@ fn a_part_that_takes_every_key_opens_the_object_that_it_stands_in_the_place_of()
         "{found:?}"
     );
 }
+
+/// An object that `unevaluatedProperties` closes, and that takes the keys of a definition by `$ref`, is closed, and so is the definition, where it stands under `$defs`.
+///
+/// Scenario: the chart's schema gives the greeting's object a `$ref` to a definition that names the greeting's text, a key of its own, and `unevaluatedProperties` of `false`; the definition gives nothing that closes it. The other file of values sets the greeting's own key; then a key that neither names.
+///
+/// Expected behavior:
+/// - with the chart's own values and the greeting's own key, the member gives no finding;
+/// - with the other key, the one finding is CHART-001's, at that file, with helm's words.
+#[test]
+fn a_definition_that_a_closed_object_takes_by_ref_is_closed() {
+    let schema = r##"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": {
+      "$ref": "#/$defs/base",
+      "properties": { "extra": { "type": "string" } },
+      "unevaluatedProperties": false
+    }
+  },
+  "$defs": {
+    "base": {
+      "type": "object",
+      "properties": { "text": { "type": "string", "minLength": 1 } }
+    }
+  }
+}
+"##;
+    let other = format!("{CHART}/ci/values/other.yaml");
+    let tree = charted("charts-referred", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+        tree.write(&other, "greeting:\n  text: good day\n  extra: more\n");
+    });
+    let closed = found(&tree);
+    tree.write(&other, "greeting:\n  text: good day\n  colour: red\n");
+
+    let refused = found(&tree);
+
+    assert_eq!(closed, Vec::<String>::new());
+    assert_eq!(
+        placed(&refused),
+        [format!("CHART-001 {other}:1")],
+        "{refused:?}"
+    );
+}

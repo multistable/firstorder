@@ -3,6 +3,7 @@
 //!
 //! A file of values that helm refuses with the schema held, and renders with it passed, breaks the schema. One that helm refuses either way is a finding of CHART-004, at that file, which `rendered` names.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::Value;
@@ -48,6 +49,9 @@ const IN_PLACE: [&str; 7] = [
     "oneOf",
     "then",
 ];
+
+/// The keywords of a schema whose value names a definition for each of its keys, which applies where a `$ref` names it, in the place of the object that holds the `$ref`.
+const DEFINITIONS: [&str; 2] = ["$defs", "definitions"];
 
 /// What opens the line of a file of refused values that gives the words that helm refuses it with.
 const SAYS: &str = "# Helm says: ";
@@ -156,13 +160,62 @@ enum Evaluated {
     Open,
 }
 
-/// Puts in `open` the pointer of each object of `schema`, which stands at `at`, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
-fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
-    judged(schema, (at, Evaluated::Open), open);
+impl Evaluated {
+    /// Whether the part stands in the place of an object that `unevaluatedProperties` closes.
+    fn is_closed(self) -> bool {
+        match self {
+            Self::Closed => true,
+            Self::Open => false,
+        }
+    }
 }
 
-/// Puts in `open` what [`opened`] does, of `schema`, which stands at `at`, `evaluated` as an object that it stands in the place of closes it.
-fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<String>) {
+/// A walk over a schema, with the definitions that it judges to stand in the place of a closed object.
+struct Walk<'a> {
+    /// The pointer of each definition that is judged to stand in the place of an object that `unevaluatedProperties` closes.
+    closed: &'a BTreeSet<String>,
+    /// Each pointer that a `$ref` names in the schema's own document, with whether each such `$ref` stands in the place of an object that `unevaluatedProperties` closes.
+    named: BTreeMap<String, Vec<Evaluated>>,
+    /// The pointer of each object that takes keys it does not name.
+    open: Vec<String>,
+}
+
+/// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
+///
+/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it.
+fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
+    let walked = |closed: &BTreeSet<String>| {
+        let mut walk = Walk {
+            closed,
+            named: BTreeMap::new(),
+            open: Vec::new(),
+        };
+        judged(schema, (at, Evaluated::Open), &mut walk);
+        (walk.named, walk.open)
+    };
+    // Each definition that a `$ref` names is judged closed at first, and on its own once a `$ref` that names it stands where nothing closes it, until none changes; a definition so judged can only make more `$ref`s stand where nothing closes them.
+    let mut closed: BTreeSet<String> = walked(&BTreeSet::new()).0.into_keys().collect();
+    loop {
+        let (named, found) = walked(&closed);
+        let still: BTreeSet<String> = closed
+            .iter()
+            .filter(|at| {
+                named
+                    .get(*at)
+                    .is_some_and(|all| all.iter().all(|one| one.is_closed()))
+            })
+            .cloned()
+            .collect();
+        if still == closed {
+            open.extend(found);
+            return;
+        }
+        closed = still;
+    }
+}
+
+/// Puts in the walk's `open` what [`opened`] does, of `schema`, which stands at `at`, `evaluated` as an object that it stands in the place of closes it; and in its `named` each `$ref` of it.
+fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_>) {
     let Some(keys) = schema.as_object() else {
         return;
     };
@@ -189,17 +242,25 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<Str
         }
     };
     if opens {
-        open.push(if at.is_empty() { "/" } else { at }.to_owned());
+        walk.open
+            .push(if at.is_empty() { "/" } else { at }.to_owned());
     }
-    let below = |key: &str| {
-        if IN_PLACE.contains(&key) {
+    let named = keys.get("$ref").and_then(Value::as_str);
+    if let Some(named) = named.and_then(|named| named.strip_prefix('#')) {
+        walk.named
+            .entry(named.to_owned())
+            .or_default()
+            .push(in_place);
+    }
+    let part = |one: &Value, at: &str, key: &str, walk: &mut Walk<'_>| {
+        let below = if IN_PLACE.contains(&key) {
             in_place
+        } else if DEFINITIONS.contains(&key) && walk.closed.contains(at) {
+            Evaluated::Closed
         } else {
             Evaluated::Open
-        }
-    };
-    let part = |one: &Value, at: &str, key: &str, open: &mut Vec<String>| {
-        judged(one, (at, below(key)), open);
+        };
+        judged(one, (at, below), walk);
     };
     for key in ONE {
         let Some(below) = keys.get(key) else { continue };
@@ -212,7 +273,7 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<Str
             } else {
                 format!("{at}/{key}")
             };
-            part(one, &at, key, open);
+            part(one, &at, key, walk);
         }
     }
     for key in NAMED {
@@ -223,7 +284,7 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<Str
             .flatten();
         for (name, one) in named {
             let name = name.replace('~', "~0").replace('/', "~1");
-            part(one, &format!("{at}/{key}/{name}"), key, open);
+            part(one, &format!("{at}/{key}/{name}"), key, walk);
         }
     }
     for key in LISTED {
@@ -233,7 +294,7 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<Str
             .into_iter()
             .flatten();
         for (place, one) in listed.enumerate() {
-            part(one, &format!("{at}/{key}/{place}"), key, open);
+            part(one, &format!("{at}/{key}/{place}"), key, walk);
         }
     }
 }
@@ -331,5 +392,41 @@ mod tests {
 
         open.sort();
         assert_eq!(open, ["/properties/both", "/properties/evaluated/anyOf/0"]);
+    }
+
+    /// A definition is closed where each `$ref` that names it stands in the place of an object that `unevaluatedProperties` closes, and open where one does not, or none names it.
+    ///
+    /// Scenario: an object that `unevaluatedProperties` closes takes a definition by `$ref`, which takes another by `$ref` in its `allOf`; another definition is named by that object and by a list's `items`, which nothing closes; and a last one is named by nobody.
+    ///
+    /// Expected behavior:
+    /// - the open ones are the definition that the list's `items` also names, and the one that nobody names, each by its pointer;
+    /// - the two definitions that only the closed object reaches are not.
+    #[test]
+    fn a_definition_is_closed_where_each_ref_to_it_stands_in_a_closed_object() {
+        let schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "evaluated": {
+                    "type": "object",
+                    "unevaluatedProperties": false,
+                    "$ref": "#/$defs/base",
+                    "anyOf": [{ "$ref": "#/$defs/shared" }]
+                },
+                "list": { "type": "array", "items": { "$ref": "#/$defs/shared" } }
+            },
+            "$defs": {
+                "base": { "type": "object", "allOf": [{ "$ref": "#/$defs/more" }] },
+                "more": { "properties": { "b": { "type": "string" } } },
+                "shared": { "properties": { "c": { "type": "string" } } },
+                "unnamed": { "type": "object" }
+            }
+        });
+        let mut open = Vec::new();
+
+        opened(&schema, "", &mut open);
+
+        open.sort();
+        assert_eq!(open, ["/$defs/shared", "/$defs/unnamed"]);
     }
 }
