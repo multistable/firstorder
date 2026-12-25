@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the one organisation that it makes as it starts in `organisation`.
 
+mod organisation;
 mod token;
 
 use std::io::{Read, Write};
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{TestDatabase, Timeouts};
+use pg::{Bound, Key, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
 use crate::policy::folder;
@@ -32,7 +33,7 @@ const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json"
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 
 /// The variable that names the database to serve on.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_DATABASE";
+pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {
@@ -43,6 +44,14 @@ pub(crate) async fn fresh() -> TestDatabase {
     })
     .await
     .unwrap()
+}
+
+/// The id of the one organisation that the program serves.
+pub(crate) const LOCAL: &str = "local";
+
+/// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
+pub(crate) fn local(test: &TestDatabase) -> Bound {
+    Bound::new(test.database().clone(), Key::read(LOCAL).unwrap())
 }
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.
@@ -204,7 +213,7 @@ pub(crate) fn halted(
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
     let policy = folder("served", "OPS", "grace@example.com");
-    let store = PostgresStore::new(test.database().clone());
+    let store = PostgresStore::new(test.bound());
 
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));

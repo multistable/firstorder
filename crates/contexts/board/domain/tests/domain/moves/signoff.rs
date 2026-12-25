@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An agent's move from working into landing, read from the card's check `signoff`, which is the one fact of the card's sign-off.
+
+use firstorder_board_domain::{Attempt, Card, decide};
+use wire::access::Kind;
+use wire::board::{CardMoved, Check, CheckState, Command, Grounds, Move, Role, SIGNOFF, Subject};
+use wire::log::Event;
+use wire::{Code, Open};
+
+use crate::fixtures::{ada, apply, bug, code_of, engineer, given, in_role, now, turn};
+
+/// Returns what a build's move into landing writes on `card`, or the code and the sentence of its refusal.
+fn into_landing(card: &Card) -> Result<Vec<Event>, (Code, String)> {
+    let build = turn(Kind::Build, Attempt::Live);
+    let to = Command::Move(Move {
+        to: Role::Landing,
+        cites: None,
+    });
+    decide(Some(card), &to, &build, &given(), now())
+        .map(|lines| lines.into_iter().map(|line| line.event).collect())
+        .map_err(|refused| (code_of(&refused), refused.to_string()))
+}
+
+/// Returns `card` with the check `name` of the card set to `state` by ada, its engineer, as the log folds it: the check `signoff` is the card's engineer's to set, or an owner's.
+fn checked(card: Card, name: &str, state: CheckState) -> Card {
+    let check = Command::Check(Check {
+        check: name.parse().unwrap(),
+        subject: Subject::Card,
+        state,
+        detail: None,
+        url: None,
+    });
+    let mut seq = 10;
+    apply(Some(card), &check, &engineer(), now(), &mut seq)
+        .0
+        .unwrap()
+}
+
+/// An agent's move from working into landing reads the card's check `signoff`: while it stands pending, failed or rejected the move is refused `person_signoff`, and once it passed, or where the card has none, the move is made. A check of another name holds nothing of it.
+///
+/// Scenario: the bug in working, gated, ada its engineer, is moved into landing by a build's turn: with no check; with the check `ci` pending; with the check `signoff` that its engineer set pending, then failed, then rejected; and with it passed.
+///
+/// Expected behavior:
+/// - with no check, with `ci` pending, and with `signoff` passed, the move writes `card.moved` from working into landing, on the turn's own grounds;
+/// - with `signoff` pending, failed or rejected, the move is refused `person_signoff`: "The card's work waits for a person's sign-off, which no agent gives: a move into landing needs it."
+#[test]
+fn an_agents_move_into_landing_waits_on_the_cards_check_signoff() {
+    let working = Card {
+        engineer: Some(ada()),
+        ..in_role(&bug().0, Role::Working)
+    };
+    let open = [
+        CheckState::Pending,
+        CheckState::Failed,
+        CheckState::Rejected,
+    ];
+
+    let unchecked = into_landing(&working);
+    let other = into_landing(&checked(working.clone(), "ci", CheckState::Pending));
+    let waiting: Vec<_> = open
+        .into_iter()
+        .map(|state| into_landing(&checked(working.clone(), SIGNOFF, state)))
+        .collect();
+    let passed = into_landing(&checked(
+        checked(working, SIGNOFF, CheckState::Pending),
+        SIGNOFF,
+        CheckState::Passed,
+    ));
+
+    let moved = Ok(vec![Event::CardMoved(CardMoved {
+        from: Open::Known(Role::Working),
+        to: Open::Known(Role::Landing),
+        grounds: Grounds::Own,
+    })]);
+    let refused = Err((
+        Code::PersonSignoff,
+        "The card's work waits for a person's sign-off, which no agent gives: a move into landing needs it.".to_owned(),
+    ));
+    assert_eq!(unchecked, moved);
+    assert_eq!(other, moved);
+    assert_eq!(waiting, [refused.clone(), refused.clone(), refused]);
+    assert_eq!(passed, moved);
+}

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use board_ports::{Failure, Line};
-use pg::{Database, Transaction};
+use pg::{Bound, Transaction};
 use serde_json::Value;
 use uuid::Uuid;
 use wire::Open;
@@ -55,7 +55,7 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a card's id does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn linked(database: &Database, address: &str) -> Result<Vec<CardId>, Failure> {
+pub(crate) async fn linked(database: &Bound, address: &str) -> Result<Vec<CardId>, Failure> {
     let (form, locator) = target(&Open::Known(Target::Address(address.to_owned())))?;
     let mut reading = database.begin().await.map_err(read)?;
     let rows = sqlx::query_scalar!(

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A segment (of a record): lines, each ended by a newline, compressed as Zstandard frames; and why one is not read.
+//! A segment (of a session's lines): lines, each ended by a newline, compressed as Zstandard frames; and why one is not read.
 
 use ruzstd::decoding::{BlockDecodingStrategy, FrameDecoder};
 
 use crate::Line;
 
-/// A segment (of a record): its number in its record, counted from 1, and its bytes as they were found, not yet read.
+/// A segment (of a session's lines): its number in its session, counted from 1, and its bytes as they were found, not yet read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segment {
-    /// Its number in its record.
+    /// Its number in its session.
     number: u64,
     /// Its bytes.
     bytes: Vec<u8>,

@@ -13,10 +13,10 @@ publish.workspace = true
 workspace = true
 
 [features]
-# An empty database of the board's shape, and the means to end a process of the tests
-# inside a unit, for the store's own tests and those of the contexts above and of
-# the host. Only tests turn it on.
-testing = []
+# An empty database of the board's shape, held to the port's suite, and the means to
+# end a process of the tests inside a unit, for the store's own tests and those of the
+# contexts above and of the host. Only tests turn it on.
+testing = ["board-ports/suite", "dep:tokio"]
 
 [dependencies]
 board-domain.workspace = true
@@ -27,6 +27,8 @@ pg.workspace = true
 # A line's body and a policy's files, kept as the text of their JSON.
 serde_json.workspace = true
 sqlx.workspace = true
+# The two units at once that the port's suite asks an empty database of, under `testing`.
+tokio = { workspace = true, optional = true }
 # The ids of cards and actors, as the columns of their type hold them.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true

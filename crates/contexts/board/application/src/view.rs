@@ -111,7 +111,6 @@ pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, 
             revision: brief.revision,
             at: brief.at,
         }),
-        change_signoff: card.change_signoff.map(Into::into),
     })
 }
 

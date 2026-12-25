@@ -67,12 +67,7 @@ pub fn drifted(replayed: Replayed, drifted: &[CardId]) -> Option<Refusal> {
         replayed,
         drifted: drifted.to_vec(),
     };
-    // A shape of whole numbers and texts is always written as an object, so the default is never taken.
-    let details = serde_json::to_value(details)
-        .ok()
-        .and_then(|written| written.as_object().cloned())
-        .unwrap_or_default();
-    Some(Refusal::new(Code::Drifted, &message).with_details(details))
+    Some(Refusal::new(Code::Drifted, &message).with_shape(&details))
 }
 
 impl Sample for Replayed {

@@ -63,11 +63,12 @@ fn pull_line(event: &Event) -> Option<(LinkId, PullState)> {
     None
 }
 
-/// Returns the link numbered `n`'s id.
+/// The number past which the links' ids are numbered, so that a link's id never meets a card's.
+const LINKS: u128 = 0xa_0000;
+
+/// Returns the link numbered `n`'s id, past [`LINKS`].
 fn link(n: u32) -> LinkId {
-    format!("00000000-0000-0000-0000-0000000a{n:04}")
-        .parse()
-        .unwrap()
+    LinkId::numbered(LINKS + u128::from(n))
 }
 
 /// Returns a person's link numbered `n` on `card`, of the kind `pull`, to pull `n`.

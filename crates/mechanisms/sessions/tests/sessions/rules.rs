@@ -165,9 +165,81 @@ fn every_match_is_blanked() {
     assert_eq!(none, "nothing secret here");
 }
 
-/// A set's digest is the SHA-256 of its form and its rules, as its documentation writes them.
+/// Credentials side by side are each blanked whole, whatever lies between them, and a second redaction changes nothing.
 ///
-/// Scenario: a set of two rules, and a set of none. The expected digests were printed by `shasum -a 256` for the texts `{"form":"[redacted:<rule>]","rules":[["one","a+"],["two","b+"]]}` and `{"form":"[redacted:<rule>]","rules":[]}`.
+/// Scenario: every ordered pair of the made-up credentials of [`planted`], a credential beside itself among them, with nothing between the two, and with one space.
+///
+/// Expected behavior:
+/// - with nothing between, the two touch and become one `[redacted:` with the first's rule's name `]`, so that no part of the second's body is left;
+/// - with one space, each becomes its own rule's, and the space stays;
+/// - redacting what was redacted gives it back as it was.
+#[test]
+fn credentials_side_by_side_are_each_blanked_whole() {
+    let rules = Rules::binary();
+
+    for (first, one, _) in planted() {
+        for (second, other, _) in planted() {
+            let touching = rules.redact(&format!("{one}{other}")).into_owned();
+            let spaced = rules.redact(&format!("{one} {other}")).into_owned();
+
+            assert_eq!(touching, format!("[redacted:{first}]"), "{first}, {second}");
+            let expected = format!("[redacted:{first}] [redacted:{second}]");
+            assert_eq!(spaced, expected, "{first} and {second}");
+            assert_eq!(rules.redact(&touching), touching, "{first}, {second}");
+            assert_eq!(rules.redact(&spaced), spaced, "{first} and {second}");
+        }
+    }
+}
+
+/// A rule's search goes on inside its own match as far back as its reach, and no further.
+///
+/// Scenario: a rule that matches `k` and exactly 300 letters, and a text of two such, the second beginning inside the first: once 256 bytes before the first's end, as far as [`Rules::REACH`] goes, and once 257 bytes before it.
+///
+/// Expected behavior:
+/// - where the second begins within the reach, the two are one blank;
+/// - where it begins a byte further back, the first is blanked and the second's last 44 letters, past the first's end, are left.
+#[test]
+fn a_rules_search_goes_on_inside_its_match_as_far_as_its_reach() {
+    let rules = Rules::of(&[Rule::new("k", "k[a-z]{300}")]).unwrap();
+    let two = |at: usize| format!("k{}k{}", "a".repeat(at - 1), "a".repeat(300));
+
+    let within = rules.redact(&two(45)).into_owned();
+    let beyond = rules.redact(&two(44)).into_owned();
+
+    assert_eq!(within, "[redacted:k]");
+    assert_eq!(beyond, format!("[redacted:k]{}", "a".repeat(44)));
+    assert_eq!(Rules::REACH, 256);
+}
+
+/// The reach is counted back from the end of a match, so a credential written against a short one of its own rule is left where its opening is longer than the reach.
+///
+/// Scenario: a made-up JSON web token of 56 bytes, its header 12 letters, its claims 20 and its signature 16, with a second written against it, nothing between them, whose header is 253 letters, and then one whose header is 254. The first's signature runs on over the second's `eyJ` and header to the second's first `.`, so the second begins 56 bytes after the first match's start, and 256 or 257 bytes before its end.
+///
+/// Expected behavior:
+/// - with a header of 253 letters, the second begins within [`Rules::REACH`] bytes before the first match's end, and the two are one blank;
+/// - with one of 254, it begins a byte further back, and its claims and its signature are left after the blank.
+#[test]
+fn the_reach_is_counted_back_from_the_end_of_a_match() {
+    let rules = Rules::binary();
+    let opening = "ey".to_owned() + "J";
+    let jwt = |header: usize| {
+        let (header, claims) = (made_up(header), made_up(20));
+        format!("{opening}{header}.{opening}{claims}.{}", made_up(16))
+    };
+    let first = jwt(12);
+    assert_eq!(first.len(), 56);
+
+    let within = rules.redact(&format!("{first}{}", jwt(253))).into_owned();
+    let beyond = rules.redact(&format!("{first}{}", jwt(254))).into_owned();
+
+    assert_eq!(within, "[redacted:jwt]");
+    let left = format!(".{opening}{}.{}", made_up(20), made_up(16));
+    assert_eq!(beyond, format!("[redacted:jwt]{left}"));
+}
+
+/// A set's digest is the SHA-256 of what a match becomes and of its rules, as its documentation writes them.
+///
+/// Scenario: a set of two rules, and a set of none. The expected digests were printed by `shasum -a 256` for the texts `{"becomes":"[redacted:<rule>]","rules":[["one","a+"],["two","b+"]]}` and `{"becomes":"[redacted:<rule>]","rules":[]}`.
 ///
 /// Expected behavior:
 /// - each set's digest is the one printed for its text.
@@ -178,11 +250,11 @@ fn a_sets_digest_is_the_digest_of_its_text() {
 
     assert_eq!(
         two.digest().as_str(),
-        "e5cbd23eadb00cfabb68391271a114d00d47218ae48fe4695509e0a504148ac8"
+        "b6eb31797e90b5befe4c237694cba7e32b527d84322738669ddc4392fcd5b9af"
     );
     assert_eq!(
         none.digest().as_str(),
-        "e6c865d550d6d7141d82296328e5b2b7e75d2aa0f97d74fb1e4f207161cc8291"
+        "6e1145851d0f4acae70647d02b057846fcf883eb7acce2d677aefba72b050853"
     );
 }
 

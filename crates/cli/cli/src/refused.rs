@@ -3,7 +3,10 @@
 
 use client::{REPORT, Stop};
 use serde_json::{Map, Value};
-use wire::{Code, Refusal};
+use wire::{Code, Envelope, NextAction, Refusal};
+
+use crate::commands::Command;
+use crate::describe::offered;
 
 /// Why a part of the host could not do what a command asked of it, as the command then answers: its refusal, and what to do about it. Each part answers with this one value, and so does each reader of a command's own words, so that a command hands it on as it came; the client's `Stop` is what a call answers.
 #[derive(Debug)]
@@ -36,7 +39,7 @@ impl Refused {
         Self::new(Code::Usage, message, fix)
     }
 
-    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, as the client's bugs say. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
+    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`] makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
     #[must_use]
     pub fn bug(message: &str) -> Box<Self> {
         Self::new(Code::Bug, message, REPORT)
@@ -55,14 +58,23 @@ impl Refused {
             fix,
         })
     }
+
+    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused.
+    pub(crate) fn envelope<R>(
+        self: Box<Self>,
+        command: &Command,
+        args: Map<String, Value>,
+        again: Option<NextAction>,
+    ) -> Envelope<R> {
+        let Self { refusal, fix } = *self;
+        let next = offered(&refusal, again);
+        Envelope::refused(&command.line(), refusal, &fix, next).with_args(args)
+    }
 }
 
 impl From<Refused> for Stop {
     /// Gives a part's refusal as the stop of a command whose other refusals are its calls': the same refusal, and its fix.
     fn from(refused: Refused) -> Self {
-        Self {
-            refusal: Box::new(refused.refusal),
-            fix: Some(refused.fix),
-        }
+        Self::of(refused.refusal, &refused.fix)
     }
 }

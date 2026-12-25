@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `card move`: a card moved to a role, under the run's key, expecting the card's revision where it is given, as the server answers it.
 
-use std::ffi::OsString;
-
 use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{Command, CommentId, Committed, Move, Role};
 use wire::{Envelope, NextAction};
 
-use crate::answers::Program;
-use crate::card::{answered, expect, key, refusing, role, roles, show, unmade, unread};
+use crate::answers::{Program, misread};
+use crate::card::{called, expect, key, refusing, roles, show};
 use crate::commands::CARD_MOVE;
 use crate::shell::quoted;
-use crate::words::read;
+use crate::words::{Given, Unread};
 
-/// The words of `card move` after its own.
-pub(crate) struct Words<'a> {
+/// The words of `card move` after its own, as its form read them.
+struct Words<'a> {
     /// The card, by its id or its key.
     card: &'a str,
     /// The role to move it to.
@@ -28,33 +26,24 @@ pub(crate) struct Words<'a> {
     key: Option<&'a str>,
 }
 
-/// Returns the words of `card move` that `words`, those after its own, give: the card and a role of the published language, then `--cites`, `--expect` and `--key` where they are given, each once with its value; none where they give anything else.
-pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let given = read(&CARD_MOVE.form, words)?;
-    let [card, to] = given.places.as_slice() else {
-        return None;
+/// Answers `card move` with what its form read of the words after its own, the card and a role of the published language, then `--cites`, `--expect` and `--key` where they are given: what the move wrote, or the refusal whole.
+pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
+    let &[card, to] = given.places.as_slice() else {
+        return misread(&CARD_MOVE, &Unread::Places(given.places.len()));
     };
-    Some(Words {
+    let Ok(to) = to.parse::<Role>() else {
+        let unread = Unread::NotOneOf {
+            what: "role",
+            valid: roles(),
+        };
+        return misread(&CARD_MOVE, &unread);
+    };
+    let given = Words {
         card,
-        to: serde_json::from_value(Value::from(*to)).ok()?,
-        cites: given.named.get("--cites").copied(),
-        expect: given.named.get("--expect").copied(),
-        key: given.named.get("--key").copied(),
-    })
-}
-
-/// Answers `card move` with `words` after its own: what the move wrote, or the refusal whole.
-pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
-    let command = format!("firstorder {}", CARD_MOVE.words);
-    let Some(given) = self::words(words) else {
-        return unread(
-            &command,
-            "`card move` takes a card and a role, then `--cites`, `--expect` and `--key` each at most once with its value, and this line gives it something else, or a role that is none.",
-            &format!(
-                "Give `card move` the card's id or its key and one of the roles `{}`, and `--cites <comment>`, `--expect <revision>` or `--key <key>` where they are wanted.",
-                roles().join("`, `")
-            ),
-        );
+        to,
+        cites: given.value("--cites"),
+        expect: given.value("--expect"),
+        key: given.value("--key"),
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let cites = given.cites.map(str::parse::<CommentId>).transpose();
@@ -65,11 +54,11 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     });
     let mut args = Map::from_iter([
         ("card".to_owned(), Value::from(given.card)),
-        ("to".to_owned(), Value::from(role(given.to))),
+        ("to".to_owned(), Value::from(given.to.name())),
     ]);
     let (key, cites, expect) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, args),
+        Err(refused) => return refused.envelope(&CARD_MOVE, args, None),
     };
     if let Some(expect) = expect {
         args.insert("expect".to_owned(), Value::from(expect.get()));
@@ -81,13 +70,13 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     });
     let sent = Client::new(program.transport).send(given.card, &moved, &key, expect);
     let again = again(&given, key.as_str());
-    answered(&command, sent, args, vec![show(given.card)], again)
+    called(&CARD_MOVE, sent, args, vec![show(given.card)], again)
 }
 
 /// Returns `card move` as `given` ran it, under `key`, to be run again.
 fn again(given: &Words<'_>, key: &str) -> NextAction {
-    let to = role(given.to);
-    let mut line = format!("firstorder {} {} {to}", CARD_MOVE.words, quoted(given.card));
+    let to = given.to.name();
+    let mut line = format!("{} {} {to}", CARD_MOVE.line(), quoted(given.card));
     if let Some(cites) = given.cites {
         line = format!("{line} --cites {}", quoted(cites));
     }

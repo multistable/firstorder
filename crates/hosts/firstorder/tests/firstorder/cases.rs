@@ -8,6 +8,7 @@ use std::io::Write;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
+use wire::board::{ActorId, CommentId};
 
 use landing::{AN_HOUR_IN, judged, open_pull, table};
 
@@ -138,16 +139,21 @@ fn values_that_cannot_be_read_are_refused() {
     }
 }
 
-/// Returns the actor or comment id `n`, as the published language writes it.
-fn id(n: u64) -> String {
-    format!("00000000-0000-0000-0000-{n:012}")
+/// Returns the actor's id numbered `n`.
+fn actor(n: u8) -> ActorId {
+    ActorId::numbered(n.into())
+}
+
+/// Returns the comment's id numbered `n`.
+fn comment(n: u8) -> CommentId {
+    CommentId::numbered(n.into())
 }
 
 /// Returns what the agent's table reads of a gated card that the program holds, in a live turn, with its brief at `brief`, no sign-off, no close and no citation, reported by actor 3.
 fn facts(brief: Option<u32>) -> Value {
     json!({
         "gate": "gated", "attempt": "live", "holder": {"who": "program"}, "brief": brief,
-        "change_signoff": null, "closed_at": null, "cited": null, "reporter": id(3),
+        "signoff": null, "closed_at": null, "cited": null, "reporter": actor(3),
         "reopen_within_days": 14,
     })
 }
@@ -156,7 +162,7 @@ fn facts(brief: Option<u32>) -> Value {
 fn move_cases() -> [(Value, Value); 3] {
     let now = "2026-12-19T12:00:00Z";
     let mut cited = facts(Some(1));
-    cited["cited"] = json!({"comment": id(30), "author": id(5), "by": "owner"});
+    cited["cited"] = json!({"comment": comment(30), "author": actor(5), "by": "owner"});
     let refused = |code: &str| json!({"refused": code});
     [
         (
@@ -165,7 +171,7 @@ fn move_cases() -> [(Value, Value); 3] {
         ),
         (
             json!({"from": "waiting_for_yes", "to": "waiting_to_start", "now": now, "facts": cited}),
-            json!({"allowed": {"cites": id(30)}}),
+            json!({"allowed": {"cites": comment(30)}}),
         ),
         (
             json!({"from": "intake", "now": now, "facts": facts(None)}),
@@ -185,13 +191,13 @@ fn move_cases() -> [(Value, Value); 3] {
 
 /// Returns hand-made cases of citations and of the round robin, each with its answer: a move into dropped takes a citation; the reporter's words accept nothing; a gated card entering waiting for a yes goes to the one engineer present; card 6, reassigned from the first of three, goes to the second, the first of the two others.
 fn people_cases() -> [(Value, Value); 4] {
-    let present = |n| json!({"actor": id(n), "presence": "present"});
+    let present = |n| json!({"actor": actor(n), "presence": "present"});
     [
         (json!({"to": "dropped"}), json!(true)),
         (
             json!({
-                "to": "waiting_to_start", "reporter": id(3), "brief_at": "2026-12-19T10:00:00Z",
-                "cited": {"author": id(3), "by": "reporter", "at": "2026-12-19T11:00:00Z"},
+                "to": "waiting_to_start", "reporter": actor(3), "brief_at": "2026-12-19T10:00:00Z",
+                "cited": {"author": actor(3), "by": "reporter", "at": "2026-12-19T11:00:00Z"},
             }),
             json!({"refused": "not_an_engineer"}),
         ),
@@ -199,13 +205,13 @@ fn people_cases() -> [(Value, Value); 4] {
             json!({
                 "entering": {"from": "intake", "to": "waiting_for_yes", "gate": "gated", "mover": null},
                 "number": 7, "current": null,
-                "engineers": [present(1), {"actor": id(2), "presence": "absent"}],
+                "engineers": [present(1), {"actor": actor(2), "presence": "absent"}],
             }),
-            json!({"engineer": id(1), "how": "round_robin"}),
+            json!({"engineer": actor(1), "how": "round_robin"}),
         ),
         (
-            json!({"engineers": [present(1), present(2), present(5)], "number": 6, "current": id(1)}),
-            json!(id(2)),
+            json!({"engineers": [present(1), present(2), present(5)], "number": 6, "current": actor(1)}),
+            json!(actor(2)),
         ),
     ]
 }

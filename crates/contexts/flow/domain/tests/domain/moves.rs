@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once, and the hand-on that a lost turn owes, once.
+//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once; the move for `begun`, which follows a turn's first claim; and the hand-on that a turn ended lost or over its deadline owes, once.
 
 mod pulls;
 
 use firstorder_flow_domain::{Begin, Follows, Situation, Step, next_step};
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Grounds, Holder, Role, Why};
-use wire::flow::{Ending, Occasion};
+use wire::board::{Grounds, Holder, Role, Via, Why};
+use wire::flow::{Ending, Loss, Occasion};
 
 use crate::fixtures::{
-    Log, at, declined, duplicate, ended, into, moved, person, platform, pull, sample, session,
-    situation, started, turn, unlinked,
+    Log, at, claimed, declined, duplicate, ended, into, lost, moved, person, platform, pull,
+    sample, session, situation, started, stopping, turn, unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
@@ -266,6 +266,87 @@ fn a_lost_turn_hands_its_card_on_once() {
     assert_eq!(
         next_step(&again.run(), &situation(Role::NeedsPerson), at(60)),
         Step::HandOn { turn: turn(2) }
+    );
+}
+
+/// A turn that ended over its deadline hands its card on to a person once, as a lost one does, and the next such end hands it on again.
+///
+/// Scenario: a build's first turn ends over its deadline on a card in working; the program hands the card on, and it stands in needs a person; a person comments, and the build's second turn starts and ends over its deadline.
+///
+/// Expected behavior:
+/// - after the first end, the step hands the card on, for turn 1;
+/// - once handed on, the card waits for no time;
+/// - after the second end, the step hands it on again, for turn 2.
+#[test]
+fn a_turn_over_its_deadline_hands_its_card_on_as_a_lost_one_does() {
+    let over = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(ended(1, 1, Ending::OverDeadline));
+    let handed = over.clone().program(sample("card.handed_on"));
+    let again = handed
+        .clone()
+        .person(0, sample("comment.added"))
+        .program(started(2, 1, Kind::Build))
+        .program(ended(2, 1, Ending::OverDeadline));
+
+    assert_eq!(
+        next_step(&over.run(), &situation(Role::Working), at(60)),
+        Step::HandOn { turn: turn(1) }
+    );
+    assert_eq!(
+        next_step(&handed.run(), &situation(Role::NeedsPerson), at(60)),
+        Step::Wait { until: None }
+    );
+    assert_eq!(
+        next_step(&again.run(), &situation(Role::NeedsPerson), at(60)),
+        Step::HandOn { turn: turn(2) }
+    );
+}
+
+/// A card waits to start until a pool claims its turn: the move for `begun` follows the turn's first claim, and comes before nothing else.
+///
+/// Scenario: an investigated card waits to start with a yes, and the board offers `begun` into working on it. Its step is asked with no turn running; once its build's turn 2 starts at noon, offered; once a pool claims the turn's second attempt, which is not the one that runs; once, instead, its first attempt is lost, never started, 5 seconds after noon, and a pool claims the second 10 seconds after noon; and once, instead, a pool claims its first attempt and the program then asks the turn to stop. Each is asked a minute after noon.
+///
+/// Expected behavior:
+/// - with no turn running, the card begins turn 2, a build's first, in session 2, and does not move;
+/// - while the turn's offer waits, and after the claim of an attempt that does not run, the card waits for no time;
+/// - once a pool claimed the attempt that runs, after a loss or not, the card moves into working, for `begun`;
+/// - once the claimed turn is stopping, the card waits until the turn's limit, four hours after noon, and does not move.
+#[test]
+fn a_card_waits_to_start_until_its_turns_first_claim() {
+    let card = Situation {
+        offered: vec![into(Role::Working, Why::Begun)],
+        ..situation(Role::WaitingToStart)
+    };
+    let offer = investigated().program(started(2, 2, Kind::Build));
+    let other = offer.clone().program(claimed(2, 2));
+    let first = offer.clone().program(claimed(2, 1));
+    let after_a_loss = offer
+        .clone()
+        .by(Via::Engine, 5, lost(2, 1, Loss::NeverStarted))
+        .by(Via::Engine, 10, claimed(2, 2));
+    let asked = first.clone().program(stopping(2, 1));
+    let begun = moving(Role::Working, Why::Begun);
+
+    assert_eq!(
+        next_step(&investigated().run(), &card, at(60)),
+        second(2, Kind::Build, Occasion::First)
+    );
+    assert_eq!(
+        next_step(&offer.run(), &card, at(60)),
+        Step::Wait { until: None }
+    );
+    assert_eq!(
+        next_step(&other.run(), &card, at(60)),
+        Step::Wait { until: None }
+    );
+    assert_eq!(next_step(&first.run(), &card, at(60)), begun);
+    assert_eq!(next_step(&after_a_loss.run(), &card, at(60)), begun);
+    assert_eq!(
+        next_step(&asked.run(), &card, at(60)),
+        Step::Wait {
+            until: Some(at(14_400))
+        }
     );
 }
 

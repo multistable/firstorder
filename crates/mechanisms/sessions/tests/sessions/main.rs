@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A record's segments, its lines and the rules that redact them, as a caller reads them.
+//! A session's segments, their lines and the rules that redact them, as a caller reads them.
 
 #[cfg(test)]
 mod lines;

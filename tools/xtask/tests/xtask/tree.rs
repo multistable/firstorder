@@ -36,12 +36,12 @@ impl Tree {
         tree
     }
 
-    /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. What git ignores stays there from an earlier run, which is what was built.
+    /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. Of what an earlier run left there, only `target/` stays, which is what was built: what git ignores beside it, as an environment that an install made, is taken away, so that the copy installs afresh.
     pub(crate) fn copy(name: &str) -> Self {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
         fs::create_dir_all(&tree.0).unwrap();
         tree.run("git init --quiet");
-        tree.run("git clean --quiet --force -d");
+        tree.run("git clean --quiet --force -d -x --exclude=/target/");
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let listed = Command::new("git")
             .args(["ls-files", "--cached", "--others", "--exclude-standard"])
@@ -113,13 +113,14 @@ impl Tree {
         self.run_with(line, &[])
     }
 
-    /// Runs the words of `line` here, with these variables too. Of those that this test was started with, none that tells cargo, Rust or git what to do is there, and none of this repository's own, such as the server that a run of `verify` gives its tests.
+    /// Runs the words of `line` here, with these variables too. Of those that this test was started with, none that tells cargo, Rust or git what to do is there, and none of this repository's own, such as the server that a run of `verify` gives its tests. A person's linker stays, as the tool keeps it for its checks: the checkout's builds were made with it, and cargo would take each of them as stale without it.
     pub(crate) fn run_with(&self, line: &str, with: &[(&str, &str)]) -> Said {
         let told = |(name, _): &(OsString, OsString)| {
             let name = name.to_string_lossy();
             let is_place = ["CARGO_HOME", "RUSTUP_HOME"].contains(&&*name);
+            let links = name.starts_with("CARGO_TARGET_") && name.ends_with("_LINKER");
             let opens = |opening: &&str| name.starts_with(opening);
-            !is_place && ["CARGO", "RUST", "GIT_", "FIRSTORDER_"].iter().any(opens)
+            !is_place && !links && ["CARGO", "RUST", "GIT_", "FIRSTORDER_"].iter().any(opens)
         };
         let mut words = line.split_whitespace();
         let path = format!("{}:{}", self.0.display(), std::env::var("PATH").unwrap());

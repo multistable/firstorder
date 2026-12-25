@@ -7,7 +7,9 @@
 #
 # - `url` is where the release's archive is, and it holds the `version`.
 # - `sha256` is of the archive's bytes. An archive of other bytes is not unpacked.
-# - `program` is the tool in the archive.
+# - `program` is the tool in the archive, named from the archive's top. It is the one file
+#   that is taken out: no other entry of the archive is written. An archive whose address
+#   ends in `.zip` is read by `unzip`, and any other by `tar`, as gzip's.
 # - `program_sha256` is of that program's bytes, which are read before each use.
 #
 # A release is at least 14 days old when it is taken here, since a bad one is most often
@@ -194,6 +196,86 @@ url = "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-linux-x64.ta
 sha256 = "1b27412c9d86763b5722a6e563c34f894e9ddcfa8f613d8778a476633b4e4402"
 program = "pnpm"
 program_sha256 = "95bf6454f13c4189fcfa4a6f58ec05a39cd916f909874d0669e34dca4f863044"
+
+# Of 6 December 2026. It lints and renders the charts.
+[[tool]]
+name = "helm"
+version = "4.3.3"
+machine = "macos-aarch64"
+url = "https://get.helm.sh/helm-v4.3.3-darwin-arm64.tar.gz"
+sha256 = "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"
+program = "darwin-arm64/helm"
+program_sha256 = "d8bc86d729fd64376d03108d6af581beae2b77d579fa5d849b3043ac5f149405"
+
+[[tool]]
+name = "helm"
+version = "4.3.3"
+machine = "linux-x86_64"
+url = "https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz"
+sha256 = "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
+program = "linux-amd64/helm"
+program_sha256 = "aa3a2a5e06dce2711845f61255956373a7360ab3ce4f961e164d15d4e5485d5a"
+
+# Of 4 June 2026. It holds what a chart renders to the schemas of Kubernetes' kinds, which
+# it reads from the tree and never from the network.
+[[tool]]
+name = "kubeconform"
+version = "0.8.0"
+machine = "macos-aarch64"
+url = "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-darwin-arm64.tar.gz"
+sha256 = "f84f4dfbebf4a6b0b230385fa065a39ea35e02608c2b50d025dcf64775a69d67"
+program = "kubeconform"
+program_sha256 = "858ceb584915c256262090195eda2579299149050c5c6a9788d0985076832313"
+
+[[tool]]
+name = "kubeconform"
+version = "0.8.0"
+machine = "linux-x86_64"
+url = "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz"
+sha256 = "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+program = "kubeconform"
+program_sha256 = "457722b36e98d7bdbc91525e594951ef5d7ea3a29da2d13b9b28a2fb8a5097b7"
+
+# Of 2 December 2026, as zip archives alone. It formats, validates and tests the Terraform
+# modules. Its licence is the Business Source License 1.1, which is not an open-source one:
+# each checkout fetches the program from its maker's own releases, and this repository holds
+# none of it.
+[[tool]]
+name = "terraform"
+version = "1.17.3"
+machine = "macos-aarch64"
+url = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_arm64.zip"
+sha256 = "1ec818694f4905a016f34daf131ea6e8a058d1c8fb031eca3b63a19d1f22d184"
+program = "terraform"
+program_sha256 = "a437845d98726def00fbd437c074ff367f8ca53b7cc62c55dca9282e162a729e"
+
+[[tool]]
+name = "terraform"
+version = "1.17.3"
+machine = "linux-x86_64"
+url = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip"
+sha256 = "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510"
+program = "terraform"
+program_sha256 = "1adb12a74e822f9e41db5716c1b07e361bd488aaf984d5bb6b315ec07b2b7525"
+
+# Of 8 November 2026, as zip archives alone. It lints the Terraform modules.
+[[tool]]
+name = "tflint"
+version = "0.66.0"
+machine = "macos-aarch64"
+url = "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_darwin_arm64.zip"
+sha256 = "859b26af07ead7e65cee7eec9d050b2e2571dc28395b7a39191cae088cd67803"
+program = "tflint"
+program_sha256 = "8db8f965e4f8cf9d39d564b6e71865bfcd006bfd4316caddd5e0d47da8d95703"
+
+[[tool]]
+name = "tflint"
+version = "0.66.0"
+machine = "linux-x86_64"
+url = "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip"
+sha256 = "22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e"
+program = "tflint"
+program_sha256 = "8f33a3e34dd83cd4bf43646f2e8492d4d5bb8941036a9ae517b611e56004e70d"
 
 # Of 5 November 2026, as its configuration says. Postgres 17, for the tests of the store,
 # from AWS's copy of Docker's official image, since Docker Hub limits the pulls of CI's

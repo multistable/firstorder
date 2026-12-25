@@ -2,21 +2,20 @@
 //! `card create`: a new card, made under the run's key, as the server answers it.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 
 use client::{Client, Read};
 use serde_json::{Map, Value};
 use wire::board::{BoardId, Committed, Create};
 use wire::{Envelope, NextAction, Param};
 
-use crate::answers::Program;
-use crate::card::{answered, key, moving, refusing, show, unmade, unread};
+use crate::answers::{Program, misread};
+use crate::card::{called, key, moving, refusing, show};
 use crate::commands::CARD_CREATE;
 use crate::shell::quoted;
-use crate::words::read;
+use crate::words::{Given, Unread};
 
-/// The words of `card create` after its own.
-pub(crate) struct Words<'a> {
+/// The words of `card create` after its own, as its form read them.
+struct Words<'a> {
     /// The value of `--title`.
     title: &'a str,
     /// The value of `--body`, where it is given.
@@ -27,26 +26,16 @@ pub(crate) struct Words<'a> {
     key: Option<&'a str>,
 }
 
-/// Returns the words of `card create` that `words`, those after its own, give: `--title` and its title, and `--body`, `--board` and `--key` where they are given, each once with its value; none where they give anything else.
-pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let named = read(&CARD_CREATE.form, words)?.named;
-    Some(Words {
-        title: named.get("--title").copied()?,
-        body: named.get("--body").copied(),
-        board: named.get("--board").copied(),
-        key: named.get("--key").copied(),
-    })
-}
-
-/// Answers `card create` with `words` after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
-pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read<Committed>> {
-    let command = format!("firstorder {}", CARD_CREATE.words);
-    let Some(given) = self::words(words) else {
-        return unread(
-            &command,
-            "`card create` takes `--title` and its title, and `--body`, `--board` and `--key` each at most once with its value, and this line gives it something else.",
-            "Give `card create` `--title <title>`, and `--body <body>`, `--board <board>` or `--key <key>` where they are wanted.",
-        );
+/// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
+pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
+    let Some(title) = given.value("--title") else {
+        return misread(&CARD_CREATE, &Unread::Missing("--title"));
+    };
+    let given = Words {
+        title,
+        body: given.value("--body"),
+        board: given.value("--board"),
+        key: given.value("--key"),
     };
     let made = key(given.key, program.keys).and_then(|key| {
         let board = given.board.map(str::parse::<BoardId>).transpose();
@@ -57,7 +46,7 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     });
     let (key, board) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, Map::new()),
+        Err(refused) => return refused.envelope(&CARD_CREATE, Map::new(), None),
     };
     let card = client::card(&key);
     let create = Create {
@@ -78,7 +67,13 @@ pub(crate) fn answer(program: &Program<'_>, words: &[OsString]) -> Envelope<Read
     let id = card.to_string();
     let created = Client::new(program.transport).create(&create, &key);
     let again = again(&given, key.as_str());
-    answered(&command, created, args, vec![show(&id), moving(&id)], again)
+    called(
+        &CARD_CREATE,
+        created,
+        args,
+        vec![show(&id), moving(&id)],
+        again,
+    )
 }
 
 /// Returns `card create` as `given` ran it, under `key`, to be run again: its title and its body as placeholders that the caller fills with what it gave, since no line that the program writes holds a card's words.
@@ -87,7 +82,7 @@ fn again(given: &Words<'_>, key: &str) -> NextAction {
         description: Some(format!("The {name} that was given before.")),
         ..Param::default()
     };
-    let mut line = format!("firstorder {} --title <title>", CARD_CREATE.words);
+    let mut line = format!("{} --title <title>", CARD_CREATE.line());
     let mut params = BTreeMap::from([("title".to_owned(), words("title"))]);
     if given.body.is_some() {
         line = format!("{line} --body <body>");

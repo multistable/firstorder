@@ -9,12 +9,13 @@ use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_infrastructure::testing::{Empty, TIMEOUTS};
+use board_infrastructure::testing::Empty;
 use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::PostgresStore as FlowStore;
+use pg::TestDatabase;
 use serde_json::json;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
 use wire::log::{Entry, Event};
@@ -37,7 +38,7 @@ struct Both {
 impl Both {
     /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
     async fn create() -> Self {
-        let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
+        let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
         let role = empty.database().role();
         access_infrastructure::migrate(
             empty.database(),
@@ -88,17 +89,17 @@ impl Both {
     /// Returns the board's store, whose units each take `seconds` as their time.
     fn board(&self, seconds: u32) -> BoardStore {
         let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
-        BoardStore::new(self.empty.database().fixed(micros))
+        BoardStore::new(self.empty.bound().fixed(micros))
     }
 
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
-        FlowStore::new(self.empty.database().clone())
+        FlowStore::new(self.empty.bound())
     }
 
-    /// Returns access's store.
+    /// Returns access's store, of the organisation that the board's units are bound to.
     fn access(&self) -> AccessStore {
-        AccessStore::new(self.empty.database().clone())
+        AccessStore::new(self.empty.bound())
     }
 
     /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.
@@ -190,9 +191,9 @@ fn fo() -> BoardId {
     BoardId::from_str("fo").unwrap()
 }
 
-/// Returns the card whose id ends in `n`.
+/// Returns the card whose id is numbered `n`.
 fn card(n: u32) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.

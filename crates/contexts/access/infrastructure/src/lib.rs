@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's store on Postgres: the actors, each person by their address and the platform by none, and the tokens of ours, each by its hash alone, written in a unit of the board's store.
+//! Access's store on Postgres, of one organisation: the organisation and its members, made in a unit bound to none; and its actors, each person by their address and the platform by none, and its tokens of ours, each by its hash alone, written in a unit of the board's store.
 //!
-//! [`PostgresStore`] meets the port `Store` of `firstorder-access-ports`, its unit a transaction of `firstorder-pg`, the board's store's own. [`migrate`] brings a database to the shape that the store's queries were described against: each query is checked against that shape as the crate is built, from its description in the crate's folder `.sqlx`, so that a build needs no database.
+//! [`PostgresStore`] meets the port `Store` of `firstorder-access-ports`, its unit a transaction of `firstorder-pg`: the board's store's own, bound to the store's organisation, or one that [`begin`] begins on a database bound to none, in which the organisation is made. It is built from a database bound to its organisation alone, and every statement that it runs names the organisation too, beside the row rule of each table that carries one. [`migrate`] brings a database to the shape that the store's queries were described against: each query is checked against that shape as the crate is built, from its description in the crate's folder `.sqlx`, so that a build needs no database.
 //!
 //! Under the feature `testing`, which only tests turn on, the module `testing` gives the tests of access's application an empty database of access's shape, and its units.
 
@@ -12,4 +12,4 @@ mod store;
 pub mod testing;
 
 pub use history::{DatabaseRoles, migrate};
-pub use store::PostgresStore;
+pub use store::{PostgresStore, begin};

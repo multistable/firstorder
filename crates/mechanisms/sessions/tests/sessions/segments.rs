@@ -136,6 +136,34 @@ fn a_segment_opens_to_its_bound_and_no_more() {
     assert_eq!(over, Err(Unread::Oversized));
 }
 
+/// Returns a Zstandard frame of `blocks` blocks of one byte repeated 128 KiB times, behind a window of a mebibyte and with no checksum, as Zstandard's format states one: its magic number, a header that names only its window, and each block's header of three bytes, the last block marked, then its one byte.
+fn repeated(blocks: usize) -> Vec<u8> {
+    let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x50];
+    for at in 1..=blocks {
+        let last = u32::from(at == blocks);
+        let header = ((128 * 1024) << 3) | (1 << 1) | last;
+        frame.extend_from_slice(&header.to_le_bytes()[..3]);
+        frame.push(b'a');
+    }
+    frame
+}
+
+/// A segment that opens to more than its bound is refused as it opens, never once it has opened.
+///
+/// Scenario: a segment of 131,072 blocks that each repeat one byte 128 KiB times: half a mebibyte that opens to 16 GiB. A reader that held what it opened and judged it after the last frame would fill memory for longer than a test may run.
+///
+/// Expected behavior:
+/// - it is oversized, refused once it has opened to a little more than [`Segment::LONGEST`].
+#[test]
+fn a_segment_is_refused_as_it_opens_past_its_bound() {
+    let bytes = repeated(128 * 1024);
+
+    let lines = Segment::numbered(1, bytes.clone()).lines();
+
+    assert_eq!(bytes.len(), 6 + 4 * 128 * 1024);
+    assert_eq!(lines, Err(Unread::Oversized));
+}
+
 /// A line may be as long as its bound, and no byte longer.
 ///
 /// Scenario: [`LINE_LONGEST`], a line of a mebibyte before its newline, and [`LINE_OVER`], of a byte more.

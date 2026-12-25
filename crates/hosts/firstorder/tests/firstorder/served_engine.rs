@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its routes: the migrations that it runs over, what it says while another program's holds the lease, and how its failures are told.
+//! The engine that `serve` runs beside its endpoints: the migrations that it runs over, what it says while another program's holds the lease, how its failures are told, and the platform's actor that it is built with.
 
 use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use access_application::Store as _;
 use board_application::Store as _;
 use board_infrastructure::PostgresStore;
 use flow_application::{LeaseNumber, Store as _, hold_lease};
@@ -18,7 +17,7 @@ use wire::board::{ActorId, CardId};
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOOPBACK, VARIABLE, asked, fresh, halted, on, serve, stands_by, started, stopped,
+    LOOPBACK, VARIABLE, asked, fresh, halted, local, on, serve, stands_by, started, stopped,
     stopped_with_errors,
 };
 
@@ -149,14 +148,33 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     assert_eq!(exit, Some(0), "{answer}");
 }
 
+/// The board's use case that the engine is built with keeps the platform's actor in a unit that it finishes: the first id that it is asked with stays the platform's, and a later ask, in a unit of its own, answers it, whatever id that ask brings. No organisation's making has kept one before it, as where the policy names no owner.
+///
+/// Scenario: a test database is brought to the program's tables, access's, the board's and the flow's; the use case is asked for the platform's actor with an id of the test's own, then again with another.
+///
+/// Expected behavior:
+/// - both asks answer the first id.
+#[tokio::test]
+async fn the_platforms_actor_keeps_the_first_id_that_the_engines_use_case_is_asked_with() {
+    let test = fresh().await;
+    migrated(&test).await;
+    let first = ActorId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let second = ActorId::from_str("00000000-0000-0000-0000-000000000002").unwrap();
+
+    let answers = [platform(&test, first).await, platform(&test, second).await];
+    test.remove().await.unwrap();
+
+    assert_eq!(answers, [first, first]);
+}
+
 /// Waits, within [`WAIT`], until a unit is fenced for the first lease: until an engine holds it. It fails the test where none does in time. Each look is a unit that keeps nothing.
 #[expect(
     clippy::disallowed_methods,
     reason = "the engine is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
 )]
 async fn held(test: &TestDatabase) {
-    let board = PostgresStore::new(test.database().clone());
-    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(local(test));
+    let flow = flow_infrastructure::PostgresStore::new(local(test));
     let start = Instant::now();
     // A channel that nobody sends on paces the looks.
     let (_tell, pace) = mpsc::channel::<()>();
@@ -178,18 +196,30 @@ async fn held(test: &TestDatabase) {
     }
 }
 
-/// Returns the platform's actor that access answers, in a unit of its own, asked with `id`.
+/// Returns the platform's actor that the board's use case answers, asked with `id`, on the board's store and access's bound to the one organisation that the program serves, as `serve` binds them.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
-    let board = PostgresStore::new(test.database().clone());
-    let access = access_infrastructure::PostgresStore::new(test.database().clone());
-    let unit = board.begin().await.unwrap();
-    let (unit, platform) = access.platform(unit, id).await.unwrap();
-    board.finish(unit).await.unwrap();
-    platform
+    let board = PostgresStore::new(local(test));
+    let access = access_infrastructure::PostgresStore::new(local(test));
+    board_application::platform(&board, &access, id)
+        .await
+        .unwrap()
 }
 
 /// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.
 async fn due_long_ago(test: &TestDatabase, card: CardId) {
+    migrated(test).await;
+    let board = PostgresStore::new(local(test).fixed(LONG_AGO));
+    let flow = flow_infrastructure::PostgresStore::new(local(test));
+    let lease = hold_lease(&board, &flow, None).await.unwrap().unwrap();
+    let then: Time = serde_json::from_value(json!("2026-01-01T00:00:00Z")).unwrap();
+    let unit = board.begin().await.unwrap();
+    let unit = flow.fence(unit, lease.number).await.unwrap();
+    let unit = flow.keep_due(unit, card, Some(then)).await.unwrap();
+    board.finish(unit).await.unwrap();
+}
+
+/// Brings the test database to the program's tables, access's, the board's and the flow's, as `serve` does, each migrated as the role that the test connects as.
+async fn migrated(test: &TestDatabase) {
     let role = test.database().role();
     access_infrastructure::migrate(
         test.database(),
@@ -204,12 +234,4 @@ async fn due_long_ago(test: &TestDatabase, card: CardId) {
         .await
         .unwrap();
     flow_infrastructure::migrate(test.database()).await.unwrap();
-    let board = PostgresStore::new(test.database().fixed(LONG_AGO));
-    let flow = flow_infrastructure::PostgresStore::new(test.database().clone());
-    let lease = hold_lease(&board, &flow, None).await.unwrap().unwrap();
-    let then: Time = serde_json::from_value(json!("2026-01-01T00:00:00Z")).unwrap();
-    let unit = board.begin().await.unwrap();
-    let unit = flow.fence(unit, lease.number).await.unwrap();
-    let unit = flow.keep_due(unit, card, Some(then)).await.unwrap();
-    board.finish(unit).await.unwrap();
 }

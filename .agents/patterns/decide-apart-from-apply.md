@@ -10,15 +10,15 @@ A function that judges and writes in one breath can be tested only by catching w
 
 | Step | Where | What comes back |
 |---|---|---|
-| answer the words | `answer`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs) | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
+| answer the words | `answered`, in [`crates/cli/cli/src/answers.rs`](../../crates/cli/cli/src/answers.rs), and the leaf that it runs | an `Envelope`: the result, or the refusal with its fix, and what can be run next |
 | write the answer | `run`, in the same file, to the output that it is handed | the status to exit with, which the envelope gives |
 | open the output, and end the process | `main`, in [`crates/hosts/firstorder/src/main.rs`](../../crates/hosts/firstorder/src/main.rs) | the status |
 
 What this buys:
 
-- **An answer is tested as a value,** with no process started: the example in the documentation of `run` hands it a buffer.
+- **An answer is tested as a value,** with no process started: the command line's tests hand `run` a buffer.
 - **The status is worked out once,** from the answer. A refusal's code gives it, and the writer chooses nothing.
-- **The program's own tests are few,** and hold the process alone: [`crates/hosts/firstorder/tests/firstorder/main.rs`](../../crates/hosts/firstorder/tests/firstorder/main.rs).
+- **The host's tests run the built program** for what it prints, the status that it exits with, and what its commands and its endpoints answer, refusals among them. Beside them stand the use cases over two contexts' stores, the tests of the client's transport against a listener of the test's own, and unit tests under `src/`: [`kinds-and-places.md`](../skills/writing-tests/references/kinds-and-places.md#a-hosts-tests-run-the-built-program) says where each stands.
 
 ## In the tool: a check finds, and one place prints
 

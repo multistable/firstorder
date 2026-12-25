@@ -93,3 +93,15 @@ async fn a_get_and_a_head_of_a_key_that_holds_no_object_answer_none() {
 async fn a_delete_leaves_no_object_and_a_second_is_no_failure() {
     suite::a_delete_leaves_no_object_and_a_second_is_no_failure(&Memory::new()).await;
 }
+
+/// A key whose last segment is of the longest length is put, read, listed and deleted, as any other.
+///
+/// Scenario: the suite's clause of that name, on an empty store in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted() {
+    suite::a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted(&Memory::new())
+        .await;
+}

@@ -151,6 +151,12 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
+/// The fixes of `busy`: where a command is sent, and where a card is read.
+const BUSY: (&str, &str) = (
+    "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
+    "Send the same request again once the store answers.",
+);
+
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
@@ -189,11 +195,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
             "Name the card by its id or by its key.",
         ),
         Code::BadKey => BAD_KEY,
-        Code::Busy => by_endpoint(
-            endpoint,
-            "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
-            "Send the same request again once the store answers.",
-        ),
+        Code::Busy => by_endpoint(endpoint, BUSY.0, BUSY.1),
         Code::Bug => REPORT,
         Code::Taken
         | Code::NoBrief
@@ -227,6 +229,12 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         | Code::PieceNeedsUnknown
         | Code::PieceCycle
         | Code::MilestoneFollowsUnknown
+        | Code::SignerUnknown
+        | Code::PieceIdReused
+        | Code::TypeUnknown
+        | Code::DecisionUnknown
+        | Code::BudgetOverCeiling
+        | Code::PieceAlreadyCut
         | Code::AlreadyExists
         | Code::ManagedElsewhere
         | Code::Invalid

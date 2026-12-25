@@ -4,16 +4,17 @@
 //! This crate reads the folder and the policy's shape, both the published language's, and knows no context: the [`Judgements`] that it is handed say what the contexts refuse in a policy that read.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
-use wire::{Code, Envelope, NextAction, Refusal};
+use wire::{Envelope, NextAction, Refusal};
 
-use crate::commands::{DESCRIBE, POLICY_CHECK};
+use crate::answers::misread;
+use crate::commands::POLICY_CHECK;
 use crate::shell::quoted;
+use crate::words::{Given, Unread};
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
 pub trait Judgements {
@@ -24,33 +25,11 @@ pub trait Judgements {
 /// What to do about a policy that does not hold.
 pub(crate) const MEND: &str = "Mend each problem in `details`, then check the policy again.";
 
-/// Returns the folder that `words`, those after the command's own, name: one word, of UTF-8 text.
-pub(crate) fn folder(words: &[OsString]) -> Option<&str> {
-    match crate::words::read(&POLICY_CHECK.form, words)?
-        .places
-        .as_slice()
-    {
-        [folder] => Some(folder),
-        _ => None,
-    }
-}
-
-/// Answers `policy check` with `words` after its own: the files read, where the policy holds, or the refusal that says each of its problems. A line that names no one folder is refused before anything is read.
-pub(crate) fn answer(judgements: &dyn Judgements, words: &[OsString]) -> Envelope<Checked> {
-    let command = format!("firstorder {}", POLICY_CHECK.words);
-    let Some(folder) = folder(words) else {
-        return Envelope::refused(
-            &command,
-            Refusal::new(
-                Code::Usage,
-                "`policy check` takes one folder, and this line gives it none, more than one, or one that is no UTF-8 text.",
-            ),
-            "Give `policy check` the one folder that holds `board.toml`, `people.toml` and `tags.toml`.",
-            vec![NextAction::literal(
-                &format!("firstorder {}", DESCRIBE.words),
-                DESCRIBE.says,
-            )],
-        );
+/// Answers `policy check` with what its form read of the words after its own, its one folder: the files read, where the policy holds, or the refusal that says each of its problems.
+pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope<Checked> {
+    let command = POLICY_CHECK.line();
+    let &[folder] = given.places.as_slice() else {
+        return misread(&POLICY_CHECK, &Unread::Places(given.places.len()));
     };
     let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
     match checked(judgements, folder) {

@@ -13,7 +13,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Database, Failure, Timeouts, Transaction, migrations};
+use crate::{Bound, Database, Failure, Key, Timeouts, Transaction, migrations};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -36,7 +36,7 @@ const MADE: &str = "DO $$ BEGIN
     END IF;
 END $$";
 
-/// How many times [`TestDatabase::waiter`] asks the server, at most, a pause of 5 ms between two asks.
+/// How many times [`TestDatabase::waiter`] and [`TestDatabase::ended`] ask the server, at most, a pause of 5 ms between two asks.
 const ASKS: u32 = 400;
 
 /// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, which the migrations' role owns, and which each role that a test names when it is made, by [`TestDatabase::create_with`], reaches, by [`TestDatabase::as_role`]. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
@@ -152,6 +152,18 @@ impl TestDatabase {
         &self.owner
     }
 
+    /// Returns the database as the migrations' role takes it, bound to [`TestDatabase::key`]: the handle that a test hands a store that is built from a bound database.
+    #[must_use]
+    pub fn bound(&self) -> Bound {
+        Bound::new(self.owner.clone(), Self::key())
+    }
+
+    /// Returns the key that a test's bound database is bound to, `test`, the same for every test, so that a process of the tests that opens another's database, by [`TestDatabase::open`], binds it as its maker did.
+    #[must_use]
+    pub fn key() -> Key {
+        Key::of_tests()
+    }
+
     /// Returns the database as the role `role` takes it, one that the test database was made with, which [`TestDatabase`] says; none for a role that it was not made with, since a role that came after it could come after a test's grant. Each call connects again, a connection at its first use.
     #[must_use]
     pub fn as_role(&self, role: &str) -> Option<Database> {
@@ -252,16 +264,42 @@ impl TestDatabase {
     ///
     /// The [`Failure`] of the server, where it could not be asked.
     pub async fn waiter(&self) -> Result<Option<i32>, Failure> {
+        self.asked(
+            "SELECT pid FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock' LIMIT 1",
+            None,
+        )
+        .await
+    }
+
+    /// Returns whether the server holds no session of the process id `pid`, once it holds none: true once it has ended that session, and at once for a process id that no session of it has, since the server keeps no record of the sessions that were; false where the session still lived after 400 asks, a pause of 5 ms between two. So a caller asks of a process id that it read from a living session, as [`TestDatabase::waiter`] or `pg_backend_pid()` gives it. A session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go, and Postgres tells nobody when it ends, so the superuser asks it, as [`TestDatabase::waiter`] does.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where it could not be asked.
+    pub async fn ended(&self, pid: i32) -> Result<bool, Failure> {
+        let gone = self
+            .asked(
+                "SELECT 1 WHERE NOT EXISTS (SELECT FROM pg_stat_activity WHERE pid = $1)",
+                Some(pid),
+            )
+            .await?;
+        Ok(gone.is_some())
+    }
+
+    /// Asks the server `query` as the superuser, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, at most [`ASKS`] times; returns the first column of that row, or none.
+    async fn asked(&self, query: &'static str, pid: Option<i32>) -> Result<Option<i32>, Failure> {
         let failed = |error: sqlx::Error| Failure::of(&error);
         for _ in 0..ASKS {
             let mut probe = self.superuser.begin().await?;
-            let found: Option<i32> = sqlx::query_scalar(
-                "SELECT pid FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock' LIMIT 1",
-            )
-            .fetch_optional(probe.connection())
-            .await
-            .map_err(failed)?;
+            let mut asking = sqlx::query_scalar(query);
+            if let Some(pid) = pid {
+                asking = asking.bind(pid);
+            }
+            let found: Option<i32> = asking
+                .fetch_optional(probe.connection())
+                .await
+                .map_err(failed)?;
             if found.is_some() {
                 return Ok(found);
             }

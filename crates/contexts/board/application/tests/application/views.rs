@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them.
 
-use std::str::FromStr;
-
 use firstorder_board_application::{Engineer, Presence, card_named, commit, view};
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
@@ -22,8 +20,8 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
     let judging = judging(&["main"]);
-    let writer = ActorId::from_str("00000000-0000-0000-0000-00000000e002").unwrap();
-    let guest = ActorId::from_str("00000000-0000-0000-0000-00000000e003").unwrap();
+    let writer = ActorId::numbered(0xe002);
+    let guest = ActorId::numbered(0xe003);
     let by_writer = Caller::Person {
         actor: writer,
         role: Role::Engineer,
@@ -112,7 +110,7 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
 async fn private_words_for_the_engineer_are_the_cards_engineers() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let engineer = ActorId::from_str("00000000-0000-0000-0000-00000000e004").unwrap();
+    let engineer = ActorId::numbered(0xe004);
     let judging = {
         let mut judging = judging(&["main"]);
         judging.engineers = vec![Engineer {
@@ -122,7 +120,7 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
         judging
     };
     let by_writer = Caller::Person {
-        actor: ActorId::from_str("00000000-0000-0000-0000-00000000e002").unwrap(),
+        actor: ActorId::numbered(0xe002),
         role: Role::Engineer,
         surface: Surface::Page,
     };
@@ -166,7 +164,7 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
         }),
         viewed(&given::caller()),
         viewed(&Caller::Laptop {
-            actor: ActorId::from_str("00000000-0000-0000-0000-00000000e003").unwrap(),
+            actor: ActorId::numbered(0xe003),
             role: Role::Guest,
         }),
     ];

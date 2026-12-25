@@ -55,8 +55,8 @@ struct Facts {
     holder: Holder,
     /// The revision of the card's brief.
     brief: Option<NonZeroU32>,
-    /// The state of the sign-off on the card's change.
-    change_signoff: Option<CheckState>,
+    /// The state of the card's check `signoff`.
+    signoff: Option<wire::Open<CheckState>>,
     /// When the card was closed.
     closed_at: Option<Time>,
     /// The comment that the move cites.
@@ -309,7 +309,7 @@ fn facts(facts: Facts) -> AgentFacts {
         },
         holder: wire::Open::Known(facts.holder),
         brief: facts.brief,
-        change_signoff: facts.change_signoff,
+        signoff: facts.signoff,
         closed_at: facts.closed_at,
         cited: facts.cited.map(|cited| Citing {
             comment: cited.comment,

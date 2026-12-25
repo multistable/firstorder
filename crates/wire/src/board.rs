@@ -30,6 +30,7 @@ mod replay {
 pub mod plan {
     mod body;
     mod criterion;
+    mod dollars;
     mod milestone;
     mod notes;
     mod piece;
@@ -37,6 +38,7 @@ pub mod plan {
 
     pub use body::{Plan, Second};
     pub use criterion::{Criterion, Oracle};
+    pub use dollars::Dollars;
     pub use milestone::{Milestone, Signer};
     pub use notes::{Learned, OpenQuestion, PlanDecision};
     pub use piece::{Id, Piece, PieceHolder, Size};

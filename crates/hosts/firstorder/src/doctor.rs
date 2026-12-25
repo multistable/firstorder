@@ -11,8 +11,8 @@ use wire::board::{CardId, Replayed};
 use crate::machine::runtime;
 use crate::refusals::{unopened, unstored};
 
-/// The command, as a refusal's fix names it.
-const COMMAND: &str = "doctor --replay";
+/// The command, as a refusal's fix names it: its words, as the command line lists it.
+const COMMAND: &str = cli::DOCTOR_REPLAY.words;
 
 /// The replay, with what the program's composition gives it.
 pub(crate) struct Doctor {
@@ -55,7 +55,7 @@ pub(crate) async fn replayed(
         Fit::Unkept { versions } => return Err(behind(&address, &versions, &UNKEPT)),
         Fit::Behind { versions } => return Err(behind(&address, &versions, &BEHIND)),
     }
-    let store = PostgresStore::new(database);
+    let store = PostgresStore::new(crate::database::local(&database)?);
     let Replay {
         cards,
         newer,

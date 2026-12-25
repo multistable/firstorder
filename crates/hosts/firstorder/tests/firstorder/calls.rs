@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Store, Token, TokenKind};
+use access_application::{Store, Token, TokenType};
 use access_domain::Email;
 use pg::TestDatabase;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
-use crate::serve::{LOOPBACK, VARIABLE, asked, on, serve, started};
+use crate::serve::{LOOPBACK, VARIABLE, asked, local, on, serve, started};
 
 /// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -82,15 +82,15 @@ pub(crate) fn served(
 
 /// Keeps on `test`, which a program has brought to access's shape, a laptop's token of the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let store = access_infrastructure::PostgresStore::new(local(test));
     let address = Email::read(&policy::Email::from_str("alan@example.com").unwrap());
-    let token = Token::made(TokenKind::Laptop, &[9; 32]);
-    let unit = test.database().fixed(LONG_AGO).begin().await.unwrap();
+    let token = Token::made(TokenType::Laptop, &[9; 32]);
+    let unit = local(test).fixed(LONG_AGO).begin().await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
     let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
     let unit = store
-        .keep_token(unit, &token.hash(), actor, TokenKind::Laptop)
+        .keep_token(unit, &token.hash(), actor, TokenType::Laptop)
         .await
         .unwrap();
     unit.finish().await.unwrap();
