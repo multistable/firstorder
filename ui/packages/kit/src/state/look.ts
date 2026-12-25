@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line and the words of its comments.
 // How the kit draws a state: the shape of its mark, its tone and its word. These are the kit's own
-// looks, as the boards of a canvas draw them; which state a value of the client takes is a
-// screen's to say.
+// looks, as the boards of a canvas draw them; which state a value of the TypeScript client takes
+// is a screen's to say.
 
 /**
  * Every shape of a mark. Each differs from every other in form or fill, so that a state reads
