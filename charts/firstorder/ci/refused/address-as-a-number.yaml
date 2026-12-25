@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The database's address written as a bare number, which no pattern reads, since a pattern judges
+# a string alone.
+# Helm says: at '/database/address': got number, want string
+database:
+  address: 10

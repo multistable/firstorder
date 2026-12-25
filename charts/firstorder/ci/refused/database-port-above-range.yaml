@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An address whose port is above 65535, which no port is.
+# Helm says: at '/database/address': 'postgres://database.example:65536/firstorder?sslmode=verify-full' does not match pattern
+database:
+  address: "postgres://database.example:65536/firstorder?sslmode=verify-full"

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The way in named with no label of its namespace, which a policy reads as every namespace of the
+# cluster: its one label is taken away, since a map given empty is merged into the one before.
+# Helm says: at '/network/wayIn/namespace': minProperties: got 0, want 1
+network:
+  wayIn:
+    namespace:
+      kubernetes.io/metadata.name: null
